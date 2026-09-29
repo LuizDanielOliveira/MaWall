@@ -1,0 +1,412 @@
+TAP version 13
+# Subtest: V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, vendas, fundo e os eletronicos por parada
+ok 1 - V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, vendas, fundo e os eletronicos por parada
+  ---
+  duration_ms: 221.809
+  type: 'test'
+  ...
+# Subtest: V3-FIN06: esperado nulo (parada sem forma) vira frase, nunca numero
+ok 2 - V3-FIN06: esperado nulo (parada sem forma) vira frase, nunca numero
+  ---
+  duration_ms: 72.9538
+  type: 'test'
+  ...
+# Subtest: V3-FIN05 / FIN06: recolhida com acerto pendente — o contado e a diferenca da LOJA, e nunca 'encerrada' nem 'pago'
+ok 3 - V3-FIN05 / FIN06: recolhida com acerto pendente — o contado e a diferenca da LOJA, e nunca 'encerrada' nem 'pago'
+  ---
+  duration_ms: 31.2207
+  type: 'test'
+  ...
+# Subtest: o recibo que nao vem (404, rede) diz que o resumo esta indisponivel — e o portal NAO vira 'link vencido'
+ok 4 - o recibo que nao vem (404, rede) diz que o resumo esta indisponivel — e o portal NAO vira 'link vencido'
+  ---
+  duration_ms: 69.9281
+  type: 'test'
+  ...
+# Subtest: o recibo e relido quando a revisao da vista muda — e so entao; na rua (sem volta) nao e lido
+ok 5 - o recibo e relido quando a revisao da vista muda — e so entao; na rua (sem volta) nao e lido
+  ---
+  duration_ms: 132.9937
+  type: 'test'
+  ...
+# Subtest: V3-FIN06 / FIN07: 'Suas corridas' so carrega sob demanda, pagina pelo cursor, e o detalhe separa o dinheiro da loja do ganho dele
+ok 6 - V3-FIN06 / FIN07: 'Suas corridas' so carrega sob demanda, pagina pelo cursor, e o detalhe separa o dinheiro da loja do ganho dele
+  ---
+  duration_ms: 127.6314
+  type: 'test'
+  ...
+# Subtest: V3-FIN07: ganho sem valor ou em parte nunca vira numero cheio, e nunca 'pago'
+ok 7 - V3-FIN07: ganho sem valor ou em parte nunca vira numero cheio, e nunca 'pago'
+  ---
+  duration_ms: 92.5406
+  type: 'test'
+  ...
+# Subtest: V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estimado', a legenda conta as estimadas, e nada de 'entra quando o restaurante confirmar' nem 'pago'
+ok 8 - V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estimado', a legenda conta as estimadas, e nada de 'entra quando o restaurante confirmar' nem 'pago'
+  ---
+  duration_ms: 3.8304
+  type: 'test'
+  ...
+# Subtest: nenhuma calculadora paralela: o portal nao faz conta com os numeros da custodia
+ok 9 - nenhuma calculadora paralela: o portal nao faz conta com os numeros da custodia
+  ---
+  duration_ms: 6.1686
+  type: 'test'
+  ...
+# Subtest: V4: recibo informa espera local, fecha sem reabrir, mostra falha e permite nova leitura
+ok 10 - V4: recibo informa espera local, fecha sem reabrir, mostra falha e permite nova leitura
+  ---
+  duration_ms: 195.0996
+  type: 'test'
+  ...
+# Subtest: Agora prioriza paradas a fazer sem mudar a sequência operacional
+ok 11 - Agora prioriza paradas a fazer sem mudar a sequência operacional
+  ---
+  duration_ms: 36.609
+  type: 'test'
+  ...
+# Subtest: relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem
+ok 12 - relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem
+  ---
+  duration_ms: 2.2908
+  type: 'test'
+  ...
+# Subtest: baixada pelo operador, a parada vira historico: sem endereco e sem telefone
+ok 13 - baixada pelo operador, a parada vira historico: sem endereco e sem telefone
+  ---
+  duration_ms: 2.0808
+  type: 'test'
+  ...
+# Subtest: o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu
+ok 14 - o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu
+  ---
+  duration_ms: 2.165
+  type: 'test'
+  ...
+# Subtest: Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver
+ok 15 - Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver
+  ---
+  duration_ms: 6.03
+  type: 'test'
+  ...
+# Subtest: depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'
+ok 16 - depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'
+  ---
+  duration_ms: 1.6801
+  type: 'test'
+  ...
+# Subtest: com a acao em voo os botoes ficam desabilitados e a parada NAO muda
+ok 17 - com a acao em voo os botoes ficam desabilitados e a parada NAO muda
+  ---
+  duration_ms: 2.5145
+  type: 'test'
+  ...
+# Subtest: itens sem preco; o unico valor no cartao e a linha de pagamento na porta
+ok 18 - itens sem preco; o unico valor no cartao e a linha de pagamento na porta
+  ---
+  duration_ms: 1.5596
+  type: 'test'
+  ...
+# Subtest: 'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some
+ok 19 - 'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some
+  ---
+  duration_ms: 3.7867
+  type: 'test'
+  ...
+# Subtest: o retorno so existe com canReturn, no fluxo antes das entregas finalizadas
+ok 20 - o retorno so existe com canReturn, no fluxo antes das entregas finalizadas
+  ---
+  duration_ms: 6.4467
+  type: 'test'
+  ...
+# Subtest: sem parada nenhuma nao ha Voltei para mandar — o botao some
+ok 21 - sem parada nenhuma nao ha Voltei para mandar — o botao some
+  ---
+  duration_ms: 0.9579
+  type: 'test'
+  ...
+# Subtest: atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido
+ok 22 - atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido
+  ---
+  duration_ms: 4.1669
+  type: 'test'
+  ...
+# Subtest: depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno
+ok 23 - depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno
+  ---
+  duration_ms: 2.5794
+  type: 'test'
+  ...
+# Subtest: o relato de retorno encerra o atraso e impede repetir Voltei enquanto a loja confirma
+ok 24 - o relato de retorno encerra o atraso e impede repetir Voltei enquanto a loja confirma
+  ---
+  duration_ms: 3.7291
+  type: 'test'
+  ...
+# Subtest: Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor
+ok 25 - Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor
+  ---
+  duration_ms: 5.7213
+  type: 'test'
+  ...
+# Subtest: uma linha do historico sem hora de saida nao derruba a tela
+ok 26 - uma linha do historico sem hora de saida nao derruba a tela
+  ---
+  duration_ms: 3.7344
+  type: 'test'
+  ...
+# Subtest: Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO
+ok 27 - Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO
+  ---
+  duration_ms: 3.2472
+  type: 'test'
+  ...
+# Subtest: Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao
+ok 28 - Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao
+  ---
+  duration_ms: 2.8612
+  type: 'test'
+  ...
+# Subtest: Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00
+ok 29 - Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00
+  ---
+  duration_ms: 5.1524
+  type: 'test'
+  ...
+# Subtest: Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz
+ok 30 - Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz
+  ---
+  duration_ms: 6.1402
+  type: 'test'
+  ...
+# Subtest: Hoje: 7 dias troca os numeros, a janela e o titulo
+ok 31 - Hoje: 7 dias troca os numeros, a janela e o titulo
+  ---
+  duration_ms: 4.8361
+  type: 'test'
+  ...
+# Subtest: Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor
+ok 32 - Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor
+  ---
+  duration_ms: 0.6876
+  type: 'test'
+  ...
+# Subtest: Posicao: cada situacao tem a frase honesta
+ok 33 - Posicao: cada situacao tem a frase honesta
+  ---
+  duration_ms: 0.3094
+  type: 'test'
+  ...
+# Subtest: Vencido: pede outro link e liga para a filial do cache local — sem cache, sem telefone
+ok 34 - Vencido: pede outro link e liga para a filial do cache local — sem cache, sem telefone
+  ---
+  duration_ms: 0.2735
+  type: 'test'
+  ...
+# Subtest: falha na primeira leitura: frase por tipo e botao de tentar de novo
+ok 35 - falha na primeira leitura: frase por tipo e botao de tentar de novo
+  ---
+  duration_ms: 0.2272
+  type: 'test'
+  ...
+# Subtest: aviso de rede sobre a tela viva, com botao para fechar
+ok 36 - aviso de rede sobre a tela viva, com botao para fechar
+  ---
+  duration_ms: 2.3465
+  type: 'test'
+  ...
+# Subtest: texto do servidor nunca vira markup
+ok 37 - texto do servidor nunca vira markup
+  ---
+  duration_ms: 1.5356
+  type: 'test'
+  ...
+# Subtest: acessibilidade: botoes reais com type, icones escondidos, nomes nos controles
+ok 38 - acessibilidade: botoes reais com type, icones escondidos, nomes nos controles
+  ---
+  duration_ms: 0.5622
+  type: 'test'
+  ...
+# Subtest: o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos
+ok 39 - o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos
+  ---
+  duration_ms: 1.7916
+  type: 'test'
+  ...
+# Subtest: com a acao em voo o botao tocado diz 'Enviando…' — e so ele
+ok 40 - com a acao em voo o botao tocado diz 'Enviando…' — e so ele
+  ---
+  duration_ms: 3.7015
+  type: 'test'
+  ...
+# Subtest: o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunciador
+ok 41 - o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunciador
+  ---
+  duration_ms: 2.5782
+  type: 'test'
+  ...
+# Subtest: 'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar
+ok 42 - 'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar
+  ---
+  duration_ms: 2.4196
+  type: 'test'
+  ...
+# Subtest: a lista NAO e regiao viva, e cada cartao pode receber o foco
+ok 43 - a lista NAO e regiao viva, e cada cartao pode receber o foco
+  ---
+  duration_ms: 1.425
+  type: 'test'
+  ...
+# Subtest: o foco tem plano B: sumindo o controle tocado, ele vai para o cartao
+ok 44 - o foco tem plano B: sumindo o controle tocado, ele vai para o cartao
+  ---
+  duration_ms: 0.309
+  type: 'test'
+  ...
+# Subtest: parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica
+ok 45 - parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica
+  ---
+  duration_ms: 2.1063
+  type: 'test'
+  ...
+# Subtest: o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo
+ok 46 - o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo
+  ---
+  duration_ms: 2.0826
+  type: 'test'
+  ...
+# Subtest: a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram
+ok 47 - a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram
+  ---
+  duration_ms: 1.4668
+  type: 'test'
+  ...
+# Subtest: o codigo como o cliente o le cabe no campo: '482 915' nao e cortado
+ok 48 - o codigo como o cliente o le cabe no campo: '482 915' nao e cortado
+  ---
+  duration_ms: 1.5322
+  type: 'test'
+  ...
+# Subtest: travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo
+ok 49 - travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo
+  ---
+  duration_ms: 1.7954
+  type: 'test'
+  ...
+# Subtest: travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar ligar
+ok 50 - travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar ligar
+  ---
+  duration_ms: 0.8601
+  type: 'test'
+  ...
+# Subtest: travado: o campo e o 'Conferir' param de aceitar dedo
+ok 51 - travado: o campo e o 'Conferir' param de aceitar dedo
+  ---
+  duration_ms: 0.7196
+  type: 'test'
+  ...
+# Subtest: com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel
+ok 52 - com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel
+  ---
+  duration_ms: 0.8888
+  type: 'test'
+  ...
+# Subtest: cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' continua livre
+ok 53 - cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' continua livre
+  ---
+  duration_ms: 2.2925
+  type: 'test'
+  ...
+# Subtest: sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota nasce com o total
+ok 54 - sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota nasce com o total
+  ---
+  duration_ms: 1.6387
+  type: 'test'
+  ...
+# Subtest: dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total — sem botoes
+ok 55 - dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total — sem botoes
+  ---
+  duration_ms: 1.8397
+  type: 'test'
+  ...
+# Subtest: needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempre
+ok 56 - needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempre
+  ---
+  duration_ms: 2.7892
+  type: 'test'
+  ...
+# Subtest: V4: codigo e declaracao compartilham o contexto da mesma conclusao
+ok 57 - V4: codigo e declaracao compartilham o contexto da mesma conclusao
+  ---
+  duration_ms: 1.049
+  type: 'test'
+  ...
+# Subtest: a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como os irmaos
+ok 58 - a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como os irmaos
+  ---
+  duration_ms: 2.1676
+  type: 'test'
+  ...
+# Subtest: depois da ultima parada o cartao da volta traz o resumo curto — sem repetir a confirmacao por pedido
+ok 59 - depois da ultima parada o cartao da volta traz o resumo curto — sem repetir a confirmacao por pedido
+  ---
+  duration_ms: 2.8098
+  type: 'test'
+  ...
+# Subtest: o foco reencontra o alvo do seletor pela forma, nao so pela acao
+ok 60 - o foco reencontra o alvo do seletor pela forma, nao so pela acao
+  ---
+  duration_ms: 0.4795
+  type: 'test'
+  ...
+# Subtest: o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita
+ok 61 - o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita
+  ---
+  duration_ms: 1.6288
+  type: 'test'
+  ...
+# Subtest: o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre
+ok 62 - o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre
+  ---
+  duration_ms: 3.0646
+  type: 'test'
+  ...
+# Subtest: o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo
+ok 63 - o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo
+  ---
+  duration_ms: 2.7079
+  type: 'test'
+  ...
+# Subtest: envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, o alvo trava mostrando o que foi ENVIADO
+ok 64 - envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, o alvo trava mostrando o que foi ENVIADO
+  ---
+  duration_ms: 4.1987
+  type: 'test'
+  ...
+# Subtest: o 'Voltei' sem desfecho mostra a faixa no cartao da volta
+ok 65 - o 'Voltei' sem desfecho mostra a faixa no cartao da volta
+  ---
+  duration_ms: 2.0897
+  type: 'test'
+  ...
+# Subtest: a pilula do GPS e uma regiao so dela, em todos os estados
+ok 66 - a pilula do GPS e uma regiao so dela, em todos os estados
+  ---
+  duration_ms: 0.9266
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da lista de paradas e sem botao
+ok 67 - Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da lista de paradas e sem botao
+  ---
+  duration_ms: 4.1559
+  type: 'test'
+  ...
+1..67
+# tests 67
+# suites 0
+# pass 67
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3106.1792

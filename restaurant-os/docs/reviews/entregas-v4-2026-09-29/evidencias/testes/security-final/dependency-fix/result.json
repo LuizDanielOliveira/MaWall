@@ -1,0 +1,72 @@
+{
+  "completedAt": "2026-09-29T18:27:46.8266803Z",
+  "head": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+  "changesOwned": [
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml"
+  ],
+  "files": [
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "58c4a33b31e27fe42d34d0a550eaac0d235e78e98489c3b987f38a48503540f0"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd"
+    }
+  ],
+  "runtime": {
+    "node": "v22.23.3",
+    "undici": "6.28.1",
+    "openssl": "3.5.8",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "checks": [
+    {
+      "name": "frozen-install-final",
+      "command": "node22.23.3 pnpm11.26.0 install --frozen-lockfile --prefer-offline",
+      "exitCode": 0,
+      "startedAt": "2026-09-29T18:25:36.9264332Z",
+      "finishedAt": "2026-09-29T18:25:39.3127085Z"
+    },
+    {
+      "name": "dependency-audit-final",
+      "command": "node22.23.3 pnpm11.26.0 audit --json",
+      "exitCode": 0,
+      "startedAt": "2026-09-29T18:25:59.2216785Z",
+      "finishedAt": "2026-09-29T18:26:00.4706463Z"
+    },
+    {
+      "name": "api-build",
+      "command": "node22.23.3 pnpm11.26.0 --filter api build",
+      "exitCode": 0,
+      "startedAt": "2026-09-29T18:22:56.3843703Z",
+      "finishedAt": "2026-09-29T18:24:28.3770427Z"
+    },
+    {
+      "name": "api-consumers-tests",
+      "command": "node22.23.3 pnpm11.26.0 --filter api exec jest --config ./test/jest-unit.json --runInBand --runTestsByPath src/app.controller.spec.ts src/core-ai/providers/openai/openai-responses.adapter.spec.ts src/media/media.controller.spec.ts src/media/media.service.spec.ts src/media/media-storage.spec.ts src/media/media-content.spec.ts",
+      "exitCode": 0,
+      "startedAt": "2026-09-29T18:25:59.2188658Z",
+      "finishedAt": "2026-09-29T18:26:11.2995452Z"
+    },
+    {
+      "name": "api-runtime-preflight-test",
+      "command": "node22.23.3 pnpm11.26.0 --filter api exec jest --config ./test/jest-unit.json --runInBand --runTestsByPath src/config/homologation-deploy-preflight.spec.ts",
+      "exitCode": 0,
+      "startedAt": "2026-09-29T18:27:01.5651577Z",
+      "finishedAt": "2026-09-29T18:27:05.2462362Z"
+    },
+    {
+      "name": "watchdog-check",
+      "command": "node22.23.3 pnpm11.26.0 --filter @restaurant-os/external-watchdog check",
+      "exitCode": 0,
+      "startedAt": "2026-09-29T18:22:56.3756742Z",
+      "finishedAt": "2026-09-29T18:23:18.6218227Z"
+    }
+  ],
+  "allPassed": true,
+  "remainingMatchingValidationProcesses": [],
+  "limitation": "No new frontend performance measurements, full API integration rerun, deployment or merge performed by this agent"
+}

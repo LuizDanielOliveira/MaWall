@@ -1,0 +1,20 @@
+{
+  "jobs": [
+    {
+      "args": [
+        ".tmp/central-linux-v4.mjs",
+        "qualidade",
+        "central-v4-3d8f30f6-dist"
+      ],
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/linux-controlado-final/quality-job.json"
+    },
+    {
+      "args": [
+        ".tmp/central-linux-frames-v4.mjs",
+        "central-v4-3d8f30f6-dist"
+      ],
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/linux-controlado-final/frame-job.json"
+    }
+  ],
+  "method": "Order advanced to inspect frame budget before repeating long command matrix. Shared-host Docker Linux control, sequential quality without trace then fixed frame probe; no acceptance from diagnostic frame capture alone."
+}

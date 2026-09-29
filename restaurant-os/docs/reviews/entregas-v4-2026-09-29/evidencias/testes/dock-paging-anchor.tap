@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: anchored page remains stable after earlier removals and still reaches every trailing row
+ok 1 - anchored page remains stable after earlier removals and still reaches every trailing row
+  ---
+  duration_ms: 1130.7971
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4417.1473

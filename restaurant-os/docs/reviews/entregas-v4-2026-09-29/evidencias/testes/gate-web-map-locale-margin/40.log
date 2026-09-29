@@ -1,0 +1,30 @@
+[40/53] salao 3D no navegador (WebGL real, console e troca de tema)
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 5d ago)
+
+Done in 1.4s using pnpm v11.26.0
+vite v8.3.0 building client environment for production...
+transforming...
+✓ 2620 modules transformed.
+rendering chunks...
+computing gzip size...
+dist-studio/salon-studio.html                                                0.49 kB │ gzip:   0.33 kB
+dist-studio/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2       6.71 kB
+dist-studio/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2      9.32 kB
+dist-studio/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2       18.94 kB
+dist-studio/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2      19.58 kB
+dist-studio/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2           22.28 kB
+dist-studio/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2          34.70 kB
+dist-studio/assets/salon-studio-CK3PK03g.css                                62.98 kB │ gzip:  14.81 kB
+dist-studio/assets/salon-studio-DXraCVmB.js                              2,780.65 kB │ gzip: 845.59 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 998ms
+Salao 3D no console: 1 mensagens (1 antes da troca de tema).
+  console.warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+Renderizador: webgl; marca da folha na folha do showroom: "" -> "".
+PASS salao 3D: WebGL ativo, console sem laço de sombra, contexto preservado na troca de tema, resolucao cai ao arrastar e volta ao soltar.

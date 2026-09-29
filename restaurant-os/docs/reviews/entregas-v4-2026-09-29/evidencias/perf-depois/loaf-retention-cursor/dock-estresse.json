@@ -1,0 +1,1108 @@
+{
+  "bench": "delivery-dock",
+  "version": 1,
+  "profile": "estresse",
+  "seed": 1,
+  "snapshotNow": "2026-09-29T13:57:57.644Z",
+  "snapshot": {
+    "deliveries": 1000,
+    "couriers": 200,
+    "runs": 318,
+    "legacyRuns": 63,
+    "byStatus": {
+      "DELIVERED": 546,
+      "DISPATCHED": 224,
+      "PENDING": 150,
+      "ASSIGNED": 80
+    },
+    "byPhase": {
+      "AT_STORE": 158,
+      "RETURNING": 34,
+      "ON_ROUTE": 126
+    },
+    "onRoad": 770,
+    "returned": 0,
+    "unsettledDelivered": 312,
+    "freshPositions": 100,
+    "vertices": 269560,
+    "bytes": 8361583
+  },
+  "settings": {
+    "runs": 1,
+    "warmup": 0,
+    "idleMs": 10000,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "headless": true,
+    "gpu": "hardware",
+    "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-v4-retention-dist",
+    "route": "/app/delivery",
+    "mapDiag": "on"
+  },
+  "environment": {
+    "capturedAt": "2026-09-29T13:57:55.051Z",
+    "gitSha": "033b90db5339b1075b65c54fa58e30bd5f61bb11",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384,
+    "gpu": {
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 8711,
+          "subSysId": 664342653,
+          "revision": 161,
+          "vendorString": "",
+          "deviceString": "NVIDIA GeForce RTX 3070 Ti",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "32.0.16.1692"
+        },
+        {
+          "vendorId": 5140,
+          "deviceId": 140,
+          "subSysId": 0,
+          "revision": 0,
+          "vendorString": "",
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVendor": "",
+          "driverVersion": "10.0.26100.9278"
+        }
+      ],
+      "auxiliary": {
+        "amdSwitchable": false,
+        "bgra8OverlaySupport": "SOFTWARE",
+        "canSupportThreadedTextureMailbox": false,
+        "directComposition": true,
+        "directMLFeatureLevel": "Not supported",
+        "directRenderingVersion": "",
+        "displayType": "ANGLE_D3D11",
+        "dx12FeatureLevel": "Not supported",
+        "glExtensions": "GL_AMD_performance_monitor GL_ANGLE_base_vertex_base_instance_shader_builtin GL_ANGLE_blob_cache GL_ANGLE_client_arrays GL_ANGLE_clip_cull_distance GL_ANGLE_copy_texture_3d GL_ANGLE_depth_texture GL_ANGLE_framebuffer_blit GL_ANGLE_framebuffer_multisample GL_ANGLE_get_serialized_context_string GL_ANGLE_get_tex_level_parameter GL_ANGLE_instanced_arrays GL_ANGLE_memory_size GL_ANGLE_multiview_multisample GL_ANGLE_pack_reverse_row_order GL_ANGLE_polygon_mode GL_ANGLE_program_binary_readiness_query GL_ANGLE_program_cache_control GL_ANGLE_provoking_vertex GL_ANGLE_renderability_validation GL_ANGLE_request_extension GL_ANGLE_robust_client_memory GL_ANGLE_shader_pixel_local_storage GL_ANGLE_shader_pixel_local_storage_coherent GL_ANGLE_stencil_texturing GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ANGLE_texture_multisample GL_ANGLE_texture_usage GL_ANGLE_translated_shader_source GL_APPLE_clip_distance GL_ARM_rgba8 GL_CHROMIUM_bind_generates_resource GL_CHROMIUM_bind_uniform_location GL_CHROMIUM_copy_compressed_texture GL_CHROMIUM_copy_texture GL_CHROMIUM_lose_context GL_EXT_EGL_image_external_wrap_modes GL_EXT_base_instance GL_EXT_blend_func_extended GL_EXT_blend_minmax GL_EXT_clip_control GL_EXT_clip_cull_distance GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_conservative_depth GL_EXT_debug_label GL_EXT_debug_marker GL_EXT_depth_clamp GL_EXT_discard_framebuffer GL_EXT_disjoint_timer_query GL_EXT_draw_buffers GL_EXT_draw_buffers_indexed GL_EXT_draw_elements_base_vertex GL_EXT_float_blend GL_EXT_frag_depth GL_EXT_instanced_arrays GL_EXT_map_buffer_range GL_EXT_occlusion_query_boolean GL_EXT_polygon_offset_clamp GL_EXT_read_format_bgra GL_EXT_render_snorm GL_EXT_robustness GL_EXT_sRGB GL_EXT_shader_texture_lod GL_EXT_texture_border_clamp GL_EXT_texture_compression_bptc GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_compression_s3tc_srgb GL_EXT_texture_filter_anisotropic GL_EXT_texture_format_BGRA8888 GL_EXT_texture_mirror_clamp_to_edge GL_EXT_texture_norm16 GL_EXT_texture_rg GL_EXT_texture_storage GL_EXT_texture_type_2_10_10_10_REV GL_EXT_unpack_subimage GL_KHR_debug GL_KHR_parallel_shader_compile GL_KHR_robustness GL_NV_EGL_stream_consumer_external GL_NV_fence GL_NV_framebuffer_blit GL_NV_pack_subimage GL_NV_pixel_buffer_object GL_NV_shader_noperspective_interpolation GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_EGL_image_external_essl3 GL_OES_depth24 GL_OES_depth32 GL_OES_draw_buffers_indexed GL_OES_draw_elements_base_vertex GL_OES_element_index_uint GL_OES_fbo_render_mipmap GL_OES_get_program_binary GL_OES_mapbuffer GL_OES_packed_depth_stencil GL_OES_required_internalformat GL_OES_rgb8_rgba8 GL_OES_sample_variables GL_OES_shader_multisample_interpolation GL_OES_standard_derivatives GL_OES_surfaceless_context GL_OES_texture_border_clamp GL_OES_texture_float GL_OES_texture_float_linear GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_texture_npot GL_OES_texture_stencil8 GL_OES_texture_storage_multisample_2d_array GL_OES_vertex_array_object GL_OVR_multiview GL_OVR_multiview2 ",
+        "glImplementationParts": "(gl=egl-angle,angle=d3d11)",
+        "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002207) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692)",
+        "glResetNotificationStrategy": 33362,
+        "glVendor": "Google Inc. (NVIDIA)",
+        "glVersion": "OpenGL ES 3.0 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "glWsExtensions": "EGL_EXT_create_context_robustness EGL_ANGLE_d3d_share_handle_client_buffer EGL_ANGLE_d3d_texture_client_buffer EGL_ANGLE_surface_d3d_texture_2d_share_handle EGL_ANGLE_query_surface_pointer EGL_ANGLE_window_fixed_size EGL_ANGLE_keyed_mutex EGL_ANGLE_surface_orientation EGL_ANGLE_direct_composition EGL_NV_post_sub_buffer EGL_KHR_create_context EGL_KHR_image EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_gl_renderbuffer_image EGL_KHR_get_all_proc_addresses EGL_KHR_stream EGL_KHR_stream_consumer_gltexture EGL_NV_stream_consumer_gltexture_yuv EGL_ANGLE_stream_producer_d3d_texture EGL_ANGLE_create_context_webgl_compatibility EGL_CHROMIUM_create_context_bind_generates_resource EGL_CHROMIUM_sync_control EGL_EXT_pixel_format_float EGL_KHR_surfaceless_context EGL_ANGLE_display_texture_share_group EGL_ANGLE_display_semaphore_share_group EGL_ANGLE_create_context_client_arrays EGL_ANGLE_program_cache_control EGL_ANGLE_robust_resource_initialization EGL_ANGLE_create_context_extensions_enabled EGL_ANDROID_blob_cache EGL_ANDROID_recordable EGL_ANGLE_image_d3d11_texture EGL_ANGLE_create_context_backwards_compatible EGL_KHR_no_config_context EGL_KHR_create_context_no_error EGL_KHR_reusable_sync EGL_ANGLE_memory_usage_report ",
+        "glWsVendor": "Google Inc. (NVIDIA)",
+        "glWsVersion": "1.5 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "inProcessGpu": false,
+        "initializationTime": 0.478941,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "maxMsaaSamples": "8",
+        "nv12OverlaySupport": "SOFTWARE",
+        "optimus": false,
+        "p010OverlaySupport": "SOFTWARE",
+        "passthroughCmdDecoder": true,
+        "pixelShaderVersion": "5.0",
+        "processCrashCount": 0,
+        "rgb10a2OverlaySupport": "SOFTWARE",
+        "sandboxed": false,
+        "skiaBackendType": "GaneshGL",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsOverlays": true,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "vertexShaderVersion": "5.0",
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported",
+        "yuy2OverlaySupport": "SOFTWARE"
+      },
+      "features": {
+        "2d_canvas": "enabled",
+        "direct_rendering_display_compositor": "disabled_off_ok",
+        "gpu_compositing": "enabled",
+        "multiple_raster_threads": "enabled_on",
+        "opengl": "enabled_on",
+        "rasterization": "enabled",
+        "raw_draw": "disabled_off_ok",
+        "skia_graphite": "disabled_off",
+        "trees_in_viz": "disabled_off",
+        "video_decode": "enabled",
+        "video_encode": "enabled",
+        "webgl": "enabled",
+        "webgpu": "enabled",
+        "webnn": "disabled_off"
+      },
+      "workarounds": [
+        "disable_d3d11_vp9_ksvc_decoding",
+        "enable_webgl_timer_query_extensions",
+        "exit_on_context_lost",
+        "unpack_overlapping_rows_separately_unpack_buffer",
+        "disabled_extension_GL_KHR_blend_equation_advanced",
+        "disabled_extension_GL_KHR_blend_equation_advanced_coherent"
+      ]
+    },
+    "chromium": "Chrome/154.0.8037.58",
+    "chromiumExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "distMtime": "2026-09-29T13:22:55.009Z"
+  },
+  "mapMode": "leaflet (fixture sem token Mapbox; tiles dependem da rede do ambiente)",
+  "aggregate": {
+    "runs": 1,
+    "readiness": {
+      "dockReadyMs": {
+        "median": 1046.0999999642372,
+        "max": 1046.0999999642372,
+        "n": 1
+      },
+      "dockCardsMs": {
+        "median": 1046.0999999642372,
+        "max": 1046.0999999642372,
+        "n": 1
+      },
+      "leafletReadyMs": {
+        "median": 1572.199999988079,
+        "max": 1572.199999988079,
+        "n": 1
+      },
+      "runCardsFromClickMs": {
+        "median": 357.9000000357628,
+        "max": 357.9000000357628,
+        "n": 1
+      },
+      "loadEventEndMs": {
+        "median": 386,
+        "max": 386,
+        "n": 1
+      }
+    },
+    "idle": {
+      "longtaskCount": {
+        "median": 0,
+        "max": 0,
+        "n": 1
+      },
+      "longtaskMaxMs": {
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "longtaskTotalMs": {
+        "median": 0,
+        "max": 0,
+        "n": 1
+      },
+      "rafP50": {
+        "median": 6.599999999999454,
+        "max": 6.599999999999454,
+        "n": 1
+      },
+      "rafP95": {
+        "median": 7.100000000000364,
+        "max": 7.100000000000364,
+        "n": 1
+      },
+      "rafMax": {
+        "median": 20,
+        "max": 20,
+        "n": 1
+      },
+      "frames": {
+        "median": 1476,
+        "max": 1476,
+        "n": 1
+      },
+      "durationMs": {
+        "median": 10008.800000011921,
+        "max": 10008.800000011921,
+        "n": 1
+      },
+      "layouts": {
+        "median": 9,
+        "max": 9,
+        "n": 1
+      },
+      "styleRecalcs": {
+        "median": 1478,
+        "max": 1478,
+        "n": 1
+      },
+      "layoutMs": {
+        "median": 18.633999999999983,
+        "max": 18.633999999999983,
+        "n": 1
+      },
+      "styleMs": {
+        "median": 773.1750000000002,
+        "max": 773.1750000000002,
+        "n": 1
+      },
+      "scriptMs": {
+        "median": 191.62200000000007,
+        "max": 191.62200000000007,
+        "n": 1
+      },
+      "busyMs": {
+        "median": 2558.494,
+        "max": 2558.494,
+        "n": 1
+      },
+      "ownPerFrameMs": {
+        "median": 0.6662811653116533,
+        "max": 0.6662811653116533,
+        "n": 1
+      },
+      "fullQualityMs": {
+        "median": 10008.800000011921,
+        "max": 10008.800000011921,
+        "n": 1
+      }
+    },
+    "gestures": {
+      "longtaskCount": {
+        "median": 3,
+        "max": 3,
+        "n": 1
+      },
+      "longtaskMaxMs": {
+        "median": 126,
+        "max": 126,
+        "n": 1
+      },
+      "longtaskTotalMs": {
+        "median": 302,
+        "max": 302,
+        "n": 1
+      },
+      "rafP50": {
+        "median": 6.899999999997817,
+        "max": 6.899999999997817,
+        "n": 1
+      },
+      "rafP95": {
+        "median": 33.599999999998545,
+        "max": 33.599999999998545,
+        "n": 1
+      },
+      "rafMax": {
+        "median": 183.29999999999927,
+        "max": 183.29999999999927,
+        "n": 1
+      },
+      "frames": {
+        "median": 645,
+        "max": 645,
+        "n": 1
+      },
+      "durationMs": {
+        "median": 7720.399999976158,
+        "max": 7720.399999976158,
+        "n": 1
+      },
+      "layouts": {
+        "median": 108,
+        "max": 108,
+        "n": 1
+      },
+      "styleRecalcs": {
+        "median": 724,
+        "max": 724,
+        "n": 1
+      },
+      "layoutMs": {
+        "median": 150.101,
+        "max": 150.101,
+        "n": 1
+      },
+      "styleMs": {
+        "median": 635.4289999999997,
+        "max": 635.4289999999997,
+        "n": 1
+      },
+      "scriptMs": {
+        "median": 535.5049999999999,
+        "max": 535.5049999999999,
+        "n": 1
+      },
+      "busyMs": {
+        "median": 3669.9819999999995,
+        "max": 3669.9819999999995,
+        "n": 1
+      },
+      "ownPerFrameMs": {
+        "median": 2.0481162790697667,
+        "max": 2.0481162790697667,
+        "n": 1
+      },
+      "fullQualityMs": {
+        "median": 7720.399999976158,
+        "max": 7720.399999976158,
+        "n": 1
+      }
+    },
+    "gesturesByPhase": [
+      {
+        "phase": "rolar",
+        "count": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "over50": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "over100": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "maxMs": {
+          "median": null,
+          "max": null,
+          "n": 0
+        },
+        "totalMs": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        }
+      },
+      {
+        "phase": "selecionar",
+        "count": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "over50": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "over100": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "maxMs": {
+          "median": null,
+          "max": null,
+          "n": 0
+        },
+        "totalMs": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        }
+      },
+      {
+        "phase": "digitar",
+        "count": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "over50": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "over100": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        },
+        "maxMs": {
+          "median": null,
+          "max": null,
+          "n": 0
+        },
+        "totalMs": {
+          "median": 0,
+          "max": 0,
+          "n": 1
+        }
+      },
+      {
+        "phase": "mapa",
+        "count": {
+          "median": 3,
+          "max": 3,
+          "n": 1
+        },
+        "over50": {
+          "median": 3,
+          "max": 3,
+          "n": 1
+        },
+        "over100": {
+          "median": 2,
+          "max": 2,
+          "n": 1
+        },
+        "maxMs": {
+          "median": 126,
+          "max": 126,
+          "n": 1
+        },
+        "totalMs": {
+          "median": 302,
+          "max": 302,
+          "n": 1
+        }
+      }
+    ],
+    "keyPaint": {
+      "n": 8,
+      "min": 15.599999964237213,
+      "p50": 21.399999976158142,
+      "p95": 61.12000000476835,
+      "max": 74.69999998807907,
+      "mean": 29.63749999552965
+    },
+    "heap": {
+      "beforeBytes": {
+        "median": 91830624,
+        "max": 91830624,
+        "n": 1
+      },
+      "afterBytes": {
+        "median": 91650452,
+        "max": 91650452,
+        "n": 1
+      },
+      "deltaBytes": {
+        "median": -180172,
+        "max": -180172,
+        "n": 1
+      },
+      "mechanism": "tabs"
+    },
+    "counts": {
+      "leafletContainers": {
+        "median": 1,
+        "max": 1,
+        "n": 1
+      },
+      "mapboxCanvases": {
+        "median": 0,
+        "max": 0,
+        "n": 1
+      },
+      "runCards": {
+        "median": 25,
+        "max": 25,
+        "n": 1
+      },
+      "rows": {
+        "median": 25,
+        "max": 25,
+        "n": 1
+      },
+      "leafletMarkers": {
+        "median": 191,
+        "max": 191,
+        "n": 1
+      },
+      "vehicleMarkers": {
+        "median": 178,
+        "max": 178,
+        "n": 1
+      },
+      "domNodes": {
+        "median": 7377,
+        "max": 7377,
+        "n": 1
+      }
+    },
+    "runtimeErrors": 0,
+    "requestsOutsideAllowlist": [],
+    "mapDiagAvailable": true
+  },
+  "runs": [
+    {
+      "index": 1,
+      "warmup": false,
+      "finalUrl": "http://127.0.0.1:61453/app/delivery",
+      "wallClockMs": 26081,
+      "readiness": {
+        "pageMs": 874.8999999761581,
+        "dockReadyMs": 1046.0999999642372,
+        "dockEmptyMs": null,
+        "dockCardsMs": 1046.0999999642372,
+        "dockCardsCount": 25,
+        "leafletReadyMs": 1572.199999988079,
+        "runCardsFromClickMs": 357.9000000357628,
+        "runCardsCount": 25,
+        "navigation": {
+          "domContentLoadedMs": 385.5999999642372,
+          "loadEventEndMs": 386,
+          "documentTransferBytes": 8158,
+          "resourceCount": 250,
+          "resourceTransferBytes": 638803
+        }
+      },
+      "idle": {
+        "durationMs": 10008.800000011921,
+        "longtasks": {
+          "count": 0,
+          "maxMs": null,
+          "totalMs": 0
+        },
+        "mapQuality": {
+          "atStart": "full",
+          "atEnd": "full",
+          "fullMs": 10008.800000011921
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 1476,
+          "p50": 6.599999999999454,
+          "p95": 7.100000000000364,
+          "max": 20
+        },
+        "mainThread": {
+          "layouts": 9,
+          "styleRecalcs": 1478,
+          "layoutMs": 18.633999999999983,
+          "styleMs": 773.1750000000002,
+          "scriptMs": 191.62200000000007,
+          "busyMs": 2558.494,
+          "ownPerFrameMs": 0.6662811653116533
+        }
+      },
+      "gestures": {
+        "durationMs": 7720.399999976158,
+        "longtasks": {
+          "count": 3,
+          "maxMs": 126,
+          "totalMs": 302
+        },
+        "longtasksByPhase": [
+          {
+            "phase": "rolar",
+            "count": 0,
+            "maxMs": null,
+            "totalMs": 0,
+            "over50": 0,
+            "over100": 0,
+            "samples": []
+          },
+          {
+            "phase": "selecionar",
+            "count": 0,
+            "maxMs": null,
+            "totalMs": 0,
+            "over50": 0,
+            "over100": 0,
+            "samples": []
+          },
+          {
+            "phase": "digitar",
+            "count": 0,
+            "maxMs": null,
+            "totalMs": 0,
+            "over50": 0,
+            "over100": 0,
+            "samples": []
+          },
+          {
+            "phase": "mapa",
+            "count": 3,
+            "maxMs": 126,
+            "totalMs": 302,
+            "over50": 3,
+            "over100": 2,
+            "samples": [
+              105,
+              71,
+              126
+            ]
+          }
+        ],
+        "mapQuality": {
+          "atStart": "full",
+          "atEnd": "full",
+          "fullMs": 7720.399999976158
+        },
+        "longtaskError": null,
+        "raf": {
+          "frames": 645,
+          "p50": 6.899999999997817,
+          "p95": 33.599999999998545,
+          "max": 183.29999999999927
+        },
+        "mainThread": {
+          "layouts": 108,
+          "styleRecalcs": 724,
+          "layoutMs": 150.101,
+          "styleMs": 635.4289999999997,
+          "scriptMs": 535.5049999999999,
+          "busyMs": 3669.9819999999995,
+          "ownPerFrameMs": 2.0481162790697667
+        },
+        "log": {
+          "scroll": {
+            "done": true
+          },
+          "select": {
+            "requested": 5,
+            "available": 5,
+            "clicked": 5
+          },
+          "type": {
+            "done": true,
+            "typed": 8
+          },
+          "map": {
+            "done": true
+          }
+        }
+      },
+      "keyPaint": {
+        "samples": [
+          74.69999998807907,
+          24.899999976158142,
+          15.599999964237213,
+          35.90000003576279,
+          17.899999976158142,
+          17.80000001192093,
+          17.599999964237213,
+          32.700000047683716
+        ],
+        "n": 8,
+        "min": 15.599999964237213,
+        "p50": 21.399999976158142,
+        "p95": 61.12000000476835,
+        "max": 74.69999998807907,
+        "mean": 29.63749999552965
+      },
+      "heap": {
+        "mechanism": "tabs",
+        "empty": false,
+        "cycles": 3,
+        "beforeBytes": 91830624,
+        "afterBytes": 91650452,
+        "deltaBytes": -180172
+      },
+      "counts": {
+        "leafletContainers": 1,
+        "mapboxCanvases": 0,
+        "runCards": 25,
+        "rows": 25,
+        "leafletMarkers": 191,
+        "vehicleMarkers": 178,
+        "domNodes": 7377
+      },
+      "loafProbe": {
+        "supported": true,
+        "overflow": 0,
+        "windows": {
+          "idle": {
+            "startedAt": 3886.199999988079,
+            "entries": [],
+            "endedAt": 13916.099999964237
+          },
+          "gestures": {
+            "startedAt": 13916.099999964237,
+            "entries": [
+              {
+                "startTime": 17244.69999998808,
+                "duration": 61.80000001192093,
+                "blockingDuration": 0.5,
+                "renderStart": 17302.399999976158,
+                "styleAndLayoutStart": 17305.5,
+                "firstUIEventTimestamp": 17246.30000001192,
+                "paintTime": 17306.5,
+                "presentationTime": 17336,
+                "scripts": [
+                  {
+                    "startTime": 17246.69999998808,
+                    "duration": 34.10000002384186,
+                    "executionStart": 17246.69999998808,
+                    "forcedStyleAndLayoutDuration": 4.8,
+                    "pauseDuration": 0,
+                    "invoker": "#document.onkeydown",
+                    "invokerType": "event-listener",
+                    "sourceURL": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=MLGpka6qqTQdouXhzLe_U2WYJ5pkFFkHjHA-rzscD4DUO-yNJVUyGZtAI3wRZ6nCwmZ92O3heU1ANDCxxThkyA",
+                    "sourceFunctionName": "",
+                    "sourceCharPosition": -1,
+                    "windowAttribution": "self",
+                    "sourceClass": "external"
+                  }
+                ]
+              },
+              {
+                "startTime": 18663.30000001192,
+                "duration": 99.5,
+                "blockingDuration": 0,
+                "renderStart": 18761.5,
+                "styleAndLayoutStart": 18761.80000001192,
+                "firstUIEventTimestamp": 18683.599999964237,
+                "paintTime": 18762.80000001192,
+                "presentationTime": 18884,
+                "scripts": []
+              },
+              {
+                "startTime": 18790.399999976158,
+                "duration": 87.19999998807907,
+                "blockingDuration": 0,
+                "renderStart": 18876.399999976158,
+                "styleAndLayoutStart": 18876.80000001192,
+                "firstUIEventTimestamp": 18793,
+                "paintTime": 18877.599999964237,
+                "presentationTime": 18968,
+                "scripts": []
+              },
+              {
+                "startTime": 18903.599999964237,
+                "duration": 60.40000003576279,
+                "blockingDuration": 0,
+                "renderStart": 18963.19999998808,
+                "styleAndLayoutStart": 18963.399999976158,
+                "firstUIEventTimestamp": 18918.399999976158,
+                "paintTime": 18964,
+                "presentationTime": 19048,
+                "scripts": []
+              },
+              {
+                "startTime": 18990,
+                "duration": 60.30000001192093,
+                "blockingDuration": 0,
+                "renderStart": 19049.599999964237,
+                "styleAndLayoutStart": 19049.80000001192,
+                "firstUIEventTimestamp": 18996.30000001192,
+                "paintTime": 19050.30000001192,
+                "presentationTime": 19136,
+                "scripts": [
+                  {
+                    "startTime": 19043,
+                    "duration": 5.099999964237213,
+                    "executionStart": 19043,
+                    "forcedStyleAndLayoutDuration": 0,
+                    "pauseDuration": 0,
+                    "invoker": "TimerHandler:setInterval",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/live-clock-DkfJCo9a.js",
+                    "sourceFunctionName": "o",
+                    "sourceCharPosition": 371,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  }
+                ]
+              },
+              {
+                "startTime": 19076,
+                "duration": 60,
+                "blockingDuration": 0,
+                "renderStart": 19135.099999964237,
+                "styleAndLayoutStart": 19135.30000001192,
+                "firstUIEventTimestamp": 19090.5,
+                "paintTime": 19136,
+                "presentationTime": 19220,
+                "scripts": []
+              },
+              {
+                "startTime": 19156.399999976158,
+                "duration": 59.19999998807907,
+                "blockingDuration": 0,
+                "renderStart": 19215.19999998808,
+                "styleAndLayoutStart": 19215.30000001192,
+                "firstUIEventTimestamp": 19167.69999998808,
+                "paintTime": 19215.599999964237,
+                "presentationTime": 19296,
+                "scripts": []
+              },
+              {
+                "startTime": 19236.099999964237,
+                "duration": 58.90000003576279,
+                "blockingDuration": 0,
+                "renderStart": 19294.099999964237,
+                "styleAndLayoutStart": 19294.399999976158,
+                "firstUIEventTimestamp": 19261.5,
+                "paintTime": 19295,
+                "presentationTime": 19388,
+                "scripts": []
+              },
+              {
+                "startTime": 19317.80000001192,
+                "duration": 71.79999995231628,
+                "blockingDuration": 0,
+                "renderStart": 19388.899999976158,
+                "styleAndLayoutStart": 19389.099999964237,
+                "firstUIEventTimestamp": 19339.69999998808,
+                "paintTime": 19389.599999964237,
+                "presentationTime": 19476,
+                "scripts": []
+              },
+              {
+                "startTime": 19409.19999998808,
+                "duration": 61.19999998807907,
+                "blockingDuration": 0,
+                "renderStart": 19469.80000001192,
+                "styleAndLayoutStart": 19469.899999976158,
+                "firstUIEventTimestamp": 19433.099999964237,
+                "paintTime": 19470.399999976158,
+                "presentationTime": 19556,
+                "scripts": []
+              },
+              {
+                "startTime": 19490.599999964237,
+                "duration": 65.80000001192093,
+                "blockingDuration": 0,
+                "renderStart": 19555.399999976158,
+                "styleAndLayoutStart": 19555.69999998808,
+                "firstUIEventTimestamp": 19512.80000001192,
+                "paintTime": 19556.399999976158,
+                "presentationTime": 19648,
+                "scripts": []
+              },
+              {
+                "startTime": 19582.899999976158,
+                "duration": 65.60000002384186,
+                "blockingDuration": 0,
+                "renderStart": 19648,
+                "styleAndLayoutStart": 19648.099999964237,
+                "firstUIEventTimestamp": 19591.69999998808,
+                "paintTime": 19648.5,
+                "presentationTime": 19760,
+                "scripts": []
+              },
+              {
+                "startTime": 19685.5,
+                "duration": 76,
+                "blockingDuration": 0,
+                "renderStart": 19755,
+                "styleAndLayoutStart": 19761.19999998808,
+                "firstUIEventTimestamp": 19685.399999976158,
+                "paintTime": 19761.5,
+                "presentationTime": 19828,
+                "scripts": [
+                  {
+                    "startTime": 19686.5,
+                    "duration": 35.69999998807907,
+                    "executionStart": 19686.5,
+                    "forcedStyleAndLayoutDuration": 22.7,
+                    "pauseDuration": 0,
+                    "invoker": "#document.onmouseup",
+                    "invokerType": "event-listener",
+                    "sourceURL": "http://127.0.0.1:61453/assets/LeafletDeliveryMap-D30cjdCO.js",
+                    "sourceFunctionName": "a",
+                    "sourceCharPosition": 24674,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  }
+                ]
+              },
+              {
+                "startTime": 20277.69999998808,
+                "duration": 65.10000002384186,
+                "blockingDuration": 4.6,
+                "renderStart": 20326.899999976158,
+                "styleAndLayoutStart": 20338.5,
+                "firstUIEventTimestamp": 20326.899999976158,
+                "paintTime": 20342.80000001192,
+                "presentationTime": 20568,
+                "scripts": [
+                  {
+                    "startTime": 20277.80000001192,
+                    "duration": 38.59999996423721,
+                    "executionStart": 20277.80000001192,
+                    "forcedStyleAndLayoutDuration": 10.4,
+                    "pauseDuration": 0,
+                    "invoker": "TimerHandler:setTimeout",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/LeafletDeliveryMap-D30cjdCO.js",
+                    "sourceFunctionName": "_onZoomTransitionEnd",
+                    "sourceCharPosition": 48435,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  }
+                ]
+              },
+              {
+                "startTime": 20593.899999976158,
+                "duration": 58.30000001192093,
+                "blockingDuration": 0,
+                "renderStart": 20624.30000001192,
+                "styleAndLayoutStart": 20650.099999964237,
+                "firstUIEventTimestamp": 0,
+                "paintTime": 20652.19999998808,
+                "presentationTime": 20720,
+                "scripts": [
+                  {
+                    "startTime": 20626.599999964237,
+                    "duration": 23.400000035762787,
+                    "executionStart": 20626.599999964237,
+                    "forcedStyleAndLayoutDuration": 18.7,
+                    "pauseDuration": 0,
+                    "invoker": "FrameRequestCallback",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/LeafletDeliveryMap-D30cjdCO.js",
+                    "sourceFunctionName": "",
+                    "sourceCharPosition": 47948,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  }
+                ]
+              },
+              {
+                "startTime": 20675.80000001192,
+                "duration": 57.5,
+                "blockingDuration": 0,
+                "renderStart": 20725.099999964237,
+                "styleAndLayoutStart": 20728.19999998808,
+                "firstUIEventTimestamp": 0,
+                "paintTime": 20733.30000001192,
+                "presentationTime": 20784,
+                "scripts": []
+              },
+              {
+                "startTime": 20954.5,
+                "duration": 117.19999998807907,
+                "blockingDuration": 60.4,
+                "renderStart": 21066.30000001192,
+                "styleAndLayoutStart": 21069.69999998808,
+                "firstUIEventTimestamp": 0,
+                "paintTime": 21071.69999998808,
+                "presentationTime": 21108,
+                "scripts": []
+              },
+              {
+                "startTime": 21078.5,
+                "duration": 87.39999997615814,
+                "blockingDuration": 2.6,
+                "renderStart": 21145.599999964237,
+                "styleAndLayoutStart": 21163.69999998808,
+                "firstUIEventTimestamp": 0,
+                "paintTime": 21165.899999976158,
+                "presentationTime": 21228,
+                "scripts": [
+                  {
+                    "startTime": 21081.69999998808,
+                    "duration": 32.30000001192093,
+                    "executionStart": 21081.69999998808,
+                    "forcedStyleAndLayoutDuration": 0,
+                    "pauseDuration": 0,
+                    "invoker": "TimerHandler:setInterval",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/web-C_sLfAjI.js",
+                    "sourceFunctionName": "",
+                    "sourceCharPosition": 18469,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  },
+                  {
+                    "startTime": 21114.80000001192,
+                    "duration": 28.5,
+                    "executionStart": 21114.80000001192,
+                    "forcedStyleAndLayoutDuration": 0,
+                    "pauseDuration": 0,
+                    "invoker": "TimerHandler:setInterval",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/live-clock-DkfJCo9a.js",
+                    "sourceFunctionName": "o",
+                    "sourceCharPosition": 371,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  },
+                  {
+                    "startTime": 21151.5,
+                    "duration": 11.300000011920929,
+                    "executionStart": 21151.5,
+                    "forcedStyleAndLayoutDuration": 8,
+                    "pauseDuration": 0,
+                    "invoker": "FrameRequestCallback",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/LeafletDeliveryMap-D30cjdCO.js",
+                    "sourceFunctionName": "",
+                    "sourceCharPosition": 47948,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  }
+                ]
+              },
+              {
+                "startTime": 21173.30000001192,
+                "duration": 93.79999995231628,
+                "blockingDuration": 32.9,
+                "renderStart": 21256.099999964237,
+                "styleAndLayoutStart": 21265.30000001192,
+                "firstUIEventTimestamp": 0,
+                "paintTime": 21267.099999964237,
+                "presentationTime": 21308,
+                "scripts": [
+                  {
+                    "startTime": 21173.5,
+                    "duration": 6.599999964237213,
+                    "executionStart": 21173.5,
+                    "forcedStyleAndLayoutDuration": 0,
+                    "pauseDuration": 0,
+                    "invoker": "TimerHandler:setTimeout",
+                    "invokerType": "user-callback",
+                    "sourceURL": "http://127.0.0.1:61453/assets/removable-BRUhVLD8.js",
+                    "sourceFunctionName": "",
+                    "sourceCharPosition": 5225,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  },
+                  {
+                    "startTime": 21183.30000001192,
+                    "duration": 70.59999996423721,
+                    "executionStart": 21183.30000001192,
+                    "forcedStyleAndLayoutDuration": 0,
+                    "pauseDuration": 0,
+                    "invoker": "Response.text.then",
+                    "invokerType": "resolve-promise",
+                    "sourceURL": "http://127.0.0.1:61453/assets/api-error-CnHJ1e7D.js",
+                    "sourceFunctionName": "",
+                    "sourceCharPosition": 874,
+                    "windowAttribution": "self",
+                    "sourceClass": "app-or-sdk"
+                  }
+                ]
+              }
+            ],
+            "endedAt": 21661.099999964237
+          }
+        },
+        "method": "Long Animation Frame attribution collected alongside the exact gesture window. Own app and bundled SDK share the local asset class; cross-origin privacy restrictions may omit scripts. Durations remain unmodified, including host/instrumentation overhead. Not a paint/INP substitute."
+      },
+      "mapDiag": {
+        "mapCreated": 1,
+        "mapDestroyed": 0,
+        "loopsAlive": 1,
+        "listeners": 2,
+        "setDataCalls": 640,
+        "sourceGeometryRebuilds": 800,
+        "markersRich": 12,
+        "markersLight": 988,
+        "reconciles": 1,
+        "resizes": 2,
+        "uncoveredStops": 0,
+        "lastQuality": "full",
+        "events": [
+          "quality:full:initial",
+          "pins:reconcile:rich=12",
+          "pins:moveend:rich=12",
+          "pins:selection:rich=12",
+          "pins:selection:rich=12",
+          "pins:selection:rich=12",
+          "pins:selection:rich=12",
+          "pins:selection:rich=12",
+          "pins:selection:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12",
+          "pins:moveend:rich=12"
+        ]
+      },
+      "runtimeErrors": [],
+      "requestsOutsideAllowlist": [],
+      "requestCount": 22
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "supervisorPid": 50876,
+  "startedAt": "2026-09-29T11:46:59.134Z",
+  "timezone": "UTC",
+  "resolvedTimezone": "UTC",
+  "command": "node .tmp/run-gate-remaining.mjs --database-only --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-utc-rerun-52-53",
+  "status": "failed",
+  "runnerPid": 53268,
+  "lastHeartbeat": "2026-09-29T12:02:00.514Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T12:02:05.302Z"
+}

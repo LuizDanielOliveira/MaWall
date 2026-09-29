@@ -1,0 +1,10 @@
+{
+  "args": [
+    ".tmp/run-frame-overhead-control.mjs",
+    "central-v4-3935f6a9-dist"
+  ],
+  "out": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/linux-3935f6a9/triage-supervision",
+  "phase": "Final 3935 frame-only versus complete trace control, one warm-up plus one measured each",
+  "concurrency": "Exclusive shared Windows/Docker host after root gate/QA cleanup. No tests/builds/other browsers/soaks. Normal host processes remain, no costs discounted.",
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3935f6a9-dist/artifact.json"
+}

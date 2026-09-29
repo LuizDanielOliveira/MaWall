@@ -1,0 +1,2394 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "superficies",
+  "startedAt": "2026-09-29T18:04:40.667Z",
+  "finishedAt": "2026-09-29T18:04:50.940Z",
+  "settings": {
+    "runs": 1,
+    "warmup": 1,
+    "seed": 7,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "soakProfile": "operacao",
+    "heapEvery": 5,
+    "heapDumpDir": null,
+    "idleMs": 10000,
+    "latencies": [
+      0
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "gpu": "hardware",
+    "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-v4-3935f6a9-dist",
+    "trace": null,
+    "commandQuality": null,
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-29T18:04:37.316Z",
+    "gitSha": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384,
+    "gpu": {
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 8711,
+          "subSysId": 664342653,
+          "revision": 161,
+          "vendorString": "",
+          "deviceString": "NVIDIA GeForce RTX 3070 Ti",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "32.0.16.1692"
+        },
+        {
+          "vendorId": 5140,
+          "deviceId": 140,
+          "subSysId": 0,
+          "revision": 0,
+          "vendorString": "",
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVendor": "",
+          "driverVersion": "10.0.26100.9278"
+        }
+      ],
+      "auxiliary": {
+        "amdSwitchable": false,
+        "bgra8OverlaySupport": "SCALING",
+        "canSupportThreadedTextureMailbox": false,
+        "directComposition": true,
+        "directMLFeatureLevel": "Not supported",
+        "directRenderingVersion": "",
+        "displayType": "ANGLE_D3D11",
+        "dx12FeatureLevel": "Not supported",
+        "glExtensions": "GL_AMD_performance_monitor GL_ANGLE_base_vertex_base_instance_shader_builtin GL_ANGLE_blob_cache GL_ANGLE_client_arrays GL_ANGLE_clip_cull_distance GL_ANGLE_copy_texture_3d GL_ANGLE_depth_texture GL_ANGLE_framebuffer_blit GL_ANGLE_framebuffer_multisample GL_ANGLE_get_serialized_context_string GL_ANGLE_get_tex_level_parameter GL_ANGLE_instanced_arrays GL_ANGLE_memory_size GL_ANGLE_multiview_multisample GL_ANGLE_pack_reverse_row_order GL_ANGLE_polygon_mode GL_ANGLE_program_binary_readiness_query GL_ANGLE_program_cache_control GL_ANGLE_provoking_vertex GL_ANGLE_renderability_validation GL_ANGLE_request_extension GL_ANGLE_robust_client_memory GL_ANGLE_shader_pixel_local_storage GL_ANGLE_shader_pixel_local_storage_coherent GL_ANGLE_stencil_texturing GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ANGLE_texture_multisample GL_ANGLE_texture_usage GL_ANGLE_translated_shader_source GL_APPLE_clip_distance GL_ARM_rgba8 GL_CHROMIUM_bind_generates_resource GL_CHROMIUM_bind_uniform_location GL_CHROMIUM_copy_compressed_texture GL_CHROMIUM_copy_texture GL_CHROMIUM_lose_context GL_EXT_EGL_image_external_wrap_modes GL_EXT_base_instance GL_EXT_blend_func_extended GL_EXT_blend_minmax GL_EXT_clip_control GL_EXT_clip_cull_distance GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_conservative_depth GL_EXT_debug_label GL_EXT_debug_marker GL_EXT_depth_clamp GL_EXT_discard_framebuffer GL_EXT_disjoint_timer_query GL_EXT_draw_buffers GL_EXT_draw_buffers_indexed GL_EXT_draw_elements_base_vertex GL_EXT_float_blend GL_EXT_frag_depth GL_EXT_instanced_arrays GL_EXT_map_buffer_range GL_EXT_occlusion_query_boolean GL_EXT_polygon_offset_clamp GL_EXT_read_format_bgra GL_EXT_render_snorm GL_EXT_robustness GL_EXT_sRGB GL_EXT_shader_texture_lod GL_EXT_texture_border_clamp GL_EXT_texture_compression_bptc GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_compression_s3tc_srgb GL_EXT_texture_filter_anisotropic GL_EXT_texture_format_BGRA8888 GL_EXT_texture_mirror_clamp_to_edge GL_EXT_texture_norm16 GL_EXT_texture_rg GL_EXT_texture_storage GL_EXT_texture_type_2_10_10_10_REV GL_EXT_unpack_subimage GL_KHR_debug GL_KHR_parallel_shader_compile GL_KHR_robustness GL_NV_EGL_stream_consumer_external GL_NV_fence GL_NV_framebuffer_blit GL_NV_pack_subimage GL_NV_pixel_buffer_object GL_NV_shader_noperspective_interpolation GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_EGL_image_external_essl3 GL_OES_depth24 GL_OES_depth32 GL_OES_draw_buffers_indexed GL_OES_draw_elements_base_vertex GL_OES_element_index_uint GL_OES_fbo_render_mipmap GL_OES_get_program_binary GL_OES_mapbuffer GL_OES_packed_depth_stencil GL_OES_required_internalformat GL_OES_rgb8_rgba8 GL_OES_sample_variables GL_OES_shader_multisample_interpolation GL_OES_standard_derivatives GL_OES_surfaceless_context GL_OES_texture_border_clamp GL_OES_texture_float GL_OES_texture_float_linear GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_texture_npot GL_OES_texture_stencil8 GL_OES_texture_storage_multisample_2d_array GL_OES_vertex_array_object GL_OVR_multiview GL_OVR_multiview2 ",
+        "glImplementationParts": "(gl=egl-angle,angle=d3d11)",
+        "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002207) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692)",
+        "glResetNotificationStrategy": 33362,
+        "glVendor": "Google Inc. (NVIDIA)",
+        "glVersion": "OpenGL ES 3.0 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "glWsExtensions": "EGL_EXT_create_context_robustness EGL_ANGLE_d3d_share_handle_client_buffer EGL_ANGLE_d3d_texture_client_buffer EGL_ANGLE_surface_d3d_texture_2d_share_handle EGL_ANGLE_query_surface_pointer EGL_ANGLE_window_fixed_size EGL_ANGLE_keyed_mutex EGL_ANGLE_surface_orientation EGL_ANGLE_direct_composition EGL_NV_post_sub_buffer EGL_KHR_create_context EGL_KHR_image EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_gl_renderbuffer_image EGL_KHR_get_all_proc_addresses EGL_KHR_stream EGL_KHR_stream_consumer_gltexture EGL_NV_stream_consumer_gltexture_yuv EGL_ANGLE_stream_producer_d3d_texture EGL_ANGLE_create_context_webgl_compatibility EGL_CHROMIUM_create_context_bind_generates_resource EGL_CHROMIUM_sync_control EGL_EXT_pixel_format_float EGL_KHR_surfaceless_context EGL_ANGLE_display_texture_share_group EGL_ANGLE_display_semaphore_share_group EGL_ANGLE_create_context_client_arrays EGL_ANGLE_program_cache_control EGL_ANGLE_robust_resource_initialization EGL_ANGLE_create_context_extensions_enabled EGL_ANDROID_blob_cache EGL_ANDROID_recordable EGL_ANGLE_image_d3d11_texture EGL_ANGLE_create_context_backwards_compatible EGL_KHR_no_config_context EGL_KHR_create_context_no_error EGL_KHR_reusable_sync EGL_ANGLE_memory_usage_report ",
+        "glWsVendor": "Google Inc. (NVIDIA)",
+        "glWsVersion": "1.5 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "inProcessGpu": false,
+        "initializationTime": 0.629393,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "maxMsaaSamples": "8",
+        "nv12OverlaySupport": "SCALING",
+        "optimus": false,
+        "p010OverlaySupport": "SCALING",
+        "passthroughCmdDecoder": true,
+        "pixelShaderVersion": "5.0",
+        "processCrashCount": 0,
+        "rgb10a2OverlaySupport": "SCALING",
+        "sandboxed": false,
+        "skiaBackendType": "GaneshGL",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsOverlays": true,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "vertexShaderVersion": "5.0",
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported",
+        "yuy2OverlaySupport": "SCALING"
+      },
+      "features": {
+        "2d_canvas": "enabled",
+        "direct_rendering_display_compositor": "disabled_off_ok",
+        "gpu_compositing": "enabled",
+        "multiple_raster_threads": "enabled_on",
+        "opengl": "enabled_on",
+        "rasterization": "enabled",
+        "raw_draw": "disabled_off_ok",
+        "skia_graphite": "disabled_off",
+        "trees_in_viz": "disabled_off",
+        "video_decode": "enabled",
+        "video_encode": "enabled",
+        "webgl": "enabled",
+        "webgpu": "enabled",
+        "webnn": "disabled_off"
+      },
+      "workarounds": [
+        "disable_d3d11_vp9_ksvc_decoding",
+        "enable_webgl_timer_query_extensions",
+        "exit_on_context_lost",
+        "unpack_overlapping_rows_separately_unpack_buffer",
+        "disabled_extension_GL_KHR_blend_equation_advanced",
+        "disabled_extension_GL_KHR_blend_equation_advanced_coherent"
+      ]
+    },
+    "chromium": "Chrome/154.0.8037.58",
+    "chromiumExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "distMtime": "2026-09-29T17:38:09.267Z"
+  },
+  "result": {
+    "profile": "pico",
+    "snapshot": {
+      "deliveries": 250,
+      "couriers": 60,
+      "runs": 73,
+      "legacyRuns": 14,
+      "byStatus": {
+        "DELIVERED": 144,
+        "DISPATCHED": 48,
+        "PENDING": 38,
+        "ASSIGNED": 20
+      },
+      "byPhase": {
+        "AT_STORE": 33,
+        "RETURNING": 15,
+        "ON_ROUTE": 25
+      },
+      "onRoad": 192,
+      "returned": 0,
+      "unsettledDelivered": 77,
+      "freshPositions": 30,
+      "vertices": 65948,
+      "bytes": 2053917
+    },
+    "cells": [
+      {
+        "latencyMs": 0,
+        "runs": [
+          {
+            "ok": true,
+            "history": {
+              "feedbackMs": 195.5,
+              "readyMs": 509.30000001192093,
+              "feedbackEvidence": {
+                "armedAt": 2114.800000011921,
+                "feedback": {
+                  "metAt": 2429,
+                  "observation": {
+                    "node": 1,
+                    "kind": "panel-or-history-content",
+                    "text": "Carregando…",
+                    "rect": {
+                      "left": 1040,
+                      "top": 89.79302978515625,
+                      "width": 384,
+                      "height": 789.40625
+                    }
+                  }
+                },
+                "ready": {
+                  "metAt": 2742.800000011921,
+                  "observation": {
+                    "node": 3,
+                    "kind": "panel-or-history-content",
+                    "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                    "rect": {
+                      "left": 1055,
+                      "top": 388.7350769042969,
+                      "width": 344,
+                      "height": 107.921875
+                    }
+                  }
+                },
+                "timeline": [
+                  {
+                    "at": 2115.199999988079,
+                    "feedback": null,
+                    "ready": null
+                  },
+                  {
+                    "at": 2429,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 89.79302978515625,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2443.899999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 91.78287506103516,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2460.399999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 92.94670104980469,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2477.199999988079,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 93.62654113769531,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2494,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.02737426757812,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2511,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.27011108398438,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2527.300000011921,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.41667175292969,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2544,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.50180053710938,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2560.5,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.55110931396484,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2577.800000011921,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.57691192626953,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2594.399999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.58873748779297,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2611.099999964237,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.593017578125,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2627.5,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2683.699999988079,
+                    "feedback": null,
+                    "ready": null
+                  },
+                  {
+                    "at": 2742.800000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 92.6413345336914,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 388.7350769042969,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2758.399999976158,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 93.44446563720703,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 389.5382080078125,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2775.599999964237,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 93.91839599609375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.01214599609375,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2794.599999964237,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.20445251464844,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.2982177734375,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2806.899999976158,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.3766860961914,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.4704284667969,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2824.399999976158,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.478759765625,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.572509765625,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2840.399999976158,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.5380859375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6318359375,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2857.5,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.57044219970703,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6641845703125,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2873.300000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.5859375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6796875,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2890.099999964237,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59217834472656,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6859436035156,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2908.099999964237,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59368896484375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.68743896484375,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 2929.5,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6875,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  }
+                ],
+                "overflow": false,
+                "sampling": {
+                  "calls": 71,
+                  "totalMs": 103.19999980926514,
+                  "maxMs": 16.100000023841858,
+                  "method": "MutationObserver only counts records without reading geometry; rAF samples at most once per 16 ms and is canceled on completion/timeout. Sampling may overestimate first-visible latency by up to a sampling interval; costs retained and no subtraction.",
+                  "mutationRecords": 69
+                }
+              },
+              "feedbackPresentation": {
+                "confirmed": false,
+                "reason": "exact-gesture-presentation-not-proven"
+              },
+              "interaction": {
+                "nextFrameMs": 3.5,
+                "afterPaintMs": 178.5,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 2233.5,
+                  "duration": 144,
+                  "inputDelay": 2.5,
+                  "processing": 31.19999998807907,
+                  "interactionId": 2554,
+                  "target": "button.rd-btn.rd-band-history"
+                },
+                "presentation": {
+                  "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-presentations-1790705077201\\gesture-3.json",
+                  "sha256": "794fdaf8cc402abd368a7e85c4953d969ec515c83f375d6e80d784f526f76f99",
+                  "bytes": 5361013,
+                  "categories": [
+                    "devtools.timeline",
+                    "blink.user_timing",
+                    "latency",
+                    "input",
+                    "latencyInfo",
+                    "cc",
+                    "viz",
+                    "disabled-by-default-devtools.timeline.frame"
+                  ],
+                  "frameId": "AAE44422C241FF1A229A7AF0FE4F1889",
+                  "candidateInteractionIds": [
+                    2554
+                  ],
+                  "correlation": "paired-event-timing",
+                  "paired": [
+                    {
+                      "type": "pointerdown",
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 11,
+                      "interactionId": 2554,
+                      "stamp": 2233.61,
+                      "traceId": "0x26",
+                      "tracePid": 28968,
+                      "traceTid": 46964,
+                      "startUs": 333855446862,
+                      "endUs": 333855594688,
+                      "exactReportedDurationMs": 147.826,
+                      "pairedDurationMs": 147.826,
+                      "inputDelayMs": 2.4429999999997563,
+                      "processingMs": 31.266000000000076,
+                      "commitFinishTime": 2235.741
+                    },
+                    {
+                      "type": "pointerup",
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 11,
+                      "interactionId": 2554,
+                      "stamp": 2347.417,
+                      "traceId": "0x49",
+                      "tracePid": 28968,
+                      "traceTid": 46964,
+                      "startUs": 333855560669,
+                      "endUs": 333855644689,
+                      "exactReportedDurationMs": 84.02,
+                      "pairedDurationMs": 84.02,
+                      "inputDelayMs": 16.19300000000021,
+                      "processingMs": 3.03899999999976,
+                      "commitFinishTime": 2408.066
+                    },
+                    {
+                      "type": "click",
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 11,
+                      "interactionId": 2554,
+                      "stamp": 2347.417,
+                      "traceId": "0x4b",
+                      "tracePid": 28968,
+                      "traceTid": 46964,
+                      "startUs": 333855560669,
+                      "endUs": 333855644689,
+                      "exactReportedDurationMs": 84.02,
+                      "pairedDurationMs": 84.02,
+                      "inputDelayMs": 19.338000000000193,
+                      "processingMs": 26.233999999999924,
+                      "commitFinishTime": 2408.066
+                    }
+                  ],
+                  "latencyCandidateCounts": {
+                    "LatencyInfo.Flow": 40,
+                    "FirstEventCreation": 2,
+                    "EventCreation": 2,
+                    "EventLatency": 4,
+                    "EventsInAnimationFrame": 3,
+                    "EventProcessing": 10,
+                    "EventEndTime": 2,
+                    "EventPresentation": 2
+                  },
+                  "proofs": [
+                    {
+                      "type": "pointerdown",
+                      "interactionId": 2554,
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 11,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333855449305,
+                      "track": "28968:46964:{\"local\":\"0x24\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                    },
+                    {
+                      "type": "pointerup",
+                      "interactionId": 2554,
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 11,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333855576862,
+                      "track": "28968:46964:{\"local\":\"0x47\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "28968:46964:{\"local\":\"0x47\"}",
+                        "startUs": 333855576862,
+                        "endUs": 333855621318
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333855644689,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 84.02,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    },
+                    {
+                      "type": "click",
+                      "interactionId": 2554,
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 11,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333855580007,
+                      "track": "28968:46964:{\"local\":\"0x47\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "28968:46964:{\"local\":\"0x47\"}",
+                        "startUs": 333855576862,
+                        "endUs": 333855621318
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333855644689,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 84.02,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    }
+                  ],
+                  "presentationConfirmed": false,
+                  "presentationInteractionMs": null,
+                  "valueChangePresentation": null,
+                  "endpointDetails": [
+                    {
+                      "type": "pointerdown",
+                      "exactDurationMs": 147.826,
+                      "pairedDurationMs": 147.826,
+                      "processingMs": 31.266000000000076,
+                      "fallbackReason": "None",
+                      "presented": false
+                    },
+                    {
+                      "type": "pointerup",
+                      "exactDurationMs": 84.02,
+                      "pairedDurationMs": 84.02,
+                      "processingMs": 3.03899999999976,
+                      "fallbackReason": "None",
+                      "presented": true
+                    },
+                    {
+                      "type": "click",
+                      "exactDurationMs": 84.02,
+                      "pairedDurationMs": 84.02,
+                      "processingMs": 26.233999999999924,
+                      "fallbackReason": "None",
+                      "presented": true
+                    }
+                  ],
+                  "maximumEventEndpointMs": 147.826,
+                  "gestureMeasurementComplete": false,
+                  "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                },
+                "nativeGesture": {
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 2233.5,
+                      "trusted": true
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 2347.399999976158,
+                      "trusted": true
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 2347.399999976158,
+                      "trusted": true
+                    }
+                  ]
+                }
+              },
+              "window": {
+                "durationMs": 1327.0999999642372,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 111,
+                  "totalMs": 111
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1327.0999999642372
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 193,
+                  "p50": 5.599999999999909,
+                  "p95": 11.099999999999909,
+                  "max": 127.80000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "receipt": {
+              "feedbackMs": 61.5,
+              "readyMs": 384.30000001192093,
+              "feedbackEvidence": {
+                "armedAt": 3452.399999976158,
+                "feedback": {
+                  "metAt": 3585,
+                  "observation": {
+                    "node": 1,
+                    "kind": "loading",
+                    "text": "Carregando recibo…",
+                    "rect": {
+                      "left": 1055,
+                      "top": 230.59375,
+                      "width": 354,
+                      "height": 20.140625
+                    }
+                  }
+                },
+                "ready": {
+                  "metAt": 3907.800000011921,
+                  "observation": {
+                    "node": 3,
+                    "kind": "receipt-content",
+                    "text": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina Caixa",
+                    "rect": {
+                      "left": 1055,
+                      "top": 230.59375,
+                      "width": 344,
+                      "height": 101.578125
+                    }
+                  }
+                },
+                "timeline": [
+                  {
+                    "at": 3452.699999988079,
+                    "feedback": null,
+                    "ready": null
+                  },
+                  {
+                    "at": 3585,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "loading",
+                      "text": "Carregando recibo…",
+                      "rect": {
+                        "left": 1055,
+                        "top": 230.59375,
+                        "width": 354,
+                        "height": 20.140625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 3907.800000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "receipt-content",
+                      "text": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina CaixaHoráriosVolta à loja29/09/2026, 15:04o entregador avisou a volta às 29/09/",
+                      "rect": {
+                        "left": 1055,
+                        "top": 230.59375,
+                        "width": 344,
+                        "height": 1444.03125
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "receipt-content",
+                      "text": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina Caixa",
+                      "rect": {
+                        "left": 1055,
+                        "top": 230.59375,
+                        "width": 344,
+                        "height": 101.578125
+                      }
+                    }
+                  }
+                ],
+                "overflow": false,
+                "sampling": {
+                  "calls": 59,
+                  "totalMs": 60.40000003576279,
+                  "maxMs": 2.900000035762787,
+                  "method": "MutationObserver only counts records without reading geometry; rAF samples at most once per 16 ms and is canceled on completion/timeout. Sampling may overestimate first-visible latency by up to a sampling interval; costs retained and no subtraction.",
+                  "mutationRecords": 27
+                }
+              },
+              "feedbackPresentation": {
+                "confirmed": false,
+                "reason": "exact-gesture-presentation-not-proven"
+              },
+              "interaction": {
+                "nextFrameMs": 8,
+                "afterPaintMs": 74.89999997615814,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3544.099999964237,
+                  "duration": 64,
+                  "inputDelay": 5.400000035762787,
+                  "processing": 0.30000001192092896,
+                  "interactionId": 2561,
+                  "target": null
+                },
+                "presentation": {
+                  "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-presentations-1790705077201\\gesture-4.json",
+                  "sha256": "e87142d25828cd419f278eeddd43b861711090c6c91aa1484b4bc45c9ac87fe3",
+                  "bytes": 4223777,
+                  "categories": [
+                    "devtools.timeline",
+                    "blink.user_timing",
+                    "latency",
+                    "input",
+                    "latencyInfo",
+                    "cc",
+                    "viz",
+                    "disabled-by-default-devtools.timeline.frame"
+                  ],
+                  "frameId": "AAE44422C241FF1A229A7AF0FE4F1889",
+                  "candidateInteractionIds": [
+                    2561
+                  ],
+                  "correlation": "paired-event-timing",
+                  "paired": [
+                    {
+                      "type": "pointerdown",
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 48,
+                      "interactionId": 2561,
+                      "stamp": 3523.533,
+                      "traceId": "0x27",
+                      "tracePid": 28968,
+                      "traceTid": 46964,
+                      "startUs": 333856736785,
+                      "endUs": 333856778104,
+                      "exactReportedDurationMs": 41.319,
+                      "pairedDurationMs": 41.319,
+                      "inputDelayMs": 8.025000000000091,
+                      "processingMs": 1.1210000000000946,
+                      "commitFinishTime": 3532.748
+                    },
+                    {
+                      "type": "pointerup",
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 48,
+                      "interactionId": 2561,
+                      "stamp": 3544.11,
+                      "traceId": "0x34",
+                      "tracePid": 28968,
+                      "traceTid": 46964,
+                      "startUs": 333856757362,
+                      "endUs": 333856822519,
+                      "exactReportedDurationMs": 65.157,
+                      "pairedDurationMs": 65.157,
+                      "inputDelayMs": 5.4659999999998945,
+                      "processingMs": 0.23999999999978172,
+                      "commitFinishTime": 3592.778
+                    },
+                    {
+                      "type": "click",
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 48,
+                      "interactionId": 2561,
+                      "stamp": 3544.11,
+                      "traceId": "0x36",
+                      "tracePid": 28968,
+                      "traceTid": 46964,
+                      "startUs": 333856757362,
+                      "endUs": 333856822519,
+                      "exactReportedDurationMs": 65.157,
+                      "pairedDurationMs": 65.157,
+                      "inputDelayMs": 5.792999999999665,
+                      "processingMs": 32.04100000000017,
+                      "commitFinishTime": 3592.778
+                    }
+                  ],
+                  "latencyCandidateCounts": {
+                    "LatencyInfo.Flow": 38,
+                    "FirstEventCreation": 2,
+                    "EventCreation": 2,
+                    "EventLatency": 4,
+                    "EventsInAnimationFrame": 4,
+                    "EventProcessing": 14,
+                    "EventEndTime": 2,
+                    "EventPresentation": 2
+                  },
+                  "proofs": [
+                    {
+                      "type": "pointerdown",
+                      "interactionId": 2561,
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 48,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333856744810,
+                      "track": "28968:46964:{\"local\":\"0x25\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "28968:46964:{\"local\":\"0x25\"}",
+                        "startUs": 333856744810,
+                        "endUs": 333856746078
+                      },
+                      "presentationMatchCount": 0,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 0,
+                      "reason": "presentation-or-endpoint-not-uniquely-proven"
+                    },
+                    {
+                      "type": "pointerup",
+                      "interactionId": 2561,
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 48,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333856762828,
+                      "track": "28968:46964:{\"local\":\"0x25\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "28968:46964:{\"local\":\"0x25\"}",
+                        "startUs": 333856762828,
+                        "endUs": 333856806030
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333856822519,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 65.157,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    },
+                    {
+                      "type": "click",
+                      "interactionId": 2561,
+                      "frame": "AAE44422C241FF1A229A7AF0FE4F1889",
+                      "nodeId": 48,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333856763155,
+                      "track": "28968:46964:{\"local\":\"0x25\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "28968:46964:{\"local\":\"0x25\"}",
+                        "startUs": 333856762828,
+                        "endUs": 333856806030
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333856822519,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 65.157,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    }
+                  ],
+                  "presentationConfirmed": false,
+                  "presentationInteractionMs": null,
+                  "valueChangePresentation": null,
+                  "endpointDetails": [
+                    {
+                      "type": "pointerdown",
+                      "exactDurationMs": 41.319,
+                      "pairedDurationMs": 41.319,
+                      "processingMs": 1.1210000000000946,
+                      "fallbackReason": "None",
+                      "presented": false
+                    },
+                    {
+                      "type": "pointerup",
+                      "exactDurationMs": 65.157,
+                      "pairedDurationMs": 65.157,
+                      "processingMs": 0.23999999999978172,
+                      "fallbackReason": "None",
+                      "presented": true
+                    },
+                    {
+                      "type": "click",
+                      "exactDurationMs": 65.157,
+                      "pairedDurationMs": 65.157,
+                      "processingMs": 32.04100000000017,
+                      "fallbackReason": "None",
+                      "presented": true
+                    }
+                  ],
+                  "maximumEventEndpointMs": 65.157,
+                  "gestureMeasurementComplete": false,
+                  "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                },
+                "nativeGesture": {
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 3523.5,
+                      "trusted": true
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 3544.099999964237,
+                      "trusted": true
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 3544.099999964237,
+                      "trusted": true
+                    }
+                  ]
+                }
+              },
+              "window": {
+                "durationMs": 1024.2999999523163,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1024.2999999523163
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 166,
+                  "p50": 5.599999999999454,
+                  "p95": 5.700000000000159,
+                  "max": 39
+                },
+                "mainThread": null
+              }
+            },
+            "inventory": {
+              "requests": [
+                {
+                  "path": "/api/delivery/runs",
+                  "method": "GET",
+                  "at": 2681.099999964237
+                },
+                {
+                  "path": "/api/delivery/runs/cold-run-000001/receipt",
+                  "method": "GET",
+                  "at": 3875
+                }
+              ],
+              "historyCount": 30,
+              "receiptCode": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina Caixa",
+              "translationKeysVisible": false
+            },
+            "errors": [],
+            "mutations": []
+          }
+        ],
+        "warmups": [
+          {
+            "ok": true,
+            "history": {
+              "feedbackMs": 223.19999998807907,
+              "readyMs": 527.1999999880791,
+              "feedbackEvidence": {
+                "armedAt": 2352.300000011921,
+                "feedback": {
+                  "metAt": 2764.300000011921,
+                  "observation": {
+                    "node": 1,
+                    "kind": "panel-or-history-content",
+                    "text": "Carregando…",
+                    "rect": {
+                      "left": 1040,
+                      "top": 89.786865234375,
+                      "width": 384,
+                      "height": 789.40625
+                    }
+                  }
+                },
+                "ready": {
+                  "metAt": 3068.300000011921,
+                  "observation": {
+                    "node": 3,
+                    "kind": "panel-or-history-content",
+                    "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                    "rect": {
+                      "left": 1055,
+                      "top": 388.3464050292969,
+                      "width": 344,
+                      "height": 107.921875
+                    }
+                  }
+                },
+                "timeline": [
+                  {
+                    "at": 2352.699999988079,
+                    "feedback": null,
+                    "ready": null
+                  },
+                  {
+                    "at": 2764.300000011921,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 89.786865234375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2782.399999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 91.79743194580078,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2796.399999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 92.9551010131836,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2813,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 93.6314697265625,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2830.800000011921,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.03216552734375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2846.5,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.27188873291016,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2863.5,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.41706848144531,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2879.800000011921,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.5028076171875,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2896.399999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.55144500732422,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2914,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.57697296142578,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2929.399999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.58880615234375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2946.600000023842,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59302520751953,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 2963.300000011921,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "panel-or-history-content",
+                      "text": "Carregando…",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 3056.699999988079,
+                    "feedback": null,
+                    "ready": null
+                  },
+                  {
+                    "at": 3068.300000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 92.25264739990234,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 388.3464050292969,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3094.399999976158,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 93.6280517578125,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 389.7218017578125,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3115.699999988079,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.12664794921875,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.22039794921875,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3137.300000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.37637329101562,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.4701232910156,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3155.199999988079,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.47903442382812,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.5727844238281,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3171.300000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.53824615478516,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6319885253906,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3193.600000023842,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.57696533203125,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.67071533203125,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3209.199999988079,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.58880615234375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.68255615234375,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3226.899999976158,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.593017578125,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.686767578125,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  },
+                  {
+                    "at": 3243,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "panel-or-history-content",
+                      "text": "Histórico de corridasPendentesEncerradasTodasEntregadorTodos os entregadoresEntregador 001Entregador 002Entregador 003Entregador 004Entregador 005Entregador 006",
+                      "rect": {
+                        "left": 1040,
+                        "top": 94.59375,
+                        "width": 384,
+                        "height": 789.40625
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "panel-or-history-content",
+                      "text": "Corrida 000001AnaSaiu 29/09/2026, 15:04Dinheiro acertadoParadas 2 paradasEsperado R$ 100,00Contado R$ 100,00",
+                      "rect": {
+                        "left": 1055,
+                        "top": 390.6875,
+                        "width": 344,
+                        "height": 107.921875
+                      }
+                    }
+                  }
+                ],
+                "overflow": false,
+                "sampling": {
+                  "calls": 68,
+                  "totalMs": 98.00000011920929,
+                  "maxMs": 14.300000011920929,
+                  "method": "MutationObserver only counts records without reading geometry; rAF samples at most once per 16 ms and is canceled on completion/timeout. Sampling may overestimate first-visible latency by up to a sampling interval; costs retained and no subtraction.",
+                  "mutationRecords": 71
+                }
+              },
+              "feedbackPresentation": {
+                "confirmed": false,
+                "reason": "exact-gesture-presentation-not-proven"
+              },
+              "interaction": {
+                "nextFrameMs": 3.899999976158142,
+                "afterPaintMs": 208.5999999642372,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 2541.100000023842,
+                  "duration": 184,
+                  "inputDelay": 3.5,
+                  "processing": 26.899999976158142,
+                  "interactionId": 9298,
+                  "target": "button.rd-btn.rd-band-history"
+                },
+                "presentation": {
+                  "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-presentations-1790705077201\\gesture-1.json",
+                  "sha256": "7cdcb7936ec8248d56e4cf59e98830c214edae7dfdf4380342981c41e794718f",
+                  "bytes": 5319145,
+                  "categories": [
+                    "devtools.timeline",
+                    "blink.user_timing",
+                    "latency",
+                    "input",
+                    "latencyInfo",
+                    "cc",
+                    "viz",
+                    "disabled-by-default-devtools.timeline.frame"
+                  ],
+                  "frameId": "90F36488155B2375932C899DFF6D7CB3",
+                  "candidateInteractionIds": [
+                    9298
+                  ],
+                  "correlation": "paired-event-timing",
+                  "paired": [
+                    {
+                      "type": "pointerdown",
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 12,
+                      "interactionId": 9298,
+                      "stamp": 2541.217,
+                      "traceId": "0x1d",
+                      "tracePid": 36008,
+                      "traceTid": 48232,
+                      "startUs": 333850635125,
+                      "endUs": 333850822260,
+                      "exactReportedDurationMs": 187.135,
+                      "pairedDurationMs": 187.135,
+                      "inputDelayMs": 3.4479999999998654,
+                      "processingMs": 26.98799999999983,
+                      "commitFinishTime": 2544.517
+                    },
+                    {
+                      "type": "pointerup",
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 12,
+                      "interactionId": 9298,
+                      "stamp": 2675.614,
+                      "traceId": "0x4a",
+                      "tracePid": 36008,
+                      "traceTid": 48232,
+                      "startUs": 333850769522,
+                      "endUs": 333850855626,
+                      "exactReportedDurationMs": 86.104,
+                      "pairedDurationMs": 86.104,
+                      "inputDelayMs": 19.708000000000084,
+                      "processingMs": 7.567000000000007,
+                      "commitFinishTime": 2746.003
+                    },
+                    {
+                      "type": "click",
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 12,
+                      "interactionId": 9298,
+                      "stamp": 2675.614,
+                      "traceId": "0x4c",
+                      "tracePid": 36008,
+                      "traceTid": 48232,
+                      "startUs": 333850769522,
+                      "endUs": 333850855626,
+                      "exactReportedDurationMs": 86.104,
+                      "pairedDurationMs": 86.104,
+                      "inputDelayMs": 27.396999999999935,
+                      "processingMs": 23.47400000000016,
+                      "commitFinishTime": 2746.003
+                    }
+                  ],
+                  "latencyCandidateCounts": {
+                    "LatencyInfo.Flow": 43,
+                    "EventLatency": 5,
+                    "FirstEventCreation": 2,
+                    "EventCreation": 2,
+                    "EventsInAnimationFrame": 3,
+                    "EventProcessing": 10,
+                    "EventEndTime": 2,
+                    "EventPresentation": 2
+                  },
+                  "proofs": [
+                    {
+                      "type": "pointerdown",
+                      "interactionId": 9298,
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 12,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333850638573,
+                      "track": "36008:48232:{\"local\":\"0x1b\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                    },
+                    {
+                      "type": "pointerup",
+                      "interactionId": 9298,
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 12,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333850789230,
+                      "track": "36008:48232:{\"local\":\"0x48\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "36008:48232:{\"local\":\"0x48\"}",
+                        "startUs": 333850789230,
+                        "endUs": 333850839911
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333850855626,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 86.104,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    },
+                    {
+                      "type": "click",
+                      "interactionId": 9298,
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 12,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333850796919,
+                      "track": "36008:48232:{\"local\":\"0x48\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "36008:48232:{\"local\":\"0x48\"}",
+                        "startUs": 333850789230,
+                        "endUs": 333850839911
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333850855626,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 86.104,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    }
+                  ],
+                  "presentationConfirmed": false,
+                  "presentationInteractionMs": null,
+                  "valueChangePresentation": null,
+                  "endpointDetails": [
+                    {
+                      "type": "pointerdown",
+                      "exactDurationMs": 187.135,
+                      "pairedDurationMs": 187.135,
+                      "processingMs": 26.98799999999983,
+                      "fallbackReason": "None",
+                      "presented": false
+                    },
+                    {
+                      "type": "pointerup",
+                      "exactDurationMs": 86.104,
+                      "pairedDurationMs": 86.104,
+                      "processingMs": 7.567000000000007,
+                      "fallbackReason": "None",
+                      "presented": true
+                    },
+                    {
+                      "type": "click",
+                      "exactDurationMs": 86.104,
+                      "pairedDurationMs": 86.104,
+                      "processingMs": 23.47400000000016,
+                      "fallbackReason": "None",
+                      "presented": true
+                    }
+                  ],
+                  "maximumEventEndpointMs": 187.135,
+                  "gestureMeasurementComplete": false,
+                  "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                },
+                "nativeGesture": {
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 2541.100000023842,
+                      "trusted": true
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 2675.5,
+                      "trusted": true
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 2675.5,
+                      "trusted": true
+                    }
+                  ]
+                }
+              },
+              "window": {
+                "durationMs": 1357.199999988079,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 130,
+                  "totalMs": 130
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1357.199999988079
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 183,
+                  "p50": 5.599999999999909,
+                  "p95": 11.199999999999818,
+                  "max": 150.0999999999999
+                },
+                "mainThread": null
+              }
+            },
+            "receipt": {
+              "feedbackMs": 50,
+              "readyMs": 366.4000000357628,
+              "feedbackEvidence": {
+                "armedAt": 3725.5,
+                "feedback": {
+                  "metAt": 3830.899999976158,
+                  "observation": {
+                    "node": 1,
+                    "kind": "loading",
+                    "text": "Carregando recibo…",
+                    "rect": {
+                      "left": 1055,
+                      "top": 230.59375,
+                      "width": 354,
+                      "height": 20.140625
+                    }
+                  }
+                },
+                "ready": {
+                  "metAt": 4147.300000011921,
+                  "observation": {
+                    "node": 3,
+                    "kind": "receipt-content",
+                    "text": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina Caixa",
+                    "rect": {
+                      "left": 1055,
+                      "top": 230.59375,
+                      "width": 344,
+                      "height": 101.578125
+                    }
+                  }
+                },
+                "timeline": [
+                  {
+                    "at": 3726.199999988079,
+                    "feedback": null,
+                    "ready": null
+                  },
+                  {
+                    "at": 3830.899999976158,
+                    "feedback": {
+                      "node": 1,
+                      "kind": "loading",
+                      "text": "Carregando recibo…",
+                      "rect": {
+                        "left": 1055,
+                        "top": 230.59375,
+                        "width": 354,
+                        "height": 20.140625
+                      }
+                    },
+                    "ready": null
+                  },
+                  {
+                    "at": 4147.300000011921,
+                    "feedback": {
+                      "node": 2,
+                      "kind": "receipt-content",
+                      "text": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina CaixaHoráriosVolta à loja29/09/2026, 15:04o entregador avisou a volta às 29/09/",
+                      "rect": {
+                        "left": 1055,
+                        "top": 230.59375,
+                        "width": 344,
+                        "height": 1444.03125
+                      }
+                    },
+                    "ready": {
+                      "node": 3,
+                      "kind": "receipt-content",
+                      "text": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina Caixa",
+                      "rect": {
+                        "left": 1055,
+                        "top": 230.59375,
+                        "width": 344,
+                        "height": 101.578125
+                      }
+                    }
+                  }
+                ],
+                "overflow": false,
+                "sampling": {
+                  "calls": 51,
+                  "totalMs": 46.69999980926514,
+                  "maxMs": 1.800000011920929,
+                  "method": "MutationObserver only counts records without reading geometry; rAF samples at most once per 16 ms and is canceled on completion/timeout. Sampling may overestimate first-visible latency by up to a sampling interval; costs retained and no subtraction.",
+                  "mutationRecords": 23
+                }
+              },
+              "feedbackPresentation": {
+                "confirmed": false,
+                "reason": "exact-gesture-presentation-not-proven"
+              },
+              "interaction": {
+                "nextFrameMs": 3.100000023841858,
+                "afterPaintMs": 52.10000002384186,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3787.300000011921,
+                  "duration": 56,
+                  "inputDelay": 5.899999976158142,
+                  "processing": 0.19999998807907104,
+                  "interactionId": 9305,
+                  "target": null
+                },
+                "presentation": {
+                  "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-presentations-1790705077201\\gesture-2.json",
+                  "sha256": "7d822f1c9673fe828008c6b16c2430f1675d7909a75eb19d6400e5895ddd1376",
+                  "bytes": 4028294,
+                  "categories": [
+                    "devtools.timeline",
+                    "blink.user_timing",
+                    "latency",
+                    "input",
+                    "latencyInfo",
+                    "cc",
+                    "viz",
+                    "disabled-by-default-devtools.timeline.frame"
+                  ],
+                  "frameId": "90F36488155B2375932C899DFF6D7CB3",
+                  "candidateInteractionIds": [
+                    9305
+                  ],
+                  "correlation": "paired-event-timing",
+                  "paired": [
+                    {
+                      "type": "pointerdown",
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 48,
+                      "interactionId": 9305,
+                      "stamp": 3781.009,
+                      "traceId": "0x26",
+                      "tracePid": 36008,
+                      "traceTid": 48232,
+                      "startUs": 333851874917,
+                      "endUs": 333851900126,
+                      "exactReportedDurationMs": 25.209,
+                      "pairedDurationMs": 25.209,
+                      "inputDelayMs": 1.6970000000001164,
+                      "processingMs": 0.7139999999999418,
+                      "commitFinishTime": 3782.414
+                    },
+                    {
+                      "type": "pointerup",
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 48,
+                      "interactionId": 9305,
+                      "stamp": 3787.447,
+                      "traceId": "0x2d",
+                      "tracePid": 36008,
+                      "traceTid": 48232,
+                      "startUs": 333851881355,
+                      "endUs": 333851933445,
+                      "exactReportedDurationMs": 52.09,
+                      "pairedDurationMs": 52.09,
+                      "inputDelayMs": 5.900000000000091,
+                      "processingMs": 0.17899999999963256,
+                      "commitFinishTime": 3829.317
+                    },
+                    {
+                      "type": "click",
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 48,
+                      "interactionId": 9305,
+                      "stamp": 3787.447,
+                      "traceId": "0x2f",
+                      "tracePid": 36008,
+                      "traceTid": 48232,
+                      "startUs": 333851881355,
+                      "endUs": 333851933445,
+                      "exactReportedDurationMs": 52.09,
+                      "pairedDurationMs": 52.09,
+                      "inputDelayMs": 6.1590000000001055,
+                      "processingMs": 28.963999999999942,
+                      "commitFinishTime": 3829.317
+                    }
+                  ],
+                  "latencyCandidateCounts": {
+                    "LatencyInfo.Flow": 40,
+                    "FirstEventCreation": 2,
+                    "EventCreation": 2,
+                    "EventLatency": 4,
+                    "EventsInAnimationFrame": 3,
+                    "EventProcessing": 14,
+                    "EventEndTime": 2,
+                    "EventPresentation": 2
+                  },
+                  "proofs": [
+                    {
+                      "type": "pointerdown",
+                      "interactionId": 9305,
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 48,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333851876614,
+                      "track": "36008:48232:{\"local\":\"0x24\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                    },
+                    {
+                      "type": "pointerup",
+                      "interactionId": 9305,
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 48,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333851887255,
+                      "track": "36008:48232:{\"local\":\"0x2b\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "36008:48232:{\"local\":\"0x2b\"}",
+                        "startUs": 333851887255,
+                        "endUs": 333851923225
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333851933445,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 52.09,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    },
+                    {
+                      "type": "click",
+                      "interactionId": 9305,
+                      "frame": "90F36488155B2375932C899DFF6D7CB3",
+                      "nodeId": 48,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333851887514,
+                      "track": "36008:48232:{\"local\":\"0x2b\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "36008:48232:{\"local\":\"0x2b\"}",
+                        "startUs": 333851887255,
+                        "endUs": 333851923225
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333851933445,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 52.09,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    }
+                  ],
+                  "presentationConfirmed": false,
+                  "presentationInteractionMs": null,
+                  "valueChangePresentation": null,
+                  "endpointDetails": [
+                    {
+                      "type": "pointerdown",
+                      "exactDurationMs": 25.209,
+                      "pairedDurationMs": 25.209,
+                      "processingMs": 0.7139999999999418,
+                      "fallbackReason": "None",
+                      "presented": false
+                    },
+                    {
+                      "type": "pointerup",
+                      "exactDurationMs": 52.09,
+                      "pairedDurationMs": 52.09,
+                      "processingMs": 0.17899999999963256,
+                      "fallbackReason": "None",
+                      "presented": true
+                    },
+                    {
+                      "type": "click",
+                      "exactDurationMs": 52.09,
+                      "pairedDurationMs": 52.09,
+                      "processingMs": 28.963999999999942,
+                      "fallbackReason": "None",
+                      "presented": true
+                    }
+                  ],
+                  "maximumEventEndpointMs": 52.09,
+                  "gestureMeasurementComplete": false,
+                  "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                },
+                "nativeGesture": {
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 3780.899999976158,
+                      "trusted": true
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 3787.300000011921,
+                      "trusted": true
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 3787.300000011921,
+                      "trusted": true
+                    }
+                  ]
+                }
+              },
+              "window": {
+                "durationMs": 882.8000000119209,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 882.8000000119209
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 144,
+                  "p50": 5.599999999999454,
+                  "p95": 5.699999999999818,
+                  "max": 38.90000000000009
+                },
+                "mainThread": null
+              }
+            },
+            "inventory": {
+              "requests": [
+                {
+                  "path": "/api/delivery/runs",
+                  "method": "GET",
+                  "at": 3023.100000023842
+                },
+                {
+                  "path": "/api/delivery/runs/cold-run-000001/receipt",
+                  "method": "GET",
+                  "at": 4119.199999988079
+                }
+              ],
+              "historyCount": 30,
+              "receiptCode": "Recibo 000001Corrida 000001AnaDinheiro acertadoRevisão 1 de 1Recebido por Marina Caixa",
+              "translationKeysVisible": false
+            },
+            "errors": [],
+            "mutations": []
+          }
+        ]
+      }
+    ]
+  }
+}

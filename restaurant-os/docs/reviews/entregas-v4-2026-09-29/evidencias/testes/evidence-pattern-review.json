@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-09-29T18:40:06.096Z",
+  "kind": "limited-pattern-review-not-complete-secret-certification",
+  "final": true,
+  "excluded": [],
+  "textFiles": 1203,
+  "bytes": 107524528,
+  "encodings": {
+    "utf8": 1203,
+    "utf16le": 0,
+    "utf16be": 0
+  },
+  "findings": [],
+  "binaryFiles": 694
+}

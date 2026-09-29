@@ -1,0 +1,187 @@
+{
+  "mode": "focused-corrected-integration-suites-not-full-gate",
+  "originalInvocationStatus": "failed-at-stage-37",
+  "gateSourceSha256": "d42067f836132a43c6d39e5415e377d507b390c4ca376a2f994276d856b59213",
+  "gateStageCount": 53,
+  "selectedStages": [
+    {
+      "nome": "corrected UTC and writer path suites focused (not full gate52)",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "test:integration",
+        "--runTestsByPath",
+        "src/delivery/courier-portal-revision.integration.spec.ts",
+        "src/delivery/door-payment-commands.integration.spec.ts",
+        "--reporters=default",
+        "--reporters=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\passive-integration-reporter.cjs"
+      ],
+      "exige": [
+        "TEST_DATABASE_URL"
+      ],
+      "index": 52
+    }
+  ],
+  "stepTimeoutMs": 900000,
+  "databaseIsolation": "Original stage52/53 runners create and drop named disposable databases; stage53 uses a unique Redis queue prefix.",
+  "startedAt": "2026-09-29T12:43:53.624Z",
+  "status": "remaining-stages-passed",
+  "results": [
+    {
+      "index": 52,
+      "name": "corrected UTC and writer path suites focused (not full gate52)",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "test:integration",
+        "--runTestsByPath",
+        "src/delivery/courier-portal-revision.integration.spec.ts",
+        "src/delivery/door-payment-commands.integration.spec.ts",
+        "--reporters=default",
+        "--reporters=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\passive-integration-reporter.cjs"
+      ],
+      "status": "passed",
+      "durationMs": 106666,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-corrected-specs-utc/52.log",
+      "logSha256": "9314d1b9564cb07010dd4a2b26f9147311dd6cb2f7cab01a76d1ba140e7c5403"
+    }
+  ],
+  "totalScopePassed": true,
+  "services": {
+    "TEST_DATABASE_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "5432"
+    },
+    "REDIS_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "6379"
+    }
+  },
+  "toolchainProbes": [
+    {
+      "label": "pnpm",
+      "status": 0,
+      "versionLines": [
+        "11.26.0"
+      ],
+      "stdoutSha256": "876920fa937c20e747164ca214583459c6da5b46c743caa512067839b5fe51ab",
+      "stdoutLength": 8,
+      "stderrLength": 0
+    },
+    {
+      "label": "pnpm script Node",
+      "status": 0,
+      "versionLines": [
+        "v22.23.2"
+      ],
+      "stdoutSha256": "7ee641ce55c0203743e6a1a4f0a4e5918566e6a432c35209fe7d16833dd73e2b",
+      "stdoutLength": 205,
+      "stderrLength": 0
+    }
+  ],
+  "toolchain": {
+    "node": "v22.23.2",
+    "pnpm": "11.26.0",
+    "scriptNode": "v22.23.2"
+  },
+  "instrumentation": {
+    "path": ".tmp/passive-integration-reporter.cjs",
+    "sha256": "25a65f6be612e672c56aecc36e6f5ded213536a870f8b166bff75d12dbc4c82d",
+    "purpose": "Validate passive reporter with these two suites before using it in the full139-suite diagnostic."
+  },
+  "sourceFingerprint": {
+    "sha256": "56db7c2f76b6df1f5968a0125e6deb9260663749da69f0929eaa6c37db92cee0",
+    "files": 2215,
+    "scope": [
+      "restaurant-os/services/api",
+      "restaurant-os/packages",
+      "restaurant-os/package.json",
+      "restaurant-os/pnpm-lock.yaml",
+      "restaurant-os/pnpm-workspace.yaml",
+      "restaurant-os/tsconfig.base.json",
+      "restaurant-os/scripts/check-integration-specs-registered.mjs",
+      "restaurant-os/scripts/build-injected-deps.mjs"
+    ]
+  },
+  "git": {
+    "head": "adc30455214ab92d85c1db6984c6602c02d10fcf",
+    "branch": "codex/portal-v4-20260929",
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "originalInvocation": {
+    "log": ".tmp/portal-v4-required-gate-final.log",
+    "sha256": "f22cb807400cc943a47271992fd0372d128970bd88edc9b941d55351eb0bcb94",
+    "status": "failed",
+    "passedStages": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36
+    ],
+    "failedStage": 37
+  },
+  "gitAfter": {
+    "head": "adc30455214ab92d85c1db6984c6602c02d10fcf",
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "sourceFingerprintAfter": {
+    "sha256": "56db7c2f76b6df1f5968a0125e6deb9260663749da69f0929eaa6c37db92cee0",
+    "files": 2215,
+    "scope": [
+      "restaurant-os/services/api",
+      "restaurant-os/packages",
+      "restaurant-os/package.json",
+      "restaurant-os/pnpm-lock.yaml",
+      "restaurant-os/pnpm-workspace.yaml",
+      "restaurant-os/tsconfig.base.json",
+      "restaurant-os/scripts/check-integration-specs-registered.mjs",
+      "restaurant-os/scripts/build-injected-deps.mjs"
+    ]
+  },
+  "sourceChangedDuringRun": false,
+  "notRunStages": [],
+  "finishedAt": "2026-09-29T12:45:48.174Z"
+}

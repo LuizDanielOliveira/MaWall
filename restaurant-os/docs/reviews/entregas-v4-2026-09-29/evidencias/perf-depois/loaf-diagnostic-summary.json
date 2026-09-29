@@ -1,0 +1,18 @@
+{
+  "recordedAt": "2026-09-29T14:02:27.7373026Z",
+  "artifact": "permanencia-retention-fixed/artifact.json",
+  "sourceHead": "1b0f1c5380e1258e742b2ba1dcd53e02373a358a",
+  "method": "Diagnostic only: one baseline and one injected cursor control, no warm-up; central retention soak concurrent. No temporal budget approval and no attribution of historical116ms task from these different runs.",
+  "baseline": {
+    "report": "loaf-retention-baseline/dock-estresse.json",
+    "panLongTasks": 2,
+    "maximumMs": 74
+  },
+  "control": {
+    "report": "loaf-retention-cursor/dock-estresse.json",
+    "panLongTasks": 3,
+    "maximumMs": 126,
+    "productChanged": false
+  },
+  "conclusion": "No causal benefit from cursor rule on vehicle-label text children. Product CSS unchanged. LoAF leaves the >100ms control task without sufficient script attribution; follow exact trace before assigning cause."
+}

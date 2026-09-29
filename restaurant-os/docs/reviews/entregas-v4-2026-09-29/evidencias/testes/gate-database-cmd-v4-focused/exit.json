@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 14216,
+  "startedAt": "2026-09-29T11:43:59.856Z",
+  "command": "node .tmp/run-gate-cmd-focused.mjs --database-only --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-cmd-v4-focused",
+  "status": "finished",
+  "runnerPid": 57976,
+  "lastHeartbeat": "2026-09-29T11:45:25.007Z",
+  "exitCode": 0,
+  "signal": null,
+  "finishedAt": "2026-09-29T11:45:27.808Z"
+}

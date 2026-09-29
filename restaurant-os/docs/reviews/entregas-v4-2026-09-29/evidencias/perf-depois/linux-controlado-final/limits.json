@@ -1,0 +1,27 @@
+{
+  "capturedAt": "2026-09-29T16:43:31.569Z",
+  "node": "v22.23.2",
+  "cpuMax": "400000 100000",
+  "cpuSet": "0-3",
+  "memoryMax": "4294967296",
+  "logicalCpus": 16,
+  "availableParallelism": 4,
+  "hostMemory": 8002809856,
+  "shm": {
+    "type": 16914836,
+    "bsize": 4096,
+    "blocks": 262144,
+    "bfree": 262144,
+    "bavail": 262144,
+    "files": 976905,
+    "ffree": 976904
+  },
+  "flags": {
+    "cpus": 4,
+    "cpuset": "0-3",
+    "memory": "4g",
+    "shm": "1g",
+    "network": "none"
+  },
+  "concurrency": "Exclusive benchmark window: no gate, DB tests, build, capture, trace or active soak. Normal host processes remain; timing includes any disturbance."
+}

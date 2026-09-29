@@ -1,0 +1,181 @@
+{
+  "method": "Predeclared causal diagnostic, 1 warm-up plus 1 measured per cell. All content and SDK motion retained; only duplicate opacity CSS transition removed in second cell. Histograms bounded and sampled identically. No five-run acceptance or overhead subtraction; this patch alone does not approve frame budgets.",
+  "rows": [
+    {
+      "mode": "baseline",
+      "traceSha256": "ee05c1f92e7b566c8ac31da5a62f807c6bacc324812c4e7e873ade679dbac7de",
+      "transitions": {
+        "count": 5529,
+        "opacity": 4553,
+        "observerOverheadMs": 8.099999785423279,
+        "tileTransition": "opacity 0.16s linear, filter 0.18s ease-out"
+      },
+      "map": {
+        "markers": 60,
+        "canvas": 2,
+        "inventory": {
+          "total": 170,
+          "enabled": 169
+        }
+      },
+      "pan": {
+        "wholeDrawOwnMs": {
+          "n": 123,
+          "p95": 11.216,
+          "max": 17.32
+        },
+        "drawAppMs": {
+          "n": 123,
+          "p95": 5.335,
+          "max": 16.362
+        },
+        "react": {
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "calls": 15450,
+          "unionMs": 78.863,
+          "names": [
+            "lp",
+            "cp",
+            "",
+            "up",
+            "dn"
+          ]
+        },
+        "eventDispatchMs": 193.126,
+        "styleMs": 146.699,
+        "layoutMs": 9.98,
+        "layerizeMs": 138.446
+      },
+      "windows": [
+        {
+          "name": "idle",
+          "drawConservativeOwnMs": {
+            "n": 300,
+            "min": 0.13,
+            "p50": 0.3075,
+            "p95": 0.9313500000000006,
+            "max": 6.259,
+            "mean": 0.4264766666666665
+          },
+          "drawIntervalMs": {
+            "n": 300,
+            "min": 9.173,
+            "p50": 16.619,
+            "p95": 20.4072,
+            "max": 25.126,
+            "mean": 16.665460000000007
+          },
+          "taskMaxMs": 6.097
+        },
+        {
+          "name": "gestures",
+          "drawConservativeOwnMs": {
+            "n": 379,
+            "min": 0,
+            "p50": 0.781,
+            "p95": 9.694899999999992,
+            "max": 17.555,
+            "mean": 2.0500686015831127
+          },
+          "drawIntervalMs": {
+            "n": 379,
+            "min": 1.037,
+            "p50": 16.64,
+            "p95": 24.4013,
+            "max": 32.168,
+            "mean": 16.671248021108177
+          },
+          "taskMaxMs": 35.543
+        }
+      ]
+    },
+    {
+      "mode": "native-opacity",
+      "traceSha256": "0d4a53c33824b0921ddc33ffc498463aff6d95a79491827adcde660c6193dedb",
+      "transitions": {
+        "count": 970,
+        "opacity": 0,
+        "observerOverheadMs": 2.3999999165534973,
+        "tileTransition": "filter 0.18s ease-out"
+      },
+      "map": {
+        "markers": 60,
+        "canvas": 2,
+        "inventory": {
+          "total": 170,
+          "enabled": 169
+        }
+      },
+      "pan": {
+        "wholeDrawOwnMs": {
+          "n": 122,
+          "p95": 10.407,
+          "max": 16.486
+        },
+        "drawAppMs": {
+          "n": 122,
+          "p95": 4.87,
+          "max": 15.838
+        },
+        "react": {
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "calls": 3359,
+          "unionMs": 25.928,
+          "names": [
+            "lp",
+            "cp",
+            "",
+            "up",
+            "dn"
+          ]
+        },
+        "eventDispatchMs": 107.381,
+        "styleMs": 125.015,
+        "layoutMs": 11.563,
+        "layerizeMs": 134.329
+      },
+      "windows": [
+        {
+          "name": "idle",
+          "drawConservativeOwnMs": {
+            "n": 300,
+            "min": 0.116,
+            "p50": 0.295,
+            "p95": 0.9885500000000008,
+            "max": 5.841,
+            "mean": 0.4026466666666664
+          },
+          "drawIntervalMs": {
+            "n": 300,
+            "min": 7.477,
+            "p50": 16.6085,
+            "p95": 20.1732,
+            "max": 26.613,
+            "mean": 16.66752333333334
+          },
+          "taskMaxMs": 5.658
+        },
+        {
+          "name": "gestures",
+          "drawConservativeOwnMs": {
+            "n": 379,
+            "min": 0,
+            "p50": 0.74,
+            "p95": 9.1665,
+            "max": 16.867,
+            "mean": 1.631448548812666
+          },
+          "drawIntervalMs": {
+            "n": 379,
+            "min": 3.097,
+            "p50": 16.638,
+            "p95": 25.421599999999952,
+            "max": 44.028,
+            "mean": 16.71294195250661
+          },
+          "taskMaxMs": 48.395
+        }
+      ]
+    }
+  ]
+}

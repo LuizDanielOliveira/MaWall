@@ -1,0 +1,2604 @@
+{
+  "capturedAt": "2026-09-29T14:33:23.931Z",
+  "inputSha256": "ff4f0bca780678161fbfa736e3e2345ce7535a9b918a2200025d00f466de64f1",
+  "nodes": 896596,
+  "reachable": 896517,
+  "detached": 1033,
+  "classes": [
+    [
+      "<span>",
+      230
+    ],
+    [
+      "<i>",
+      129
+    ],
+    [
+      "<b>",
+      114
+    ],
+    [
+      "<button>",
+      91
+    ],
+    [
+      "<li>",
+      89
+    ],
+    [
+      "SVGCircleElement",
+      75
+    ],
+    [
+      "Text",
+      49
+    ],
+    [
+      "SVGSVGElement",
+      48
+    ],
+    [
+      "<strong>",
+      26
+    ],
+    [
+      "<div>",
+      25
+    ],
+    [
+      "<ol>",
+      25
+    ],
+    [
+      "<article>",
+      25
+    ],
+    [
+      "<p>",
+      25
+    ],
+    [
+      "<header>",
+      25
+    ],
+    [
+      "<em>",
+      25
+    ],
+    [
+      "<small>",
+      25
+    ],
+    [
+      "<option>",
+      2
+    ],
+    [
+      "<select>",
+      1
+    ],
+    [
+      "<label>",
+      1
+    ],
+    [
+      "<section>",
+      1
+    ],
+    [
+      "<nav>",
+      1
+    ],
+    [
+      "<h3>",
+      1
+    ]
+  ],
+  "paths": [
+    {
+      "count": 23,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Global",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "(internal)"
+        },
+        {
+          "node": "Window",
+          "edge": "global_object"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(property)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "element"
+        }
+      ]
+    },
+    {
+      "count": 23,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Global",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "(internal)"
+        },
+        {
+          "node": "Window",
+          "edge": "global_object"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(property)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<div>",
+          "edge": "root"
+        }
+      ]
+    },
+    {
+      "count": 5,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 5,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<main>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    }
+  ],
+  "method": "Shortest strong path from V8 synthetic root, weak edges excluded and shortcut edges only from root. Content strings are suppressed; only constructor/tag/property labels emitted. These paths describe retainers, not necessarily leaks; compare equivalent post-GC checkpoints.",
+  "listenerOwnership": {
+    "allNodes": 1243,
+    "stronglyReachable": 1243,
+    "groups": [
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/blink::LayoutBlockFlow:[index]/blink::LayoutBlockFlow:[index]/blink::LayoutResult:[index]/blink::PhysicalBoxFragment:[index]/blink::HeapVectorBacking:[index]/blink::PhysicalBoxFragment:[index]/blink::HeapVectorBacking:[index]/blink::LayoutBlockFlow:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        227
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/Object:_zoomBoundLayers/t:[index]/Object:_tiles/Object:(property)/<img>:el/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        184
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        107
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<body>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        107
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::WebLocalFrameImpl:(internal)/blink::LocalFrame:[index]/blink::LocalFrameView:[index]/blink::HeapHashTableBacking:[index]/blink::PaintLayerScrollableArea:[index]/blink::PaintLayer:[index]/blink::LayoutFlexibleBox:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        44
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        37
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        36
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_proxy_object/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        32
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        32
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<body>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        32
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/DocumentTimeline:[index]/blink::HeapHashTableBacking:[index]/CSSAnimation:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        30
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        26
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<button>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        25
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        24
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        17
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::WebLocalFrameImpl:(internal)/blink::LocalFrame:[index]/blink::LocalFrameView:[index]/blink::HeapHashTableBacking:[index]/blink::PaintLayerScrollableArea:[index]/blink::PaintLayer:[index]/blink::LayoutGrid:[index]/<article>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        17
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/StyleEngine:[index]/StyleSheetCollection:[index]/blink::HeapHashTableBacking:[index]/<link>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        16
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        12
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        12
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_proxy_object/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        12
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        10
+      ],
+      [
+        "(GC:[index]/C++:[index]/Pending:(internal)/blink::HeapVectorBacking:[index]/MediaQueryList:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        9
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:boxZoom/<div>:_pane/<canvas>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        6
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/Object:_panes/<div>:deliveryRoutes/<canvas>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        6
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/DocumentTimeline:[index]/blink::HeapHashTableBacking:[index]/CSSAnimation:[index]/KeyframeEffect:[index]/<article>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        6
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:attributionControl/<div>:_container/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        5
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        5
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomInButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomInButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomOutButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomOutButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<span>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        3
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<ul>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<ul>:[index]/<li>:[index]/<li>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<ul>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<ul>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<nav>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::WebLocalFrameImpl:(internal)/blink::LocalFrame:[index]/blink::LocalFrameView:[index]/blink::HeapHashTableBacking:[index]/blink::PaintLayerScrollableArea:[index]/blink::PaintLayer:[index]/blink::PaintLayer:[index]/blink::PaintLayer:[index]/blink::LayoutFlexibleBox:[index]/blink::LayoutBlockFlow:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:boxZoom/<div>:_pane/<canvas>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/Object:_panes/<div>:deliveryRoutes/<canvas>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<ul>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<button>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/<button>:[index]/<details>:[index]/<summary>:[index]/<div>:[index]/<header>:[index]/<section>:[index]/<section>:[index]/<h4>:[index]/<div>:[index]/<button>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<nav>:[index]/<button>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<header>:[index]/<span>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/Object:__reactProps$z69tqyndoec/onChange:onChange/system:context/Object:He/<button>:current/<header>:[index]/<article>:[index]/<section>:[index]/<h3>:[index]/<article>:[index]/<header>:[index]/<ol>:[index]/<li>:[index]/<li>:[index]/<i>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<main>:[index]/blink::LayoutFlexibleBox:[index]/blink::MeasureCache:[index]/blink::LayoutResult:[index]/blink::PhysicalBoxFragment:[index]/blink::PhysicalFragment::OofData:[index]/blink::AnchorMap:[index]/blink::HeapHashTableBacking:[index]/<select>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::WebLocalFrameImpl:(internal)/blink::LocalFrame:[index]/blink::LocalFrameView:[index]/blink::HeapHashTableBacking:[index]/blink::PaintLayerScrollableArea:[index]/blink::PaintLayer:[index]/blink::PaintLayer:[index]/blink::PaintLayer:[index]/blink::LayoutFlexibleBox:[index]/blink::LayoutBlockFlow:[index]/<button>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/<div>:_proxy/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/<select>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::Scrollbar:(internal)/blink::PaintLayerScrollableArea:[index]/blink::LayoutText:[index]/Text:[index]/<strong>:[index]/<div>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::Scrollbar:(internal)/blink::PaintLayerScrollableArea:[index]/blink::PaintLayer:[index]/blink::PaintLayer:[index]/blink::LayoutGrid:[index]/<article>:[index]/<article>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::Scrollbar:(internal)/blink::PaintLayerScrollableArea:[index]/blink::PaintLayer:[index]/blink::PaintLayer:[index]/blink::LayoutGrid:[index]/<article>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/Pending:(internal)/blink::HeapVectorBacking:[index]/MessagePort:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<ul>:[index]/<li>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<main>:[index]/<aside>:[index]/<div>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<main>:[index]/<aside>:[index]/<div>:[index]/<nav>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<button>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<main>:[index]/<aside>:[index]/<div>:[index]/<div>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<button>:[index]/<div>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::WebLocalFrameImpl:(internal)/blink::HistoryItem:[index]/blink::DocumentState:[index]/<input>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<section>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<div>:[index]/<div>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<section>:[index]/<button>:[index]/<details>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/<button>:[index]/<details>:[index]/<summary>:[index]/<div>:[index]/<header>:[index]/<section>:[index]/<section>:[index]/<h4>:[index]/<div>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/<button>:[index]/<details>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<main>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/Pending:(internal)/blink::HeapVectorBacking:[index]/BroadcastChannel:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/MutationObserver::Delegate:(internal)/blink::HeapHashTableBacking:[index]/<main>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ]
+    ]
+  },
+  "detachedOwnership": [
+    [
+      "animation callback",
+      46
+    ],
+    [
+      "native layout measure cache",
+      98
+    ],
+    [
+      "JavaScript ref current",
+      889
+    ]
+  ]
+}

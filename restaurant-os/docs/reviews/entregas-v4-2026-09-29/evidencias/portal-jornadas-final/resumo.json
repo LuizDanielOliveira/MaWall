@@ -1,0 +1,4688 @@
+{
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-final\\resultados.json",
+  "head": "3d8f30f6dbf6788fe1e0ac3aa01471fc6e207453",
+  "startedAt": "2026-09-29T15:34:34.817Z",
+  "finishedAt": "2026-09-29T15:42:22.337Z",
+  "formalMatrix": true,
+  "method": "One excluded warmup per cell. p95 uses nearest rank: with five repetitions it is the maximum. Missing Event Timing remains null and is never assigned zero. Initial navigation/server instruction/history return are not input interactions. DOM/ARIA/proxy and network-inclusive total are separate.",
+  "cells": [
+    {
+      "journey": "task",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "open-task-navigation",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 83.30000001192093,
+              "median": 87.80000001192093,
+              "p95": 111.59999996423721,
+              "max": 111.59999996423721
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 117,
+              "median": 123.40000003576279,
+              "p95": 148.89999997615814,
+              "max": 148.89999997615814
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 15.399999976158142,
+              "median": 16.19999998807907,
+              "p95": 20.799999952316284,
+              "max": 20.799999952316284
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        },
+        {
+          "label": "open-agora",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.600000023841858,
+              "median": 16.69999998807907,
+              "p95": 17.80000001192093,
+              "max": 17.80000001192093
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 31.80000001192093,
+              "median": 33.200000047683716,
+              "p95": 33.5,
+              "max": 33.5
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "code-digit-1",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 6.800000011920929,
+              "median": 7.800000011920929,
+              "p95": 8.099999964237213,
+              "max": 8.099999964237213
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 9.899999976158142,
+              "median": 10.599999964237213,
+              "p95": 11.699999988079071,
+              "max": 11.699999988079071
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-2",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.7000000476837158,
+              "median": 0.8999999761581421,
+              "p95": 1,
+              "max": 1
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 2.5,
+              "median": 6.200000047683716,
+              "p95": 10.200000047683716,
+              "max": 10.200000047683716
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 1,
+              "nulls": 4,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-3",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.6000000238418579,
+              "median": 0.699999988079071,
+              "p95": 0.8999999761581421,
+              "max": 0.8999999761581421
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 6.199999988079071,
+              "median": 9.5,
+              "p95": 19.19999998807907,
+              "max": 19.19999998807907
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 2,
+              "nulls": 3,
+              "min": 16,
+              "median": 20,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "unique-interaction",
+            "unique-interaction",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-4",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.8999999761581421,
+              "p95": 1.100000023841858,
+              "max": 1.100000023841858
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 2.300000011920929,
+              "p95": 2.5,
+              "max": 2.5
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-5",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.6000000238418579,
+              "median": 0.699999988079071,
+              "p95": 1.100000023841858,
+              "max": 1.100000023841858
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.600000023841858,
+              "median": 1.899999976158142,
+              "p95": 2.900000035762787,
+              "max": 2.900000035762787
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-6",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.699999988079071,
+              "p95": 1.300000011920929,
+              "max": 1.300000011920929
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.5999999642372131,
+              "median": 1.899999976158142,
+              "p95": 3.100000023841858,
+              "max": 3.100000023841858
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "method",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "change-method",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 8.5,
+              "median": 9,
+              "p95": 11.299999952316284,
+              "max": 11.299999952316284
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 15.600000023841858,
+              "median": 17.5,
+              "p95": 19.100000023841858,
+              "max": 19.100000023841858
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 24,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "split",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "select-split",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 8.199999988079071,
+              "median": 8.400000035762787,
+              "p95": 9.099999964237213,
+              "max": 9.099999964237213
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.5,
+              "median": 17.69999998807907,
+              "p95": 19.099999964237213,
+              "max": 19.099999964237213
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 24,
+              "median": 24,
+              "p95": 32,
+              "max": 32
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "split-digit-1",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.800000011920929,
+              "median": 5.5,
+              "p95": 5.699999988079071,
+              "max": 5.699999988079071
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 14.600000023841858,
+              "median": 27.900000035762787,
+              "p95": 30.100000023841858,
+              "max": 30.100000023841858
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 32,
+              "max": 32
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "split-digit-2",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.7000000476837158,
+              "p95": 0.9000000357627869,
+              "max": 0.9000000357627869
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5.5,
+              "median": 6.199999988079071,
+              "p95": 16.69999998807907,
+              "max": 16.69999998807907
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 3,
+              "nulls": 2,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "instruction",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "receive-server-instruction",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 197.19999998807907,
+              "median": 198.5,
+              "p95": 214.69999998807907,
+              "max": 214.69999998807907
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 201.30000001192093,
+              "median": 202.39999997615814,
+              "p95": 218.60000002384186,
+              "max": 218.60000002384186
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3.699999988079071,
+              "median": 3.699999988079071,
+              "p95": 4,
+              "max": 4
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "return",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "report-return",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 27.200000047683716,
+              "median": 32.10000002384186,
+              "p95": 35.10000002384186,
+              "max": 35.10000002384186
+            },
+            "ariaBusyAttributeMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 6.300000011920929,
+              "median": 6.5,
+              "p95": 6.899999976158142,
+              "max": 6.899999976158142
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 32.60000002384186,
+              "median": 35.5,
+              "p95": 38.5,
+              "max": 38.5
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.899999976158142,
+              "median": 5.100000023841858,
+              "p95": 5.400000035762787,
+              "max": 5.400000035762787
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "/return"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "effects": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "journey": "receipt",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "open-run-receipt",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 18.69999998807907,
+              "median": 22.899999976158142,
+              "p95": 27.69999998807907,
+              "max": 27.69999998807907
+            },
+            "ariaBusyAttributeMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.399999976158142,
+              "median": 5,
+              "p95": 5.599999964237213,
+              "max": 5.599999964237213
+            },
+            "visibleLoadingDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5.300000011920929,
+              "median": 6,
+              "p95": 6.600000023841858,
+              "max": 6.600000023841858
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 14.800000011920929,
+              "median": 16.80000001192093,
+              "p95": 19.30000001192093,
+              "max": 19.30000001192093
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 32.39999997615814,
+              "median": 34.10000002384186,
+              "p95": 34.69999998807907,
+              "max": 34.69999998807907
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3.099999964237213,
+              "median": 3.399999976158142,
+              "p95": 3.699999988079071,
+              "max": 3.699999988079071
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "/runs/run-captura-4-7/receipt"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "navigation-back",
+      "latency": 0,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "navigation-back",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 25.19999998807907,
+              "median": 27.69999998807907,
+              "p95": 32.19999998807907,
+              "max": 32.19999998807907
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 28,
+              "median": 36.19999998807907,
+              "p95": 38.69999998807907,
+              "max": 38.69999998807907
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5.299999952316284,
+              "median": 5.699999988079071,
+              "p95": 7.800000011920929,
+              "max": 7.800000011920929
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 46.997599999995145,
+              "median": 47.46059999999852,
+              "p95": 50.9458999999988,
+              "max": 50.9458999999988
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "task",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "open-task-navigation",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 886.3000000119209,
+              "median": 890.6999999880791,
+              "p95": 899.6999999880791,
+              "max": 899.6999999880791
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 921.1999999880791,
+              "median": 924.3000000119209,
+              "p95": 936.1000000238419,
+              "max": 936.1000000238419
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 14.400000035762787,
+              "median": 15.699999988079071,
+              "p95": 17.899999976158142,
+              "max": 17.899999976158142
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        },
+        {
+          "label": "open-agora",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.899999976158142,
+              "median": 17.30000001192093,
+              "p95": 18.30000001192093,
+              "max": 18.30000001192093
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 32.19999998807907,
+              "median": 33.19999998807907,
+              "p95": 35,
+              "max": 35
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 32,
+              "median": 32,
+              "p95": 40,
+              "max": 40
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "code-digit-1",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 6.399999976158142,
+              "median": 6.800000011920929,
+              "p95": 8.200000047683716,
+              "max": 8.200000047683716
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 11,
+              "median": 11.600000023841858,
+              "p95": 13.5,
+              "max": 13.5
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-2",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.800000011920929,
+              "median": 0.8999999761581421,
+              "p95": 0.9000000357627869,
+              "max": 0.9000000357627869
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.800000011920929,
+              "median": 1.9000000357627869,
+              "p95": 2.199999988079071,
+              "max": 2.199999988079071
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-3",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.6000000238418579,
+              "median": 0.699999988079071,
+              "p95": 0.699999988079071,
+              "max": 0.699999988079071
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.5999999642372131,
+              "median": 1.699999988079071,
+              "p95": 1.899999976158142,
+              "max": 1.899999976158142
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-4",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.8999999761581421,
+              "p95": 1.100000023841858,
+              "max": 1.100000023841858
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 1.899999976158142,
+              "p95": 2.5,
+              "max": 2.5
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-5",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.800000011920929,
+              "p95": 0.9000000357627869,
+              "max": 0.9000000357627869
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 1.800000011920929,
+              "p95": 2.100000023841858,
+              "max": 2.100000023841858
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-6",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.800000011920929,
+              "p95": 1.0999999642372131,
+              "max": 1.0999999642372131
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 1.699999988079071,
+              "p95": 2.699999988079071,
+              "max": 2.699999988079071
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "method",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "change-method",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 7.899999976158142,
+              "median": 8.399999976158142,
+              "p95": 8.900000035762787,
+              "max": 8.900000035762787
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.80000001192093,
+              "median": 17.5,
+              "p95": 17.80000001192093,
+              "max": 17.80000001192093
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "split",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "select-split",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 8.5,
+              "median": 8.800000011920929,
+              "p95": 10,
+              "max": 10
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.099999964237213,
+              "median": 17,
+              "p95": 18,
+              "max": 18
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "split-digit-1",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.899999976158142,
+              "median": 5,
+              "p95": 5.800000011920929,
+              "max": 5.800000011920929
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 13.200000047683716,
+              "median": 14.199999988079071,
+              "p95": 15.5,
+              "max": 15.5
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "split-digit-2",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.7000000476837158,
+              "p95": 1.0999999642372131,
+              "max": 1.0999999642372131
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5.600000023841858,
+              "median": 8,
+              "p95": 14.300000011920929,
+              "max": 14.300000011920929
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 2,
+              "nulls": 3,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "unique-interaction",
+            "no-matching-emitted-entry",
+            "unique-interaction",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "instruction",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "receive-server-instruction",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1588.5,
+              "median": 1602.1000000238419,
+              "p95": 1607.8999999761581,
+              "max": 1607.8999999761581
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1592.6000000238419,
+              "median": 1605.8999999761581,
+              "p95": 1611.699999988079,
+              "max": 1611.699999988079
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3.5,
+              "median": 3.600000023841858,
+              "p95": 3.800000011920929,
+              "max": 3.800000011920929
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "return",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "report-return",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 831.8000000119209,
+              "median": 836.3000000119209,
+              "p95": 842.8999999761581,
+              "max": 842.8999999761581
+            },
+            "ariaBusyAttributeMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 7.900000035762787,
+              "median": 8.100000023841858,
+              "p95": 9.100000023841858,
+              "max": 9.100000023841858
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 835.8000000119209,
+              "median": 839.3000000119209,
+              "p95": 849.4000000357628,
+              "max": 849.4000000357628
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.5,
+              "median": 4.800000011920929,
+              "p95": 5.399999976158142,
+              "max": 5.399999976158142
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "/return"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "effects": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "journey": "receipt",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "open-run-receipt",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 817.1000000238419,
+              "median": 824.3000000119209,
+              "p95": 826.1999999880791,
+              "max": 826.1999999880791
+            },
+            "ariaBusyAttributeMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.100000023841858,
+              "median": 4.199999988079071,
+              "p95": 4.5,
+              "max": 4.5
+            },
+            "visibleLoadingDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.899999976158142,
+              "median": 5,
+              "p95": 5.5,
+              "max": 5.5
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 15.800000011920929,
+              "median": 16.30000001192093,
+              "p95": 17.5,
+              "max": 17.5
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 819.1000000238419,
+              "median": 833.5,
+              "p95": 834.6999999880791,
+              "max": 834.6999999880791
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3.100000023841858,
+              "median": 3.300000011920929,
+              "p95": 3.5,
+              "max": 3.5
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "/runs/run-captura-4-7/receipt"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "navigation-back",
+      "latency": 800,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "navigation-back",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 829.3000000119209,
+              "median": 832.8999999761581,
+              "p95": 834.4000000357628,
+              "max": 834.4000000357628
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 834.6999999880791,
+              "median": 843.4000000357628,
+              "p95": 844.1000000238419,
+              "max": 844.1000000238419
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 2.900000035762787,
+              "median": 3.099999964237213,
+              "p95": 3.100000023841858,
+              "max": 3.100000023841858
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 831.7778000000108,
+              "median": 835.7245000000112,
+              "p95": 836.6928000000189,
+              "max": 836.6928000000189
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "task",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "open-task-navigation",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3080.099999964237,
+              "median": 3089,
+              "p95": 3102.5,
+              "max": 3102.5
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3112.800000011921,
+              "median": 3122.800000011921,
+              "p95": 3133.800000011921,
+              "max": 3133.800000011921
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 14.099999964237213,
+              "median": 14.800000011920929,
+              "p95": 16.69999998807907,
+              "max": 16.69999998807907
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        },
+        {
+          "label": "open-agora",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.69999998807907,
+              "median": 17.80000001192093,
+              "p95": 19.099999964237213,
+              "max": 19.099999964237213
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 32,
+              "median": 33.69999998807907,
+              "p95": 34.5,
+              "max": 34.5
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 32,
+              "p95": 40,
+              "max": 40
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "code-digit-1",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 6.199999988079071,
+              "median": 6.399999976158142,
+              "p95": 6.799999952316284,
+              "max": 6.799999952316284
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 11.099999964237213,
+              "median": 11.299999952316284,
+              "p95": 12.199999988079071,
+              "max": 12.199999988079071
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 32,
+              "max": 32
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-2",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.800000011920929,
+              "p95": 0.8999999761581421,
+              "max": 0.8999999761581421
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 1.800000011920929,
+              "p95": 1.899999976158142,
+              "max": 1.899999976158142
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-3",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.6000000238418579,
+              "median": 0.699999988079071,
+              "p95": 0.7000000476837158,
+              "max": 0.7000000476837158
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.5,
+              "median": 1.600000023841858,
+              "p95": 1.9000000357627869,
+              "max": 1.9000000357627869
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-4",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.800000011920929,
+              "p95": 0.800000011920929,
+              "max": 0.800000011920929
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 1.9000000357627869,
+              "p95": 2,
+              "max": 2
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-5",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.7000000476837158,
+              "p95": 0.8999999761581421,
+              "max": 0.8999999761581421
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.5999999642372131,
+              "median": 1.7000000476837158,
+              "p95": 2.099999964237213,
+              "max": 2.099999964237213
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "code-digit-6",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.699999988079071,
+              "p95": 0.800000011920929,
+              "max": 0.800000011920929
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 1.699999988079071,
+              "median": 1.7999999523162842,
+              "p95": 2.300000011920929,
+              "max": 2.300000011920929
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "method",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "change-method",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 7.699999988079071,
+              "median": 8.299999952316284,
+              "p95": 8.5,
+              "max": 8.5
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.5,
+              "median": 17.599999964237213,
+              "p95": 18,
+              "max": 18
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "split",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "select-split",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 8,
+              "median": 8.100000023841858,
+              "p95": 9,
+              "max": 9
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 17.399999976158142,
+              "median": 18,
+              "p95": 19.399999976158142,
+              "max": 19.399999976158142
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 24,
+              "median": 24,
+              "p95": 24,
+              "max": 24
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "split-digit-1",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5.099999964237213,
+              "median": 5.199999988079071,
+              "p95": 6,
+              "max": 6
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 12.800000011920929,
+              "median": 13.899999976158142,
+              "p95": 29.100000023841858,
+              "max": 29.100000023841858
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        },
+        {
+          "label": "split-digit-2",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 0.699999988079071,
+              "median": 0.800000011920929,
+              "p95": 0.8999999761581421,
+              "max": 0.8999999761581421
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5.599999964237213,
+              "median": 5.800000011920929,
+              "p95": 9.700000047683716,
+              "max": 9.700000047683716
+            },
+            "responseBodyToDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry",
+            "no-matching-emitted-entry"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            null
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "instruction",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "receive-server-instruction",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5993.599999964237,
+              "median": 5997.800000011921,
+              "p95": 6017.199999988079,
+              "max": 6017.199999988079
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 5996.899999976158,
+              "median": 6001.5,
+              "p95": 6020.5,
+              "max": 6020.5
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3.5,
+              "median": 3.899999976158142,
+              "p95": 4.100000023841858,
+              "max": 4.100000023841858
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "return",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "report-return",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3027.399999976158,
+              "median": 3030.699999988079,
+              "p95": 3038,
+              "max": 3038
+            },
+            "ariaBusyAttributeMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 7.800000011920929,
+              "median": 7.899999976158142,
+              "p95": 8.5,
+              "max": 8.5
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3032.699999988079,
+              "median": 3034,
+              "p95": 3041.199999988079,
+              "max": 3041.199999988079
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.100000023841858,
+              "median": 4.199999988079071,
+              "p95": 5.099999964237213,
+              "max": 5.099999964237213
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "/return"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "effects": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "journey": "receipt",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "open-run-receipt",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3017.100000023842,
+              "median": 3021.5,
+              "p95": 3027.199999988079,
+              "max": 3027.199999988079
+            },
+            "ariaBusyAttributeMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4,
+              "median": 4.199999988079071,
+              "p95": 4.5,
+              "max": 4.5
+            },
+            "visibleLoadingDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 4.800000011920929,
+              "median": 5,
+              "p95": 5.399999976158142,
+              "max": 5.399999976158142
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16.30000001192093,
+              "median": 16.5,
+              "p95": 17.5,
+              "max": 17.5
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3019.100000023842,
+              "median": 3034.100000023842,
+              "p95": 3034.5,
+              "max": 3034.5
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3.199999988079071,
+              "median": 3.200000047683716,
+              "p95": 3.300000011920929,
+              "max": 3.300000011920929
+            },
+            "presentationInteractionMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 16,
+              "median": 16,
+              "p95": 16,
+              "max": 16
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            }
+          },
+          "eventMatches": [
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction",
+            "unique-interaction"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "/runs/run-captura-4-7/receipt"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "journey": "navigation-back",
+      "latency": 3000,
+      "repetitions": 5,
+      "excludedWarmups": 1,
+      "metrics": [
+        {
+          "label": "navigation-back",
+          "statistics": {
+            "domFeedbackMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3026.900000035763,
+              "median": 3034.100000023842,
+              "p95": 3040.300000011921,
+              "max": 3040.300000011921
+            },
+            "ariaBusyAttributeMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingDomMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "visibleLoadingRafChannelProxyMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "rafChannelProxyMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3036.199999988079,
+              "median": 3050.100000023842,
+              "p95": 3052.800000011921,
+              "max": 3052.800000011921
+            },
+            "responseBodyToDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 2.799999952316284,
+              "median": 2.800000011920929,
+              "p95": 4.300000011920929,
+              "max": 4.300000011920929
+            },
+            "presentationInteractionMs": {
+              "n": 0,
+              "nulls": 5,
+              "min": null,
+              "median": null,
+              "p95": null,
+              "max": null
+            },
+            "historyReturnThroughObservedDomMs": {
+              "n": 5,
+              "nulls": 0,
+              "min": 3036.727200000023,
+              "median": 3042.7801999999792,
+              "p95": 3050.3963999999687,
+              "max": 3050.3963999999687
+            }
+          },
+          "eventMatches": [
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event",
+            "no-input-event"
+          ],
+          "longTaskOccurrences": 0,
+          "maxLongTaskMs": 0,
+          "responseBodyKinds": [
+            "snapshot"
+          ]
+        }
+      ],
+      "checks": {
+        "allContextsDisposed": true,
+        "postCounts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "effects": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "faults": [
+    {
+      "journey": "fault-before",
+      "latency": 0,
+      "effects": 1,
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "14bf070600d95b6547e56c1441df6822cd1d92a8058eaa8940b1e176ab69434f",
+          "keyHash": "6caae676efda1caa1987cfc3afd765cd844b9a9f6dde82669495f2f9b06f2f2b"
+        },
+        {
+          "kind": "delivery",
+          "signature": "14bf070600d95b6547e56c1441df6822cd1d92a8058eaa8940b1e176ab69434f",
+          "keyHash": "6caae676efda1caa1987cfc3afd765cd844b9a9f6dde82669495f2f9b06f2f2b"
+        }
+      ],
+      "contextCleanup": "passed"
+    },
+    {
+      "journey": "fault-after",
+      "latency": 0,
+      "effects": 1,
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "f31429cd76b2f15995d7b08536b599c255d0805d462b919a5fb9f1b0520249d9",
+          "keyHash": "e546b2a9da6a69507b64b4bf0cae504804d70dab682176417edc22b86202d52b"
+        },
+        {
+          "kind": "delivery",
+          "signature": "f31429cd76b2f15995d7b08536b599c255d0805d462b919a5fb9f1b0520249d9",
+          "keyHash": "e546b2a9da6a69507b64b4bf0cae504804d70dab682176417edc22b86202d52b"
+        }
+      ],
+      "contextCleanup": "passed"
+    },
+    {
+      "journey": "fault-before",
+      "latency": 800,
+      "effects": 1,
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "1ff1ee8dd39c2550957a260330283ca83cec832803b6ee554a62d7ad33341af9",
+          "keyHash": "268913cdf1c1807d855284e5aec665ca9c80785255ee20711c34e3a767d389f4"
+        },
+        {
+          "kind": "delivery",
+          "signature": "1ff1ee8dd39c2550957a260330283ca83cec832803b6ee554a62d7ad33341af9",
+          "keyHash": "268913cdf1c1807d855284e5aec665ca9c80785255ee20711c34e3a767d389f4"
+        }
+      ],
+      "contextCleanup": "passed"
+    },
+    {
+      "journey": "fault-after",
+      "latency": 800,
+      "effects": 1,
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "8c92ad38a7394f4926b8cb76d6907b1b9bc39c6552ed952e757be06f528bfd3d",
+          "keyHash": "ad40733a77d1d3852ea011895d0194d2aa43d4fc2cdb425961ced87f6c544da4"
+        },
+        {
+          "kind": "delivery",
+          "signature": "8c92ad38a7394f4926b8cb76d6907b1b9bc39c6552ed952e757be06f528bfd3d",
+          "keyHash": "ad40733a77d1d3852ea011895d0194d2aa43d4fc2cdb425961ced87f6c544da4"
+        }
+      ],
+      "contextCleanup": "passed"
+    },
+    {
+      "journey": "fault-before",
+      "latency": 3000,
+      "effects": 1,
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "cf7d9b97af11c8ca48fe5229990d3de2bb572ce183af04d1f9a2733cd9b66155",
+          "keyHash": "2e9bf6359fc2532174e463d3c62c5bfed8bbd6197e9dd5e5f06b96e5006dd3c3"
+        },
+        {
+          "kind": "delivery",
+          "signature": "cf7d9b97af11c8ca48fe5229990d3de2bb572ce183af04d1f9a2733cd9b66155",
+          "keyHash": "2e9bf6359fc2532174e463d3c62c5bfed8bbd6197e9dd5e5f06b96e5006dd3c3"
+        }
+      ],
+      "contextCleanup": "passed"
+    },
+    {
+      "journey": "fault-after",
+      "latency": 3000,
+      "effects": 1,
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "a7dec1980c857096544417ee4c866ce6af1a3233351c5bdfe25f959d98825011",
+          "keyHash": "7a14af2614a60e737031e77a007806963629f8bb0b1288dc63c2a7fd94854fdc"
+        },
+        {
+          "kind": "delivery",
+          "signature": "a7dec1980c857096544417ee4c866ce6af1a3233351c5bdfe25f959d98825011",
+          "keyHash": "7a14af2614a60e737031e77a007806963629f8bb0b1288dc63c2a7fd94854fdc"
+        }
+      ],
+      "contextCleanup": "passed"
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture-server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "mode": "read-only-post-run-cleanup-verification",
+  "checkedAt": "2026-09-29T12:36:03.737Z",
+  "database": "mawall_test_newacct_626a8cfe9da04c51b0b6",
+  "databaseExists": false,
+  "redisPrefix": "mawall-fresh-account-626a8cfe9da04c51b0b6",
+  "remainingNamespacedKeys": 0,
+  "apiPort": 63981,
+  "apiPortStillListening": false
+}

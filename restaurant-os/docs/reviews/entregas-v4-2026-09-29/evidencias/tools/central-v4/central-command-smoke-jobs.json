@@ -1,0 +1,35 @@
+{
+  "method": "Functional smoke only: same canonical IDs, native full-code search, exact hit target/body/count. Stationary and moving at zero synthetic latency. No budget approval from smoke.",
+  "jobs": [
+    {
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-antes/windows-gpu-final/comandos-canonicos-smoke/job.json",
+      "args": [
+        ".tmp/bench-delivery-scenarios.comandos.mjs",
+        "--scenarios=comandos",
+        "--runs=1",
+        "--warmup=0",
+        "--latencies=0",
+        "--seed=7",
+        "--gpu=hardware",
+        "--dist=.tmp/central-v4-before-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-antes/windows-gpu-final/comandos-canonicos-smoke"
+      ],
+      "index": ".tmp/central-v4-before-dist/index.html"
+    },
+    {
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/comandos-canonicos-smoke/job.json",
+      "args": [
+        ".tmp/bench-delivery-scenarios.comandos.mjs",
+        "--scenarios=comandos",
+        "--runs=1",
+        "--warmup=0",
+        "--latencies=0",
+        "--seed=7",
+        "--gpu=hardware",
+        "--dist=.tmp/central-v4-3d8f30f6-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/comandos-canonicos-smoke"
+      ],
+      "index": ".tmp/central-v4-3d8f30f6-dist/index.html"
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "mode": "corrected-required-web-stages-34-45",
+  "originalInvocationStatus": "failed-at-stage-37",
+  "gateSourceSha256": "d42067f836132a43c6d39e5415e377d507b390c4ca376a2f994276d856b59213",
+  "gateStageCount": 53,
+  "selectedStages": [
+    {
+      "nome": "typecheck do front",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "typecheck"
+      ],
+      "index": 34
+    },
+    {
+      "nome": "orcamento de lint do front",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "lint"
+      ],
+      "index": 35
+    },
+    {
+      "nome": "build do front",
+      "comando": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--build-only"
+      ],
+      "index": 36
+    },
+    {
+      "nome": "contratos do front",
+      "comando": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--test-only"
+      ],
+      "index": 37
+    },
+    {
+      "nome": "salao 3D fora do caminho critico do bundle",
+      "comando": "node",
+      "args": [
+        "./scripts/check-salon-studio-bundle.mjs"
+      ],
+      "index": 38
+    },
+    {
+      "nome": "motores 3D inicializam em processo isolado",
+      "comando": "node",
+      "args": [
+        "./scripts/check-salon-studio-runtime.mjs"
+      ],
+      "index": 39
+    },
+    {
+      "nome": "salao 3D no navegador (WebGL real, console e troca de tema)",
+      "comando": "node",
+      "args": [
+        "./scripts/check-salon-studio-console.mjs"
+      ],
+      "index": 40
+    },
+    {
+      "nome": "adocao de i18n",
+      "comando": "node",
+      "args": [
+        "./scripts/check-i18n-adoption.mjs"
+      ],
+      "index": 41
+    },
+    {
+      "nome": "adocao de tokens",
+      "comando": "node",
+      "args": [
+        "./scripts/check-token-adoption.mjs"
+      ],
+      "index": 42
+    },
+    {
+      "nome": "contrato de design",
+      "comando": "node",
+      "args": [
+        "./scripts/check-web-design-contract.mjs"
+      ],
+      "index": 43
+    },
+    {
+      "nome": "contrato de acessibilidade",
+      "comando": "node",
+      "args": [
+        "./scripts/check-web-accessibility-contract.mjs"
+      ],
+      "index": 44
+    },
+    {
+      "nome": "seguranca do front",
+      "comando": "node",
+      "args": [
+        "./scripts/check-web-security-baseline.mjs"
+      ],
+      "index": 45
+    }
+  ],
+  "stepTimeoutMs": 900000,
+  "databaseIsolation": "Original stage52/53 runners create and drop named disposable databases; stage53 uses a unique Redis queue prefix.",
+  "startedAt": "2026-09-29T13:26:52.371Z",
+  "status": "error",
+  "results": [],
+  "totalScopePassed": false,
+  "services": {},
+  "toolchainMismatch": {
+    "label": "pnpm script Node",
+    "status": 0,
+    "versions": [
+      "v22.23.2"
+    ],
+    "stdoutLength": 205,
+    "stderrLength": 0
+  },
+  "error": "pnpm script Node does not match gate toolchain",
+  "finishedAt": "2026-09-29T13:26:57.672Z"
+}

@@ -1,0 +1,4305 @@
+{
+  "startedAt": "2026-09-29T15:20:41.210Z",
+  "status": "passed-functional-measurements-recorded",
+  "head": "29120eac34d44dfff4afb2acc70158624a0de117",
+  "node": "v22.23.2",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-final-return-fixed-dist",
+  "rawTraceDirectory": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke",
+  "traceScope": "all-predeclared-local-gestures",
+  "runsPerCell": 1,
+  "excludedWarmupsPerCell": 1,
+  "latencies": [
+    0
+  ],
+  "journeys": [
+    "code",
+    "split"
+  ],
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "cpu": "AMD Ryzen 7 5700G with Radeon Graphics         ",
+    "logicalCpus": 16,
+    "totalMemoryBytes": 16525840384,
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "dpr": 2
+    },
+    "theme": "light",
+    "headful": false
+  },
+  "formalMatrix": false,
+  "observeReceiptLoading": false,
+  "captureLoading": false,
+  "cells": [
+    {
+      "journey": "code",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "code-digit-1",
+              "domFeedbackMs": 16.299999952316284,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 20.799999952316284,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 24,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 560.3000000119209,
+                  "duration": 24,
+                  "id": 4556
+                },
+                {
+                  "name": "keypress",
+                  "start": 560.3000000119209,
+                  "duration": 24,
+                  "id": 4556
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 560.3000000119209,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 576,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 589.6999999880791,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 102.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 480.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 560.3000000119209,
+                "domAt": 576.5999999642372,
+                "end": 862
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+                "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+                "bytes": 2053834,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "BE9DF7821D6A81003756566DC7AA0C63",
+                "candidateInteractionIds": [
+                  4556
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4556,
+                    "stamp": 560.335,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013218583,
+                    "endUs": 324013244406,
+                    "exactReportedDurationMs": 25.823,
+                    "pairedDurationMs": 25.823,
+                    "inputDelayMs": 0.4679999999999609,
+                    "processingMs": 13.691000000000031,
+                    "commitFinishTime": 580.514
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4556,
+                    "stamp": 560.335,
+                    "traceId": "0x2b",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013218583,
+                    "endUs": 324013244406,
+                    "exactReportedDurationMs": 25.823,
+                    "pairedDurationMs": 25.823,
+                    "inputDelayMs": 14.17999999999995,
+                    "processingMs": 2.5009999999999764,
+                    "commitFinishTime": 580.514
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4556,
+                    "stamp": 589.797,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013248045,
+                    "endUs": 324013248510,
+                    "exactReportedDurationMs": 0.465,
+                    "pairedDurationMs": 0.465,
+                    "inputDelayMs": 0.25499999999999545,
+                    "processingMs": 0.16599999999993997,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 4556,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013219051,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324013219051,
+                      "endUs": 324013238762
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324013244406,
+                    "durationMs": 25.823,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 4556,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013232763,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324013219051,
+                      "endUs": 324013238762
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324013244406,
+                    "durationMs": 25.823,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 4556,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013248300,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324013248510,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-2",
+              "domFeedbackMs": 2.300000011920929,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.5,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 881.5,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 883.5,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 895.8000000119209,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 102.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 480.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 881.5,
+                "domAt": 883.8000000119209,
+                "end": 1158.5999999642372
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+                "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+                "bytes": 2053834,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "BE9DF7821D6A81003756566DC7AA0C63",
+                "candidateInteractionIds": [
+                  4563
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4563,
+                    "stamp": 881.581,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013539829,
+                    "endUs": 324013546454,
+                    "exactReportedDurationMs": 6.625,
+                    "pairedDurationMs": 6.625,
+                    "inputDelayMs": 0.5839999999999463,
+                    "processingMs": 0.32300000000009277,
+                    "commitFinishTime": 886.294
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4563,
+                    "stamp": 881.581,
+                    "traceId": "0x2b",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013539829,
+                    "endUs": 324013546454,
+                    "exactReportedDurationMs": 6.625,
+                    "pairedDurationMs": 6.625,
+                    "inputDelayMs": 0.91599999999994,
+                    "processingMs": 1.594000000000051,
+                    "commitFinishTime": 886.294
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4563,
+                    "stamp": 895.837,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013554085,
+                    "endUs": 324013554783,
+                    "exactReportedDurationMs": 0.698,
+                    "pairedDurationMs": 0.698,
+                    "inputDelayMs": 0.38599999999996726,
+                    "processingMs": 0.2340000000000373,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 4563,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013540413,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324013540413,
+                      "endUs": 324013544542
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324013546454,
+                    "durationMs": 6.625,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 4563,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013540745,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324013540413,
+                      "endUs": 324013544542
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324013546454,
+                    "durationMs": 6.625,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 4563,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013554471,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324013554783,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-3",
+              "domFeedbackMs": 2.300000011920929,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.300000011920929,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1174.3999999761581,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1176.300000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1182.3999999761581,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 102.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 480.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1174.3999999761581,
+                "domAt": 1176.699999988079,
+                "end": 1418.0999999642372
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+                "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+                "bytes": 2053834,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "BE9DF7821D6A81003756566DC7AA0C63",
+                "candidateInteractionIds": [
+                  4570
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4570,
+                    "stamp": 1174.455,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013832703,
+                    "endUs": 324013839957,
+                    "exactReportedDurationMs": 7.254,
+                    "pairedDurationMs": 7.254,
+                    "inputDelayMs": 0.41600000000016735,
+                    "processingMs": 0.5099999999999909,
+                    "commitFinishTime": 1179.175
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4570,
+                    "stamp": 1174.455,
+                    "traceId": "0x2b",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013832703,
+                    "endUs": 324013839957,
+                    "exactReportedDurationMs": 7.254,
+                    "pairedDurationMs": 7.254,
+                    "inputDelayMs": 0.9370000000001255,
+                    "processingMs": 1.4859999999998763,
+                    "commitFinishTime": 1179.175
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4570,
+                    "stamp": 1182.527,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324013840775,
+                    "endUs": 324013841326,
+                    "exactReportedDurationMs": 0.551,
+                    "pairedDurationMs": 0.551,
+                    "inputDelayMs": 0.30700000000001637,
+                    "processingMs": 0.19200000000000728,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 4570,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013833119,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324013833119,
+                      "endUs": 324013837423
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324013839957,
+                    "durationMs": 7.254,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 4570,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013833640,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324013833119,
+                      "endUs": 324013837423
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324013839957,
+                    "durationMs": 7.254,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 4570,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324013841082,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324013841326,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-4",
+              "domFeedbackMs": 2.699999988079071,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.899999976158142,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1457,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1459.199999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1480.300000011921,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 102.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 480.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1457,
+                "domAt": 1459.699999988079,
+                "end": 1715
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+                "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+                "bytes": 2053834,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "BE9DF7821D6A81003756566DC7AA0C63",
+                "candidateInteractionIds": [
+                  4577
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4577,
+                    "stamp": 1457.009,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014115257,
+                    "endUs": 324014122078,
+                    "exactReportedDurationMs": 6.821,
+                    "pairedDurationMs": 6.821,
+                    "inputDelayMs": 0.5809999999999036,
+                    "processingMs": 0.3369999999999891,
+                    "commitFinishTime": 1462.01
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4577,
+                    "stamp": 1457.009,
+                    "traceId": "0x2b",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014115257,
+                    "endUs": 324014122078,
+                    "exactReportedDurationMs": 6.821,
+                    "pairedDurationMs": 6.821,
+                    "inputDelayMs": 0.9290000000000873,
+                    "processingMs": 1.981999999999971,
+                    "commitFinishTime": 1462.01
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4577,
+                    "stamp": 1480.301,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014138549,
+                    "endUs": 324014139157,
+                    "exactReportedDurationMs": 0.608,
+                    "pairedDurationMs": 0.608,
+                    "inputDelayMs": 0.32900000000017826,
+                    "processingMs": 0.2139999999999418,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 4577,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014115838,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324014115838,
+                      "endUs": 324014120258
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324014122078,
+                    "durationMs": 6.821,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 4577,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014116186,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324014115838,
+                      "endUs": 324014120258
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324014122078,
+                    "durationMs": 6.821,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 4577,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014138878,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324014139157,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-5",
+              "domFeedbackMs": 2.199999988079071,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.400000035762787,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1725.8999999761581,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1727.800000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1736.8999999761581,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 102.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 480.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1725.8999999761581,
+                "domAt": 1728.0999999642372,
+                "end": 1950.800000011921
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+                "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+                "bytes": 2053834,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "BE9DF7821D6A81003756566DC7AA0C63",
+                "candidateInteractionIds": [
+                  4584
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4584,
+                    "stamp": 1725.937,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014384185,
+                    "endUs": 324014391274,
+                    "exactReportedDurationMs": 7.089,
+                    "pairedDurationMs": 7.089,
+                    "inputDelayMs": 0.7100000000000364,
+                    "processingMs": 0.3400000000001455,
+                    "commitFinishTime": 1729.997
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4584,
+                    "stamp": 1725.937,
+                    "traceId": "0x2b",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014384185,
+                    "endUs": 324014391274,
+                    "exactReportedDurationMs": 7.089,
+                    "pairedDurationMs": 7.089,
+                    "inputDelayMs": 1.0610000000001492,
+                    "processingMs": 1.2889999999999873,
+                    "commitFinishTime": 1729.997
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4584,
+                    "stamp": 1736.936,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014395184,
+                    "endUs": 324014395810,
+                    "exactReportedDurationMs": 0.626,
+                    "pairedDurationMs": 0.626,
+                    "inputDelayMs": 0.33900000000016917,
+                    "processingMs": 0.22100000000000364,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 4584,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014384895,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324014384895,
+                      "endUs": 324014388245
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324014391274,
+                    "durationMs": 7.089,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 4584,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014385246,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324014384895,
+                      "endUs": 324014388245
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324014391274,
+                    "durationMs": 7.089,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 4584,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014395523,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324014395810,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-6",
+              "domFeedbackMs": 2.400000035762787,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.100000023841858,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1977.3999999761581,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1979.3999999761581,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1981.5999999642372,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 102.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 480.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1977.3999999761581,
+                "domAt": 1979.800000011921,
+                "end": 2205.5
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+                "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+                "bytes": 2053834,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "BE9DF7821D6A81003756566DC7AA0C63",
+                "candidateInteractionIds": [
+                  4591
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4591,
+                    "stamp": 1977.534,
+                    "traceId": "0x2a",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014635782,
+                    "endUs": 324014641814,
+                    "exactReportedDurationMs": 6.032,
+                    "pairedDurationMs": 6.032,
+                    "inputDelayMs": 0.5499999999999545,
+                    "processingMs": 0.3969999999999345,
+                    "commitFinishTime": 1981.865
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4591,
+                    "stamp": 1977.534,
+                    "traceId": "0x2b",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014635782,
+                    "endUs": 324014641814,
+                    "exactReportedDurationMs": 6.032,
+                    "pairedDurationMs": 6.032,
+                    "inputDelayMs": 0.9589999999998327,
+                    "processingMs": 1.497000000000071,
+                    "commitFinishTime": 1981.865
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "interactionId": 4591,
+                    "stamp": 1981.689,
+                    "traceId": "0x3f",
+                    "tracePid": 21292,
+                    "traceTid": 11388,
+                    "startUs": 324014639937,
+                    "endUs": 324014640783,
+                    "exactReportedDurationMs": 0.846,
+                    "pairedDurationMs": 0.846,
+                    "inputDelayMs": 0.6630000000000109,
+                    "processingMs": 0.13799999999991996,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventFallbackTime": 1,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 4591,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014636332,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324014636332,
+                      "endUs": 324014640113
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324014641814,
+                    "durationMs": 6.032,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 4591,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014636741,
+                    "track": "21292:11388:{\"local\":\"0x29\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "21292:11388:{\"local\":\"0x29\"}",
+                      "startUs": 324014636332,
+                      "endUs": 324014640113
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324014641814,
+                    "durationMs": 6.032,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 4591,
+                    "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324014640600,
+                    "track": "21292:11388:{\"local\":\"0x3d\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324014640783,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 10,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "code-digit-1",
+              "domFeedbackMs": 12.899999976158142,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 18.100000023841858,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 24,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 449.60000002384186,
+                  "duration": 24,
+                  "id": 3112
+                },
+                {
+                  "name": "keypress",
+                  "start": 449.60000002384186,
+                  "duration": 24,
+                  "id": 3112
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 449.60000002384186,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 461.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 467.2000000476837,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 41.40000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 159.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 408.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 449.60000002384186,
+                "domAt": 462.5,
+                "end": 695.1000000238419
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+                "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+                "bytes": 1906317,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "2462ADAB6594108628B0E271F5780617",
+                "candidateInteractionIds": [
+                  3112
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3112,
+                    "stamp": 449.483,
+                    "traceId": "0x27",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010324437,
+                    "endUs": 324010347342,
+                    "exactReportedDurationMs": 22.905,
+                    "pairedDurationMs": 22.905,
+                    "inputDelayMs": 1.0120000000000005,
+                    "processingMs": 10.019999999999982,
+                    "commitFinishTime": 450.432
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3112,
+                    "stamp": 449.483,
+                    "traceId": "0x28",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010324437,
+                    "endUs": 324010347342,
+                    "exactReportedDurationMs": 22.905,
+                    "pairedDurationMs": 22.905,
+                    "inputDelayMs": 11.048999999999978,
+                    "processingMs": 2.2309999999999945,
+                    "commitFinishTime": 450.432
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3112,
+                    "stamp": 467.087,
+                    "traceId": "0x2f",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010342041,
+                    "endUs": 324010342890,
+                    "exactReportedDurationMs": 0.849,
+                    "pairedDurationMs": 0.849,
+                    "inputDelayMs": 0.6299999999999955,
+                    "processingMs": 0.16900000000003956,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 3,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventFallbackTime": 1,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 3112,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010325449,
+                    "track": "7628:48604:{\"local\":\"0x26\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 3112,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010335486,
+                    "track": "7628:48604:{\"local\":\"0x26\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 3112,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010342671,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324010342890,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-2",
+              "domFeedbackMs": 1.899999976158142,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 13.699999988079071,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 704.6000000238419,
+                  "duration": 16,
+                  "id": 3119
+                },
+                {
+                  "name": "keypress",
+                  "start": 704.6000000238419,
+                  "duration": 16,
+                  "id": 3119
+                },
+                {
+                  "name": "keyup",
+                  "start": 710.3000000119209,
+                  "duration": 16,
+                  "id": 3119
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 704.6000000238419,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 706.2000000476837,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 710.3000000119209,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 41.40000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 159.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 408.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 704.6000000238419,
+                "domAt": 706.5,
+                "end": 930.2000000476837
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+                "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+                "bytes": 1906317,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "2462ADAB6594108628B0E271F5780617",
+                "candidateInteractionIds": [
+                  3119
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3119,
+                    "stamp": 704.516,
+                    "traceId": "0x27",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010579470,
+                    "endUs": 324010598019,
+                    "exactReportedDurationMs": 18.549,
+                    "pairedDurationMs": 18.549,
+                    "inputDelayMs": 0.4290000000000873,
+                    "processingMs": 0.2939999999999827,
+                    "commitFinishTime": 718.045
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3119,
+                    "stamp": 704.516,
+                    "traceId": "0x28",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010579470,
+                    "endUs": 324010598019,
+                    "exactReportedDurationMs": 18.549,
+                    "pairedDurationMs": 18.549,
+                    "inputDelayMs": 0.7320000000000846,
+                    "processingMs": 1.3460000000000036,
+                    "commitFinishTime": 718.045
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3119,
+                    "stamp": 710.235,
+                    "traceId": "0x2f",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010585189,
+                    "endUs": 324010598019,
+                    "exactReportedDurationMs": 12.83,
+                    "pairedDurationMs": 12.83,
+                    "inputDelayMs": 0.2699999999999818,
+                    "processingMs": 0.18100000000004002,
+                    "commitFinishTime": 718.045
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 1,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 2,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 3119,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010579899,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324010579899,
+                      "endUs": 324010592999
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 4,
+                    "presentationUs": 324010598019,
+                    "durationMs": 18.549,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 3119,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010580202,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324010579899,
+                      "endUs": 324010592999
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 4,
+                    "presentationUs": 324010598019,
+                    "durationMs": 18.549,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 3119,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010585459,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324010579899,
+                      "endUs": 324010592999
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 4,
+                    "presentationUs": 324010598019,
+                    "durationMs": 12.83,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  }
+                ],
+                "presentationConfirmed": true,
+                "presentationInteractionMs": 18.549,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-3",
+              "domFeedbackMs": 1.699999988079071,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 4.099999964237213,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 933.2000000476837,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 934.7000000476837,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 937.1000000238419,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 41.40000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 159.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 408.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 933.2000000476837,
+                "domAt": 934.9000000357628,
+                "end": 1151.2000000476837
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+                "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+                "bytes": 1906317,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "2462ADAB6594108628B0E271F5780617",
+                "candidateInteractionIds": [
+                  3126
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3126,
+                    "stamp": 933.17,
+                    "traceId": "0x27",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010808124,
+                    "endUs": 324010813057,
+                    "exactReportedDurationMs": 4.933,
+                    "pairedDurationMs": 4.933,
+                    "inputDelayMs": 0.3310000000000173,
+                    "processingMs": 0.3730000000000473,
+                    "commitFinishTime": 936.638
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3126,
+                    "stamp": 933.17,
+                    "traceId": "0x28",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010808124,
+                    "endUs": 324010813057,
+                    "exactReportedDurationMs": 4.933,
+                    "pairedDurationMs": 4.933,
+                    "inputDelayMs": 0.7140000000000555,
+                    "processingMs": 1.149000000000001,
+                    "commitFinishTime": 936.638
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3126,
+                    "stamp": 937.066,
+                    "traceId": "0x2f",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324010812020,
+                    "endUs": 324010812792,
+                    "exactReportedDurationMs": 0.772,
+                    "pairedDurationMs": 0.772,
+                    "inputDelayMs": 0.6029999999999518,
+                    "processingMs": 0.1270000000000664,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventFallbackTime": 1,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 3126,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010808455,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324010808455,
+                      "endUs": 324010811592
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 3126,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010808838,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324010808455,
+                      "endUs": 324010811592
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 3126,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324010812623,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324010812792,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-4",
+              "domFeedbackMs": 2.300000011920929,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.100000023841858,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1157.6000000238419,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1159.6000000238419,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1163.4000000357628,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 41.40000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 159.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 408.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1157.6000000238419,
+                "domAt": 1159.9000000357628,
+                "end": 1386.9000000357628
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+                "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+                "bytes": 1906317,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "2462ADAB6594108628B0E271F5780617",
+                "candidateInteractionIds": [
+                  3133
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3133,
+                    "stamp": 1157.552,
+                    "traceId": "0x27",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011032506,
+                    "endUs": 324011038796,
+                    "exactReportedDurationMs": 6.29,
+                    "pairedDurationMs": 6.29,
+                    "inputDelayMs": 0.5060000000000855,
+                    "processingMs": 0.37599999999997635,
+                    "commitFinishTime": 1162.003
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3133,
+                    "stamp": 1157.552,
+                    "traceId": "0x28",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011032506,
+                    "endUs": 324011038796,
+                    "exactReportedDurationMs": 6.29,
+                    "pairedDurationMs": 6.29,
+                    "inputDelayMs": 0.8949999999999818,
+                    "processingMs": 1.5870000000002165,
+                    "commitFinishTime": 1162.003
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3133,
+                    "stamp": 1163.344,
+                    "traceId": "0x2f",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011038298,
+                    "endUs": 324011038755,
+                    "exactReportedDurationMs": 0.457,
+                    "pairedDurationMs": 0.457,
+                    "inputDelayMs": 0.22499999999990905,
+                    "processingMs": 0.17599999999993088,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventFallbackTime": 1,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 3133,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011033012,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324011033012,
+                      "endUs": 324011036957
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 3133,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011033401,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324011033012,
+                      "endUs": 324011036957
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 3133,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011038523,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324011038755,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-5",
+              "domFeedbackMs": 1.800000011920929,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 4.199999988079071,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1392.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1394.4000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1398.1000000238419,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 41.40000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 159.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 408.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1392.9000000357628,
+                "domAt": 1394.7000000476837,
+                "end": 1623.6000000238419
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+                "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+                "bytes": 1906317,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "2462ADAB6594108628B0E271F5780617",
+                "candidateInteractionIds": [
+                  3140
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3140,
+                    "stamp": 1392.83,
+                    "traceId": "0x27",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011267784,
+                    "endUs": 324011273910,
+                    "exactReportedDurationMs": 6.126,
+                    "pairedDurationMs": 6.126,
+                    "inputDelayMs": 0.39600000000018554,
+                    "processingMs": 0.31899999999996,
+                    "commitFinishTime": 1396.51
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3140,
+                    "stamp": 1392.83,
+                    "traceId": "0x28",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011267784,
+                    "endUs": 324011273910,
+                    "exactReportedDurationMs": 6.126,
+                    "pairedDurationMs": 6.126,
+                    "inputDelayMs": 0.7250000000001364,
+                    "processingMs": 1.2159999999998945,
+                    "commitFinishTime": 1396.51
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3140,
+                    "stamp": 1398.08,
+                    "traceId": "0x2f",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011273034,
+                    "endUs": 324011273782,
+                    "exactReportedDurationMs": 0.748,
+                    "pairedDurationMs": 0.748,
+                    "inputDelayMs": 0.4760000000001128,
+                    "processingMs": 0.21000000000003638,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventFallbackTime": 1,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 3140,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011268180,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324011268180,
+                      "endUs": 324011271464
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 3140,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011268509,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324011268180,
+                      "endUs": 324011271464
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 3140,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011273510,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324011273782,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "code-digit-6",
+              "domFeedbackMs": 1.9000000357627869,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 4.199999988079071,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1628.300000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1629.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1633.300000011921,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 41.40000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 159.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 408.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1628.300000011921,
+                "domAt": 1630.2000000476837,
+                "end": 1859.5
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+                "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+                "bytes": 1906317,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "2462ADAB6594108628B0E271F5780617",
+                "candidateInteractionIds": [
+                  3147
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3147,
+                    "stamp": 1628.237,
+                    "traceId": "0x27",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011503191,
+                    "endUs": 324011508504,
+                    "exactReportedDurationMs": 5.313,
+                    "pairedDurationMs": 5.313,
+                    "inputDelayMs": 0.41099999999983083,
+                    "processingMs": 0.3670000000001892,
+                    "commitFinishTime": 1631.9
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3147,
+                    "stamp": 1628.237,
+                    "traceId": "0x28",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011503191,
+                    "endUs": 324011508504,
+                    "exactReportedDurationMs": 5.313,
+                    "pairedDurationMs": 5.313,
+                    "inputDelayMs": 0.7869999999998072,
+                    "processingMs": 1.262000000000171,
+                    "commitFinishTime": 1631.9
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "interactionId": 3147,
+                    "stamp": 1633.238,
+                    "traceId": "0x2f",
+                    "tracePid": 7628,
+                    "traceTid": 48604,
+                    "startUs": 324011508192,
+                    "endUs": 324011508650,
+                    "exactReportedDurationMs": 0.458,
+                    "pairedDurationMs": 0.458,
+                    "inputDelayMs": 0.23499999999989996,
+                    "processingMs": 0.1570000000001528,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 3147,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011503602,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324011503602,
+                      "endUs": 324011506854
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 0,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 3147,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011503978,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "7628:48604:{\"local\":\"0x39\"}",
+                      "startUs": 324011503602,
+                      "endUs": 324011506854
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 0,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 3147,
+                    "frame": "2462ADAB6594108628B0E271F5780617",
+                    "nodeId": 7,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324011508427,
+                    "track": "7628:48604:{\"local\":\"0x39\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324011508650,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 8,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "split",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "select-split",
+              "domFeedbackMs": 22,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 33.10000002384186,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 32,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 523.1999999880791,
+                  "duration": 16,
+                  "id": 820
+                },
+                {
+                  "name": "pointerup",
+                  "start": 536.1000000238419,
+                  "duration": 32,
+                  "id": 820
+                },
+                {
+                  "name": "click",
+                  "start": 536.1000000238419,
+                  "duration": 32,
+                  "id": 820
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 523.1999999880791,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 536.1000000238419,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 536.1000000238419,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 42.90000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 114.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 333.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 525,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 523.1999999880791,
+                "domAt": 545.1999999880791,
+                "end": 793.8000000119209
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-1.json",
+                "sha256": "ac4b36c09f7f94ebc7995ca7b195da7e4fae95dd8b315052f0221b97bdcd4183",
+                "bytes": 3325596,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "92E2986725AB8ABE8AD75FAA6736F238",
+                "candidateInteractionIds": [
+                  820
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "pointerdown",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 26,
+                    "interactionId": 820,
+                    "stamp": 523.308,
+                    "traceId": "0x21",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324019761463,
+                    "endUs": 324019773703,
+                    "exactReportedDurationMs": 12.24,
+                    "pairedDurationMs": 12.24,
+                    "inputDelayMs": 0.5960000000000036,
+                    "processingMs": 0.4249999999999545,
+                    "commitFinishTime": 535.533
+                  },
+                  {
+                    "type": "pointerup",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 26,
+                    "interactionId": 820,
+                    "stamp": 536.179,
+                    "traceId": "0x21",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324019774334,
+                    "endUs": 324019802431,
+                    "exactReportedDurationMs": 28.097,
+                    "pairedDurationMs": 28.097,
+                    "inputDelayMs": 0.44500000000005,
+                    "processingMs": 0.22199999999998,
+                    "commitFinishTime": 555.693
+                  },
+                  {
+                    "type": "click",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 26,
+                    "interactionId": 820,
+                    "stamp": 536.179,
+                    "traceId": "0x23",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324019774334,
+                    "endUs": 324019802431,
+                    "exactReportedDurationMs": 28.097,
+                    "pairedDurationMs": 28.097,
+                    "inputDelayMs": 0.7269999999999754,
+                    "processingMs": 8.403999999999996,
+                    "commitFinishTime": 555.693
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 38,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 2,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 2,
+                  "EventPresentation": 2
+                },
+                "proofs": [
+                  {
+                    "type": "pointerdown",
+                    "interactionId": 820,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 26,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324019762059,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324019762059,
+                      "endUs": 324019773688
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 1,
+                    "presentationUs": 324019773703,
+                    "durationMs": 12.24,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "pointerup",
+                    "interactionId": 820,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 26,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324019774779,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324019774779,
+                      "endUs": 324019793848
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 1,
+                    "presentationUs": 324019802431,
+                    "durationMs": 28.097,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "click",
+                    "interactionId": 820,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 26,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324019775061,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324019774779,
+                      "endUs": 324019793848
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 1,
+                    "presentationUs": 324019802431,
+                    "durationMs": 28.097,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  }
+                ],
+                "presentationConfirmed": true,
+                "presentationInteractionMs": 28.097,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "split-digit-1",
+              "domFeedbackMs": 14,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 36.10000002384186,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 56,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 1033.699999988079,
+                  "duration": 56,
+                  "id": 848
+                },
+                {
+                  "name": "keypress",
+                  "start": 1033.699999988079,
+                  "duration": 56,
+                  "id": 848
+                },
+                {
+                  "name": "keyup",
+                  "start": 1070.1000000238419,
+                  "duration": 16,
+                  "id": 848
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1033.699999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1046.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1070.1000000238419,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 42.90000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 114.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 333.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 525,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 836.3000000119209,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 937.6000000238419,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 989.8000000119209,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1033.699999988079,
+                "domAt": 1047.699999988079,
+                "end": 1307
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-1.json",
+                "sha256": "ac4b36c09f7f94ebc7995ca7b195da7e4fae95dd8b315052f0221b97bdcd4183",
+                "bytes": 3325596,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "92E2986725AB8ABE8AD75FAA6736F238",
+                "candidateInteractionIds": [
+                  848
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "interactionId": 848,
+                    "stamp": 1033.79,
+                    "traceId": "0x21",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324020271945,
+                    "endUs": 324020324265,
+                    "exactReportedDurationMs": 52.32,
+                    "pairedDurationMs": 52.32,
+                    "inputDelayMs": 0.4800000000000182,
+                    "processingMs": 11.166999999999916,
+                    "commitFinishTime": 1067.69
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "interactionId": 848,
+                    "stamp": 1033.79,
+                    "traceId": "0x22",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324020271945,
+                    "endUs": 324020324265,
+                    "exactReportedDurationMs": 52.32,
+                    "pairedDurationMs": 52.32,
+                    "inputDelayMs": 11.67100000000005,
+                    "processingMs": 17.88799999999992,
+                    "commitFinishTime": 1067.69
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "interactionId": 848,
+                    "stamp": 1070.13,
+                    "traceId": "0x43",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324020308285,
+                    "endUs": 324020325357,
+                    "exactReportedDurationMs": 17.072,
+                    "pairedDurationMs": 17.072,
+                    "inputDelayMs": 1.0639999999998508,
+                    "processingMs": 0.1410000000000764,
+                    "commitFinishTime": 1081.606
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 2
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 848,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324020272425,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324020272425,
+                      "endUs": 324020305845
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 848,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324020283616,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324020272425,
+                      "endUs": 324020305845
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 848,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324020309349,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324020309349,
+                      "endUs": 324020319761
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 1,
+                    "presentationUs": 324020325357,
+                    "durationMs": 17.072,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "split-digit-2",
+              "domFeedbackMs": 2.199999988079071,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 14.799999952316284,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 1315.4000000357628,
+                  "duration": 16,
+                  "id": 855
+                },
+                {
+                  "name": "keypress",
+                  "start": 1315.4000000357628,
+                  "duration": 16,
+                  "id": 855
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1315.4000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1317.199999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1328.5,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 42.90000003576279,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 114.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 333.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 525,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 836.3000000119209,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 937.6000000238419,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 989.8000000119209,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1315.4000000357628,
+                "domAt": 1317.6000000238419,
+                "end": 1542.9000000357628
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-1.json",
+                "sha256": "ac4b36c09f7f94ebc7995ca7b195da7e4fae95dd8b315052f0221b97bdcd4183",
+                "bytes": 3325596,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "92E2986725AB8ABE8AD75FAA6736F238",
+                "candidateInteractionIds": [
+                  855
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "interactionId": 855,
+                    "stamp": 1315.402,
+                    "traceId": "0x21",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324020553557,
+                    "endUs": 324020570690,
+                    "exactReportedDurationMs": 17.133,
+                    "pairedDurationMs": 17.133,
+                    "inputDelayMs": 0.44000000000005457,
+                    "processingMs": 0.30999999999994543,
+                    "commitFinishTime": 1329.218
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "interactionId": 855,
+                    "stamp": 1315.402,
+                    "traceId": "0x22",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324020553557,
+                    "endUs": 324020570690,
+                    "exactReportedDurationMs": 17.133,
+                    "pairedDurationMs": 17.133,
+                    "inputDelayMs": 0.7619999999999436,
+                    "processingMs": 10.530999999999949,
+                    "commitFinishTime": 1329.218
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "interactionId": 855,
+                    "stamp": 1328.54,
+                    "traceId": "0x43",
+                    "tracePid": 51648,
+                    "traceTid": 36760,
+                    "startUs": 324020566695,
+                    "endUs": 324020567852,
+                    "exactReportedDurationMs": 1.157,
+                    "pairedDurationMs": 1.157,
+                    "inputDelayMs": 0.9190000000000964,
+                    "processingMs": 0.18399999999996908,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventFallbackTime": 1,
+                  "EventPresentation": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 855,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324020553997,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324020553997,
+                      "endUs": 324020567373
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324020570690,
+                    "durationMs": 17.133,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 855,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324020554319,
+                    "track": "51648:36760:{\"local\":\"0x20\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "51648:36760:{\"local\":\"0x20\"}",
+                      "startUs": 324020553997,
+                      "endUs": 324020567373
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324020570690,
+                    "durationMs": 17.133,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 855,
+                    "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+                    "nodeId": 31,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324020567614,
+                    "track": "51648:36760:{\"local\":\"0x54\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324020567852,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 7,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "select-split",
+              "domFeedbackMs": 15.599999964237213,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 23.099999964237213,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 40,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 453.60000002384186,
+                  "duration": 40,
+                  "id": 2805
+                },
+                {
+                  "name": "pointerup",
+                  "start": 459,
+                  "duration": 32,
+                  "id": 2805
+                },
+                {
+                  "name": "click",
+                  "start": 459,
+                  "duration": 32,
+                  "id": 2805
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 453.60000002384186,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 459,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 459,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 103.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 396,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 455.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 453.60000002384186,
+                "domAt": 469.19999998807907,
+                "end": 728.6999999880791
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-0.json",
+                "sha256": "872779c1676587e2bd922a692bb6efad8984cbee0ae53df43e7d320fb02e5e9b",
+                "bytes": 3256233,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                "candidateInteractionIds": [
+                  2805
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "pointerdown",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 22,
+                    "interactionId": 2805,
+                    "stamp": 453.676,
+                    "traceId": "0x45",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324016510355,
+                    "endUs": 324016547961,
+                    "exactReportedDurationMs": 37.606,
+                    "pairedDurationMs": 37.606,
+                    "inputDelayMs": 0.6380000000000337,
+                    "processingMs": 0.3779999999999859,
+                    "commitFinishTime": 476.184
+                  },
+                  {
+                    "type": "pointerup",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 22,
+                    "interactionId": 2805,
+                    "stamp": 458.99,
+                    "traceId": "0x29",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324016515669,
+                    "endUs": 324016547961,
+                    "exactReportedDurationMs": 32.292,
+                    "pairedDurationMs": 32.292,
+                    "inputDelayMs": 0.7180000000000177,
+                    "processingMs": 0.24699999999995725,
+                    "commitFinishTime": 476.184
+                  },
+                  {
+                    "type": "click",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 22,
+                    "interactionId": 2805,
+                    "stamp": 458.99,
+                    "traceId": "0x2b",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324016515669,
+                    "endUs": 324016547961,
+                    "exactReportedDurationMs": 32.292,
+                    "pairedDurationMs": 32.292,
+                    "inputDelayMs": 1.0109999999999673,
+                    "processingMs": 9.388000000000034,
+                    "commitFinishTime": 476.184
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 38,
+                  "FirstEventCreation": 1,
+                  "EventCreation": 2,
+                  "EventLatency": 5,
+                  "EventsInAnimationFrame": 2,
+                  "EventProcessing": 10,
+                  "EventEndTime": 3,
+                  "EventPresentation": 2
+                },
+                "proofs": [
+                  {
+                    "type": "pointerdown",
+                    "interactionId": 2805,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 22,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324016510993,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324016510993,
+                      "endUs": 324016532863
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 2,
+                    "presentationUs": 324016547961,
+                    "durationMs": 37.606,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "pointerup",
+                    "interactionId": 2805,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 22,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324016516387,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324016510993,
+                      "endUs": 324016532863
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 2,
+                    "presentationUs": 324016547961,
+                    "durationMs": 32.292,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "click",
+                    "interactionId": 2805,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 22,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324016516680,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324016510993,
+                      "endUs": 324016532863
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 2,
+                    "presentationUs": 324016547961,
+                    "durationMs": 32.292,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  }
+                ],
+                "presentationConfirmed": true,
+                "presentationInteractionMs": 37.606,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "split-digit-1",
+              "domFeedbackMs": 12.800000011920929,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 34.200000047683716,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 40,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 1145.699999988079,
+                  "duration": 40,
+                  "id": 2833
+                },
+                {
+                  "name": "keypress",
+                  "start": 1145.699999988079,
+                  "duration": 40,
+                  "id": 2833
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1145.699999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1158,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1180.4000000357628,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 103.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 396,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 455.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 817,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 935.6999999880791,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1041.9000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1145.699999988079,
+                "domAt": 1158.5,
+                "end": 1445.6000000238419
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-0.json",
+                "sha256": "872779c1676587e2bd922a692bb6efad8984cbee0ae53df43e7d320fb02e5e9b",
+                "bytes": 3256233,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                "candidateInteractionIds": [
+                  2833
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "interactionId": 2833,
+                    "stamp": 1145.739,
+                    "traceId": "0x29",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324017202418,
+                    "endUs": 324017243217,
+                    "exactReportedDurationMs": 40.799,
+                    "pairedDurationMs": 40.799,
+                    "inputDelayMs": 0.4479999999998654,
+                    "processingMs": 10.439000000000078,
+                    "commitFinishTime": 1179.068
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "interactionId": 2833,
+                    "stamp": 1145.739,
+                    "traceId": "0x2a",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324017202418,
+                    "endUs": 324017243217,
+                    "exactReportedDurationMs": 40.799,
+                    "pairedDurationMs": 40.799,
+                    "inputDelayMs": 10.906999999999925,
+                    "processingMs": 18.35200000000009,
+                    "commitFinishTime": 1179.068
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "interactionId": 2833,
+                    "stamp": 1180.453,
+                    "traceId": "0x43",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324017237132,
+                    "endUs": 324017240506,
+                    "exactReportedDurationMs": 3.374,
+                    "pairedDurationMs": 3.374,
+                    "inputDelayMs": 0.5889999999999418,
+                    "processingMs": 0.16600000000016735,
+                    "commitFinishTime": 1182.117
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 2
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 2833,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324017202866,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324017202866,
+                      "endUs": 324017235747
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 2833,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324017213325,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324017202866,
+                      "endUs": 324017235747
+                    },
+                    "presentationMatchCount": 0,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "reason": "presentation-or-endpoint-not-uniquely-proven"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 2833,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324017237721,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324017237721,
+                      "endUs": 324017238796
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 1,
+                    "presentationUs": 324017240506,
+                    "durationMs": 3.374,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            },
+            {
+              "label": "split-digit-2",
+              "domFeedbackMs": 2.100000023841858,
+              "ariaBusyAttributeMs": null,
+              "visibleLoadingDomMs": null,
+              "visibleLoadingRafChannelProxyMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 13.300000011920929,
+              "responseBodyToDomMs": null,
+              "responseBodyKind": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 1480.699999988079,
+                  "duration": 16,
+                  "id": 2840
+                },
+                {
+                  "name": "keypress",
+                  "start": 1480.699999988079,
+                  "duration": 16,
+                  "id": 2840
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1480.699999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1482.5,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1503.9000000357628,
+                  "trusted": true
+                }
+              ],
+              "network": [],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 33,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 103.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 396,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 455.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 817,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 935.6999999880791,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1041.9000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1480.699999988079,
+                "domAt": 1482.800000011921,
+                "end": 1729.199999988079
+              },
+              "trace": {
+                "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-0.json",
+                "sha256": "872779c1676587e2bd922a692bb6efad8984cbee0ae53df43e7d320fb02e5e9b",
+                "bytes": 3256233,
+                "categories": [
+                  "devtools.timeline",
+                  "blink.user_timing",
+                  "latency",
+                  "input",
+                  "latencyInfo",
+                  "cc",
+                  "viz",
+                  "disabled-by-default-devtools.timeline.frame"
+                ],
+                "frameId": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                "candidateInteractionIds": [
+                  2840
+                ],
+                "correlation": "paired-event-timing",
+                "paired": [
+                  {
+                    "type": "keydown",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "interactionId": 2840,
+                    "stamp": 1480.66,
+                    "traceId": "0x29",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324017537339,
+                    "endUs": 324017553411,
+                    "exactReportedDurationMs": 16.072,
+                    "pairedDurationMs": 16.072,
+                    "inputDelayMs": 0.5599999999999454,
+                    "processingMs": 0.32999999999992724,
+                    "commitFinishTime": 1493.405
+                  },
+                  {
+                    "type": "keypress",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "interactionId": 2840,
+                    "stamp": 1480.66,
+                    "traceId": "0x2a",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324017537339,
+                    "endUs": 324017553411,
+                    "exactReportedDurationMs": 16.072,
+                    "pairedDurationMs": 16.072,
+                    "inputDelayMs": 0.8999999999998636,
+                    "processingMs": 9.791000000000167,
+                    "commitFinishTime": 1493.405
+                  },
+                  {
+                    "type": "keyup",
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "interactionId": 2840,
+                    "stamp": 1503.926,
+                    "traceId": "0x29",
+                    "tracePid": 22840,
+                    "traceTid": 31320,
+                    "startUs": 324017560605,
+                    "endUs": 324017561173,
+                    "exactReportedDurationMs": 0.568,
+                    "pairedDurationMs": 0.568,
+                    "inputDelayMs": 0.3120000000001255,
+                    "processingMs": 0.1959999999999127,
+                    "commitFinishTime": null
+                  }
+                ],
+                "latencyCandidateCounts": {
+                  "LatencyInfo.Flow": 35,
+                  "FirstEventCreation": 2,
+                  "EventCreation": 4,
+                  "EventLatency": 4,
+                  "EventsInAnimationFrame": 4,
+                  "EventProcessing": 10,
+                  "EventEndTime": 4,
+                  "EventPresentation": 1,
+                  "EventFallbackTime": 1
+                },
+                "proofs": [
+                  {
+                    "type": "keydown",
+                    "interactionId": 2840,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324017537899,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324017537899,
+                      "endUs": 324017550084
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324017553411,
+                    "durationMs": 16.072,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keypress",
+                    "interactionId": 2840,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "confirmed": true,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324017538239,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "None",
+                    "fallbackTime": 0,
+                    "animationFrame": {
+                      "key": "22840:31320:{\"local\":\"0x28\"}",
+                      "startUs": 324017537899,
+                      "endUs": 324017550084
+                    },
+                    "presentationMatchCount": 1,
+                    "frameFallbackCount": 0,
+                    "endTimeMatches": 3,
+                    "presentationUs": 324017553411,
+                    "durationMs": 16.072,
+                    "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                  },
+                  {
+                    "type": "keyup",
+                    "interactionId": 2840,
+                    "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+                    "nodeId": 26,
+                    "confirmed": false,
+                    "processingMatchCount": 1,
+                    "processingStartUs": 324017560917,
+                    "track": "22840:31320:{\"local\":\"0x28\"}",
+                    "fallbackReason": "DoesNotNeedNextPaint",
+                    "fallbackTime": 324017561173,
+                    "reason": "fallback-or-unknown-endpoint"
+                  }
+                ],
+                "presentationConfirmed": false,
+                "presentationInteractionMs": null,
+                "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 8,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    }
+  ],
+  "faults": [],
+  "diagnostics": [],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture-server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ],
+  "limits": [
+    "Production assets, synthetic local API and deterministic fixtures; no production payment, physical app switch or external Maps/Waze.",
+    "Fresh browser context per run, disabled HTTP cache, shared Chromium process; not cold-process/JIT startup. DPR2,390x844,light.",
+    "DOM feedback is a state observation, never paint. rAF/MessageChannel is a proxy, never proof of GPU presentation. Event Timing requires a unique native interactionId; missing remains null.",
+    "Network latency is applied to each API response. Busy feedback, terminal DOM, response-body-to-DOM and total elapsed are separate. Initial task opening includes API wait; Agora tab is measured separately.",
+    "Instruction reception and browser-history return have no input Event Timing; local DOM clocks and actual pageshow/visibility events are reported instead.",
+    "Navigation return uses local away/back history, not an external provider or a300s freeze. BFCache is claimed only for pageshow.persisted; reload is recorded honestly.",
+    "Fault scenarios are separate functional/diagnostic journeys. Synthetic idempotency models exact bytes/key and one effect; real concurrent PostgreSQL proof remains the integration suite.",
+    "ariaBusyAttributeMs records only a semantic attribute, not visible feedback. visibleLoadingDomMs requires a loading status inside the action region and viewport; its rAF/MessageChannel metric remains a proxy, not paint.",
+    "The fault fixture holds the lightweight changes revision at its pre-command value to exercise explicit reconcile; the command journal and direct snapshot keep the committed authoritative state."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-BHc15bfl.js",
+      "sha256": "bf94cf70cf85057a8eb2fde8bcfa02ada40eedc0c7708199d7d9060e1ea0f69a"
+    },
+    {
+      "path": "assets/CardPaymentForm-DJQDrZvj.js",
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+    },
+    {
+      "path": "assets/CheckoutScreen-C0XCUuWi.js",
+      "sha256": "ac8a0826a54213ef0f56254861352af563ae4be4000c2cce7c29a4ecd7cdb458"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/courier-OvWbmSFM.js",
+      "sha256": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82"
+    },
+    {
+      "path": "assets/DoneScreen-CrB3tPMP.js",
+      "sha256": "23c62f9680f5ee6829b4327a83d7a65ba8650bd58c8b082ab45966e27cfc0da6"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-CNhPiZa6.js",
+      "sha256": "05baeb9a4277b1c41735f9104af4bfbc1768e62ae9a59a05ba0976547ffef137"
+    },
+    {
+      "path": "assets/jsx-runtime-CbxdSO5t.js",
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+    },
+    {
+      "path": "assets/schedule-C0i16kj7.js",
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f"
+    },
+    {
+      "path": "index.html",
+      "sha256": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb"
+    },
+    {
+      "path": "version.json",
+      "sha256": "ffc153dbf649dcf0c20aeda71a7d15bdd513da6cebb738864dafaa5727533616"
+    }
+  ],
+  "browserPid": 59980,
+  "browserArguments": [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "--headless=new",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-dev-shm-usage",
+    "--disable-extensions",
+    "--disable-gpu",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--no-sandbox",
+    "--window-size=390,844",
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=56719",
+    "--user-data-dir=C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-portal-journeys-sWDo64\\profile",
+    "about:blank"
+  ],
+  "browserVersion": "Chrome/154.0.8037.58",
+  "traceCoverage": {
+    "retained": 9,
+    "presentationConfirmed": 1,
+    "missingOrFallback": 8,
+    "allRetainedProven": false
+  },
+  "finishedAt": "2026-09-29T15:20:55.001Z",
+  "failures": []
+}

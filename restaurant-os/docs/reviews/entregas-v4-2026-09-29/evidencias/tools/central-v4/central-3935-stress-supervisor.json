@@ -1,0 +1,7 @@
+{
+  "args": [".tmp/run-central-batch.mjs", ".tmp/central-3935f6a9-stress-jobs.json"],
+  "out": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/stress-supervision",
+  "phase": "3935 Windows hardware GPU stress: one excluded warm-up and five measured runs, bounded LoAF primary method",
+  "concurrency": "Exclusive shared host; other agents only edit/read small documents. No builds, tests, trace parsing, Docker or other browser jobs. Normal host processes remain; no costs discounted.",
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3935f6a9-dist/artifact.json"
+}

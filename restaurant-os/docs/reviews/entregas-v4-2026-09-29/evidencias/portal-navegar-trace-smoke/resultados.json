@@ -1,0 +1,3335 @@
+{
+  "startedAt": "2026-09-29T15:08:03.619Z",
+  "status": "passed-functional-measurements-recorded",
+  "traceScope": "navigate-only",
+  "presentationTraceStatus": "requires-reviewed-frame-flow-join",
+  "head": "371f6272dc04bdaef274946fce5e9ba772fb0f35",
+  "node": "v22.23.2",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "dpr": 2
+  },
+  "theme": "light",
+  "fixtureSha256": "9ea18573bc94bb69c87470af983288835e38309b1ce6319a7a49b849c22648b1",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-final-return-fixed-dist",
+  "runsPerCell": 1,
+  "excludedWarmupsPerCell": 1,
+  "cells": [
+    {
+      "surface": "navegar",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 3.799999952316284,
+          "rafChannelProxyMs": 18.799999952316284,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9659
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 342.7000000476837,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 344.4000000357628,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 344.4000000357628,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 342.7000000476837,
+              "duration": 24,
+              "id": 9659
+            },
+            {
+              "name": "pointerup",
+              "start": 344.4000000357628,
+              "duration": 16,
+              "id": 9659
+            },
+            {
+              "name": "click",
+              "start": 344.4000000357628,
+              "duration": 16,
+              "id": 9659
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 342.7000000476837,
+              "duration": 24,
+              "id": 9659
+            },
+            {
+              "name": "pointerup",
+              "start": 344.4000000357628,
+              "duration": 16,
+              "id": 9659
+            },
+            {
+              "name": "click",
+              "start": 344.4000000357628,
+              "duration": 16,
+              "id": 9659
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 342.7000000476837,
+            "end": 747.3000000119209
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "trace": {
+            "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-navegar-trace-smoke\\navigate-0-1.json",
+            "sha256": "8921c40eb70a6b764754f1f66eb0c0503b45b4a0ddef8c3f917e79be199e96c0",
+            "bytes": 966009,
+            "categories": [
+              "devtools.timeline",
+              "blink.user_timing",
+              "latency",
+              "input",
+              "latencyInfo",
+              "cc",
+              "viz",
+              "disabled-by-default-devtools.timeline.frame"
+            ],
+            "frameId": "904D6EFEF862FF74BB4E678DE9DF6502",
+            "candidateInteractionIds": [
+              9659
+            ],
+            "correlation": "paired-event-timing",
+            "paired": [
+              {
+                "type": "pointerdown",
+                "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                "nodeId": 8,
+                "interactionId": 9659,
+                "stamp": 342.722,
+                "traceId": "0xc",
+                "tracePid": 46152,
+                "traceTid": 47964,
+                "startUs": 323252754169,
+                "endUs": 323252775759,
+                "exactReportedDurationMs": 21.59,
+                "pairedDurationMs": 21.59,
+                "inputDelayMs": 0.2839999999999918,
+                "processingMs": 0.28600000000000136,
+                "commitFinishTime": 361.264
+              },
+              {
+                "type": "pointerup",
+                "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                "nodeId": 8,
+                "interactionId": 9659,
+                "stamp": 344.418,
+                "traceId": "0xe",
+                "tracePid": 46152,
+                "traceTid": 47964,
+                "startUs": 323252755865,
+                "endUs": 323252775759,
+                "exactReportedDurationMs": 19.894,
+                "pairedDurationMs": 19.894,
+                "inputDelayMs": 0.14999999999997726,
+                "processingMs": 0.07699999999999818,
+                "commitFinishTime": 361.264
+              },
+              {
+                "type": "click",
+                "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                "nodeId": 8,
+                "interactionId": 9659,
+                "stamp": 344.418,
+                "traceId": "0x26",
+                "tracePid": 46152,
+                "traceTid": 47964,
+                "startUs": 323252755865,
+                "endUs": 323252775759,
+                "exactReportedDurationMs": 19.894,
+                "pairedDurationMs": 19.894,
+                "inputDelayMs": 0.24200000000001864,
+                "processingMs": 0.39299999999997226,
+                "commitFinishTime": 361.264
+              }
+            ],
+            "latencyCandidates": [
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 35,
+                    "task_queued_time_us": 323252753225,
+                    "task_queueing_time_us": 45,
+                    "task_start_time_us": 323252753235
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 280,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 275,
+                "tid": 47964,
+                "ts": 323252753268,
+                "tts": 141885
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_MAIN_OR_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 302,
+                    "task_queued_time_us": 323252753225,
+                    "task_queueing_time_us": 312,
+                    "task_start_time_us": 323252753235
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 5,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 5,
+                "tid": 47964,
+                "ts": 323252753536,
+                "tts": 142149
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 3,
+                    "task_start_time_us": 323252753550
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 19,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 19,
+                "tid": 36736,
+                "ts": 323252753552,
+                "tts": 6430
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "input_type": "MOUSE_DOWN_EVENT",
+                    "step": "STEP_SEND_DISPATCH_EVENT_MOJO_MESSAGE",
+                    "trace_id": 6051664959706877000
+                  }
+                },
+                "cat": "latencyInfo",
+                "dur": 17,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 44220,
+                "tdur": 16,
+                "tid": 15964,
+                "ts": 323252754240,
+                "tts": 739270
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706877000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 27,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 23,
+                "tid": 36736,
+                "ts": 323252754265,
+                "tts": 6510
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_DID_HANDLE_INPUT_AND_OVERSCROLL",
+                    "trace_id": 6051664959706877000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 8,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 7,
+                "tid": 36736,
+                "ts": 323252754282,
+                "tts": 6525
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 4,
+                    "task_queued_time_us": 323252754290,
+                    "task_queueing_time_us": 18,
+                    "task_start_time_us": 323252754304
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 1063,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 1016,
+                "tid": 47964,
+                "ts": 323252754306,
+                "tts": 142383
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_MAIN_OR_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1053,
+                    "task_queued_time_us": 323252754290,
+                    "task_queueing_time_us": 1067,
+                    "task_start_time_us": 323252754304
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 7,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 5,
+                "tid": 47964,
+                "ts": 323252755355,
+                "tts": 143389
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1,
+                    "task_start_time_us": 323252755369
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 10,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 9,
+                "tid": 36736,
+                "ts": 323252755369,
+                "tts": 6556
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "input_type": "MOUSE_UP_EVENT",
+                    "step": "STEP_SEND_DISPATCH_EVENT_MOJO_MESSAGE",
+                    "trace_id": 6051664959706877000
+                  }
+                },
+                "cat": "latencyInfo",
+                "dur": 11,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 44220,
+                "tdur": 10,
+                "tid": 15964,
+                "ts": 323252755907,
+                "tts": 739804
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706877000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 22,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 19,
+                "tid": 36736,
+                "ts": 323252755923,
+                "tts": 6599
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_DID_HANDLE_INPUT_AND_OVERSCROLL",
+                    "trace_id": 6051664959706877000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 7,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 6,
+                "tid": 36736,
+                "ts": 323252755936,
+                "tts": 6611
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 3,
+                    "task_queued_time_us": 323252755940,
+                    "task_queueing_time_us": 13,
+                    "task_start_time_us": 323252755950
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 1869,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 1842,
+                "tid": 47964,
+                "ts": 323252755951,
+                "tts": 143442
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_MAIN_OR_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1850,
+                    "task_queued_time_us": 323252755940,
+                    "task_queueing_time_us": 1860,
+                    "task_start_time_us": 323252755950
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 9,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 8,
+                "tid": 47964,
+                "ts": 323252757799,
+                "tts": 145265
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 2,
+                    "task_start_time_us": 323252757816
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 16,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 15,
+                "tid": 36736,
+                "ts": 323252757816,
+                "tts": 6630
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN_COMMIT",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1110,
+                    "task_queued_time_us": 323252771482,
+                    "task_queueing_time_us": 1126,
+                    "task_start_time_us": 323252771498
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 2,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tdur": 1,
+                "tid": 47964,
+                "ts": 323252772607,
+                "tts": 146568
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN_COMMIT",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1112,
+                    "task_queued_time_us": 323252771482,
+                    "task_queueing_time_us": 1128,
+                    "task_start_time_us": 323252771498
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 1,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252772609
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 10,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753268
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 26,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753268
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 26,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753536
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 27,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753536
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 27,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252753552
+              },
+              {
+                "args": {},
+                "cat": "latencyInfo",
+                "id": 37,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 44220,
+                "tid": 15964,
+                "ts": 323252754240
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "latencyInfo",
+                "id": 37,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252754265
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 38,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252754265
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 38,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252754282
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 40,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252754282
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 40,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754306
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 50,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754306
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 50,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252755355
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 51,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252755355
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 51,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755369
+              },
+              {
+                "args": {},
+                "cat": "latencyInfo",
+                "id": 52,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 44220,
+                "tid": 15964,
+                "ts": 323252755907
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "latencyInfo",
+                "id": 52,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755923
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 53,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755923
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 53,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755936
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 55,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755936
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 55,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252755951
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 59,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252755951
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 59,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252757799
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 60,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252757799
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 60,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252757816
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 66,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755369
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 66,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252772607
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 67,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252757816
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 67,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252772609
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753418
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "POINTER_OVER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753418
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753451
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753453
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753454
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753454
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753454
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753455
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753456
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753457
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753457
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753457
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753457
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753458
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753459
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753459
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753459
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "type": "MOUSE_OVER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753463
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753466
+              },
+              {
+                "args": {},
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0xa"
+                },
+                "name": "EventLatency",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753510
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753635
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventEndTime",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753645
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventPresentation",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252753645
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "FirstEventCreation",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754169
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventCreation",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754169
+              },
+              {
+                "args": {
+                  "event_latency": {
+                    "display_trace_id": 1699056232225080300,
+                    "event_latency_id": 6051664959706877000,
+                    "event_type": "MOUSE_PRESSED",
+                    "has_high_latency": false,
+                    "surface_frame_trace_id": 1699056232225080300,
+                    "vsync_interval_ms": 16.666
+                  }
+                },
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0xa"
+                },
+                "name": "EventLatency",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252754169
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754453
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 9659,
+                    "interaction_offset": 2,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "POINTER_DOWN_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754453
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754739
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "type": "MOUSE_DOWN_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754746
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252754754
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventCreation",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252755865
+              },
+              {
+                "args": {
+                  "event_latency": {
+                    "display_trace_id": 1699056232225080300,
+                    "event_latency_id": 6051664959706877000,
+                    "event_type": "MOUSE_RELEASED",
+                    "has_high_latency": false,
+                    "surface_frame_trace_id": 1699056232225080300,
+                    "vsync_interval_ms": 16.666
+                  }
+                },
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x24"
+                },
+                "name": "EventLatency",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252755865
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 9659,
+                    "interaction_offset": 2,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "POINTER_UP_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252756015
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252756092
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "type": "MOUSE_UP_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252756094
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252756097
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+                    "interaction_id": 9659,
+                    "interaction_offset": 2,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "CLICK_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252756107
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252756500
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252772711
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventEndTime",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252775759
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventEndTime",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252775759
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0xb"
+                },
+                "name": "EventPresentation",
+                "ph": "n",
+                "pid": 46152,
+                "tid": 47964,
+                "ts": 323252775759
+              },
+              {
+                "args": {},
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x24"
+                },
+                "name": "EventLatency",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252775759
+              },
+              {
+                "args": {},
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0xa"
+                },
+                "name": "EventLatency",
+                "ph": "e",
+                "pid": 46152,
+                "tid": 36736,
+                "ts": 323252775759
+              }
+            ],
+            "presentationConfirmed": false,
+            "presentationNote": "Endpoint may be a fallback. Requires a reviewed same-frame/flow EventPresentation join and no fallback for the relevant event; first DrawFrame is not sufficient."
+          },
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4.300000011920929,
+          "rafChannelProxyMs": 17.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9472
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 433.39999997615814,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 435.39999997615814,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 435.39999997615814,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 433.39999997615814,
+              "duration": 24,
+              "id": 9472
+            },
+            {
+              "name": "pointerup",
+              "start": 435.39999997615814,
+              "duration": 16,
+              "id": 9472
+            },
+            {
+              "name": "click",
+              "start": 435.39999997615814,
+              "duration": 16,
+              "id": 9472
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 433.39999997615814,
+              "duration": 24,
+              "id": 9472
+            },
+            {
+              "name": "pointerup",
+              "start": 435.39999997615814,
+              "duration": 16,
+              "id": 9472
+            },
+            {
+              "name": "click",
+              "start": 435.39999997615814,
+              "duration": 16,
+              "id": 9472
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 433.39999997615814,
+            "end": 849.1999999880791
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "trace": {
+            "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-navegar-trace-smoke\\navigate-0-0.json",
+            "sha256": "5b8a26d2ac0d010baec1b17050464bd58b67934fe19744f737be6ade0c162e9a",
+            "bytes": 783777,
+            "categories": [
+              "devtools.timeline",
+              "blink.user_timing",
+              "latency",
+              "input",
+              "latencyInfo",
+              "cc",
+              "viz",
+              "disabled-by-default-devtools.timeline.frame"
+            ],
+            "frameId": "1E77F85E92DDE4944811B35C47E9D144",
+            "candidateInteractionIds": [
+              9472
+            ],
+            "correlation": "paired-event-timing",
+            "paired": [
+              {
+                "type": "pointerdown",
+                "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                "nodeId": 8,
+                "interactionId": 9472,
+                "stamp": 433.549,
+                "traceId": "0x8",
+                "tracePid": 41788,
+                "traceTid": 44808,
+                "startUs": 323251737771,
+                "endUs": 323251758049,
+                "exactReportedDurationMs": 20.278,
+                "pairedDurationMs": 20.278,
+                "inputDelayMs": 0.32900000000000773,
+                "processingMs": 0.3160000000000309,
+                "commitFinishTime": 450.575
+              },
+              {
+                "type": "pointerup",
+                "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                "nodeId": 8,
+                "interactionId": 9472,
+                "stamp": 435.509,
+                "traceId": "0xa",
+                "tracePid": 41788,
+                "traceTid": 44808,
+                "startUs": 323251739731,
+                "endUs": 323251758049,
+                "exactReportedDurationMs": 18.318,
+                "pairedDurationMs": 18.318,
+                "inputDelayMs": 0.18500000000000227,
+                "processingMs": 0.08699999999998909,
+                "commitFinishTime": 450.575
+              },
+              {
+                "type": "click",
+                "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                "nodeId": 8,
+                "interactionId": 9472,
+                "stamp": 435.509,
+                "traceId": "0x1f",
+                "tracePid": 41788,
+                "traceTid": 44808,
+                "startUs": 323251739731,
+                "endUs": 323251758049,
+                "exactReportedDurationMs": 18.318,
+                "pairedDurationMs": 18.318,
+                "inputDelayMs": 0.2869999999999777,
+                "processingMs": 0.39800000000002456,
+                "commitFinishTime": 450.575
+              }
+            ],
+            "latencyCandidates": [
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_MAIN_OR_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 346,
+                    "task_queued_time_us": 323251736581,
+                    "task_queueing_time_us": 362,
+                    "task_start_time_us": 323251736597
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 7,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 5,
+                "tid": 44808,
+                "ts": 323251736942,
+                "tts": 152928
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706877000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 4,
+                    "task_start_time_us": 323251736958
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 38,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 37,
+                "tid": 59420,
+                "ts": 323251736960,
+                "tts": 8414
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "input_type": "MOUSE_DOWN_EVENT",
+                    "step": "STEP_SEND_DISPATCH_EVENT_MOJO_MESSAGE",
+                    "trace_id": 6051664959706878000
+                  }
+                },
+                "cat": "latencyInfo",
+                "dur": 17,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 44220,
+                "tdur": 16,
+                "tid": 15964,
+                "ts": 323251737869,
+                "tts": 539538
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706878000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 37,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 32,
+                "tid": 59420,
+                "ts": 323251737895,
+                "tts": 8799
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_DID_HANDLE_INPUT_AND_OVERSCROLL",
+                    "trace_id": 6051664959706878000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 17,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 14,
+                "tid": 59420,
+                "ts": 323251737913,
+                "tts": 8816
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 3,
+                    "task_queued_time_us": 323251737929,
+                    "task_queueing_time_us": 14,
+                    "task_start_time_us": 323251737940
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 1120,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 1068,
+                "tid": 44808,
+                "ts": 323251737942,
+                "tts": 153191
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_MAIN_OR_IMPL",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1110,
+                    "task_queued_time_us": 323251737929,
+                    "task_queueing_time_us": 1121,
+                    "task_start_time_us": 323251737940
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 6,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 4,
+                "tid": 44808,
+                "ts": 323251739049,
+                "tts": 154249
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 2,
+                    "task_start_time_us": 323251739061
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 18,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 16,
+                "tid": 59420,
+                "ts": 323251739061,
+                "tts": 8853
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "input_type": "MOUSE_UP_EVENT",
+                    "step": "STEP_SEND_DISPATCH_EVENT_MOJO_MESSAGE",
+                    "trace_id": 6051664959706878000
+                  }
+                },
+                "cat": "latencyInfo",
+                "dur": 14,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 44220,
+                "tdur": 12,
+                "tid": 15964,
+                "ts": 323251739785,
+                "tts": 540010
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706878000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 24,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 20,
+                "tid": 59420,
+                "ts": 323251739815,
+                "tts": 8909
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_DID_HANDLE_INPUT_AND_OVERSCROLL",
+                    "trace_id": 6051664959706878000
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 8,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 7,
+                "tid": 59420,
+                "ts": 323251739829,
+                "tts": 8921
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 4,
+                    "task_queued_time_us": 323251739834,
+                    "task_queueing_time_us": 15,
+                    "task_start_time_us": 323251739845
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 1982,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 1949,
+                "tid": 44808,
+                "ts": 323251739847,
+                "tts": 154312
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_MAIN_OR_IMPL",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1960,
+                    "task_queued_time_us": 323251739834,
+                    "task_queueing_time_us": 1971,
+                    "task_start_time_us": 323251739845
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 10,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 9,
+                "tid": 44808,
+                "ts": 323251741804,
+                "tts": 156238
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLED_INPUT_EVENT_IMPL",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 4,
+                    "task_start_time_us": 323251741821
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 20,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 19,
+                "tid": 59420,
+                "ts": 323251741822,
+                "tts": 8946
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN_COMMIT",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1126,
+                    "task_queued_time_us": 323251753540,
+                    "task_queueing_time_us": 1143,
+                    "task_start_time_us": 323251753557
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "dur": 2,
+                "name": "LatencyInfo.Flow",
+                "ph": "X",
+                "pid": 41788,
+                "tdur": 1,
+                "tid": 44808,
+                "ts": 323251754682,
+                "tts": 157593
+              },
+              {
+                "args": {
+                  "chrome_latency_info": {
+                    "step": "STEP_HANDLE_INPUT_EVENT_MAIN_COMMIT",
+                    "trace_id": 6051664959706878000
+                  },
+                  "current_task": {
+                    "event_offset_from_task_start_time_us": 1128,
+                    "task_queued_time_us": 323251753540,
+                    "task_queueing_time_us": 1145,
+                    "task_start_time_us": 323251753557
+                  }
+                },
+                "cat": "input,benchmark,latencyInfo",
+                "name": "LatencyInfo.Flow",
+                "ph": "I",
+                "pid": 41788,
+                "s": "t",
+                "tid": 44808,
+                "ts": 323251754685
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 21,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736942
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 22,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736942
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 22,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251736960
+              },
+              {
+                "args": {},
+                "cat": "latencyInfo",
+                "id": 37,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 44220,
+                "tid": 15964,
+                "ts": 323251737869
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "latencyInfo",
+                "id": 37,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251737895
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 38,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251737895
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 38,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251737913
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 40,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251737913
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 40,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737942
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 44,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737942
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 44,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251739049
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 45,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251739049
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 45,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739061
+              },
+              {
+                "args": {},
+                "cat": "latencyInfo",
+                "id": 46,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 44220,
+                "tid": 15964,
+                "ts": 323251739785
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "latencyInfo",
+                "id": 46,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739815
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 47,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739815
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 47,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739829
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 49,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739829
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 49,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251739847
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 53,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251739847
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 53,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251741804
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 54,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251741804
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 54,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251741822
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 57,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739061
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 57,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251754682
+              },
+              {
+                "args": {},
+                "cat": "input,benchmark,latencyInfo",
+                "id": 58,
+                "name": "LatencyInfo.Flow",
+                "ph": "s",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251741822
+              },
+              {
+                "args": {},
+                "bp": "e",
+                "cat": "input,benchmark,latencyInfo",
+                "id": 58,
+                "name": "LatencyInfo.Flow",
+                "ph": "f",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251754685
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736808
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "POINTER_OVER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736808
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736850
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736852
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736853
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736853
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736853
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736854
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736856
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736856
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736856
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736857
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736857
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736858
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736858
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": false,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 0,
+                    "pointer_id": 1,
+                    "type": "POINTER_ENTER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736859
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736859
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "type": "MOUSE_OVER_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736862
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736865
+              },
+              {
+                "args": {},
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x6"
+                },
+                "name": "EventLatency",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251736916
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737048
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventEndTime",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737062
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventPresentation",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737062
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "FirstEventCreation",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737771
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventCreation",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251737771
+              },
+              {
+                "args": {
+                  "event_latency": {
+                    "display_trace_id": 1699056232225079600,
+                    "event_latency_id": 6051664959706878000,
+                    "event_type": "MOUSE_PRESSED",
+                    "has_high_latency": false,
+                    "surface_frame_trace_id": 1699056232225079600,
+                    "vsync_interval_ms": 16.666
+                  }
+                },
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x6"
+                },
+                "name": "EventLatency",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251737771
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251738100
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 9472,
+                    "interaction_offset": 2,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "POINTER_DOWN_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251738100
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251738416
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "type": "MOUSE_DOWN_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251738422
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251738430
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventCreation",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251739731
+              },
+              {
+                "args": {
+                  "event_latency": {
+                    "display_trace_id": 1699056232225079600,
+                    "event_latency_id": 6051664959706878000,
+                    "event_type": "MOUSE_RELEASED",
+                    "has_high_latency": false,
+                    "surface_frame_trace_id": 1699056232225079600,
+                    "vsync_interval_ms": 16.666
+                  }
+                },
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x1d"
+                },
+                "name": "EventLatency",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251739731
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 9472,
+                    "interaction_offset": 2,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "POINTER_UP_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251739916
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251740003
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 0,
+                    "interaction_offset": 0,
+                    "node_id": 8,
+                    "type": "MOUSE_UP_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251740005
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251740007
+              },
+              {
+                "args": {
+                  "event_timing": {
+                    "cancelable": true,
+                    "frame": "1E77F85E92DDE4944811B35C47E9D144",
+                    "interaction_id": 9472,
+                    "interaction_offset": 2,
+                    "node_id": 8,
+                    "pointer_id": 1,
+                    "type": "CLICK_EVENT"
+                  },
+                  "fallback_reason": "None",
+                  "fallback_time": 0
+                },
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "b",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251740018
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventProcessing",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251740416
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventsInAnimationFrame",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251754797
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventEndTime",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251758049
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventEndTime",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251758049
+              },
+              {
+                "args": {},
+                "cat": "latency",
+                "id2": {
+                  "local": "0x7"
+                },
+                "name": "EventPresentation",
+                "ph": "n",
+                "pid": 41788,
+                "tid": 44808,
+                "ts": 323251758049
+              },
+              {
+                "args": {},
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x1d"
+                },
+                "name": "EventLatency",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251758049
+              },
+              {
+                "args": {},
+                "cat": "cc,benchmark,input,input.scrolling",
+                "id2": {
+                  "local": "0x6"
+                },
+                "name": "EventLatency",
+                "ph": "e",
+                "pid": 41788,
+                "tid": 59420,
+                "ts": 323251758049
+              }
+            ],
+            "presentationConfirmed": false,
+            "presentationNote": "Endpoint may be a fallback. Requires a reviewed same-frame/flow EventPresentation join and no fallback for the relevant event; first DrawFrame is not sufficient."
+          },
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture server",
+      "status": "passed"
+    },
+    {
+      "name": "owned workspace",
+      "status": "passed"
+    }
+  ],
+  "coverage": {
+    "latenciesMs": [
+      0
+    ],
+    "formalMatrix": false
+  },
+  "limits": [
+    "Separate trace-instrumented sample; do not replace null entries or merge its statistics with the original non-traced run. EventTiming pairing alone does not prove presentation when a fallback endpoint may apply.",
+    "Fresh isolated browser contexts and disabled HTTP cache; first opening per surface, after page readiness. One excluded warm-up per latency/surface cell. The browser process, OS caches and renderer/JIT may be warm; this is not cold-process startup timing.",
+    "DOM feedback records the open attribute, not visibility or paint. rAF + MessageChannel is another proxy counted from pointerdown, not raster/presentation evidence. Event Timing is presentation-inclusive only when emitted at the 16 ms threshold; missing or ambiguous stays null. Native pointerdown/pointerup/click timestamps correlate a unique interactionId.",
+    "Synthetic initial API delay is 0/800/3000 ms. Opening these disclosures is local and must issue no additional read, unknown endpoint or POST; background changes polling is counted separately. No POST is allowed throughout page lifetime. This is not a test of external Maps/Waze.",
+    "Long tasks cover the bounded observation window from pointerdown through the final sample, including tasks overlapping its start; they are not exclusively attributed to the disclosure.",
+    "Concluir is a separate mutating journey measured by bench-courier-v4.mjs; no fictitious completion-opening step is introduced here.",
+    "Controlled Chromium desktop with mobile viewport, not a physical phone, field INP or production acceptance."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-BHc15bfl.js",
+      "sha256": "bf94cf70cf85057a8eb2fde8bcfa02ada40eedc0c7708199d7d9060e1ea0f69a"
+    },
+    {
+      "path": "assets/CardPaymentForm-DJQDrZvj.js",
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+    },
+    {
+      "path": "assets/CheckoutScreen-C0XCUuWi.js",
+      "sha256": "ac8a0826a54213ef0f56254861352af563ae4be4000c2cce7c29a4ecd7cdb458"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/courier-OvWbmSFM.js",
+      "sha256": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82"
+    },
+    {
+      "path": "assets/DoneScreen-CrB3tPMP.js",
+      "sha256": "23c62f9680f5ee6829b4327a83d7a65ba8650bd58c8b082ab45966e27cfc0da6"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-CNhPiZa6.js",
+      "sha256": "05baeb9a4277b1c41735f9104af4bfbc1768e62ae9a59a05ba0976547ffef137"
+    },
+    {
+      "path": "assets/jsx-runtime-CbxdSO5t.js",
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+    },
+    {
+      "path": "assets/schedule-C0i16kj7.js",
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f"
+    },
+    {
+      "path": "index.html",
+      "sha256": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb"
+    },
+    {
+      "path": "version.json",
+      "sha256": "ffc153dbf649dcf0c20aeda71a7d15bdd513da6cebb738864dafaa5727533616"
+    }
+  ],
+  "browserPid": 44220,
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T15:08:06.543Z",
+  "failures": []
+}

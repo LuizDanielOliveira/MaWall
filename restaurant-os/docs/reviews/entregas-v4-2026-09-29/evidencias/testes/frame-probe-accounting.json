@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "method": "Two callbacks at the same native timestamp: integral 100 ms + 10 ms must remain 110 ms in one frame, never clipped or distributed across rendering opportunities.",
+  "observed": {
+    "timestamp": 1234,
+    "callbacks": 2,
+    "totalMs": 110,
+    "applicationMs": 0,
+    "externalMs": 0,
+    "instrumentOrUnknownMs": 110,
+    "maxCallbackMs": 100
+  }
+}

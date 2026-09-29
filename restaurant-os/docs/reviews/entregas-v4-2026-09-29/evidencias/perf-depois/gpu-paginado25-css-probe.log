@@ -1,0 +1,4 @@
+[estresse] execucao 1/1... doca 1936 ms · cartoes de corrida 469 ms · parado: 0 long tasks, rAF p95 11.20 ms · gestos: 29 long tasks (rolar 0/—, selecionar 12/96.00, digitar 3/327, mapa 13/149), rAF p95 88.90 ms · modo completo: parado 5014 ms, gestos 4185 ms · heap Δ 531.0 KiB · 503/sem resposta: 0
+
+relatorios: C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\gpu-paginado25-css-probe\dock-estresse.json
+            C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\gpu-paginado25-css-probe\dock.md

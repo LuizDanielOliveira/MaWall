@@ -1,0 +1,50 @@
+{
+  "recordedAt": "2026-09-29T18:26:01.826Z",
+  "change": "Node 22.23.2 -> 22.23.3; bundled Undici 6.28.0 -> 6.28.1",
+  "nodeRelease": "https://nodejs.org/en/blog/release/v22.23.3",
+  "officialChecksums": "https://nodejs.org/dist/v22.23.3/SHASUMS256.txt",
+  "archiveUrl": "https://nodejs.org/dist/v22.23.3/node-v22.23.3-win-x64.zip",
+  "windows": {
+    "executable": "C:\\Users\\Luiz\\.mawall-toolchain\\node-v22.23.3-win-x64\\node.exe",
+    "node": "v22.23.3",
+    "undici": "6.28.1",
+    "openssl": "3.5.8",
+    "archiveSha256": "2b0ff57b049cda1bbcea2240eec20467018713c1efe1f7360c2681859b90ed71",
+    "officialArchiveSha256": "2b0ff57b049cda1bbcea2240eec20467018713c1efe1f7360c2681859b90ed71",
+    "executableSha256": "9c9245166b4a8e182e0b797da9c20136117ff24368eaff1fec8343a123c8db0e",
+    "sideBySide": true,
+    "globalPathChanged": false
+  },
+  "docker": {
+    "image": "docker.io/library/node:22.23.3-bookworm-slim@sha256:43ac6c60b8f89723f746e8a92ce91abd5017e627ce1ddfe4238355d3a30b772c",
+    "digestKind": "Official multiarchitecture OCI index",
+    "amd64Manifest": "sha256:25330af3531fb5e23318554a0aa911125b6e91b1b777edf7655501d207c067a2",
+    "runtimeProof": "docker-runtime.log",
+    "network": "none",
+    "removedOnExit": true
+  },
+  "workflows": {
+    ".github/workflows/ci.yml": {
+      "sha256LF": "03a2892e1586e52770f90d455342d6cdfd7306f65a4b75adef7fdd9a09c7abb1",
+      "changedNodePins": 6,
+      "onlyNodePinChanged": true
+    },
+    ".github/workflows/security.yml": {
+      "sha256LF": "5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d",
+      "changedNodePins": 5,
+      "onlyNodePinChanged": true
+    },
+    ".github/workflows/go-promotion.yml": {
+      "sha256LF": "a39101d653b1e4cb7fcae48ecec1d5debca8e8802dfc2892a255288563d28634",
+      "changedNodePins": 1,
+      "onlyNodePinChanged": true
+    },
+    ".github/workflows/watchdog-release-tag.yml": {
+      "sha256LF": "fe9b99d6a18803dc87c31abf4271a628630986dbc0b516b66c6a0786dddcbff1",
+      "changedNodePins": 1,
+      "onlyNodePinChanged": true
+    }
+  },
+  "historicalEvidence": "Previous benchmark artifacts/runtime versions and frozen helpers were preserved.",
+  "deployment": "No remote deployment or environment variables changed; deployed runtimes are not certified by this local change."
+}

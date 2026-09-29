@@ -1,0 +1,165 @@
+{
+  "mode": "required-database-stages-52-53-only",
+  "originalInvocationStatus": "failed-at-stage-37",
+  "gateSourceSha256": "d42067f836132a43c6d39e5415e377d507b390c4ca376a2f994276d856b59213",
+  "gateStageCount": 53,
+  "selectedStages": [
+    {
+      "nome": "integracao (Postgres real)",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "test:integration"
+      ],
+      "exige": [
+        "TEST_DATABASE_URL"
+      ],
+      "index": 52
+    },
+    {
+      "nome": "conta nova ponta a ponta (Postgres + Redis reais)",
+      "comando": "pnpm",
+      "args": [
+        "test:fresh-account:gate"
+      ],
+      "exige": [
+        "TEST_DATABASE_URL",
+        "REDIS_URL"
+      ],
+      "index": 53
+    }
+  ],
+  "stepTimeoutMs": 900000,
+  "databaseIsolation": "Original stage52/53 runners create and drop named disposable databases; stage53 uses a unique Redis queue prefix.",
+  "startedAt": "2026-09-29T11:46:59.225Z",
+  "status": "remaining-stages-incomplete",
+  "results": [
+    {
+      "index": 52,
+      "name": "integracao (Postgres real)",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "test:integration"
+      ],
+      "status": "indeterminate",
+      "durationMs": 900340,
+      "code": 1,
+      "signal": null,
+      "timedOut": true,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-utc-rerun-52-53/52.log",
+      "logSha256": "b776baaf72c407262f6e7871965e561cbd9f595115d39c6e77a472229f9e5ab7"
+    }
+  ],
+  "totalScopePassed": false,
+  "services": {
+    "TEST_DATABASE_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "5432"
+    },
+    "REDIS_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "6379"
+    }
+  },
+  "toolchain": {
+    "node": "v22.23.2",
+    "pnpm": "11.26.0",
+    "scriptNode": "v22.23.2"
+  },
+  "sourceFingerprint": {
+    "sha256": "15628fd96e126c89bdba2b0f427e3e7feb23247a416de03ff77b4020373c1334",
+    "files": 2215,
+    "scope": [
+      "restaurant-os/services/api",
+      "restaurant-os/packages",
+      "restaurant-os/package.json",
+      "restaurant-os/pnpm-lock.yaml",
+      "restaurant-os/pnpm-workspace.yaml",
+      "restaurant-os/tsconfig.base.json",
+      "restaurant-os/scripts/check-integration-specs-registered.mjs",
+      "restaurant-os/scripts/build-injected-deps.mjs"
+    ]
+  },
+  "git": {
+    "head": "e2ee3676f1632684a1e7de41890fc38fc7395deb",
+    "branch": "codex/portal-v4-20260929",
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "originalInvocation": {
+    "log": ".tmp/portal-v4-required-gate-final.log",
+    "sha256": "f22cb807400cc943a47271992fd0372d128970bd88edc9b941d55351eb0bcb94",
+    "status": "failed",
+    "passedStages": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36
+    ],
+    "failedStage": 37
+  },
+  "disposableCleanup": "Not certified after timeout; inspect suite logs for owned disposable resource names.",
+  "gitAfter": {
+    "head": "e2ee3676f1632684a1e7de41890fc38fc7395deb",
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "sourceFingerprintAfter": {
+    "sha256": "15628fd96e126c89bdba2b0f427e3e7feb23247a416de03ff77b4020373c1334",
+    "files": 2215,
+    "scope": [
+      "restaurant-os/services/api",
+      "restaurant-os/packages",
+      "restaurant-os/package.json",
+      "restaurant-os/pnpm-lock.yaml",
+      "restaurant-os/pnpm-workspace.yaml",
+      "restaurant-os/tsconfig.base.json",
+      "restaurant-os/scripts/check-integration-specs-registered.mjs",
+      "restaurant-os/scripts/build-injected-deps.mjs"
+    ]
+  },
+  "sourceChangedDuringRun": false,
+  "notRunStages": [
+    53
+  ],
+  "finishedAt": "2026-09-29T12:02:05.287Z"
+}

@@ -1,0 +1,56 @@
+TAP version 13
+# Subtest: V4: retorno incerto não é confirmado pela corrida seguinte já retornada
+not ok 1 - V4: retorno incerto não é confirmado pela corrida seguinte já retornada
+  ---
+  duration_ms: 230.5791
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\src\\courier\\completion.test.ts:262:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    descarta como obsoleto, nunca anuncia sucesso de A
+    
+    'info' !== 'error'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'error'
+  actual: 'info'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/menu/src/courier/completion.test.ts:287:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: V4: retorno observado pertence à corrida do envelope antes de considerar o fato
+not ok 2 - V4: retorno observado pertence à corrida do envelope antes de considerar o fato
+  ---
+  duration_ms: 2.3202
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\src\\courier\\state.test.ts:36:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'applied' !== 'stale'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'stale'
+  actual: 'applied'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/menu/src/courier/state.test.ts:45:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1530.4023

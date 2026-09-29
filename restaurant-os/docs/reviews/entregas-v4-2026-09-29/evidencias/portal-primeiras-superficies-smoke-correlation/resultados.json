@@ -1,0 +1,772 @@
+{
+  "startedAt": "2026-09-29T13:24:14.253Z",
+  "status": "passed-functional-measurements-recorded",
+  "head": "1b0f1c5380e1258e742b2ba1dcd53e02373a358a",
+  "node": "v22.23.2",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "dpr": 2
+  },
+  "theme": "light",
+  "fixtureSha256": "9ea18573bc94bb69c87470af983288835e38309b1ce6319a7a49b849c22648b1",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "runsPerCell": 1,
+  "excludedWarmupsPerCell": 1,
+  "cells": [
+    {
+      "surface": "navegar",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 5.300000011920929,
+          "rafChannelProxyMs": 18.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            3113
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 380.60000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 383.2000000476837,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 383.2000000476837,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 380.60000002384186,
+              "duration": 24,
+              "id": 3113
+            },
+            {
+              "name": "pointerup",
+              "start": 383.2000000476837,
+              "duration": 16,
+              "id": 3113
+            },
+            {
+              "name": "click",
+              "start": 383.2000000476837,
+              "duration": 16,
+              "id": 3113
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 380.60000002384186,
+              "duration": 24,
+              "id": 3113
+            },
+            {
+              "name": "pointerup",
+              "start": 383.2000000476837,
+              "duration": 16,
+              "id": 3113
+            },
+            {
+              "name": "click",
+              "start": 383.2000000476837,
+              "duration": 16,
+              "id": 3113
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 380.60000002384186,
+            "end": 795.3000000119209
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 5,
+          "rafChannelProxyMs": 17.299999952316284,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 32,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            5925
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 430.60000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 433,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 433,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 430.60000002384186,
+              "duration": 32,
+              "id": 5925
+            },
+            {
+              "name": "pointerup",
+              "start": 433,
+              "duration": 32,
+              "id": 5925
+            },
+            {
+              "name": "click",
+              "start": 433,
+              "duration": 32,
+              "id": 5925
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 430.60000002384186,
+              "duration": 32,
+              "id": 5925
+            },
+            {
+              "name": "pointerup",
+              "start": 433,
+              "duration": 32,
+              "id": 5925
+            },
+            {
+              "name": "click",
+              "start": 433,
+              "duration": 32,
+              "id": 5925
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 430.60000002384186,
+            "end": 845.3000000119209
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "problema",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 5.200000047683716,
+          "rafChannelProxyMs": 18.200000047683716,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            3481
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 433.7999999523163,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 436.5,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 436.5,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 433.7999999523163,
+              "duration": 24,
+              "id": 3481
+            },
+            {
+              "name": "pointerup",
+              "start": 436.5,
+              "duration": 24,
+              "id": 3481
+            },
+            {
+              "name": "click",
+              "start": 436.5,
+              "duration": 24,
+              "id": 3481
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 433.7999999523163,
+              "duration": 24,
+              "id": 3481
+            },
+            {
+              "name": "pointerup",
+              "start": 436.5,
+              "duration": 24,
+              "id": 3481
+            },
+            {
+              "name": "click",
+              "start": 436.5,
+              "duration": 24,
+              "id": 3481
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 433.7999999523163,
+            "end": 844.8999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 3.899999976158142,
+          "rafChannelProxyMs": 17.099999964237213,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 32,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            1318
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 380.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 382.5999999642372,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 382.5999999642372,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 380.5,
+              "duration": 32,
+              "id": 1318
+            },
+            {
+              "name": "pointerup",
+              "start": 382.5999999642372,
+              "duration": 32,
+              "id": 1318
+            },
+            {
+              "name": "click",
+              "start": 382.5999999642372,
+              "duration": 32,
+              "id": 1318
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 380.5,
+              "duration": 32,
+              "id": 1318
+            },
+            {
+              "name": "pointerup",
+              "start": 382.5999999642372,
+              "duration": 32,
+              "id": 1318
+            },
+            {
+              "name": "click",
+              "start": 382.5999999642372,
+              "duration": 32,
+              "id": 1318
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 380.5,
+            "end": 795
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "ajuda",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 6.199999988079071,
+          "rafChannelProxyMs": 16.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6149
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 480.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 482.80000001192093,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 482.80000001192093,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 480.5,
+              "duration": 24,
+              "id": 6149
+            },
+            {
+              "name": "pointerup",
+              "start": 482.80000001192093,
+              "duration": 16,
+              "id": 6149
+            },
+            {
+              "name": "click",
+              "start": 482.80000001192093,
+              "duration": 16,
+              "id": 6149
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 480.5,
+              "duration": 24,
+              "id": 6149
+            },
+            {
+              "name": "pointerup",
+              "start": 482.80000001192093,
+              "duration": 16,
+              "id": 6149
+            },
+            {
+              "name": "click",
+              "start": 482.80000001192093,
+              "duration": 16,
+              "id": 6149
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 480.5,
+            "end": 891.1000000238419
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 5.5,
+          "rafChannelProxyMs": 18.19999998807907,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9108
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 364.39999997615814,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 366.30000001192093,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 366.30000001192093,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 364.39999997615814,
+              "duration": 24,
+              "id": 9108
+            },
+            {
+              "name": "pointerup",
+              "start": 366.30000001192093,
+              "duration": 24,
+              "id": 9108
+            },
+            {
+              "name": "click",
+              "start": 366.30000001192093,
+              "duration": 24,
+              "id": 9108
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 364.39999997615814,
+              "duration": 24,
+              "id": 9108
+            },
+            {
+              "name": "pointerup",
+              "start": 366.30000001192093,
+              "duration": 24,
+              "id": 9108
+            },
+            {
+              "name": "click",
+              "start": 366.30000001192093,
+              "duration": 24,
+              "id": 9108
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 364.39999997615814,
+            "end": 775.8999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture server",
+      "status": "passed"
+    },
+    {
+      "name": "owned workspace",
+      "status": "passed"
+    }
+  ],
+  "coverage": {
+    "latenciesMs": [
+      0
+    ],
+    "formalMatrix": false
+  },
+  "limits": [
+    "Fresh isolated browser contexts and disabled HTTP cache; first opening per surface, after page readiness. One excluded warm-up per latency/surface cell. The browser process, OS caches and renderer/JIT may be warm; this is not cold-process startup timing.",
+    "DOM feedback records the open attribute, not visibility or paint. rAF + MessageChannel is another proxy counted from pointerdown, not raster/presentation evidence. Event Timing is presentation-inclusive only when emitted at the 16 ms threshold; missing or ambiguous stays null. Native pointerdown/pointerup/click timestamps correlate a unique interactionId.",
+    "Synthetic initial API delay is 0/800/3000 ms. Opening these disclosures is local and must issue no additional read, unknown endpoint or POST; background changes polling is counted separately. No POST is allowed throughout page lifetime. This is not a test of external Maps/Waze.",
+    "Long tasks cover the bounded observation window from pointerdown through the final sample, including tasks overlapping its start; they are not exclusively attributed to the disclosure.",
+    "Concluir is a separate mutating journey measured by bench-courier-v4.mjs; no fictitious completion-opening step is introduced here.",
+    "Controlled Chromium desktop with mobile viewport, not a physical phone, field INP or production acceptance."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-CUijNQyz.js",
+      "sha256": "0e301fd5ce373de43152778df1261ee58de4ef22b109f9d3560fb96d8896068b"
+    },
+    {
+      "path": "assets/CardPaymentForm-ho_w3l01.js",
+      "sha256": "103d6a440cceb058c4201073f3e6fe43414e277937d4c785af5e755d06e455e6"
+    },
+    {
+      "path": "assets/CheckoutScreen-LR9U0akO.js",
+      "sha256": "d9090c061809873df04dbaef2b9192a33f399185abc7e774ad1e2db9dc1dee4e"
+    },
+    {
+      "path": "assets/courier-C2IwISO0.js",
+      "sha256": "9abb743caccedee8a23391f91ef9615307d6d5b15afdf39ee3e191f9382f1815"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/DoneScreen-BYiaL3Pu.js",
+      "sha256": "2eb528037a2c3183ae37479b9895613228514132d04894fd91441e9d0be8f2a8"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-CY0gB9bo.js",
+      "sha256": "85618e18fdcaaad1bd0ac932ac77086a01a97f7fc974efad42dc9045eb7d9cd6"
+    },
+    {
+      "path": "assets/jsx-runtime-B2PYfmy6.js",
+      "sha256": "4699861aeb66d423d605c9f802eb3f0f370bc67159a55a3dd681a1d5656d91da"
+    },
+    {
+      "path": "assets/schedule-CInBasOw.js",
+      "sha256": "60a7161e4180a01218fe4c2da318d7084849713d9ba8eb85260d250416c2d3c4"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "4b5b40d71b67cfca2bbcd95aae6f7c5b64c407ba5c35a0ff96f00bda6bdf5823"
+    },
+    {
+      "path": "index.html",
+      "sha256": "02a489f9971e97df7bcfd41b3e97c56a83da26c3388c25340851d3e9297b9a07"
+    },
+    {
+      "path": "version.json",
+      "sha256": "fb3f50b2ce34d82ee86fb611a4d19b07ad366a38bcc6d2aabb30b15ef97150fb"
+    }
+  ],
+  "browserPid": 34844,
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T13:24:21.636Z",
+  "failures": []
+}

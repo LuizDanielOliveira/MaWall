@@ -1,0 +1,204 @@
+diff --git a/restaurant-os/pnpm-lock.yaml b/restaurant-os/pnpm-lock.yaml
+index 980bc4ef..56e32adc 100644
+--- a/restaurant-os/pnpm-lock.yaml
++++ b/restaurant-os/pnpm-lock.yaml
+@@ -20,7 +20,7 @@ overrides:
+   fflate@0.6: 0.6.11
+   hono: 4.13.5
+   js-yaml: 5.2.2
+-  multer: 2.3.0
++  multer: 2.4.0
+   mysql2: 3.24.3
+   postcss: ^8.5.18
+   qs: 6.16.0
+@@ -28,6 +28,7 @@ overrides:
+   valibot: ^1.4.2
+   socket.io-parser: 4.2.7
+   sharp@0.35: 0.35.4
++  undici@7: 7.29.1
+   ws: 8.21.0
+ 
+ patchedDependencies:
+@@ -349,7 +350,7 @@ importers:
+         version: 2.2.4(patch_hash=7f053a4df173126511202ed8955ff1c067a23479fe83a9ce9c57027339310940)
+       openai:
+         specifier: 7.15.0
+-        version: 7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.2)(undici@7.29.0)(ws@8.21.0)(zod@4.6.4)
++        version: 7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.2)(undici@7.29.1)(ws@8.21.0)(zod@4.6.4)
+       otplib:
+         specifier: 13.5.0
+         version: 13.5.0
+@@ -4458,10 +4459,6 @@ packages:
+   concat-map@0.0.1:
+     resolution: {integrity: sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==}
+ 
+-  concat-stream@2.0.0:
+-    resolution: {integrity: sha512-MWufYdFw53ccGjCA+Ol7XJYpAlW6/prSMzuPOTRnJGcGzuhLn4Scrz7qf6o8bROZ514ltazcIFJZevcfbo0x7A==}
+-    engines: {'0': node >= 6.0}
+-
+   confbox@0.2.4:
+     resolution: {integrity: sha512-ysOGlgTFbN2/Y6Cg3Iye8YKulHw+R2fNXHrgSmXISQdMnomY6eNDprVdW9R5xBguEqI954+S6709UyiO7B+6OQ==}
+ 
+@@ -6322,8 +6319,8 @@ packages:
+   msgpackr@2.0.5:
+     resolution: {integrity: sha512-cef05H/dSYpLpqp3sj/qyZh5vhUYCalnaLO7j1yOmpsR0y/XwLVtK7r5gn+U/F7CTEfMowcGhlUQJDLcLf7jcA==}
+ 
+-  multer@2.3.0:
+-    resolution: {integrity: sha512-cjNbm3sttszgZeGfJR124D+jFEfkXCVAsoPBmFn9X7UxmDSFHWqE2CoEj0vrmSpuAFnqWR1Szcm9QTsiHr60Xw==}
++  multer@2.4.0:
++    resolution: {integrity: sha512-7dqa0ZcFfzbefdTuIkzOSMvZWC0J7FLqBOjJUZvDCXShIURWKxAyTT1wHhnE5q19c7jOJf43IYYKjBmZVZmvhg==}
+     engines: {node: '>= 10.16.0'}
+ 
+   mute-stream@2.0.0:
+@@ -6480,7 +6477,7 @@ packages:
+       '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+       '@smithy/hash-node': '>=4.3.0 <5'
+       '@smithy/signature-v4': '>=5.4.0 <6'
+-      undici: '>=5 <9'
++      undici: 7.29.1
+       ws: 8.21.0
+       zod: ^3.25 || ^4.0
+     peerDependenciesMeta:
+@@ -7700,9 +7697,6 @@ packages:
+     resolution: {integrity: sha512-phPGCwqr2+Qo0fwniCE8e4pKnGu/yFb5nD5Y8bf0EEeiI5GklnACYA9GFy/DrAeRrKHXvHn+1SUsOWgJp6RO+g==}
+     engines: {node: '>= 0.4'}
+ 
+-  typedarray@0.0.6:
+-    resolution: {integrity: sha512-/aCDEGatGvZ2BIk+HmLf4ifCJFwvKFNb9/JeZPMulfgFracn9QFcAf5GO8B/mweUjSoblS5In0cWhqpfs/5PQA==}
+-
+   typescript-eslint@8.70.0:
+     resolution: {integrity: sha512-P/W5cz70/cQAuKfY3xwQMWWTV7BvJ0mAQmi+9mBcsVPaBUpd6Ohpa+fECv9rBFrQcig86jAiNBFNWUqnTjr4pw==}
+     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+@@ -7746,8 +7740,8 @@ packages:
+     resolution: {integrity: sha512-zWpdTVD54H48CIybL0rWQ3ukpb9d23wM7eH5RtfdmeP70cWHNjtfo7P4vZX+5CoDcO53J4Pu5uXp7lNfjc6DRA==}
+     engines: {node: '>=18.17'}
+ 
+-  undici@7.29.0:
+-    resolution: {integrity: sha512-IDxfleLmmbSskfWSUATiN1nfn2rDuvnMOqb5CWR92iIfojA0Ud+ulOAAEQ57LPr9rWmsreUyf5lwyao+7GNNVw==}
++  undici@7.29.1:
++    resolution: {integrity: sha512-RYONW2MeafgYlkVOKYKkA/Ag7BmXqgIWCa8t1m0JcxrQg9pI9lEqRhAOruOBCbAohOa/gkCF+iPi9hrgvTzu6Q==}
+     engines: {node: '>=20.18.1'}
+ 
+   unenv@2.0.0-rc.24:
+@@ -9422,7 +9416,7 @@ snapshots:
+       semver: 7.8.5
+       sumchecker: 3.0.1(supports-color@10.2.2)
+     optionalDependencies:
+-      undici: 7.29.0
++      undici: 7.29.1
+     transitivePeerDependencies:
+       - supports-color
+ 
+@@ -10335,7 +10329,7 @@ snapshots:
+       '@nestjs/core': 11.1.24(@nestjs/common@11.1.24(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/platform-express@11.1.24)(@nestjs/websockets@11.1.24)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+       cors: 2.8.6
+       express: 5.2.1(supports-color@10.2.2)
+-      multer: 2.3.0
++      multer: 2.4.0
+       path-to-regexp: 8.4.2
+       tslib: 2.8.1
+     transitivePeerDependencies:
+@@ -12662,13 +12656,6 @@ snapshots:
+ 
+   concat-map@0.0.1: {}
+ 
+-  concat-stream@2.0.0:
+-    dependencies:
+-      buffer-from: 1.1.2
+-      inherits: 2.0.4
+-      readable-stream: 3.6.2
+-      typedarray: 0.0.6
+-
+   confbox@0.2.4: {}
+ 
+   consola@3.4.2: {}
+@@ -14803,7 +14790,7 @@ snapshots:
+     dependencies:
+       '@cspotcode/source-map-support': 0.8.1
+       sharp: 0.35.4(@types/node@24.13.0)
+-      undici: 7.29.0
++      undici: 7.29.1
+       workerd: 1.20260815.1
+       ws: 8.21.0
+       youch: 4.1.0-beta.10
+@@ -14816,7 +14803,7 @@ snapshots:
+     dependencies:
+       '@cspotcode/source-map-support': 0.8.1
+       sharp: 0.35.4(@types/node@24.13.0)
+-      undici: 7.29.0
++      undici: 7.29.1
+       workerd: 1.20260911.1
+       ws: 8.21.0
+       youch: 4.1.0-beta.10
+@@ -14891,11 +14878,10 @@ snapshots:
+     optionalDependencies:
+       msgpackr-extract: 3.0.4
+ 
+-  multer@2.3.0:
++  multer@2.4.0:
+     dependencies:
+       append-field: 1.0.0
+       busboy: 1.6.0
+-      concat-stream: 2.0.0
+       type-is: 1.6.18
+ 
+   mute-stream@2.0.0: {}
+@@ -15022,11 +15008,11 @@ snapshots:
+     dependencies:
+       mimic-fn: 2.1.0
+ 
+-  openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.2)(undici@7.29.0)(ws@8.21.0)(zod@4.6.4):
++  openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.2)(undici@7.29.1)(ws@8.21.0)(zod@4.6.4):
+     optionalDependencies:
+       '@aws-sdk/credential-provider-node': 3.972.83
+       '@smithy/signature-v4': 5.7.2
+-      undici: 7.29.0
++      undici: 7.29.1
+       ws: 8.21.0
+       zod: 4.6.4
+ 
+@@ -16373,8 +16359,6 @@ snapshots:
+       possible-typed-array-names: 1.1.0
+       reflect.getprototypeof: 1.0.10
+ 
+-  typedarray@0.0.6: {}
+-
+   typescript-eslint@8.70.0(eslint@10.10.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3):
+     dependencies:
+       '@typescript-eslint/eslint-plugin': 8.70.0(@typescript-eslint/parser@8.70.0(eslint@10.10.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3))(eslint@10.10.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
+@@ -16412,7 +16396,7 @@ snapshots:
+ 
+   undici@6.28.1: {}
+ 
+-  undici@7.29.0: {}
++  undici@7.29.1: {}
+ 
+   unenv@2.0.0-rc.24:
+     dependencies:
+diff --git a/restaurant-os/pnpm-workspace.yaml b/restaurant-os/pnpm-workspace.yaml
+index 50aa5081..fc7ad8c7 100644
+--- a/restaurant-os/pnpm-workspace.yaml
++++ b/restaurant-os/pnpm-workspace.yaml
+@@ -62,9 +62,10 @@ overrides:
+   hono: 4.13.5
+   # 5.2.1 e o TETO vulneravel de GHSA-pm4m-ph32-ghv5 (parsing exponencial).
+   js-yaml: 5.2.2
+-  # Multer 2.3.0 corrige os advisories de DoS da linha 2.x.
++  # GHSA-3pph-fpjx-jg34: uploads abortados deixam escritas de disco orfas.
++  # Multer 2.4.0 fecha o DoS preservando a linha 2.x.
+   # Transitiva de @nestjs/platform-express; mantem a mesma API de upload.
+-  multer: 2.3.0
++  multer: 2.4.0
+   # GHSA-3f6p-5ww8-9rcr. Prisma 7.8.0 fixa 3.15.3 e Prisma 7.9.1 ainda nao
+   # atualiza a dependencia; 3.22.0 e o primeiro patch da propria linha 3.x.
+   # GHSA-rgwj-5xj2-c3m3 (MODERATE), publicado em 02/09/2026, alcanca ate
+@@ -92,6 +93,9 @@ overrides:
+   # GHSA-rgj7-g3m4-5g8c (HIGH): libheif dos binarios do Miniflare.
+   # O patch 0.35.4 traz @img/sharp-libvips 1.3.3 na mesma linha do watchdog.
+   sharp@0.35: 0.35.4
++  # GHSA-3wwx-pv8p-q78v: descompressao WebSocket pode encerrar o processo.
++  # Patch da linha 7 usada por OpenAI, Miniflare e Electron; a 6.28.1 ja e segura.
++  undici@7: 7.29.1
+   ws: 8.21.0
+ allowBuilds:
+   # Desktop runtime is installed explicitly with desktop setup:runtime.

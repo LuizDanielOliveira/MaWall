@@ -1,0 +1,24 @@
+{
+  "status": "complete",
+  "phase": "Diagnostic task attribution, light trace and native longtask timestamps, not acceptance",
+  "startedAt": "2026-09-29T16:16:47.870Z",
+  "supervisorPid": 17688,
+  "pid": 46188,
+  "args": [
+    ".tmp/bench-delivery-dock.attribution.mjs",
+    "--profiles=estresse",
+    "--runs=5",
+    "--warmup=1",
+    "--idle-ms=10000",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3d8f30f6-dist",
+    "--trace=.tmp/central-final-attribution.json",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/attribution"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "concurrency": "Exclusive browser window, with explicitly diagnostic trace overhead. No concurrent tests/builds/soaks.",
+  "heartbeatAt": "2026-09-29T16:19:54.933Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:19:54.933Z"
+}

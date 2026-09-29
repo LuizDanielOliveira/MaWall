@@ -1,0 +1,26 @@
+{
+  "status": "complete",
+  "startedAt": "2026-09-29T11:42:13.213Z",
+  "supervisorPid": 46696,
+  "pid": 51996,
+  "args": [
+    "scripts/bench-delivery-scenarios.mjs",
+    "--scenarios=permanencia",
+    "--soak-min=60",
+    "--soak-profile=pico",
+    "--heap-every=5",
+    "--heap-dump-dir=.tmp/central-pool25-final-heaps",
+    "--gpu=hardware",
+    "--seed=7",
+    "--dist=.tmp/central-v4-pool25-final-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/permanencia-pool25-final"
+  ],
+  "artifact": "ceec6683e704a66457dedf820bae09e38f84e9fc9ad25b4a97a18d27bbdc0f9e",
+  "concurrency": "Memory/lifecycle only: portal soak and API validation may run; this run does not approve frame/latency budgets.",
+  "heartbeatAt": "2026-09-29T12:42:35.043Z",
+  "completedMinutes": 60,
+  "progressStatus": "complete",
+  "lastProgressAt": "2026-09-29T12:42:31.837Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T12:42:35.031Z"
+}

@@ -1,0 +1,17 @@
+{
+  "sourceHead": "371f6272dc04bdaef274946fce5e9ba772fb0f35",
+  "results": [
+    {
+      "locale": "pt-BR",
+      "leaves": 499,
+      "allValuesPreserved": true,
+      "noDuplicateLeaves": true
+    },
+    {
+      "locale": "en-US",
+      "leaves": 499,
+      "allValuesPreserved": true,
+      "noDuplicateLeaves": true
+    }
+  ]
+}

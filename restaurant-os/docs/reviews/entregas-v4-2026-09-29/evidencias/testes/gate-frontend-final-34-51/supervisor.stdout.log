@@ -1,0 +1,9 @@
+[34/53] typecheck do front: START
+[34/53] typecheck do front: PASSED (58.2s)
+[35/53] orcamento de lint do front: START
+[35/53] orcamento de lint do front: PASSED (35.0s)
+[36/53] build do front: START
+[36/53] build do front: PASSED (126.9s)
+[37/53] contratos do front: START
+[37/53] contratos do front: FAILED (163.3s)
+[remaining] remaining-stages-incomplete; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-frontend-final-34-51/manifest.json. Original invocation remains failed.

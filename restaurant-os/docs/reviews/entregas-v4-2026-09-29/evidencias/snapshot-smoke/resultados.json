@@ -1,0 +1,170 @@
+{
+  "environment": {
+    "capturedAt": "2026-09-29T10:11:28.395Z",
+    "gitSha": "ba3d51b82146456b55aa1fa65b05de51146a166e",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "buildTime": "2026-09-29T10:06:47.951Z",
+  "sourceDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "artifactPinned": true,
+  "apiPrefix": "/api/public/v1",
+  "results": [
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "01-primeira-dobra-v3-claro-360.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1547,
+        "errors": 0,
+        "fold": {
+          "viewport": 800,
+          "address": 268,
+          "navigate": 384,
+          "action": 607,
+          "deliver": 607,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "02-primeira-dobra-v3-escuro-360.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1547,
+        "errors": 0,
+        "fold": {
+          "viewport": 800,
+          "address": 268,
+          "navigate": 384,
+          "action": 607,
+          "deliver": 607,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    }
+  ]
+}

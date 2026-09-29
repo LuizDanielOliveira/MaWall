@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: a CLI executa tambem no Windows e o gate nao vira sucesso vazio
+ok 1 - a CLI executa tambem no Windows e o gate nao vira sucesso vazio
+  ---
+  duration_ms: 175.1231
+  type: 'test'
+  ...
+# Subtest: a matriz real e consistente
+ok 2 - a matriz real e consistente
+  ---
+  duration_ms: 2.5454
+  type: 'test'
+  ...
+# Subtest: os 100 cenarios V3 e os 130 herdados continuam registrados
+ok 3 - os 100 cenarios V3 e os 130 herdados continuam registrados
+  ---
+  duration_ms: 0.4611
+  type: 'test'
+  ...
+# Subtest: aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado
+ok 4 - aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado
+  ---
+  duration_ms: 0.3791
+  type: 'test'
+  ...
+# Subtest: bloqueado exige motivo e nao conta como aprovado no resumo
+ok 5 - bloqueado exige motivo e nao conta como aprovado no resumo
+  ---
+  duration_ms: 0.3085
+  type: 'test'
+  ...
+# Subtest: rastreabilidade.md e exatamente o que a matriz gera (nunca editada a mao)
+ok 6 - rastreabilidade.md e exatamente o que a matriz gera (nunca editada a mao)
+  ---
+  duration_ms: 9.0314
+  type: 'test'
+  ...
+# Subtest: campos de rastreabilidade tem tipo fechado e aparecem no documento
+ok 7 - campos de rastreabilidade tem tipo fechado e aparecem no documento
+  ---
+  duration_ms: 0.6398
+  type: 'test'
+  ...
+# Subtest: V3-MIG06: fonte externa com evidencia de duble, de laboratorio ou sem ambiente NAO aprova
+ok 8 - V3-MIG06: fonte externa com evidencia de duble, de laboratorio ou sem ambiente NAO aprova
+  ---
+  duration_ms: 0.4025
+  type: 'test'
+  ...
+# Subtest: V3-MIG06: sem a fonte, o requisito fica bloqueado com motivo, e o gate imprime o motivo e como destravar
+ok 9 - V3-MIG06: sem a fonte, o requisito fica bloqueado com motivo, e o gate imprime o motivo e como destravar
+  ---
+  duration_ms: 0.9217
+  type: 'test'
+  ...
+# Subtest: V3-MIG06: fonte desconhecida e ambiente fora do vocabulario sao reprovados; o documento nomeia a fonte
+ok 10 - V3-MIG06: fonte desconhecida e ambiente fora do vocabulario sao reprovados; o documento nomeia a fonte
+  ---
+  duration_ms: 1.3087
+  type: 'test'
+  ...
+# Subtest: valor fora do vocabulario e reprovado (medido nao e um estado de aceitacao)
+ok 11 - valor fora do vocabulario e reprovado (medido nao e um estado de aceitacao)
+  ---
+  duration_ms: 0.383
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 412.3118

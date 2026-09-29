@@ -1,0 +1,5861 @@
+{
+  "method": "All predeclared five measured traces per mode; warmups excluded. Every rAF callback is measured whole and grouped by timestamp. Renderer upper bound includes script/style/layout and unknown work; whole tasks remain separately visible. No mean substitutes p95, no null is dropped, no timing from instrumented runs replaces uninstrumented quality. Raw traces remain local, input hashes in each sanitized report.",
+  "modes": [
+    {
+      "mode": "full",
+      "control": [
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.100000023842,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.100000023842
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.800000000000182
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6149.5,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6149.5
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 361,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 50.10000000000218
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10005.199999988079,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10005.199999988079
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6151.099999964237,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6151.099999964237
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 363,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.600000023842,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.600000023842
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6118.300000011921,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6118.300000011921
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 361,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 49.89999999999782
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.300000011921,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.300000011921
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.710000000000583,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6122.399999976158,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6122.399999976158
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 360,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.100000023842,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.100000023842
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6185.099999964237,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6185.099999964237
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 365,
+              "p50": 16.69999999999891,
+              "p95": 16.700000000000728,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2792
+          },
+          "errors": []
+        }
+      ],
+      "rows": [
+        {
+          "index": 1,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "ebae01001af4fa14c4e79e92df6187430fe3a80a632388cfbdccae064fe530f9",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 7.962,
+                "p50": 16.629,
+                "p95": 19.984099999999998,
+                "max": 30.528,
+                "mean": 16.66078166666666
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.102,
+                "p50": 0.265,
+                "p95": 0.85105,
+                "max": 6.156,
+                "mean": 0.36468500000000015
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.102,
+                "p50": 0.265,
+                "p95": 0.85105,
+                "max": 6.156,
+                "mean": 0.36468500000000015
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.1440999999999999,
+                "max": 2.565,
+                "mean": 0.047318333333333344
+              },
+              "integralTaskMs": {
+                "n": 2229,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.5223999999999973,
+                "max": 8.146,
+                "mean": 0.3004073575594418
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.400000035763,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 227,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.5,
+                  "mean": 0.07138103246688843
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.5,
+                  "mean": 0.06339434359513979
+                },
+                "applicationActiveMs": {
+                  "n": 227,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000001788139344,
+                  "max": 0.5,
+                  "mean": 0.1678414118972644
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.19999998807907104,
+                  "mean": 0.007986688871748634
+                },
+                "maxCallbackMs": 0.5,
+                "classificationMs": 2.800000250339508,
+                "classificationCount": 34,
+                "schedulingWrapperMs": 20.800000607967377,
+                "recordingMs": 3.800000250339508,
+                "wrapperFractionOfWallTime": 0.0024571988790997273,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 381,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 1.311,
+                "p50": 16.663,
+                "p95": 26.057,
+                "max": 70.358,
+                "mean": 16.83114588859416
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.725,
+                "p95": 9.483799999999999,
+                "max": 29.975,
+                "mean": 1.9837241379310357
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.725,
+                "p95": 9.483799999999999,
+                "max": 29.975,
+                "mean": 1.9837241379310357
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.073,
+                "p95": 4.5009999999999994,
+                "max": 13.826,
+                "mean": 0.7861458885941649
+              },
+              "integralTaskMs": {
+                "n": 5382,
+                "min": 0.004,
+                "p50": 0.009,
+                "p95": 1.632099999999993,
+                "max": 35.846,
+                "mean": 0.3235302861389977
+              },
+              "draws": 378,
+              "presentations": 372,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6365.899999976158,
+                "overflow": false,
+                "frames": 374,
+                "applicationActiveFrames": 139,
+                "allCallbacksMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 8.300000011920929,
+                  "mean": 0.15000000070123112
+                },
+                "applicationMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 8.199999988079071,
+                  "mean": 0.13556149713495835
+                },
+                "applicationActiveMs": {
+                  "n": 139,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5000000059604645,
+                  "max": 8.199999988079071,
+                  "mean": 0.36474820092427646
+                },
+                "externalMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.20000004768371582,
+                  "mean": 0.014438503566272756
+                },
+                "maxCallbackMs": 7.800000011920929,
+                "classificationMs": 8.00000011920929,
+                "classificationCount": 232,
+                "schedulingWrapperMs": 18.100000858306885,
+                "recordingMs": 1.8999998569488525,
+                "wrapperFractionOfWallTime": 0.0031417396935752434,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "4aca834c14df6b847c0d88c223b2724f252ab519264f510c05a8936fa37f7253",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 7.145,
+                "p50": 16.605,
+                "p95": 20.102649999999997,
+                "max": 27.999,
+                "mean": 16.66139166666667
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.123,
+                "p50": 0.283,
+                "p95": 0.9073499999999997,
+                "max": 6.8,
+                "mean": 0.3993566666666667
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.123,
+                "p50": 0.283,
+                "p95": 0.9073499999999997,
+                "max": 6.8,
+                "mean": 0.3993566666666667
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.1290999999999999,
+                "max": 3.068,
+                "mean": 0.04943166666666667
+              },
+              "integralTaskMs": {
+                "n": 2391,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.4925000000000002,
+                "max": 8.294,
+                "mean": 0.30172145545796525
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.100000023842,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 257,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.699999988079071,
+                  "mean": 0.0830282858524862
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.0735440928606741
+                },
+                "applicationActiveMs": {
+                  "n": 257,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5,
+                  "max": 0.6000000238418579,
+                  "mean": 0.17198443505550637
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.009484192991812098
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 3.399999737739563,
+                "classificationCount": 34,
+                "schedulingWrapperMs": 23.699999749660492,
+                "recordingMs": 5.099999845027924,
+                "wrapperFractionOfWallTime": 0.00287680670402052,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 380,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 3.699,
+                "p50": 16.657,
+                "p95": 25.513599999999993,
+                "max": 64.474,
+                "mean": 16.801681697612732
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.779,
+                "p95": 9.930199999999997,
+                "max": 30.691,
+                "mean": 1.9516631299734752
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.779,
+                "p95": 9.930199999999997,
+                "max": 30.691,
+                "mean": 1.9516631299734752
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.079,
+                "p95": 3.6153999999999997,
+                "max": 14.529,
+                "mean": 0.7500875331564986
+              },
+              "integralTaskMs": {
+                "n": 4547,
+                "min": 0.003,
+                "p50": 0.011,
+                "p95": 2.711199999999992,
+                "max": 35.332,
+                "mean": 0.3741917747965705
+              },
+              "draws": 378,
+              "presentations": 376,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6347.600000023842,
+                "overflow": false,
+                "frames": 377,
+                "applicationActiveFrames": 141,
+                "allCallbacksMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.42000002861022834,
+                  "max": 6.5,
+                  "mean": 0.15013262574173095
+                },
+                "applicationMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 6.5,
+                  "mean": 0.13713527832486586
+                },
+                "applicationActiveMs": {
+                  "n": 141,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000238418579,
+                  "max": 6.5,
+                  "mean": 0.3666666661593931
+                },
+                "externalMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.012997347416865099
+                },
+                "maxCallbackMs": 6.400000035762787,
+                "classificationMs": 8.400000393390656,
+                "classificationCount": 218,
+                "schedulingWrapperMs": 16.800000369548798,
+                "recordingMs": 2.8999998569488525,
+                "wrapperFractionOfWallTime": 0.003103535230074935,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "3a2e38f6f2702993024654bedda99f0331f34d5ebcab5d58c3b9f932660c5a4b",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 7.902,
+                "p50": 16.6085,
+                "p95": 20.06175,
+                "max": 27.722,
+                "mean": 16.664324999999977
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.112,
+                "p50": 0.282,
+                "p95": 0.8861999999999999,
+                "max": 6.216,
+                "mean": 0.39048999999999984
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.112,
+                "p50": 0.282,
+                "p95": 0.8861999999999999,
+                "max": 6.216,
+                "mean": 0.39048999999999984
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.14,
+                "max": 2.674,
+                "mean": 0.04790833333333333
+              },
+              "integralTaskMs": {
+                "n": 2510,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.3275499999999998,
+                "max": 8.244,
+                "mean": 0.27967091633465824
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10009.699999988079,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 238,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.07271214660114536
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.06555740398892547
+                },
+                "applicationActiveMs": {
+                  "n": 238,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000003576278687,
+                  "max": 0.6000000238418579,
+                  "mean": 0.16554621763590002
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.007154742612219888
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 3.399999976158142,
+                "classificationCount": 34,
+                "schedulingWrapperMs": 22.400000154972076,
+                "recordingMs": 4.999999940395355,
+                "wrapperFractionOfWallTime": 0.0027373447850984607,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 381,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 1.318,
+                "p50": 16.637,
+                "p95": 25.36619999999999,
+                "max": 86.358,
+                "mean": 16.845413793103447
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.748,
+                "p95": 9.6468,
+                "max": 35.573,
+                "mean": 2.0197692307692297
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.748,
+                "p95": 9.6468,
+                "max": 35.573,
+                "mean": 2.0197692307692297
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.076,
+                "p95": 4.301399999999999,
+                "max": 15.714,
+                "mean": 0.7878700265251993
+              },
+              "integralTaskMs": {
+                "n": 3772,
+                "min": 0.004,
+                "p50": 0.013,
+                "p95": 3.587599999999999,
+                "max": 36.727,
+                "mean": 0.46946500530222945
+              },
+              "draws": 378,
+              "presentations": 374,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6376.5,
+                "overflow": false,
+                "frames": 376,
+                "applicationActiveFrames": 152,
+                "allCallbacksMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.5,
+                  "max": 6.600000023841858,
+                  "mean": 0.163563830579849
+                },
+                "applicationMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 6.600000023841858,
+                  "mean": 0.14627659590320385
+                },
+                "applicationActiveMs": {
+                  "n": 152,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000178813935,
+                  "max": 6.600000023841858,
+                  "mean": 0.36184210565529373
+                },
+                "externalMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.20000004768371582,
+                  "mean": 0.01728723467664516
+                },
+                "maxCallbackMs": 6.600000023841858,
+                "classificationMs": 7.900000095367432,
+                "classificationCount": 218,
+                "schedulingWrapperMs": 19.200000166893005,
+                "recordingMs": 2.1000001430511475,
+                "wrapperFractionOfWallTime": 0.003340390544961053,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "c44ae190fc3c8ec1eb926005862104baa802213d019182ba0aacf045fdd15d20",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 7.768,
+                "p50": 16.6065,
+                "p95": 20.087799999999998,
+                "max": 24.439,
+                "mean": 16.665141666666663
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.099,
+                "p50": 0.266,
+                "p95": 0.9512999999999997,
+                "max": 5.655,
+                "mean": 0.3830849999999996
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.099,
+                "p50": 0.266,
+                "p95": 0.9512999999999997,
+                "max": 5.655,
+                "mean": 0.3830849999999996
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.132,
+                "max": 2.907,
+                "mean": 0.047643333333333336
+              },
+              "integralTaskMs": {
+                "n": 2508,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.3057000000000016,
+                "max": 6.155,
+                "mean": 0.2770937001594868
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.200000047684,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 257,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.699999988079071,
+                  "mean": 0.07936771905759409
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.699999988079071,
+                  "mean": 0.07188019855645254
+                },
+                "applicationActiveMs": {
+                  "n": 257,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000003576278687,
+                  "max": 0.699999988079071,
+                  "mean": 0.16809338261645126
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.00748752050114154
+                },
+                "maxCallbackMs": 0.699999988079071,
+                "classificationMs": 3.399999976158142,
+                "classificationCount": 34,
+                "schedulingWrapperMs": 23.19999885559082,
+                "recordingMs": 3.4999999403953552,
+                "wrapperFractionOfWallTime": 0.002667012825221652,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 379,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 376,
+                "min": 1.595,
+                "p50": 16.651,
+                "p95": 24.134999999999998,
+                "max": 64.131,
+                "mean": 16.802957446808527
+              },
+              "drawWorkMs": {
+                "n": 376,
+                "min": 0,
+                "p50": 0.732,
+                "p95": 9.41675,
+                "max": 35.624,
+                "mean": 2.0253111702127664
+              },
+              "drawConservativeOwnMs": {
+                "n": 376,
+                "min": 0,
+                "p50": 0.732,
+                "p95": 9.41675,
+                "max": 35.624,
+                "mean": 2.0253111702127664
+              },
+              "drawAppFunctionMs": {
+                "n": 376,
+                "min": 0,
+                "p50": 0.068,
+                "p95": 4.04225,
+                "max": 17.417,
+                "mean": 0.7908829787234047
+              },
+              "integralTaskMs": {
+                "n": 3875,
+                "min": 0.003,
+                "p50": 0.012,
+                "p95": 3.4558999999999993,
+                "max": 41.474,
+                "mean": 0.45894967741936404
+              },
+              "draws": 377,
+              "presentations": 372,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6333.400000035763,
+                "overflow": false,
+                "frames": 374,
+                "applicationActiveFrames": 146,
+                "allCallbacksMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.5,
+                  "max": 6.299999952316284,
+                  "mean": 0.15641711229946523
+                },
+                "applicationMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 6.299999952316284,
+                  "mean": 0.1427807482806119
+                },
+                "applicationActiveMs": {
+                  "n": 146,
+                  "min": 0.09999996423721313,
+                  "p50": 0.15000000596046448,
+                  "p95": 0.6000000238418579,
+                  "max": 6.299999952316284,
+                  "mean": 0.3657534236777319
+                },
+                "externalMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 374,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.013636364018853335
+                },
+                "maxCallbackMs": 6.200000047683716,
+                "classificationMs": 8.600000023841858,
+                "classificationCount": 218,
+                "schedulingWrapperMs": 17.100000023841858,
+                "recordingMs": 2.499999761581421,
+                "wrapperFractionOfWallTime": 0.003094704232373228,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "ab0464c56a6a0b1e3a44fbac4ecb6cc0cf96aa8533d91ee2607b26fe86ecb8e4",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 6.946,
+                "p50": 16.619,
+                "p95": 20.162849999999995,
+                "max": 28.829,
+                "mean": 16.66465833333333
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.121,
+                "p50": 0.2775,
+                "p95": 0.9119999999999991,
+                "max": 6.878,
+                "mean": 0.38920666666666676
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.121,
+                "p50": 0.2775,
+                "p95": 0.9119999999999991,
+                "max": 6.878,
+                "mean": 0.38920666666666676
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.13404999999999997,
+                "max": 2.85,
+                "mean": 0.049789999999999994
+              },
+              "integralTaskMs": {
+                "n": 2191,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.4969999999999999,
+                "max": 9.345,
+                "mean": 0.31410999543587226
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.5,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 234,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.07237936722458699
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.06589018267125338
+                },
+                "applicationActiveMs": {
+                  "n": 234,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000003576278687,
+                  "max": 0.6000000238418579,
+                  "mean": 0.1692307683137747
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.006489184553333606
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 2.899999976158142,
+                "classificationCount": 33,
+                "schedulingWrapperMs": 20.699999809265137,
+                "recordingMs": 3.600000023841858,
+                "wrapperFractionOfWallTime": 0.002427208693313389,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 380,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 5.066,
+                "p50": 16.649,
+                "p95": 25.441,
+                "max": 66.61,
+                "mean": 16.80226259946949
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.732,
+                "p95": 9.8788,
+                "max": 30.77,
+                "mean": 1.9737267904509272
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.732,
+                "p95": 9.8788,
+                "max": 30.77,
+                "mean": 1.9737267904509272
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.082,
+                "p95": 3.617999999999999,
+                "max": 14.692,
+                "mean": 0.7587427055702918
+              },
+              "integralTaskMs": {
+                "n": 4650,
+                "min": 0.004,
+                "p50": 0.011,
+                "p95": 2.622050000000002,
+                "max": 30.201,
+                "mean": 0.37543225806452685
+              },
+              "draws": 378,
+              "presentations": 376,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6348.900000035763,
+                "overflow": false,
+                "frames": 377,
+                "applicationActiveFrames": 147,
+                "allCallbacksMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 6.200000047683716,
+                  "mean": 0.14960212037164905
+                },
+                "applicationMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 6.200000047683716,
+                  "mean": 0.1371352765857383
+                },
+                "applicationActiveMs": {
+                  "n": 147,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5999999642372131,
+                  "max": 6.200000047683716,
+                  "mean": 0.3517006753253288
+                },
+                "externalMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.20000004768371582,
+                  "mean": 0.01246684378591077
+                },
+                "maxCallbackMs": 6.200000047683716,
+                "classificationMs": 8.000000417232513,
+                "classificationCount": 215,
+                "schedulingWrapperMs": 17.40000033378601,
+                "recordingMs": 3.099999964237213,
+                "wrapperFractionOfWallTime": 0.003228905841627329,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "lite",
+      "control": [
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10003.899999976158,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 600,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6155.099999964237,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 363,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.29999999999927
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2792
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10003.599999964237,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6147.700000047684,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 364,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10001,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6157.5,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 363,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2792
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6170.399999976158,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 364,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 50.099999999998545
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2792
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.199999988079,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6184.200000047684,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "lite",
+              "atEnd": "lite",
+              "fullMs": 0
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 366,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        }
+      ],
+      "rows": [
+        {
+          "index": 1,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "81dd4cbfb66e2b68ce0f74a9e18800676124ec816247c9d22cfbcc3077d1d05a",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 7.722,
+                "p50": 16.626,
+                "p95": 19.937,
+                "max": 25.702,
+                "mean": 16.665071666666677
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.085,
+                "p50": 0.229,
+                "p95": 0.9827999999999992,
+                "max": 5.546,
+                "mean": 0.31733666666666677
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.085,
+                "p50": 0.229,
+                "p95": 0.9827999999999992,
+                "max": 5.546,
+                "mean": 0.31733666666666677
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.1330999999999999,
+                "max": 2.275,
+                "mean": 0.04240999999999999
+              },
+              "integralTaskMs": {
+                "n": 2420,
+                "min": 0.004,
+                "p50": 0.0115,
+                "p95": 0.8120499999999998,
+                "max": 6.327,
+                "mean": 0.22911404958677484
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10010.699999988079,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 193,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.6000000238418579,
+                  "mean": 0.05990016668687843
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.6000000238418579,
+                  "mean": 0.051414309742050045
+                },
+                "applicationActiveMs": {
+                  "n": 193,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.44000002145766987,
+                  "max": 0.6000000238418579,
+                  "mean": 0.1601036277459693
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.10000002384185791,
+                  "mean": 0.008485856944828382
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 2.7000001072883606,
+                "classificationCount": 20,
+                "schedulingWrapperMs": 19.699999928474426,
+                "recordingMs": 4.099999666213989,
+                "wrapperFractionOfWallTime": 0.0023774560814645088,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 380,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 360,
+                "min": 3.394,
+                "p50": 16.6545,
+                "p95": 26.81865,
+                "max": 228.919,
+                "mean": 17.626575
+              },
+              "drawWorkMs": {
+                "n": 360,
+                "min": 0,
+                "p50": 0.6365000000000001,
+                "p95": 9.600150000000006,
+                "max": 31.923,
+                "mean": 1.949722222222222
+              },
+              "drawConservativeOwnMs": {
+                "n": 360,
+                "min": 0,
+                "p50": 0.6365000000000001,
+                "p95": 9.600150000000006,
+                "max": 31.923,
+                "mean": 1.949722222222222
+              },
+              "drawAppFunctionMs": {
+                "n": 360,
+                "min": 0,
+                "p50": 0,
+                "p95": 4.060850000000002,
+                "max": 14.607,
+                "mean": 0.7913638888888884
+              },
+              "integralTaskMs": {
+                "n": 4052,
+                "min": 0.004,
+                "p50": 0.011,
+                "p95": 2.8156999999999988,
+                "max": 37.15,
+                "mean": 0.39247803553801486
+              },
+              "draws": 361,
+              "presentations": 376,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6361.900000035763,
+                "overflow": false,
+                "frames": 377,
+                "applicationActiveFrames": 120,
+                "allCallbacksMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 5.600000023841858,
+                  "mean": 0.12281167096105115
+                },
+                "applicationMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 5.600000023841858,
+                  "mean": 0.11379310354313736
+                },
+                "applicationActiveMs": {
+                  "n": 120,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5050000011920927,
+                  "max": 5.600000023841858,
+                  "mean": 0.3575000002980232
+                },
+                "externalMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 377,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999997615814209,
+                  "max": 0.10000002384185791,
+                  "mean": 0.009018567417913787
+                },
+                "maxCallbackMs": 5.600000023841858,
+                "classificationMs": 6.9999998807907104,
+                "classificationCount": 212,
+                "schedulingWrapperMs": 14.09999942779541,
+                "recordingMs": 2.7000001668930054,
+                "wrapperFractionOfWallTime": 0.002640720475737433,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "7f5d14e1e52d11d7cf303f777b50a323cbed942139f3a21b2a10d96a6b18bc2f",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 6.449,
+                "p50": 16.6235,
+                "p95": 19.745699999999996,
+                "max": 27.095,
+                "mean": 16.66481333333334
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.093,
+                "p50": 0.251,
+                "p95": 0.9161999999999999,
+                "max": 5.479,
+                "mean": 0.3439699999999998
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.093,
+                "p50": 0.251,
+                "p95": 0.9161999999999999,
+                "max": 5.479,
+                "mean": 0.3439699999999998
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.13909999999999992,
+                "max": 2.814,
+                "mean": 0.04641333333333335
+              },
+              "integralTaskMs": {
+                "n": 2099,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 0.9847999999999992,
+                "max": 5.484,
+                "mean": 0.2835731300619331
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.100000023842,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 205,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.06023294527003055
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.0545757074721046
+                },
+                "applicationActiveMs": {
+                  "n": 205,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5,
+                  "max": 0.6000000238418579,
+                  "mean": 0.16000000093041397
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.005657237797925953
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 2.3000001907348633,
+                "classificationCount": 20,
+                "schedulingWrapperMs": 18.79999989271164,
+                "recordingMs": 3.799999713897705,
+                "wrapperFractionOfWallTime": 0.002257494142157757,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 379,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 375,
+                "min": 1.215,
+                "p50": 16.648,
+                "p95": 24.515500000000003,
+                "max": 66.803,
+                "mean": 16.847303999999994
+              },
+              "drawWorkMs": {
+                "n": 375,
+                "min": 0,
+                "p50": 0.749,
+                "p95": 9.237000000000002,
+                "max": 35.403,
+                "mean": 1.9157733333333338
+              },
+              "drawConservativeOwnMs": {
+                "n": 375,
+                "min": 0,
+                "p50": 0.749,
+                "p95": 9.237000000000002,
+                "max": 35.403,
+                "mean": 1.9157733333333338
+              },
+              "drawAppFunctionMs": {
+                "n": 375,
+                "min": 0,
+                "p50": 0.076,
+                "p95": 3.288300000000002,
+                "max": 16.439,
+                "mean": 0.7402879999999998
+              },
+              "integralTaskMs": {
+                "n": 3738,
+                "min": 0.004,
+                "p50": 0.011,
+                "p95": 3.282799999999996,
+                "max": 30.033,
+                "mean": 0.4418089887640528
+              },
+              "draws": 376,
+              "presentations": 373,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6341.399999976158,
+                "overflow": false,
+                "frames": 375,
+                "applicationActiveFrames": 127,
+                "allCallbacksMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.100000023841858,
+                  "mean": 0.13573333247502645
+                },
+                "applicationMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.100000023841858,
+                  "mean": 0.1261333327293396
+                },
+                "applicationActiveMs": {
+                  "n": 127,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.669999998807906,
+                  "max": 6.100000023841858,
+                  "mean": 0.3724409430984437
+                },
+                "externalMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999998211860657,
+                  "max": 0.20000004768371582,
+                  "mean": 0.009599999745686849
+                },
+                "maxCallbackMs": 6.100000023841858,
+                "classificationMs": 7.200000107288361,
+                "classificationCount": 210,
+                "schedulingWrapperMs": 14.999999761581421,
+                "recordingMs": 2.2000001668930054,
+                "wrapperFractionOfWallTime": 0.002712334804386901,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "ec05a87d9170684a4d50df29dead8d69420b469f69ce2869625248de1b44c1a2",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 8.43,
+                "p50": 16.6205,
+                "p95": 20.00225,
+                "max": 25.436,
+                "mean": 16.664031666666666
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.096,
+                "p50": 0.258,
+                "p95": 0.9399499999999991,
+                "max": 5.347,
+                "mean": 0.34345
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.096,
+                "p50": 0.258,
+                "p95": 0.9399499999999991,
+                "max": 5.347,
+                "mean": 0.34345
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.1531999999999998,
+                "max": 2.502,
+                "mean": 0.044235
+              },
+              "integralTaskMs": {
+                "n": 2119,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 0.9322999999999998,
+                "max": 5.63,
+                "mean": 0.28145917885795013
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10008.199999988079,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 219,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.6000000238418579,
+                  "mean": 0.06422629084642635
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.6000000238418579,
+                  "mean": 0.057737106094741183
+                },
+                "applicationActiveMs": {
+                  "n": 219,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5,
+                  "max": 0.6000000238418579,
+                  "mean": 0.15844749206821668
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.006489184751685169
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 2.399999976158142,
+                "classificationCount": 20,
+                "schedulingWrapperMs": 20.9000004529953,
+                "recordingMs": 4.599999964237213,
+                "wrapperFractionOfWallTime": 0.0025479107549072648,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 385,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 380,
+                "min": 1.386,
+                "p50": 16.634,
+                "p95": 26.4146,
+                "max": 78.454,
+                "mean": 16.890771052631575
+              },
+              "drawWorkMs": {
+                "n": 380,
+                "min": 0.009,
+                "p50": 0.7375,
+                "p95": 9.323450000000001,
+                "max": 31.561,
+                "mean": 1.9480710526315779
+              },
+              "drawConservativeOwnMs": {
+                "n": 380,
+                "min": 0.009,
+                "p50": 0.7375,
+                "p95": 9.323450000000001,
+                "max": 31.561,
+                "mean": 1.9480710526315779
+              },
+              "drawAppFunctionMs": {
+                "n": 380,
+                "min": 0,
+                "p50": 0.07200000000000001,
+                "p95": 3.7066000000000043,
+                "max": 18.227,
+                "mean": 0.7845026315789471
+              },
+              "integralTaskMs": {
+                "n": 4267,
+                "min": 0.004,
+                "p50": 0.011,
+                "p95": 2.992999999999998,
+                "max": 34.41,
+                "mean": 0.39920974923835223
+              },
+              "draws": 381,
+              "presentations": 380,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6441,
+                "overflow": false,
+                "frames": 382,
+                "applicationActiveFrames": 127,
+                "allCallbacksMs": {
+                  "n": 382,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.400000035762787,
+                  "mean": 0.13455497219924528
+                },
+                "applicationMs": {
+                  "n": 382,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.400000035762787,
+                  "mean": 0.12146596711967628
+                },
+                "applicationActiveMs": {
+                  "n": 127,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6700000405311572,
+                  "max": 6.400000035762787,
+                  "mean": 0.36535432629697906
+                },
+                "externalMs": {
+                  "n": 382,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 382,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.10000002384185791,
+                  "mean": 0.013089005079568993
+                },
+                "maxCallbackMs": 6.100000023841858,
+                "classificationMs": 7.100000083446503,
+                "classificationCount": 251,
+                "schedulingWrapperMs": 16.39999943971634,
+                "recordingMs": 2.4999998807907104,
+                "wrapperFractionOfWallTime": 0.002934326862367187,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "2398e94787a24facacd2169b102cfcf21c86f8681d531225936db0ab55f37752",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 6.738,
+                "p50": 16.63,
+                "p95": 19.805199999999996,
+                "max": 27.253,
+                "mean": 16.663854999999995
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.093,
+                "p50": 0.259,
+                "p95": 1.0114999999999994,
+                "max": 6.351,
+                "mean": 0.3485416666666668
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.093,
+                "p50": 0.259,
+                "p95": 1.0114999999999994,
+                "max": 6.351,
+                "mean": 0.3485416666666668
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.17414999999999986,
+                "max": 2.756,
+                "mean": 0.04716500000000001
+              },
+              "integralTaskMs": {
+                "n": 2382,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 0.8819499999999998,
+                "max": 6.691,
+                "mean": 0.25093534844668125
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10010.799999952316,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 216,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.699999988079071,
+                  "mean": 0.06356073229166116
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.699999988079071,
+                  "mean": 0.05740432671818281
+                },
+                "applicationActiveMs": {
+                  "n": 216,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5,
+                  "max": 0.699999988079071,
+                  "mean": 0.1597222238779068
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.006156405573478356
+                },
+                "maxCallbackMs": 0.699999988079071,
+                "classificationMs": 2.0999999046325684,
+                "classificationCount": 19,
+                "schedulingWrapperMs": 19.899999797344208,
+                "recordingMs": 4.399999737739563,
+                "wrapperFractionOfWallTime": 0.0024273783848642984,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 378,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 362,
+                "min": 0.943,
+                "p50": 16.644,
+                "p95": 26.707899999999974,
+                "max": 226.146,
+                "mean": 17.4057127071823
+              },
+              "drawWorkMs": {
+                "n": 362,
+                "min": 0,
+                "p50": 0.6625000000000001,
+                "p95": 10.3956,
+                "max": 27.475,
+                "mean": 2.005870165745857
+              },
+              "drawConservativeOwnMs": {
+                "n": 362,
+                "min": 0,
+                "p50": 0.6625000000000001,
+                "p95": 10.3956,
+                "max": 27.475,
+                "mean": 2.005870165745857
+              },
+              "drawAppFunctionMs": {
+                "n": 362,
+                "min": 0,
+                "p50": 0,
+                "p95": 4.496349999999995,
+                "max": 16.925,
+                "mean": 0.802743093922652
+              },
+              "integralTaskMs": {
+                "n": 3991,
+                "min": 0.003,
+                "p50": 0.012,
+                "p95": 2.8695,
+                "max": 34.881,
+                "mean": 0.41456903031821946
+              },
+              "draws": 363,
+              "presentations": 373,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6314.899999976158,
+                "overflow": false,
+                "frames": 375,
+                "applicationActiveFrames": 131,
+                "allCallbacksMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999940395355,
+                  "max": 6.300000011920929,
+                  "mean": 0.13733333428700764
+                },
+                "applicationMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.300000011920929,
+                  "mean": 0.12346666781107585
+                },
+                "applicationActiveMs": {
+                  "n": 131,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000238418579,
+                  "max": 6.300000011920929,
+                  "mean": 0.35343511777979725
+                },
+                "externalMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.20000004768371582,
+                  "mean": 0.013866666475931804
+                },
+                "maxCallbackMs": 6.199999988079071,
+                "classificationMs": 8.200000584125519,
+                "classificationCount": 210,
+                "schedulingWrapperMs": 17.300000846385956,
+                "recordingMs": 2.5999999046325684,
+                "wrapperFractionOfWallTime": 0.0031512772571368757,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "lite",
+            "events": [
+              "quality:lite:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "387818f4fc50463c5ea3cc27de8b4e700ccf8c54051cc7b3f50a50c27611c5a3",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 8.31,
+                "p50": 16.627000000000002,
+                "p95": 19.941149999999997,
+                "max": 24.657,
+                "mean": 16.664535000000008
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.083,
+                "p50": 0.259,
+                "p95": 0.9612999999999997,
+                "max": 5.385,
+                "mean": 0.36208166666666675
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.083,
+                "p50": 0.259,
+                "p95": 0.9612999999999997,
+                "max": 5.385,
+                "mean": 0.36208166666666675
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.15384999999999924,
+                "max": 2.68,
+                "mean": 0.04787333333333335
+              },
+              "integralTaskMs": {
+                "n": 2120,
+                "min": 0.004,
+                "p50": 0.013,
+                "p95": 1.01,
+                "max": 5.524,
+                "mean": 0.2910801886792441
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10007.300000011921,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 241,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.5999999642372131,
+                  "mean": 0.06622296046099925
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.5999999642372131,
+                  "mean": 0.061564058610881225
+                },
+                "applicationActiveMs": {
+                  "n": 241,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.5,
+                  "max": 0.5999999642372131,
+                  "mean": 0.15352696773916855
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0.10000002384185791,
+                  "mean": 0.0046589018501180185
+                },
+                "maxCallbackMs": 0.5999999642372131,
+                "classificationMs": 2.700000047683716,
+                "classificationCount": 19,
+                "schedulingWrapperMs": 22.299999177455902,
+                "recordingMs": 5.3000001311302185,
+                "wrapperFractionOfWallTime": 0.0027579866006368593,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 383,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 1.102,
+                "p50": 16.666,
+                "p95": 27.01279999999999,
+                "max": 61.752,
+                "mean": 16.9403872679045
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.736,
+                "p95": 9.917199999999998,
+                "max": 33.354,
+                "mean": 2.0962546419098147
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.736,
+                "p95": 9.917199999999998,
+                "max": 33.354,
+                "mean": 2.0962546419098147
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.049,
+                "p95": 4.116999999999996,
+                "max": 19.24,
+                "mean": 0.8118010610079577
+              },
+              "integralTaskMs": {
+                "n": 4626,
+                "min": 0.003,
+                "p50": 0.011,
+                "p95": 2.4354999999999998,
+                "max": 39.158,
+                "mean": 0.39432684824904507
+              },
+              "draws": 378,
+              "presentations": 371,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6404.699999988079,
+                "overflow": false,
+                "frames": 375,
+                "applicationActiveFrames": 141,
+                "allCallbacksMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.5,
+                  "max": 12.299999952316284,
+                  "mean": 0.17493333498636882
+                },
+                "applicationMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 12.199999988079071,
+                  "mean": 0.15946666892369588
+                },
+                "applicationActiveMs": {
+                  "n": 141,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000238418579,
+                  "max": 12.199999988079071,
+                  "mean": 0.4241134811800422
+                },
+                "externalMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.20000004768371582,
+                  "mean": 0.015466666062672933
+                },
+                "maxCallbackMs": 11.099999964237213,
+                "classificationMs": 8.200000286102295,
+                "classificationCount": 211,
+                "schedulingWrapperMs": 18.400000035762787,
+                "recordingMs": 2,
+                "wrapperFractionOfWallTime": 0.003185160903055687,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:34309/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "auto",
+      "control": [
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10002.400000035763,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10002.400000035763
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6135.5,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6135.5
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 363,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.39999999999782
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.699999988079,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.699999988079
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6147.100000023842,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6147.100000023842
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 362,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.800000011921,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.800000011921
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6131.5,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6131.5
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 360,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 66.70000000000073
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10004.199999988079,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10004.199999988079
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 599,
+              "p50": 16.699999999999818,
+              "p95": 16.799999999999272,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6160.599999964237,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6160.599999964237
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 362,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.29999999999927
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        },
+        {
+          "inventory": {
+            "total": 142,
+            "enabled": 141,
+            "labels": [
+              "#×",
+              "Abrir a fila",
+              "Atribuir",
+              "Atribuir lote",
+              "Atualizar entregas",
+              "Automático",
+              "Cadastrar",
+              "Completo",
+              "E#Entregador #Chegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #Entregue pelo motoboy",
+              "E#Entregador #ao vivo",
+              "E#Entregador #ao vivoChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #ao vivoEntregue pelo motoboy",
+              "E#Entregador #ao vivoRetorno atrasado",
+              "E#Entregador #ao vivoRetorno estimado #:#",
+              "E#Entregador #última posição há # min",
+              "E#Entregador #última posição há # minChegou ao cliente #:# · relatado pelo motoboy",
+              "E#Entregador #última posição há # minEntregue pelo motoboy",
+              "E#Entregador #última posição há # minRetorno atrasado",
+              "Entregues",
+              "Entregues · # entregues hoje",
+              "Fechar opções do mapa",
+              "Leve",
+              "Mais ações",
+              "Na rua · # corridas · # paradas · # atrasados",
+              "Próxima",
+              "Recolher · # corridas · # paradas · # atrasados",
+              "Resumo",
+              "Saídas · # saídas",
+              "Zonas"
+            ]
+          },
+          "idle": {
+            "durationMs": 10002.399999976158,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 10002.399999976158
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 600,
+              "p50": 16.699999999999818,
+              "p95": 16.700000000000728,
+              "max": 16.80000000000109
+            },
+            "mainThread": null
+          },
+          "gestures": {
+            "durationMs": 6121.099999964237,
+            "longtasks": {
+              "count": 0,
+              "maxMs": null,
+              "totalMs": 0
+            },
+            "mapQuality": {
+              "atStart": "full",
+              "atEnd": "full",
+              "fullMs": 6121.099999964237
+            },
+            "longtaskError": null,
+            "raf": {
+              "frames": 362,
+              "p50": 16.69999999999891,
+              "p95": 16.799999999999272,
+              "max": 33.400000000001455
+            },
+            "mainThread": null
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 200,
+            "sourceGeometryRebuilds": 240,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 0,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2816
+          },
+          "errors": []
+        }
+      ],
+      "rows": [
+        {
+          "index": 1,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "3a98eca146044ba1a5e791716620ffa6ce7b9569c99dfa25bbeb2aad3a82d61d",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 8.537,
+                "p50": 16.622,
+                "p95": 20.19155,
+                "max": 25.18,
+                "mean": 16.659051666666667
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.115,
+                "p50": 0.298,
+                "p95": 0.917049999999999,
+                "max": 5.253,
+                "mean": 0.38404999999999995
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.115,
+                "p50": 0.298,
+                "p95": 0.917049999999999,
+                "max": 5.253,
+                "mean": 0.38404999999999995
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.141,
+                "max": 2.438,
+                "mean": 0.04790166666666664
+              },
+              "integralTaskMs": {
+                "n": 2429,
+                "min": 0.004,
+                "p50": 0.013,
+                "p95": 1.0041999999999998,
+                "max": 5.637,
+                "mean": 0.28621902017290746
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.100000023842,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 256,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.07454242920518517
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.6000000238418579,
+                  "mean": 0.06821963404260341
+                },
+                "applicationActiveMs": {
+                  "n": 256,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000003576278687,
+                  "max": 0.6000000238418579,
+                  "mean": 0.16015625023283064
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.006322795162581763
+                },
+                "maxCallbackMs": 0.5,
+                "classificationMs": 2.9999999403953552,
+                "classificationCount": 32,
+                "schedulingWrapperMs": 22.49999988079071,
+                "recordingMs": 3.2999995946884155,
+                "wrapperFractionOfWallTime": 0.0025771393228933566,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 381,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 1.362,
+                "p50": 16.649,
+                "p95": 24.148999999999997,
+                "max": 83.315,
+                "mean": 16.847331564986735
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.737,
+                "p95": 9.181199999999995,
+                "max": 42.523,
+                "mean": 1.9956366047745357
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.737,
+                "p95": 9.181199999999995,
+                "max": 42.523,
+                "mean": 1.9956366047745357
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.071,
+                "p95": 3.799199999999996,
+                "max": 22.207,
+                "mean": 0.8042811671087533
+              },
+              "integralTaskMs": {
+                "n": 4134,
+                "min": 0.003,
+                "p50": 0.011,
+                "p95": 2.9484999999999975,
+                "max": 36.705,
+                "mean": 0.42173463957428114
+              },
+              "draws": 378,
+              "presentations": 376,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6366.699999988079,
+                "overflow": false,
+                "frames": 376,
+                "applicationActiveFrames": 146,
+                "allCallbacksMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.399999976158142,
+                  "mean": 0.14920212804002964
+                },
+                "applicationMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.300000011920929,
+                  "mean": 0.13643617040299355
+                },
+                "applicationActiveMs": {
+                  "n": 146,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000238418579,
+                  "max": 6.300000011920929,
+                  "mean": 0.35136986350359983
+                },
+                "externalMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.10000002384185791,
+                  "mean": 0.0127659576370361
+                },
+                "maxCallbackMs": 6.299999952316284,
+                "classificationMs": 8.399999856948853,
+                "classificationCount": 218,
+                "schedulingWrapperMs": 17.700000286102295,
+                "recordingMs": 2.7000001668930054,
+                "wrapperFractionOfWallTime": 0.0032041717770640204,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "eec9c885cf80ce4ae490548db951ba535e9f96ae49e5ab0b5ac00a8db38f7999",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 599,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 599,
+                "min": 8.649,
+                "p50": 16.619,
+                "p95": 20.0633,
+                "max": 25.616,
+                "mean": 16.66694991652754
+              },
+              "drawWorkMs": {
+                "n": 599,
+                "min": 0.112,
+                "p50": 0.275,
+                "p95": 0.9077000000000002,
+                "max": 5.376,
+                "mean": 0.37121869782971584
+              },
+              "drawConservativeOwnMs": {
+                "n": 599,
+                "min": 0.112,
+                "p50": 0.275,
+                "p95": 0.9077000000000002,
+                "max": 5.376,
+                "mean": 0.37121869782971584
+              },
+              "drawAppFunctionMs": {
+                "n": 599,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.13560000000000014,
+                "max": 2.569,
+                "mean": 0.04861435726210351
+              },
+              "integralTaskMs": {
+                "n": 2191,
+                "min": 0.004,
+                "p50": 0.013,
+                "p95": 1.3815,
+                "max": 5.575,
+                "mean": 0.3064130534002714
+              },
+              "draws": 600,
+              "presentations": 600,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011.299999952316,
+                "overflow": false,
+                "frames": 600,
+                "applicationActiveFrames": 226,
+                "allCallbacksMs": {
+                  "n": 600,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30500001013278505,
+                  "max": 0.5,
+                  "mean": 0.06766666601101558
+                },
+                "applicationMs": {
+                  "n": 600,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.30000001192092896,
+                  "max": 0.5,
+                  "mean": 0.0613333323597908
+                },
+                "applicationActiveMs": {
+                  "n": 226,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000003576278687,
+                  "max": 0.5,
+                  "mean": 0.16283185582245346
+                },
+                "externalMs": {
+                  "n": 600,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 600,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.006333333651224772
+                },
+                "maxCallbackMs": 0.5,
+                "classificationMs": 3.2999998927116394,
+                "classificationCount": 31,
+                "schedulingWrapperMs": 21.89999943971634,
+                "recordingMs": 3.6999998688697815,
+                "wrapperFractionOfWallTime": 0.002557110396123186,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 382,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 379,
+                "min": 1.743,
+                "p50": 16.654,
+                "p95": 24.412299999999995,
+                "max": 65.687,
+                "mean": 16.80771767810026
+              },
+              "drawWorkMs": {
+                "n": 379,
+                "min": 0,
+                "p50": 0.713,
+                "p95": 9.301599999999992,
+                "max": 34.123,
+                "mean": 1.992868073878628
+              },
+              "drawConservativeOwnMs": {
+                "n": 379,
+                "min": 0,
+                "p50": 0.713,
+                "p95": 9.301599999999992,
+                "max": 34.123,
+                "mean": 1.992868073878628
+              },
+              "drawAppFunctionMs": {
+                "n": 379,
+                "min": 0,
+                "p50": 0.069,
+                "p95": 4.192199999999999,
+                "max": 17.684,
+                "mean": 0.7996965699208443
+              },
+              "integralTaskMs": {
+                "n": 4103,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 2.9477999999999955,
+                "max": 33.14,
+                "mean": 0.4267477455520373
+              },
+              "draws": 380,
+              "presentations": 374,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6377.299999952316,
+                "overflow": false,
+                "frames": 375,
+                "applicationActiveFrames": 141,
+                "allCallbacksMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 7.699999988079071,
+                  "mean": 0.1519999990463257
+                },
+                "applicationMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 7.699999988079071,
+                  "mean": 0.13813333288828533
+                },
+                "applicationActiveMs": {
+                  "n": 141,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000238418579,
+                  "max": 7.699999988079071,
+                  "mean": 0.36737588534118437
+                },
+                "externalMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 375,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.10000002384185791,
+                  "mean": 0.013866666158040365
+                },
+                "maxCallbackMs": 7.299999952316284,
+                "classificationMs": 8.29999977350235,
+                "classificationCount": 213,
+                "schedulingWrapperMs": 18.199999451637268,
+                "recordingMs": 2.1000001430511475,
+                "wrapperFractionOfWallTime": 0.0031831652258542333,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "48d2d9b060b4cc127ad10abdb2109ad84d19e56551c501c64bfabb8203b1f0a7",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 8.572,
+                "p50": 16.627,
+                "p95": 20.0769,
+                "max": 25.321,
+                "mean": 16.665151666666674
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.113,
+                "p50": 0.282,
+                "p95": 0.8683499999999996,
+                "max": 5.309,
+                "mean": 0.3768499999999995
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.113,
+                "p50": 0.282,
+                "p95": 0.8683499999999996,
+                "max": 5.309,
+                "mean": 0.3768499999999995
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.1261999999999998,
+                "max": 2.489,
+                "mean": 0.048126666666666665
+              },
+              "integralTaskMs": {
+                "n": 2221,
+                "min": 0.004,
+                "p50": 0.013,
+                "p95": 1.518,
+                "max": 5.773,
+                "mean": 0.3069230076542082
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10007.399999976158,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 216,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.5,
+                  "mean": 0.06688851961081912
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.5,
+                  "mean": 0.061397670608590325
+                },
+                "applicationActiveMs": {
+                  "n": 216,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.40000003576278687,
+                  "max": 0.5,
+                  "mean": 0.17083333349890178
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.005490849002228799
+                },
+                "maxCallbackMs": 0.5,
+                "classificationMs": 3.400000035762787,
+                "classificationCount": 33,
+                "schedulingWrapperMs": 20.20000010728836,
+                "recordingMs": 4,
+                "wrapperFractionOfWallTime": 0.002418210534938747,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 385,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 381,
+                "min": 2.194,
+                "p50": 16.634,
+                "p95": 24.475,
+                "max": 66.731,
+                "mean": 16.8321154855643
+              },
+              "drawWorkMs": {
+                "n": 381,
+                "min": 0,
+                "p50": 0.745,
+                "p95": 9.58,
+                "max": 30.549,
+                "mean": 1.9958503937007874
+              },
+              "drawConservativeOwnMs": {
+                "n": 381,
+                "min": 0,
+                "p50": 0.745,
+                "p95": 9.58,
+                "max": 30.549,
+                "mean": 1.9958503937007874
+              },
+              "drawAppFunctionMs": {
+                "n": 381,
+                "min": 0,
+                "p50": 0.067,
+                "p95": 3.79,
+                "max": 13.896,
+                "mean": 0.798031496062992
+              },
+              "integralTaskMs": {
+                "n": 4344,
+                "min": 0.003,
+                "p50": 0.01,
+                "p95": 2.912799999999996,
+                "max": 29.322,
+                "mean": 0.40480616942910785
+              },
+              "draws": 382,
+              "presentations": 377,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6442.700000047684,
+                "overflow": false,
+                "frames": 379,
+                "applicationActiveFrames": 141,
+                "allCallbacksMs": {
+                  "n": 379,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.40000003576278687,
+                  "max": 5.899999976158142,
+                  "mean": 0.14854881285362947
+                },
+                "applicationMs": {
+                  "n": 379,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.39999998211860655,
+                  "max": 5.899999976158142,
+                  "mean": 0.1350923479389704
+                },
+                "applicationActiveMs": {
+                  "n": 141,
+                  "min": 0.09999996423721313,
+                  "p50": 0.19999998807907104,
+                  "p95": 0.6000000238418579,
+                  "max": 5.899999976158142,
+                  "mean": 0.363120566445885
+                },
+                "externalMs": {
+                  "n": 379,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 379,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.013456464914659082
+                },
+                "maxCallbackMs": 5.800000011920929,
+                "classificationMs": 7.599999845027924,
+                "classificationCount": 220,
+                "schedulingWrapperMs": 17.399999856948853,
+                "recordingMs": 2.0999999046325684,
+                "wrapperFractionOfWallTime": 0.0030266813232708487,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "295e43fcd22830765a246db7e31818016fc351b761aab9f9dcda887a43518f3c",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 7.728,
+                "p50": 16.6205,
+                "p95": 20.116249999999997,
+                "max": 26.329,
+                "mean": 16.664791666666666
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.105,
+                "p50": 0.284,
+                "p95": 0.9432499999999997,
+                "max": 5.941,
+                "mean": 0.389205
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.105,
+                "p50": 0.284,
+                "p95": 0.9432499999999997,
+                "max": 5.941,
+                "mean": 0.389205
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.13304999999999997,
+                "max": 2.318,
+                "mean": 0.04716666666666667
+              },
+              "integralTaskMs": {
+                "n": 2082,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.5188499999999994,
+                "max": 6.592,
+                "mean": 0.3259447646493726
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10011,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 247,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.5,
+                  "mean": 0.07670549098743179
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.5,
+                  "mean": 0.06788685575697863
+                },
+                "applicationActiveMs": {
+                  "n": 247,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.4700000107288349,
+                  "max": 0.5,
+                  "mean": 0.16518218748965244
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.09999996423721313,
+                  "max": 0.10000002384185791,
+                  "mean": 0.008818635230453162
+                },
+                "maxCallbackMs": 0.5,
+                "classificationMs": 2.8999999165534973,
+                "classificationCount": 32,
+                "schedulingWrapperMs": 23.999999821186066,
+                "recordingMs": 5.099999904632568,
+                "wrapperFractionOfWallTime": 0.002906802489843036,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 379,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 375,
+                "min": 1.276,
+                "p50": 16.649,
+                "p95": 25.104400000000005,
+                "max": 86.366,
+                "mean": 16.848248000000005
+              },
+              "drawWorkMs": {
+                "n": 375,
+                "min": 0,
+                "p50": 0.727,
+                "p95": 9.523100000000001,
+                "max": 37.378,
+                "mean": 1.9885866666666676
+              },
+              "drawConservativeOwnMs": {
+                "n": 375,
+                "min": 0,
+                "p50": 0.727,
+                "p95": 9.523100000000001,
+                "max": 37.378,
+                "mean": 1.9885866666666676
+              },
+              "drawAppFunctionMs": {
+                "n": 375,
+                "min": 0,
+                "p50": 0.063,
+                "p95": 3.6024000000000007,
+                "max": 19.893,
+                "mean": 0.7976586666666665
+              },
+              "integralTaskMs": {
+                "n": 4356,
+                "min": 0.003,
+                "p50": 0.011,
+                "p95": 2.95675,
+                "max": 38.043,
+                "mean": 0.40057897153352956
+              },
+              "draws": 376,
+              "presentations": 375,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6338.300000011921,
+                "overflow": false,
+                "frames": 376,
+                "applicationActiveFrames": 141,
+                "allCallbacksMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.300000011920929,
+                  "mean": 0.1449468066083624
+                },
+                "applicationMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.300000011920929,
+                  "mean": 0.13138297739181112
+                },
+                "applicationActiveMs": {
+                  "n": 141,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6000000238418579,
+                  "max": 6.300000011920929,
+                  "mean": 0.350354606378163
+                },
+                "externalMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.013563829216551273
+                },
+                "maxCallbackMs": 6.199999988079071,
+                "classificationMs": 7.199999988079071,
+                "classificationCount": 216,
+                "schedulingWrapperMs": 15.699999570846558,
+                "recordingMs": 2.3999998569488525,
+                "wrapperFractionOfWallTime": 0.002855655211612162,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "inventory": {
+            "total": 170,
+            "enabled": 169
+          },
+          "mapDiag": {
+            "mapCreated": 1,
+            "mapDestroyed": 0,
+            "loopsAlive": 1,
+            "listeners": 2,
+            "setDataCalls": 199,
+            "sourceGeometryRebuilds": 238,
+            "markersRich": 12,
+            "markersLight": 238,
+            "reconciles": 1,
+            "resizes": 2,
+            "uncoveredStops": 0,
+            "lastQuality": "full",
+            "events": [
+              "quality:full:initial",
+              "pins:reconcile:rich=12",
+              "pins:moveend:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:selection:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12",
+              "pins:moveend:rich=12"
+            ]
+          },
+          "counts": {
+            "leafletContainers": 1,
+            "mapboxCanvases": 0,
+            "runCards": 25,
+            "rows": 25,
+            "leafletMarkers": 60,
+            "vehicleMarkers": 47,
+            "domNodes": 2955
+          },
+          "traceSha256": "4d71356d48966a0bc9eb23aabd4d838d714eb63ce9fead9e3b99158658e6ea06",
+          "windows": [
+            {
+              "name": "idle",
+              "frameIntervalMs": {
+                "n": 600,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.665999999999965
+              },
+              "drawIntervalMs": {
+                "n": 600,
+                "min": 8.224,
+                "p50": 16.613500000000002,
+                "p95": 20.065250000000002,
+                "max": 25.689,
+                "mean": 16.66428999999999
+              },
+              "drawWorkMs": {
+                "n": 600,
+                "min": 0.103,
+                "p50": 0.271,
+                "p95": 0.9192499999999989,
+                "max": 5.509,
+                "mean": 0.372145
+              },
+              "drawConservativeOwnMs": {
+                "n": 600,
+                "min": 0.103,
+                "p50": 0.271,
+                "p95": 0.9192499999999989,
+                "max": 5.509,
+                "mean": 0.372145
+              },
+              "drawAppFunctionMs": {
+                "n": 600,
+                "min": 0,
+                "p50": 0,
+                "p95": 0.13204999999999906,
+                "max": 2.609,
+                "mean": 0.04789833333333334
+              },
+              "integralTaskMs": {
+                "n": 2427,
+                "min": 0.004,
+                "p50": 0.012,
+                "p95": 1.0768999999999969,
+                "max": 5.689,
+                "mean": 0.2742884219200635
+              },
+              "draws": 601,
+              "presentations": 601,
+              "raf": {
+                "name": "idle",
+                "durationMs": 10013,
+                "overflow": false,
+                "frames": 601,
+                "applicationActiveFrames": 232,
+                "allCallbacksMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.07271214551021175
+                },
+                "applicationMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 0.6000000238418579,
+                  "mean": 0.06489184543416028
+                },
+                "applicationActiveMs": {
+                  "n": 232,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.4450000196695316,
+                  "max": 0.6000000238418579,
+                  "mean": 0.16810344442211347
+                },
+                "externalMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 601,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.10000002384185791,
+                  "mean": 0.00782030007605148
+                },
+                "maxCallbackMs": 0.6000000238418579,
+                "classificationMs": 3.8000001907348633,
+                "classificationCount": 31,
+                "schedulingWrapperMs": 22,
+                "recordingMs": 5.20000022649765,
+                "wrapperFractionOfWallTime": 0.002716468613452277,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            },
+            {
+              "name": "gestures",
+              "frameIntervalMs": {
+                "n": 380,
+                "min": 16.666,
+                "p50": 16.666,
+                "p95": 16.666,
+                "max": 16.666,
+                "mean": 16.666000000000107
+              },
+              "drawIntervalMs": {
+                "n": 377,
+                "min": 1.221,
+                "p50": 16.66,
+                "p95": 23.9654,
+                "max": 65.082,
+                "mean": 16.80014588859417
+              },
+              "drawWorkMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.678,
+                "p95": 9.430399999999992,
+                "max": 31.443,
+                "mean": 1.980029177718834
+              },
+              "drawConservativeOwnMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.678,
+                "p95": 9.430399999999992,
+                "max": 31.443,
+                "mean": 1.980029177718834
+              },
+              "drawAppFunctionMs": {
+                "n": 377,
+                "min": 0,
+                "p50": 0.072,
+                "p95": 4.245799999999999,
+                "max": 15.659,
+                "mean": 0.7758594164456235
+              },
+              "integralTaskMs": {
+                "n": 3748,
+                "min": 0.003,
+                "p50": 0.012,
+                "p95": 3.404399999999994,
+                "max": 32.53,
+                "mean": 0.46050053361793336
+              },
+              "draws": 378,
+              "presentations": 375,
+              "raf": {
+                "name": "gestures",
+                "durationMs": 6342.900000035763,
+                "overflow": false,
+                "frames": 376,
+                "applicationActiveFrames": 136,
+                "allCallbacksMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.600000083446503,
+                  "mean": 0.14867021301959424
+                },
+                "applicationMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.3999999761581421,
+                  "max": 6.600000083446503,
+                  "mean": 0.13324468075595003
+                },
+                "applicationActiveMs": {
+                  "n": 136,
+                  "min": 0.09999996423721313,
+                  "p50": 0.10000002384185791,
+                  "p95": 0.6249999701976776,
+                  "max": 6.600000083446503,
+                  "mean": 0.3683823526782148
+                },
+                "externalMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "max": 0,
+                  "mean": 0
+                },
+                "instrumentOrUnknownMs": {
+                  "n": 376,
+                  "min": 0,
+                  "p50": 0,
+                  "p95": 0.10000002384185791,
+                  "max": 0.19999998807907104,
+                  "mean": 0.015425532263644199
+                },
+                "maxCallbackMs": 6.5,
+                "classificationMs": 6.899999916553497,
+                "classificationCount": 214,
+                "schedulingWrapperMs": 16.200000286102295,
+                "recordingMs": 2.0999999046325684,
+                "wrapperFractionOfWallTime": 0.0028851156711648747,
+                "callsites": [
+                  "",
+                  "    at b (http://127.0.0.1:39813/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

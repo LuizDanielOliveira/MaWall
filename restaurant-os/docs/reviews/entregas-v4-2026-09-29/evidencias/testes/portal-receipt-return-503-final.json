@@ -1,0 +1,205 @@
+{
+  "sourceSha": "73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce",
+  "startedAt": "2026-09-29T14:39:53.496Z",
+  "status": "passed",
+  "scope": "Functional compiled Chromium proof: 20 real open/close cycles and one out-of-order read; with --return-identity, uncertain return for A followed by a canonical returned B must discard A without another POST. Synthetic local responses and explicit focus event. Not latency, memory soak, physical app switch, screen reader or production certification.",
+  "cycles": [
+    {
+      "index": 1,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 2,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 3,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 4,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 5,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 6,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 7,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 8,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 9,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 10,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 11,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 12,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 13,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 14,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 15,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 16,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 17,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 18,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 19,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 20,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ],
+  "failures": [],
+  "artifact": {
+    "version": {
+      "service": "restaurant-os-menu",
+      "commit": "73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce",
+      "builtAt": "2026-09-29T14:36:19.038Z",
+      "configFingerprint": "sha256:05763f816a1492da"
+    },
+    "files": {
+      "3ds.html": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487",
+      "3ds.js": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d",
+      "assets/AddressStep-BHc15bfl.js": "bf94cf70cf85057a8eb2fde8bcfa02ada40eedc0c7708199d7d9060e1ea0f69a",
+      "assets/CardPaymentForm-DJQDrZvj.js": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6",
+      "assets/CheckoutScreen-C0XCUuWi.js": "ac8a0826a54213ef0f56254861352af563ae4be4000c2cce7c29a4ecd7cdb458",
+      "assets/courier-CRRp40SR.css": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551",
+      "assets/courier-OvWbmSFM.js": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82",
+      "assets/DoneScreen-CrB3tPMP.js": "23c62f9680f5ee6829b4327a83d7a65ba8650bd58c8b082ab45966e27cfc0da6",
+      "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24",
+      "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5",
+      "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a",
+      "assets/index-B5ViI8jP.css": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066",
+      "assets/index-CNhPiZa6.js": "05baeb9a4277b1c41735f9104af4bfbc1768e62ae9a59a05ba0976547ffef137",
+      "assets/jsx-runtime-CbxdSO5t.js": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75",
+      "assets/schedule-C0i16kj7.js": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f",
+      "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166",
+      "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d",
+      "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71",
+      "courier.html": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f",
+      "index.html": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb",
+      "version.json": "ffc153dbf649dcf0c20aeda71a7d15bdd513da6cebb738864dafaa5727533616"
+    }
+  },
+  "fixtureSha256": "e1d1de12582d9f6d57fff7bdd87a0d39b6e0caefab021ddbb6122cba37bea0fd",
+  "runtime": {
+    "browserPid": 58852,
+    "port": 57265,
+    "debuggingPort": 57266
+  },
+  "browserVersion": "Chrome/154.0.8037.58",
+  "outOfOrder": {
+    "reads": 2,
+    "bothBodiesConsumed": true,
+    "newer220Preserved": true,
+    "older110Absent": true
+  },
+  "counts": {
+    "snapshot": 1,
+    "list": 1,
+    "receipt": 22,
+    "mutations": 0
+  },
+  "returnIdentity": {
+    "snapshots": 2,
+    "posts": 1,
+    "originalPostStatus": 503,
+    "originalOutcomeUncertain": true,
+    "newerDifferentRunReturned": true,
+    "obsoleteIntentDiscarded": true,
+    "noSuccessForOriginalRun": true,
+    "noResend": true,
+    "explicitLocalFocusEvent": true
+  },
+  "finishedAt": "2026-09-29T14:39:57.709Z"
+}

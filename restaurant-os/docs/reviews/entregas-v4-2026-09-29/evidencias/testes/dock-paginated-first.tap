@@ -1,0 +1,388 @@
+TAP version 13
+# Subtest: U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Recolher' contam corridas com a unidade
+ok 1 - U01: tres etapas numa fileira e o historico no cabecalho; 'Na rua' e 'Recolher' contam corridas com a unidade
+  ---
+  duration_ms: 1113.4276
+  type: 'test'
+  ...
+# Subtest: U01b: cada aviso na etapa dele — atraso em 'Na rua' com selo visivel de qualquer vista, lote so em Saidas
+ok 2 - U01b: cada aviso na etapa dele — atraso em 'Na rua' com selo visivel de qualquer vista, lote so em Saidas
+  ---
+  duration_ms: 439.3284
+  type: 'test'
+  ...
+# Subtest: U01c: a linha de contexto so mostra o que age sobre a vista — dinheiro com valor e ordenar com dois itens, so em Saidas
+ok 3 - U01c: a linha de contexto so mostra o que age sobre a vista — dinheiro com valor e ordenar com dois itens, so em Saidas
+  ---
+  duration_ms: 261.4776
+  type: 'test'
+  ...
+# Subtest: U01d: com saidas na fila, dinheiro e ordenar dividem a linha; as outras vistas nao herdam nenhum dos dois
+ok 4 - U01d: com saidas na fila, dinheiro e ordenar dividem a linha; as outras vistas nao herdam nenhum dos dois
+  ---
+  duration_ms: 693.2633
+  type: 'test'
+  ...
+# Subtest: U02: o cartao e uma moto — cabecalho, progresso, fase, linha da corrida ligada a selecao
+ok 5 - U02: o cartao e uma moto — cabecalho, progresso, fase, linha da corrida ligada a selecao
+  ---
+  duration_ms: 400.4209
+  type: 'test'
+  ...
+# Subtest: U03: nenhum botao por parada no cartao; 'Acertar so esta parada' vive no inspetor atras de Mais; Escape devolve o foco
+ok 6 - U03: nenhum botao por parada no cartao; 'Acertar so esta parada' vive no inspetor atras de Mais; Escape devolve o foco
+  ---
+  duration_ms: 707.15
+  type: 'test'
+  ...
+# Subtest: U03b: trocar de corrida com o inspetor aberto refoca o painel e, ao fechar, devolve o foco ao botao da corrida MOSTRADA
+ok 7 - U03b: trocar de corrida com o inspetor aberto refoca o painel e, ao fechar, devolve o foco ao botao da corrida MOSTRADA
+  ---
+  duration_ms: 706.4144
+  type: 'test'
+  ...
+# Subtest: U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 parada · Na loja', 'loja e 1 parada'
+ok 8 - U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 parada · Na loja', 'loja e 1 parada'
+  ---
+  duration_ms: 246.1028
+  type: 'test'
+  ...
+# Subtest: U05: o botao diz o compromisso e o valor final do servidor; zero e 'sem dinheiro em especie'
+ok 9 - U05: o botao diz o compromisso e o valor final do servidor; zero e 'sem dinheiro em especie'
+  ---
+  duration_ms: 246.084
+  type: 'test'
+  ...
+# Subtest: U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem modal; duplo envio morre; recibo fica acessivel
+ok 10 - U06: um clique, um POST com If-Match, summaryVersion e chave do gesto; sem modal; duplo envio morre; recibo fica acessivel
+  ---
+  duration_ms: 861.4611
+  type: 'test'
+  ...
+# Subtest: U07: 409 SUMMARY_CHANGED volta ao mesmo cartao com o valor novo; o proximo toque leva versao e resumo novos e OUTRA chave
+ok 11 - U07: 409 SUMMARY_CHANGED volta ao mesmo cartao com o valor novo; o proximo toque leva versao e resumo novos e OUTRA chave
+  ---
+  duration_ms: 607.5343
+  type: 'test'
+  ...
+# Subtest: P18: poll que saiu ANTES do 409 chega depois, e o refetch vem de replica atrasada — o cartao fica no valor novo
+ok 12 - P18: poll que saiu ANTES do 409 chega depois, e o refetch vem de replica atrasada — o cartao fica no valor novo
+  ---
+  duration_ms: 609.7525
+  type: 'test'
+  ...
+# Subtest: U08: sem forma de pagamento nao ha numero; resolver inline projeta o valor e viaja em `resolutions`
+ok 13 - U08: sem forma de pagamento nao ha numero; resolver inline projeta o valor e viaja em `resolutions`
+  ---
+  duration_ms: 693.3023
+  type: 'test'
+  ...
+# Subtest: U09: 'Registrar diferenca' pede valor contado e motivo, e viaja no mesmo POST
+ok 14 - U09: 'Registrar diferenca' pede valor contado e motivo, e viaja no mesmo POST
+  ---
+  duration_ms: 601.8757
+  type: 'test'
+  ...
+# Subtest: U10a: timeout vira 'Confirmando…' e a releitura da corrida decide — gravou, entao recolhida
+ok 15 - U10a: timeout vira 'Confirmando…' e a releitura da corrida decide — gravou, entao recolhida
+  ---
+  duration_ms: 739.0206
+  type: 'test'
+  ...
+# Subtest: U10b: timeout sem gravacao devolve o botao com a MESMA chave; releitura que falha diz 'conferir de novo'
+ok 16 - U10b: timeout sem gravacao devolve o botao com a MESMA chave; releitura que falha diz 'conferir de novo'
+  ---
+  duration_ms: 761.5519
+  type: 'test'
+  ...
+# Subtest: U10c: timeout e a releitura volta com OUTRA versao: a chave fecha, o cartao pede outro toque (nunca 409 de fingerprint)
+ok 17 - U10c: timeout e a releitura volta com OUTRA versao: a chave fecha, o cartao pede outro toque (nunca 409 de fingerprint)
+  ---
+  duration_ms: 553.5895
+  type: 'test'
+  ...
+# Subtest: U10d: timeout e a releitura volta com OUTRO resumo: 'O resumo mudou', valor novo no botao, chave nova
+ok 18 - U10d: timeout e a releitura volta com OUTRO resumo: 'O resumo mudou', valor novo no botao, chave nova
+  ---
+  duration_ms: 412.3617
+  type: 'test'
+  ...
+# Subtest: U10e: 504 do gateway sem `code` e incerteza, nao recusa: 'Confirmando…', releitura, e a MESMA chave na retentativa
+ok 19 - U10e: 504 do gateway sem `code` e incerteza, nao recusa: 'Confirmando…', releitura, e a MESMA chave na retentativa
+  ---
+  duration_ms: 568.7278
+  type: 'test'
+  ...
+# Subtest: U10f: IDEMPOTENCY_COMMAND_PENDING / OUTCOME_UNKNOWN nao rodam a chave; FINGERPRINT_MISMATCH pede outro toque
+ok 20 - U10f: IDEMPOTENCY_COMMAND_PENDING / OUTCOME_UNKNOWN nao rodam a chave; FINGERPRINT_MISMATCH pede outro toque
+  ---
+  duration_ms: 945.5531
+  type: 'test'
+  ...
+# Subtest: U10g: releitura que diz 'recolhida' SEM recibo: 'Corrida recolhida', mas sem 'Ver recibo' inventado
+ok 21 - U10g: releitura que diz 'recolhida' SEM recibo: 'Corrida recolhida', mas sem 'Ver recibo' inventado
+  ---
+  duration_ms: 431.4094
+  type: 'test'
+  ...
+# Subtest: U10h: releitura que diz 'recolhida' COM recibo oferece 'Ver recibo' com o id do servidor
+ok 22 - U10h: releitura que diz 'recolhida' COM recibo oferece 'Ver recibo' com o id do servidor
+  ---
+  duration_ms: 553.8505
+  type: 'test'
+  ...
+# Subtest: U11: caixa fechado e 200 PENDING — retorno registrado, acerto pendente, 'Acertar agora'
+ok 23 - U11: caixa fechado e 200 PENDING — retorno registrado, acerto pendente, 'Acertar agora'
+  ---
+  duration_ms: 371.674
+  type: 'test'
+  ...
+# Subtest: R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo, bloqueada ou sem forma: desativado e explicado
+ok 24 - R2-B10: 'Acertar agora' obedece a regra do botao principal — sem resumo, bloqueada ou sem forma: desativado e explicado
+  ---
+  duration_ms: 687.3309
+  type: 'test'
+  ...
+# Subtest: V3-FIN05 (6.0): recarregada, a corrida com acerto pendente diz 'Acertar agora' e oferece 'Ver recibo' pelos campos do servidor
+ok 25 - V3-FIN05 (6.0): recarregada, a corrida com acerto pendente diz 'Acertar agora' e oferece 'Ver recibo' pelos campos do servidor
+  ---
+  duration_ms: 581.8546
+  type: 'test'
+  ...
+# Subtest: 6.0/6.3: o recibo pinta o NOME de quem recebeu, nunca o id do operador
+ok 26 - 6.0/6.3: o recibo pinta o NOME de quem recebeu, nunca o id do operador
+  ---
+  duration_ms: 556.7345
+  type: 'test'
+  ...
+# Subtest: 6.3: sem nome no servidor, o recibo diz que nao ha nome — e ainda nunca pinta o id
+ok 27 - 6.3: sem nome no servidor, o recibo diz que nao ha nome — e ainda nunca pinta o id
+  ---
+  duration_ms: 506.6026
+  type: 'test'
+  ...
+# Subtest: U13: recolher exige delivery.deliver E delivery.return — sem as duas o resumo aparece e o botao nao nasce
+ok 28 - U13: recolher exige delivery.deliver E delivery.return — sem as duas o resumo aparece e o botao nao nasce
+  ---
+  duration_ms: 257.2369
+  type: 'test'
+  ...
+# Subtest: U14: consulta que falha com dados na tela trava o comando e diz a idade; nada e zerado
+ok 29 - U14: consulta que falha com dados na tela trava o comando e diz a idade; nada e zerado
+  ---
+  duration_ms: 288.4127
+  type: 'test'
+  ...
+# Subtest: U23: setas/Home/End movem o foco entre cartoes; Enter abre o inspetor; Escape fecha; nenhuma tecla comanda
+ok 30 - U23: setas/Home/End movem o foco entre cartoes; Enter abre o inspetor; Escape fecha; nenhuma tecla comanda
+  ---
+  duration_ms: 785.2311
+  type: 'test'
+  ...
+# Subtest: M01a: antes do instantaneo a doca diz 'Carregando operacao' — nenhum zero, nenhuma fila limpa
+ok 31 - M01a: antes do instantaneo a doca diz 'Carregando operacao' — nenhum zero, nenhuma fila limpa
+  ---
+  duration_ms: 138.1263
+  type: 'test'
+  ...
+# Subtest: M01b: sem instantaneo E com falha, o erro e a unica coisa na doca; 'Tentar de novo' recarrega
+ok 32 - M01b: sem instantaneo E com falha, o erro e a unica coisa na doca; 'Tentar de novo' recarrega
+  ---
+  duration_ms: 164.8625
+  type: 'test'
+  ...
+# Subtest: M01c: servidor anterior (sem runs) — a parada nasce solo, sem codigo inventado e sem valor inventado
+ok 33 - M01c: servidor anterior (sem runs) — a parada nasce solo, sem codigo inventado e sem valor inventado
+  ---
+  duration_ms: 362.2564
+  type: 'test'
+  ...
+# Subtest: M05/M06: com um cartao selecionado a ordem congela; o que chega entra no fim como 'N novas' ate reordenar
+ok 34 - M05/M06: com um cartao selecionado a ordem congela; o que chega entra no fim como 'N novas' ate reordenar
+  ---
+  duration_ms: 483.4955
+  type: 'test'
+  ...
+# Subtest: M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e 'N novas': o recorte novo reinicia a ancoragem
+ok 35 - M06b: com um cartao selecionado, trocar o recorte (ficha ou busca) NAO e 'N novas': o recorte novo reinicia a ancoragem
+  ---
+  duration_ms: 996.8279
+  type: 'test'
+  ...
+# Subtest: M13: com a conexao em tempo real caida a doca diz a idade e oferece reconectar — sem esconder a lista
+ok 36 - M13: com a conexao em tempo real caida a doca diz a idade e oferece reconectar — sem esconder a lista
+  ---
+  duration_ms: 334.9351
+  type: 'test'
+  ...
+# Subtest: U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro; o texto completo existe em title/aria e no inspetor
+ok 37 - U10: endereco de 200 caracteres e R$ 12.345,67 — o valor aparece inteiro; o texto completo existe em title/aria e no inspetor
+  ---
+  duration_ms: 526.1343
+  type: 'test'
+  ...
+# Subtest: U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na cozinha, agendado; nada quando nulo ou servidor antigo
+ok 38 - U04: a fila de saidas diz o motivo do SERVIDOR — pronto (com hora), na cozinha, agendado; nada quando nulo ou servidor antigo
+  ---
+  duration_ms: 152.5108
+  type: 'test'
+  ...
+# Subtest: D04/P31: trocar de filial na mesma sessao — nada da filial A (instantaneo, recibos, corrida) aparece depois de trocar para B
+ok 39 - D04/P31: trocar de filial na mesma sessao — nada da filial A (instantaneo, recibos, corrida) aparece depois de trocar para B
+  ---
+  duration_ms: 784.524
+  type: 'test'
+  ...
+# Subtest: D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)
+ok 40 - D04/P31: o painel monta a doca com a chave da FILIAL (tenant + filial)
+  ---
+  duration_ms: 10.4648
+  type: 'test'
+  ...
+# Subtest: V3-FIN02 (6.3): doca recem-montada, corrida fora do instantaneo — historico, escolhe, recibo com contado, esperado, diferenca e o NOME de quem recebeu
+ok 41 - V3-FIN02 (6.3): doca recem-montada, corrida fora do instantaneo — historico, escolhe, recibo com contado, esperado, diferenca e o NOME de quem recebeu
+  ---
+  duration_ms: 598.123
+  type: 'test'
+  ...
+# Subtest: V2-P30 (6.3): nenhuma leitura do historico na montagem nem no poll do instantaneo; pagina de 30; a seguinte so no toque
+ok 42 - V2-P30 (6.3): nenhuma leitura do historico na montagem nem no poll do instantaneo; pagina de 30; a seguinte so no toque
+  ---
+  duration_ms: 719.0594
+  type: 'test'
+  ...
+# Subtest: 6.3: os filtros do historico — Pendentes com o selo do servidor, entregador, busca com atraso e periodo
+ok 43 - 6.3: os filtros do historico — Pendentes com o selo do servidor, entregador, busca com atraso e periodo
+  ---
+  duration_ms: 874.2018
+  type: 'test'
+  ...
+# Subtest: V3-FIN04 (6.3): nada a receber na porta — o recibo nunca imprime 'Contado R$ 0,00'
+ok 44 - V3-FIN04 (6.3): nada a receber na porta — o recibo nunca imprime 'Contado R$ 0,00'
+  ---
+  duration_ms: 478.311
+  type: 'test'
+  ...
+# Subtest: V3-FIN03 (6.3): a linha do tempo mostra as revisoes da mais antiga para a mais nova, com o R1 como foi gravado
+ok 45 - V3-FIN03 (6.3): a linha do tempo mostra as revisoes da mais antiga para a mais nova, com o R1 como foi gravado
+  ---
+  duration_ms: 479.1616
+  type: 'test'
+  ...
+# Subtest: 6.3: o recibo aberto se refaz com o aviso da PROPRIA corrida, e so com ele
+ok 46 - 6.3: o recibo aberto se refaz com o aviso da PROPRIA corrida, e so com ele
+  ---
+  duration_ms: 499.5634
+  type: 'test'
+  ...
+# Subtest: V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a mesma resposta
+ok 47 - V3-FIN02 (6.4): o caixa e a doca desenham o MESMO texto do recibo para a mesma resposta
+  ---
+  duration_ms: 614.7862
+  type: 'test'
+  ...
+# Subtest: 6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, motivo, numeros) e some sem nenhuma
+ok 48 - 6.4: o painel do caixa lista as corridas pendentes (entregador, codigo, motivo, numeros) e some sem nenhuma
+  ---
+  duration_ms: 277.5827
+  type: 'test'
+  ...
+# Subtest: 6.4: 'Recolhimentos neste caixa' pede o historico filtrado pelo caixa e diz quando nao ha nenhum
+ok 49 - 6.4: 'Recolhimentos neste caixa' pede o historico filtrado pelo caixa e diz quando nao ha nenhum
+  ---
+  duration_ms: 199.6265
+  type: 'test'
+  ...
+# Subtest: V3-FIN03 (6.5): sem cash_register.adjust na sessao o recibo NAO oferece 'Corrigir contagem'
+ok 50 - V3-FIN03 (6.5): sem cash_register.adjust na sessao o recibo NAO oferece 'Corrigir contagem'
+  ---
+  duration_ms: 376.079
+  type: 'test'
+  ...
+# Subtest: V3-FIN03 (6.5): sem contagem gravada (nada em especie) nao ha formulario, mesmo com as duas permissoes
+ok 51 - V3-FIN03 (6.5): sem contagem gravada (nada em especie) nao ha formulario, mesmo com as duas permissoes
+  ---
+  duration_ms: 374.0103
+  type: 'test'
+  ...
+# Subtest: V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; o duplo toque faz uma chamada; o recibo e relido e o R1 fica como foi gravado
+ok 52 - V3-FIN03 (6.5): UM POST com If-Match, a revisao vista e a chave do gesto; o duplo toque faz uma chamada; o recibo e relido e o R1 fica como foi gravado
+  ---
+  duration_ms: 644.1962
+  type: 'test'
+  ...
+# Subtest: V3-FIN03 (6.5): resposta incerta rele o recibo, prende os campos e 'Conferir envio' repete a MESMA chave com o MESMO pedido
+ok 53 - V3-FIN03 (6.5): resposta incerta rele o recibo, prende os campos e 'Conferir envio' repete a MESMA chave com o MESMO pedido
+  ---
+  duration_ms: 765.8288
+  type: 'test'
+  ...
+# Subtest: V3-FIN03 (6.5): recusa nomeada (409 recibo mudou) rele o recibo, fecha o gesto e o proximo toque leva chave NOVA
+ok 54 - V3-FIN03 (6.5): recusa nomeada (409 recibo mudou) rele o recibo, fecha o gesto e o proximo toque leva chave NOVA
+  ---
+  duration_ms: 774.4453
+  type: 'test'
+  ...
+# Subtest: V2-U08: com o dedo apertado na doca, sem selecao, a ordem nao muda; o pointerup e o clique caem na mesma corrida, nunca na vizinha
+ok 55 - V2-U08: com o dedo apertado na doca, sem selecao, a ordem nao muda; o pointerup e o clique caem na mesma corrida, nunca na vizinha
+  ---
+  duration_ms: 636.2279
+  type: 'test'
+  ...
+# Subtest: V2-U09: o cartao selecionado recebe atualizacao do servidor — o mesmo no, o foco, a selecao, o inspetor aberto e a rolagem da doca continuam
+ok 56 - V2-U09: o cartao selecionado recebe atualizacao do servidor — o mesmo no, o foco, a selecao, o inspetor aberto e a rolagem da doca continuam
+  ---
+  duration_ms: 601.4891
+  type: 'test'
+  ...
+# Subtest: V2-U14: o 'saiu ha N min' da corrida anda com o relogio sem mexer em regiao viva — nada e anunciado a cada segundo
+ok 57 - V2-U14: o 'saiu ha N min' da corrida anda com o relogio sem mexer em regiao viva — nada e anunciado a cada segundo
+  ---
+  duration_ms: 1458.2279
+  type: 'test'
+  ...
+# Subtest: V3-UX10: na folha fechada da janela estreita, tocar numa etapa abre a lista nela; a raiz sabe da folha aberta (o launcher da Sinapse sai) e esquece ao fechar
+ok 58 - V3-UX10: na folha fechada da janela estreita, tocar numa etapa abre a lista nela; a raiz sabe da folha aberta (o launcher da Sinapse sai) e esquece ao fechar
+  ---
+  duration_ms: 552.2312
+  type: 'test'
+  ...
+# Subtest: V2-M06: recolhida, a corrida sai de 'Recolher' e o foco vai para o cartao vizinho — nunca para o body
+ok 59 - V2-M06: recolhida, a corrida sai de 'Recolher' e o foco vai para o cartao vizinho — nunca para o body
+  ---
+  duration_ms: 468.6151
+  type: 'test'
+  ...
+# Subtest: V2-M06: a ultima corrida de 'Recolher' sai e o foco vai para a aba ativa
+ok 60 - V2-M06: a ultima corrida de 'Recolher' sai e o foco vai para a aba ativa
+  ---
+  duration_ms: 510.523
+  type: 'test'
+  ...
+# Subtest: V4: refetch hides the focused run, skips hidden neighbors and preserves an outside interaction
+not ok 61 - V4: refetch hides the focused run, skips hidden neighbors and preserves an outside interaction
+  ---
+  duration_ms: 60619.6236
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\delivery-run-dock.behavior.test.mjs:4603:1'
+  failureType: 'testCodeFailure'
+  error: 'Array buffer allocation failed'
+  code: 'ERR_TEST_FAILURE'
+  name: 'RangeError'
+  ...
+# [V3-PER03] {"pending":{"shown":230,"aria":"Saídas · 230 saídas"},"dispatched":{"shown":128,"aria":"Na rua · 128 corridas · 309 paradas · 21 atrasados"},"collect":{"shown":193,"aria":"Recolher · 193 corridas · 461 paradas · 130 atrasados"},"queueRows":230,"dispatchedCards":128,"dispatchedStops":309,"dispatchedPages":6,"collectCards":193,"collectStops":461,"collectPages":8,"search":[{"tab":"pending","code":"FX-000193","rows":1},{"tab":"dispatched","code":"FX-000466","cards":1,"runStops":4},{"tab":"collect","code":"FX-000710","cards":1,"runStops":2}],"phone":{"query":"(00) 0000-0090","rows":1}}
+# Subtest: V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido
+ok 62 - V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido
+  ---
+  duration_ms: 11364.4233
+  type: 'test'
+  ...
+1..62
+# tests 62
+# suites 0
+# pass 61
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 97502.2589

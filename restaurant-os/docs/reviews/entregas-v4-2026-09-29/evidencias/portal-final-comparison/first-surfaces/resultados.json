@@ -1,0 +1,5278 @@
+{
+  "startedAt": "2026-09-29T14:46:33.646Z",
+  "status": "passed-functional-measurements-recorded",
+  "head": "73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce",
+  "node": "v22.23.2",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "dpr": 2
+  },
+  "theme": "light",
+  "fixtureSha256": "9ea18573bc94bb69c87470af983288835e38309b1ce6319a7a49b849c22648b1",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-final-return-fixed-dist",
+  "runsPerCell": 5,
+  "excludedWarmupsPerCell": 1,
+  "cells": [
+    {
+      "surface": "navegar",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 4.099999964237213,
+          "rafChannelProxyMs": 18.599999964237213,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4456
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 367.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 369.5,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 369.5,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 367.5,
+              "duration": 24,
+              "id": 4456
+            },
+            {
+              "name": "pointerup",
+              "start": 369.5,
+              "duration": 24,
+              "id": 4456
+            },
+            {
+              "name": "click",
+              "start": 369.5,
+              "duration": 24,
+              "id": 4456
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 367.5,
+              "duration": 24,
+              "id": 4456
+            },
+            {
+              "name": "pointerup",
+              "start": 369.5,
+              "duration": 24,
+              "id": 4456
+            },
+            {
+              "name": "click",
+              "start": 369.5,
+              "duration": 24,
+              "id": 4456
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 367.5,
+            "end": 782.5
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.100000023841858,
+          "rafChannelProxyMs": 12.300000011920929,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            3540
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 347,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 348.4000000357628,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 348.4000000357628,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 347,
+              "duration": 16,
+              "id": 3540
+            },
+            {
+              "name": "pointerup",
+              "start": 348.4000000357628,
+              "duration": 16,
+              "id": 3540
+            },
+            {
+              "name": "click",
+              "start": 348.4000000357628,
+              "duration": 16,
+              "id": 3540
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 347,
+              "duration": 16,
+              "id": 3540
+            },
+            {
+              "name": "pointerup",
+              "start": 348.4000000357628,
+              "duration": 16,
+              "id": 3540
+            },
+            {
+              "name": "click",
+              "start": 348.4000000357628,
+              "duration": 16,
+              "id": 3540
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 347,
+            "end": 755.8000000119209
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.800000011920929,
+          "rafChannelProxyMs": 4.800000011920929,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 351.60000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 353.30000001192093,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 353.30000001192093,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 351.60000002384186,
+            "end": 761
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.399999976158142,
+          "rafChannelProxyMs": 4.399999976158142,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 331.89999997615814,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 333.19999998807907,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 333.19999998807907,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 331.89999997615814,
+            "end": 742.3999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.399999976158142,
+          "rafChannelProxyMs": 6.699999988079071,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 337.10000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 338.60000002384186,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 338.60000002384186,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 337.10000002384186,
+            "end": 744.6000000238419
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4.199999988079071,
+          "rafChannelProxyMs": 17,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 32,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7731
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 394.10000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 396.19999998807907,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 396.19999998807907,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 394.10000002384186,
+              "duration": 32,
+              "id": 7731
+            },
+            {
+              "name": "pointerup",
+              "start": 396.19999998807907,
+              "duration": 32,
+              "id": 7731
+            },
+            {
+              "name": "click",
+              "start": 396.19999998807907,
+              "duration": 32,
+              "id": 7731
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 394.10000002384186,
+              "duration": 32,
+              "id": 7731
+            },
+            {
+              "name": "pointerup",
+              "start": 396.19999998807907,
+              "duration": 32,
+              "id": 7731
+            },
+            {
+              "name": "click",
+              "start": 396.19999998807907,
+              "duration": 32,
+              "id": 7731
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 394.10000002384186,
+            "end": 801.1000000238419
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "problema",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 3,
+          "rafChannelProxyMs": 17.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7154
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 351.5999999642372,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 353,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 353,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 351.5999999642372,
+              "duration": 24,
+              "id": 7154
+            },
+            {
+              "name": "pointerup",
+              "start": 353,
+              "duration": 16,
+              "id": 7154
+            },
+            {
+              "name": "click",
+              "start": 353,
+              "duration": 16,
+              "id": 7154
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 351.5999999642372,
+              "duration": 24,
+              "id": 7154
+            },
+            {
+              "name": "pointerup",
+              "start": 353,
+              "duration": 16,
+              "id": 7154
+            },
+            {
+              "name": "click",
+              "start": 353,
+              "duration": 16,
+              "id": 7154
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 351.5999999642372,
+            "end": 759.6999999880791
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.300000011920929,
+          "rafChannelProxyMs": 17.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7978
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 350.10000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 351.69999998807907,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 351.69999998807907,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 350.10000002384186,
+              "duration": 24,
+              "id": 7978
+            },
+            {
+              "name": "pointerup",
+              "start": 351.69999998807907,
+              "duration": 16,
+              "id": 7978
+            },
+            {
+              "name": "click",
+              "start": 351.69999998807907,
+              "duration": 16,
+              "id": 7978
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 350.10000002384186,
+              "duration": 24,
+              "id": 7978
+            },
+            {
+              "name": "pointerup",
+              "start": 351.69999998807907,
+              "duration": 16,
+              "id": 7978
+            },
+            {
+              "name": "click",
+              "start": 351.69999998807907,
+              "duration": 16,
+              "id": 7978
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 350.10000002384186,
+            "end": 755.9000000357628
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.5,
+          "rafChannelProxyMs": 18.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6715
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 364.60000002384186,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 366.19999998807907,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 366.19999998807907,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 364.60000002384186,
+              "duration": 24,
+              "id": 6715
+            },
+            {
+              "name": "pointerup",
+              "start": 366.19999998807907,
+              "duration": 24,
+              "id": 6715
+            },
+            {
+              "name": "click",
+              "start": 366.19999998807907,
+              "duration": 24,
+              "id": 6715
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 364.60000002384186,
+              "duration": 24,
+              "id": 6715
+            },
+            {
+              "name": "pointerup",
+              "start": 366.19999998807907,
+              "duration": 24,
+              "id": 6715
+            },
+            {
+              "name": "click",
+              "start": 366.19999998807907,
+              "duration": 24,
+              "id": 6715
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 364.60000002384186,
+            "end": 779.3000000119209
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.300000011920929,
+          "rafChannelProxyMs": 17.69999998807907,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6547
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 348.69999998807907,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 350.30000001192093,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 350.30000001192093,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 348.69999998807907,
+              "duration": 24,
+              "id": 6547
+            },
+            {
+              "name": "pointerup",
+              "start": 350.30000001192093,
+              "duration": 16,
+              "id": 6547
+            },
+            {
+              "name": "click",
+              "start": 350.30000001192093,
+              "duration": 16,
+              "id": 6547
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 348.69999998807907,
+              "duration": 24,
+              "id": 6547
+            },
+            {
+              "name": "pointerup",
+              "start": 350.30000001192093,
+              "duration": 16,
+              "id": 6547
+            },
+            {
+              "name": "click",
+              "start": 350.30000001192093,
+              "duration": 16,
+              "id": 6547
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 348.69999998807907,
+            "end": 756.5999999642372
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.200000047683716,
+          "rafChannelProxyMs": 16.5,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            8472
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 340.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 342.10000002384186,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 342.10000002384186,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 340.5,
+              "duration": 24,
+              "id": 8472
+            },
+            {
+              "name": "pointerup",
+              "start": 342.10000002384186,
+              "duration": 16,
+              "id": 8472
+            },
+            {
+              "name": "click",
+              "start": 342.10000002384186,
+              "duration": 16,
+              "id": 8472
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 340.5,
+              "duration": 24,
+              "id": 8472
+            },
+            {
+              "name": "pointerup",
+              "start": 342.10000002384186,
+              "duration": 16,
+              "id": 8472
+            },
+            {
+              "name": "click",
+              "start": 342.10000002384186,
+              "duration": 16,
+              "id": 8472
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 340.5,
+            "end": 757.5
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 3.300000011920929,
+          "rafChannelProxyMs": 17.80000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            1807
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 343.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 345,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 345,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 343.5,
+              "duration": 24,
+              "id": 1807
+            },
+            {
+              "name": "pointerup",
+              "start": 345,
+              "duration": 16,
+              "id": 1807
+            },
+            {
+              "name": "click",
+              "start": 345,
+              "duration": 16,
+              "id": 1807
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 343.5,
+              "duration": 24,
+              "id": 1807
+            },
+            {
+              "name": "pointerup",
+              "start": 345,
+              "duration": 16,
+              "id": 1807
+            },
+            {
+              "name": "click",
+              "start": 345,
+              "duration": 16,
+              "id": 1807
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 343.5,
+            "end": 755.9000000357628
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "ajuda",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 4.699999988079071,
+          "rafChannelProxyMs": 17.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4795
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 373.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 375.39999997615814,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 375.39999997615814,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 373.5,
+              "duration": 24,
+              "id": 4795
+            },
+            {
+              "name": "pointerup",
+              "start": 375.39999997615814,
+              "duration": 16,
+              "id": 4795
+            },
+            {
+              "name": "click",
+              "start": 375.39999997615814,
+              "duration": 16,
+              "id": 4795
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 373.5,
+              "duration": 24,
+              "id": 4795
+            },
+            {
+              "name": "pointerup",
+              "start": 375.39999997615814,
+              "duration": 16,
+              "id": 4795
+            },
+            {
+              "name": "click",
+              "start": 375.39999997615814,
+              "duration": 16,
+              "id": 4795
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 373.5,
+            "end": 782.1999999880791
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.600000023841858,
+          "rafChannelProxyMs": 16.700000047683716,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7198
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 357.0999999642372,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 358.89999997615814,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 358.89999997615814,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 357.0999999642372,
+              "duration": 24,
+              "id": 7198
+            },
+            {
+              "name": "pointerup",
+              "start": 358.89999997615814,
+              "duration": 16,
+              "id": 7198
+            },
+            {
+              "name": "click",
+              "start": 358.89999997615814,
+              "duration": 16,
+              "id": 7198
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 357.0999999642372,
+              "duration": 24,
+              "id": 7198
+            },
+            {
+              "name": "pointerup",
+              "start": 358.89999997615814,
+              "duration": 16,
+              "id": 7198
+            },
+            {
+              "name": "click",
+              "start": 358.89999997615814,
+              "duration": 16,
+              "id": 7198
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 357.0999999642372,
+            "end": 774.1999999880791
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.800000011920929,
+          "rafChannelProxyMs": 16.099999964237213,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4765
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 369.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 371.30000001192093,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 371.30000001192093,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 369.5,
+              "duration": 16,
+              "id": 4765
+            },
+            {
+              "name": "pointerup",
+              "start": 371.30000001192093,
+              "duration": 16,
+              "id": 4765
+            },
+            {
+              "name": "click",
+              "start": 371.30000001192093,
+              "duration": 16,
+              "id": 4765
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 369.5,
+              "duration": 16,
+              "id": 4765
+            },
+            {
+              "name": "pointerup",
+              "start": 371.30000001192093,
+              "duration": 16,
+              "id": 4765
+            },
+            {
+              "name": "click",
+              "start": 371.30000001192093,
+              "duration": 16,
+              "id": 4765
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 369.5,
+            "end": 786.8999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 5.199999988079071,
+          "rafChannelProxyMs": 17.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            3039
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 364.39999997615814,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 366.0999999642372,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 366.0999999642372,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 364.39999997615814,
+              "duration": 24,
+              "id": 3039
+            },
+            {
+              "name": "pointerup",
+              "start": 366.0999999642372,
+              "duration": 16,
+              "id": 3039
+            },
+            {
+              "name": "click",
+              "start": 366.0999999642372,
+              "duration": 16,
+              "id": 3039
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 364.39999997615814,
+              "duration": 24,
+              "id": 3039
+            },
+            {
+              "name": "pointerup",
+              "start": 366.0999999642372,
+              "duration": 16,
+              "id": 3039
+            },
+            {
+              "name": "click",
+              "start": 366.0999999642372,
+              "duration": 16,
+              "id": 3039
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 364.39999997615814,
+            "end": 776.3000000119209
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.5,
+          "rafChannelProxyMs": 17.899999976158142,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6880
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 334.69999998807907,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 336.39999997615814,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 336.39999997615814,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 334.69999998807907,
+              "duration": 24,
+              "id": 6880
+            },
+            {
+              "name": "pointerup",
+              "start": 336.39999997615814,
+              "duration": 16,
+              "id": 6880
+            },
+            {
+              "name": "click",
+              "start": 336.39999997615814,
+              "duration": 16,
+              "id": 6880
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 334.69999998807907,
+              "duration": 24,
+              "id": 6880
+            },
+            {
+              "name": "pointerup",
+              "start": 336.39999997615814,
+              "duration": 16,
+              "id": 6880
+            },
+            {
+              "name": "click",
+              "start": 336.39999997615814,
+              "duration": 16,
+              "id": 6880
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 334.69999998807907,
+            "end": 743.0999999642372
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4.300000011920929,
+          "rafChannelProxyMs": 17.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9307
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 344.0999999642372,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 345.7999999523163,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 345.7999999523163,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 344.0999999642372,
+              "duration": 24,
+              "id": 9307
+            },
+            {
+              "name": "pointerup",
+              "start": 345.7999999523163,
+              "duration": 16,
+              "id": 9307
+            },
+            {
+              "name": "click",
+              "start": 345.7999999523163,
+              "duration": 16,
+              "id": 9307
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 344.0999999642372,
+              "duration": 24,
+              "id": 9307
+            },
+            {
+              "name": "pointerup",
+              "start": 345.7999999523163,
+              "duration": 16,
+              "id": 9307
+            },
+            {
+              "name": "click",
+              "start": 345.7999999523163,
+              "duration": 16,
+              "id": 9307
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 344.0999999642372,
+            "end": 761.0999999642372
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "navegar",
+      "latencyMs": 800,
+      "runs": [
+        {
+          "domFeedbackMs": 3.199999988079071,
+          "rafChannelProxyMs": 7.800000011920929,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1142.8999999761581,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1144.2999999523163,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1144.2999999523163,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1142.8999999761581,
+            "end": 1547.8999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 5.100000023841858,
+          "rafChannelProxyMs": 6.5,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1142.2999999523163,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1145.0999999642372,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1145.0999999642372,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1142.2999999523163,
+            "end": 1563.7999999523163
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.800000011920929,
+          "rafChannelProxyMs": 5.5,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1137.199999988079,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1138.9000000357628,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1138.9000000357628,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1137.199999988079,
+            "end": 1545.300000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.299999952316284,
+          "rafChannelProxyMs": 7.399999976158142,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1135.6000000238419,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1137.1000000238419,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1137.1000000238419,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1135.6000000238419,
+            "end": 1545.300000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.100000023841858,
+          "rafChannelProxyMs": 9.100000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1129.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1131.1000000238419,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1131.1000000238419,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1129.699999988079,
+            "end": 1538.1000000238419
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 3.199999988079071,
+          "rafChannelProxyMs": 4.099999964237213,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1137.300000011921,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1138.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1138.699999988079,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1137.300000011921,
+            "end": 1547.6000000238419
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "problema",
+      "latencyMs": 800,
+      "runs": [
+        {
+          "domFeedbackMs": 3.599999964237213,
+          "rafChannelProxyMs": 18.299999952316284,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7729
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1156.4000000357628,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1158,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1158,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1156.4000000357628,
+              "duration": 24,
+              "id": 7729
+            },
+            {
+              "name": "pointerup",
+              "start": 1158,
+              "duration": 16,
+              "id": 7729
+            },
+            {
+              "name": "click",
+              "start": 1158,
+              "duration": 16,
+              "id": 7729
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1156.4000000357628,
+              "duration": 24,
+              "id": 7729
+            },
+            {
+              "name": "pointerup",
+              "start": 1158,
+              "duration": 16,
+              "id": 7729
+            },
+            {
+              "name": "click",
+              "start": 1158,
+              "duration": 16,
+              "id": 7729
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1156.4000000357628,
+            "end": 1569.199999988079
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.600000023841858,
+          "rafChannelProxyMs": 16.69999998807907,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            3368
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1155.8999999761581,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1157.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1157.699999988079,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1155.8999999761581,
+              "duration": 24,
+              "id": 3368
+            },
+            {
+              "name": "pointerup",
+              "start": 1157.699999988079,
+              "duration": 16,
+              "id": 3368
+            },
+            {
+              "name": "click",
+              "start": 1157.699999988079,
+              "duration": 16,
+              "id": 3368
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1155.8999999761581,
+              "duration": 24,
+              "id": 3368
+            },
+            {
+              "name": "pointerup",
+              "start": 1157.699999988079,
+              "duration": 16,
+              "id": 3368
+            },
+            {
+              "name": "click",
+              "start": 1157.699999988079,
+              "duration": 16,
+              "id": 3368
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1155.8999999761581,
+            "end": 1560.8999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.199999988079071,
+          "rafChannelProxyMs": 18,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7589
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1149.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1151.199999988079,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1151.199999988079,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1149.699999988079,
+              "duration": 24,
+              "id": 7589
+            },
+            {
+              "name": "pointerup",
+              "start": 1151.199999988079,
+              "duration": 16,
+              "id": 7589
+            },
+            {
+              "name": "click",
+              "start": 1151.199999988079,
+              "duration": 16,
+              "id": 7589
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1149.699999988079,
+              "duration": 24,
+              "id": 7589
+            },
+            {
+              "name": "pointerup",
+              "start": 1151.199999988079,
+              "duration": 16,
+              "id": 7589
+            },
+            {
+              "name": "click",
+              "start": 1151.199999988079,
+              "duration": 16,
+              "id": 7589
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1149.699999988079,
+            "end": 1566.300000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.600000023841858,
+          "rafChannelProxyMs": 18.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7690
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1148.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1150.3999999761581,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1150.3999999761581,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1148.699999988079,
+              "duration": 24,
+              "id": 7690
+            },
+            {
+              "name": "pointerup",
+              "start": 1150.3999999761581,
+              "duration": 24,
+              "id": 7690
+            },
+            {
+              "name": "click",
+              "start": 1150.3999999761581,
+              "duration": 24,
+              "id": 7690
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1148.699999988079,
+              "duration": 24,
+              "id": 7690
+            },
+            {
+              "name": "pointerup",
+              "start": 1150.3999999761581,
+              "duration": 24,
+              "id": 7690
+            },
+            {
+              "name": "click",
+              "start": 1150.3999999761581,
+              "duration": 24,
+              "id": 7690
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1148.699999988079,
+            "end": 1560.3999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.600000023841858,
+          "rafChannelProxyMs": 15.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            1976
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1145.3999999761581,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1147.199999988079,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1147.199999988079,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1145.3999999761581,
+              "duration": 16,
+              "id": 1976
+            },
+            {
+              "name": "pointerup",
+              "start": 1147.199999988079,
+              "duration": 16,
+              "id": 1976
+            },
+            {
+              "name": "click",
+              "start": 1147.199999988079,
+              "duration": 16,
+              "id": 1976
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1145.3999999761581,
+              "duration": 16,
+              "id": 1976
+            },
+            {
+              "name": "pointerup",
+              "start": 1147.199999988079,
+              "duration": 16,
+              "id": 1976
+            },
+            {
+              "name": "click",
+              "start": 1147.199999988079,
+              "duration": 16,
+              "id": 1976
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1145.3999999761581,
+            "end": 1558.3999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 3.300000011920929,
+          "rafChannelProxyMs": 18.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9397
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1143.8999999761581,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1145.5,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1145.5,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1143.8999999761581,
+              "duration": 24,
+              "id": 9397
+            },
+            {
+              "name": "pointerup",
+              "start": 1145.5,
+              "duration": 24,
+              "id": 9397
+            },
+            {
+              "name": "click",
+              "start": 1145.5,
+              "duration": 24,
+              "id": 9397
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1143.8999999761581,
+              "duration": 24,
+              "id": 9397
+            },
+            {
+              "name": "pointerup",
+              "start": 1145.5,
+              "duration": 24,
+              "id": 9397
+            },
+            {
+              "name": "click",
+              "start": 1145.5,
+              "duration": 24,
+              "id": 9397
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1143.8999999761581,
+            "end": 1562
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "ajuda",
+      "latencyMs": 800,
+      "runs": [
+        {
+          "domFeedbackMs": 4,
+          "rafChannelProxyMs": 17.399999976158142,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4207
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1127.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1129.199999988079,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1129.199999988079,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1127.699999988079,
+              "duration": 24,
+              "id": 4207
+            },
+            {
+              "name": "pointerup",
+              "start": 1129.199999988079,
+              "duration": 16,
+              "id": 4207
+            },
+            {
+              "name": "click",
+              "start": 1129.199999988079,
+              "duration": 16,
+              "id": 4207
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1127.699999988079,
+              "duration": 24,
+              "id": 4207
+            },
+            {
+              "name": "pointerup",
+              "start": 1129.199999988079,
+              "duration": 16,
+              "id": 4207
+            },
+            {
+              "name": "click",
+              "start": 1129.199999988079,
+              "duration": 16,
+              "id": 4207
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1127.699999988079,
+            "end": 1537.699999988079
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.199999988079071,
+          "rafChannelProxyMs": 15.800000011920929,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            724
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1152.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1154.1000000238419,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1154.1000000238419,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1152.5,
+              "duration": 16,
+              "id": 724
+            },
+            {
+              "name": "pointerup",
+              "start": 1154.1000000238419,
+              "duration": 16,
+              "id": 724
+            },
+            {
+              "name": "click",
+              "start": 1154.1000000238419,
+              "duration": 16,
+              "id": 724
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1152.5,
+              "duration": 16,
+              "id": 724
+            },
+            {
+              "name": "pointerup",
+              "start": 1154.1000000238419,
+              "duration": 16,
+              "id": 724
+            },
+            {
+              "name": "click",
+              "start": 1154.1000000238419,
+              "duration": 16,
+              "id": 724
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1152.5,
+            "end": 1559.5
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.099999964237213,
+          "rafChannelProxyMs": 15.899999976158142,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            3137
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1153.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1155,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1155,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1153.5,
+              "duration": 16,
+              "id": 3137
+            },
+            {
+              "name": "pointerup",
+              "start": 1155,
+              "duration": 16,
+              "id": 3137
+            },
+            {
+              "name": "click",
+              "start": 1155,
+              "duration": 16,
+              "id": 3137
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1153.5,
+              "duration": 16,
+              "id": 3137
+            },
+            {
+              "name": "pointerup",
+              "start": 1155,
+              "duration": 16,
+              "id": 3137
+            },
+            {
+              "name": "click",
+              "start": 1155,
+              "duration": 16,
+              "id": 3137
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1153.5,
+            "end": 1562.8999999761581
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.100000023841858,
+          "rafChannelProxyMs": 18.900000035762787,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            2582
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1147.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1148.9000000357628,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1148.9000000357628,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1147.5,
+              "duration": 24,
+              "id": 2582
+            },
+            {
+              "name": "pointerup",
+              "start": 1148.9000000357628,
+              "duration": 24,
+              "id": 2582
+            },
+            {
+              "name": "click",
+              "start": 1148.9000000357628,
+              "duration": 24,
+              "id": 2582
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1147.5,
+              "duration": 24,
+              "id": 2582
+            },
+            {
+              "name": "pointerup",
+              "start": 1148.9000000357628,
+              "duration": 24,
+              "id": 2582
+            },
+            {
+              "name": "click",
+              "start": 1148.9000000357628,
+              "duration": 24,
+              "id": 2582
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1147.5,
+            "end": 1567.199999988079
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.900000035762787,
+          "rafChannelProxyMs": 18,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            1093
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1143.3999999761581,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1144.800000011921,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1144.800000011921,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1143.3999999761581,
+              "duration": 24,
+              "id": 1093
+            },
+            {
+              "name": "pointerup",
+              "start": 1144.800000011921,
+              "duration": 16,
+              "id": 1093
+            },
+            {
+              "name": "click",
+              "start": 1144.800000011921,
+              "duration": 16,
+              "id": 1093
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1143.3999999761581,
+              "duration": 24,
+              "id": 1093
+            },
+            {
+              "name": "pointerup",
+              "start": 1144.800000011921,
+              "duration": 16,
+              "id": 1093
+            },
+            {
+              "name": "click",
+              "start": 1144.800000011921,
+              "duration": 16,
+              "id": 1093
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1143.3999999761581,
+            "end": 1563.199999988079
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4,
+          "rafChannelProxyMs": 17.100000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            1330
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 1160.3999999761581,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 1161.8999999761581,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 1161.8999999761581,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1160.3999999761581,
+              "duration": 24,
+              "id": 1330
+            },
+            {
+              "name": "pointerup",
+              "start": 1161.8999999761581,
+              "duration": 16,
+              "id": 1330
+            },
+            {
+              "name": "click",
+              "start": 1161.8999999761581,
+              "duration": 16,
+              "id": 1330
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 1160.3999999761581,
+              "duration": 24,
+              "id": 1330
+            },
+            {
+              "name": "pointerup",
+              "start": 1161.8999999761581,
+              "duration": 16,
+              "id": 1330
+            },
+            {
+              "name": "click",
+              "start": 1161.8999999761581,
+              "duration": 16,
+              "id": 1330
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 1160.3999999761581,
+            "end": 1570
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "navegar",
+      "latencyMs": 3000,
+      "runs": [
+        {
+          "domFeedbackMs": 3,
+          "rafChannelProxyMs": 16.30000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            5078
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3333.300000011921,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3334.600000023842,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3334.600000023842,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3333.300000011921,
+              "duration": 16,
+              "id": 5078
+            },
+            {
+              "name": "pointerup",
+              "start": 3334.600000023842,
+              "duration": 16,
+              "id": 5078
+            },
+            {
+              "name": "click",
+              "start": 3334.600000023842,
+              "duration": 16,
+              "id": 5078
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3333.300000011921,
+              "duration": 16,
+              "id": 5078
+            },
+            {
+              "name": "pointerup",
+              "start": 3334.600000023842,
+              "duration": 16,
+              "id": 5078
+            },
+            {
+              "name": "click",
+              "start": 3334.600000023842,
+              "duration": 16,
+              "id": 5078
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3333.300000011921,
+            "end": 3743.400000035763
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3,
+          "rafChannelProxyMs": 15.599999964237213,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4392
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3328.400000035763,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3329.800000011921,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3329.800000011921,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3328.400000035763,
+              "duration": 16,
+              "id": 4392
+            },
+            {
+              "name": "pointerup",
+              "start": 3329.800000011921,
+              "duration": 16,
+              "id": 4392
+            },
+            {
+              "name": "click",
+              "start": 3329.800000011921,
+              "duration": 16,
+              "id": 4392
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3328.400000035763,
+              "duration": 16,
+              "id": 4392
+            },
+            {
+              "name": "pointerup",
+              "start": 3329.800000011921,
+              "duration": 16,
+              "id": 4392
+            },
+            {
+              "name": "click",
+              "start": 3329.800000011921,
+              "duration": 16,
+              "id": 4392
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3328.400000035763,
+            "end": 3736.600000023842
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.100000023841858,
+          "rafChannelProxyMs": 8.199999988079071,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3334.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3336,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3336,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3334.5,
+            "end": 3741.400000035763
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.100000023841858,
+          "rafChannelProxyMs": 15.400000035762787,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            8676
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3335.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3336.900000035763,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3336.900000035763,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3335.5,
+              "duration": 16,
+              "id": 8676
+            },
+            {
+              "name": "pointerup",
+              "start": 3336.900000035763,
+              "duration": 16,
+              "id": 8676
+            },
+            {
+              "name": "click",
+              "start": 3336.900000035763,
+              "duration": 16,
+              "id": 8676
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3335.5,
+              "duration": 16,
+              "id": 8676
+            },
+            {
+              "name": "pointerup",
+              "start": 3336.900000035763,
+              "duration": 16,
+              "id": 8676
+            },
+            {
+              "name": "click",
+              "start": 3336.900000035763,
+              "duration": 16,
+              "id": 8676
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3335.5,
+            "end": 3742.300000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 2.899999976158142,
+          "rafChannelProxyMs": 6.899999976158142,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationMatch": "no-matching-emitted-entry",
+          "candidateInteractionIds": [],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3349.800000011921,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3351,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3351,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [],
+          "observedEvents": [],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3349.800000011921,
+            "end": 3756.5
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 3.100000023841858,
+          "rafChannelProxyMs": 13.400000035762787,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9404
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3315.899999976158,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3317.300000011921,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3317.300000011921,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3315.899999976158,
+              "duration": 16,
+              "id": 9404
+            },
+            {
+              "name": "pointerup",
+              "start": 3317.300000011921,
+              "duration": 16,
+              "id": 9404
+            },
+            {
+              "name": "click",
+              "start": 3317.300000011921,
+              "duration": 16,
+              "id": 9404
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3315.899999976158,
+              "duration": 16,
+              "id": 9404
+            },
+            {
+              "name": "pointerup",
+              "start": 3317.300000011921,
+              "duration": 16,
+              "id": 9404
+            },
+            {
+              "name": "click",
+              "start": 3317.300000011921,
+              "duration": 16,
+              "id": 9404
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3315.899999976158,
+            "end": 3724
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "problema",
+      "latencyMs": 3000,
+      "runs": [
+        {
+          "domFeedbackMs": 2.899999976158142,
+          "rafChannelProxyMs": 16.5,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            5117
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3335.899999976158,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3337.2999999523163,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3337.2999999523163,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3335.899999976158,
+              "duration": 16,
+              "id": 5117
+            },
+            {
+              "name": "pointerup",
+              "start": 3337.2999999523163,
+              "duration": 16,
+              "id": 5117
+            },
+            {
+              "name": "click",
+              "start": 3337.2999999523163,
+              "duration": 16,
+              "id": 5117
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3335.899999976158,
+              "duration": 16,
+              "id": 5117
+            },
+            {
+              "name": "pointerup",
+              "start": 3337.2999999523163,
+              "duration": 16,
+              "id": 5117
+            },
+            {
+              "name": "click",
+              "start": 3337.2999999523163,
+              "duration": 16,
+              "id": 5117
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3335.899999976158,
+            "end": 3745.7999999523163
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3,
+          "rafChannelProxyMs": 16.69999998807907,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7770
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3337.600000023842,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3339,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3339,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3337.600000023842,
+              "duration": 16,
+              "id": 7770
+            },
+            {
+              "name": "pointerup",
+              "start": 3339,
+              "duration": 16,
+              "id": 7770
+            },
+            {
+              "name": "click",
+              "start": 3339,
+              "duration": 16,
+              "id": 7770
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3337.600000023842,
+              "duration": 16,
+              "id": 7770
+            },
+            {
+              "name": "pointerup",
+              "start": 3339,
+              "duration": 16,
+              "id": 7770
+            },
+            {
+              "name": "click",
+              "start": 3339,
+              "duration": 16,
+              "id": 7770
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3337.600000023842,
+            "end": 3744.800000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.100000023841858,
+          "rafChannelProxyMs": 18.80000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6795
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3339.800000011921,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3341.300000011921,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3341.300000011921,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3339.800000011921,
+              "duration": 24,
+              "id": 6795
+            },
+            {
+              "name": "pointerup",
+              "start": 3341.300000011921,
+              "duration": 24,
+              "id": 6795
+            },
+            {
+              "name": "click",
+              "start": 3341.300000011921,
+              "duration": 24,
+              "id": 6795
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3339.800000011921,
+              "duration": 24,
+              "id": 6795
+            },
+            {
+              "name": "pointerup",
+              "start": 3341.300000011921,
+              "duration": 24,
+              "id": 6795
+            },
+            {
+              "name": "click",
+              "start": 3341.300000011921,
+              "duration": 24,
+              "id": 6795
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3339.800000011921,
+            "end": 3746.800000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.199999988079071,
+          "rafChannelProxyMs": 17.80000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            8564
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3344.300000011921,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3345.699999988079,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3345.699999988079,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3344.300000011921,
+              "duration": 24,
+              "id": 8564
+            },
+            {
+              "name": "pointerup",
+              "start": 3345.699999988079,
+              "duration": 16,
+              "id": 8564
+            },
+            {
+              "name": "click",
+              "start": 3345.699999988079,
+              "duration": 16,
+              "id": 8564
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3344.300000011921,
+              "duration": 24,
+              "id": 8564
+            },
+            {
+              "name": "pointerup",
+              "start": 3345.699999988079,
+              "duration": 16,
+              "id": 8564
+            },
+            {
+              "name": "click",
+              "start": 3345.699999988079,
+              "duration": 16,
+              "id": 8564
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3344.300000011921,
+            "end": 3751.100000023842
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3,
+          "rafChannelProxyMs": 18.80000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            7655
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3337,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3338.5,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3338.5,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3337,
+              "duration": 24,
+              "id": 7655
+            },
+            {
+              "name": "pointerup",
+              "start": 3338.5,
+              "duration": 24,
+              "id": 7655
+            },
+            {
+              "name": "click",
+              "start": 3338.5,
+              "duration": 24,
+              "id": 7655
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3337,
+              "duration": 24,
+              "id": 7655
+            },
+            {
+              "name": "pointerup",
+              "start": 3338.5,
+              "duration": 24,
+              "id": 7655
+            },
+            {
+              "name": "click",
+              "start": 3338.5,
+              "duration": 24,
+              "id": 7655
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3337,
+            "end": 3756.5
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 3,
+          "rafChannelProxyMs": 17,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4211
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3345.100000023842,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3346.5,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3346.5,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3345.100000023842,
+              "duration": 24,
+              "id": 4211
+            },
+            {
+              "name": "pointerup",
+              "start": 3346.5,
+              "duration": 16,
+              "id": 4211
+            },
+            {
+              "name": "click",
+              "start": 3346.5,
+              "duration": 16,
+              "id": 4211
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3345.100000023842,
+              "duration": 24,
+              "id": 4211
+            },
+            {
+              "name": "pointerup",
+              "start": 3346.5,
+              "duration": 16,
+              "id": 4211
+            },
+            {
+              "name": "click",
+              "start": 3346.5,
+              "duration": 16,
+              "id": 4211
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3345.100000023842,
+            "end": 3751.399999976158
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "ajuda",
+      "latencyMs": 3000,
+      "runs": [
+        {
+          "domFeedbackMs": 3.899999976158142,
+          "rafChannelProxyMs": 17.099999964237213,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            9684
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3328.2000000476837,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3329.7000000476837,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3329.7000000476837,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3328.2000000476837,
+              "duration": 24,
+              "id": 9684
+            },
+            {
+              "name": "pointerup",
+              "start": 3329.7000000476837,
+              "duration": 16,
+              "id": 9684
+            },
+            {
+              "name": "click",
+              "start": 3329.7000000476837,
+              "duration": 16,
+              "id": 9684
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3328.2000000476837,
+              "duration": 24,
+              "id": 9684
+            },
+            {
+              "name": "pointerup",
+              "start": 3329.7000000476837,
+              "duration": 16,
+              "id": 9684
+            },
+            {
+              "name": "click",
+              "start": 3329.7000000476837,
+              "duration": 16,
+              "id": 9684
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3328.2000000476837,
+            "end": 3748.300000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 4.100000023841858,
+          "rafChannelProxyMs": 17.80000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6620
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3340.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3341.899999976158,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3341.899999976158,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3340.5,
+              "duration": 24,
+              "id": 6620
+            },
+            {
+              "name": "pointerup",
+              "start": 3341.899999976158,
+              "duration": 16,
+              "id": 6620
+            },
+            {
+              "name": "click",
+              "start": 3341.899999976158,
+              "duration": 16,
+              "id": 6620
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3340.5,
+              "duration": 24,
+              "id": 6620
+            },
+            {
+              "name": "pointerup",
+              "start": 3341.899999976158,
+              "duration": 16,
+              "id": 6620
+            },
+            {
+              "name": "click",
+              "start": 3341.899999976158,
+              "duration": 16,
+              "id": 6620
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3340.5,
+            "end": 3747.800000011921
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.800000011920929,
+          "rafChannelProxyMs": 17.5,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4091
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3359.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3360.899999976158,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3360.899999976158,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3359.5,
+              "duration": 24,
+              "id": 4091
+            },
+            {
+              "name": "pointerup",
+              "start": 3360.899999976158,
+              "duration": 16,
+              "id": 4091
+            },
+            {
+              "name": "click",
+              "start": 3360.899999976158,
+              "duration": 16,
+              "id": 4091
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3359.5,
+              "duration": 24,
+              "id": 4091
+            },
+            {
+              "name": "pointerup",
+              "start": 3360.899999976158,
+              "duration": 16,
+              "id": 4091
+            },
+            {
+              "name": "click",
+              "start": 3360.899999976158,
+              "duration": 16,
+              "id": 4091
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3359.5,
+            "end": 3766.699999988079
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.800000011920929,
+          "rafChannelProxyMs": 18,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            4970
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3350.099999964237,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3351.399999976158,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3351.399999976158,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3350.099999964237,
+              "duration": 24,
+              "id": 4970
+            },
+            {
+              "name": "pointerup",
+              "start": 3351.399999976158,
+              "duration": 16,
+              "id": 4970
+            },
+            {
+              "name": "click",
+              "start": 3351.399999976158,
+              "duration": 16,
+              "id": 4970
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3350.099999964237,
+              "duration": 24,
+              "id": 4970
+            },
+            {
+              "name": "pointerup",
+              "start": 3351.399999976158,
+              "duration": 16,
+              "id": 4970
+            },
+            {
+              "name": "click",
+              "start": 3351.399999976158,
+              "duration": 16,
+              "id": 4970
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3350.099999964237,
+            "end": 3757.2999999523163
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        },
+        {
+          "domFeedbackMs": 3.800000011920929,
+          "rafChannelProxyMs": 18,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            6138
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3343.599999964237,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3345,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3345,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3343.599999964237,
+              "duration": 24,
+              "id": 6138
+            },
+            {
+              "name": "pointerup",
+              "start": 3345,
+              "duration": 16,
+              "id": 6138
+            },
+            {
+              "name": "click",
+              "start": 3345,
+              "duration": 16,
+              "id": 6138
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3343.599999964237,
+              "duration": 24,
+              "id": 6138
+            },
+            {
+              "name": "pointerup",
+              "start": 3345,
+              "duration": 16,
+              "id": 6138
+            },
+            {
+              "name": "click",
+              "start": 3345,
+              "duration": 16,
+              "id": 6138
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3343.599999964237,
+            "end": 3752.399999976158
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4.300000011920929,
+          "rafChannelProxyMs": 17,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationMatch": "unique-interaction",
+          "candidateInteractionIds": [
+            10001
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 3321.2999999523163,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 3322.899999976158,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 3322.899999976158,
+              "trusted": true
+            }
+          ],
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3321.2999999523163,
+              "duration": 24,
+              "id": 10001
+            },
+            {
+              "name": "pointerup",
+              "start": 3322.899999976158,
+              "duration": 16,
+              "id": 10001
+            },
+            {
+              "name": "click",
+              "start": 3322.899999976158,
+              "duration": 16,
+              "id": 10001
+            }
+          ],
+          "observedEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3321.2999999523163,
+              "duration": 24,
+              "id": 10001
+            },
+            {
+              "name": "pointerup",
+              "start": 3322.899999976158,
+              "duration": 16,
+              "id": 10001
+            },
+            {
+              "name": "click",
+              "start": 3322.899999976158,
+              "duration": 16,
+              "id": 10001
+            }
+          ],
+          "longTasksSupported": true,
+          "observationWindow": {
+            "start": 3321.2999999523163,
+            "end": 3735.899999976158
+          },
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "changes": 0,
+            "other": 0,
+            "posts": 0
+          },
+          "apiBefore": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "apiAtSample": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          },
+          "contextCleanup": "passed",
+          "apiAtContextClose": {
+            "reads": 1,
+            "changes": 1,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture server",
+      "status": "passed"
+    },
+    {
+      "name": "owned workspace",
+      "status": "passed"
+    }
+  ],
+  "coverage": {
+    "latenciesMs": [
+      0,
+      800,
+      3000
+    ],
+    "formalMatrix": true
+  },
+  "limits": [
+    "Fresh isolated browser contexts and disabled HTTP cache; first opening per surface, after page readiness. One excluded warm-up per latency/surface cell. The browser process, OS caches and renderer/JIT may be warm; this is not cold-process startup timing.",
+    "DOM feedback records the open attribute, not visibility or paint. rAF + MessageChannel is another proxy counted from pointerdown, not raster/presentation evidence. Event Timing is presentation-inclusive only when emitted at the 16 ms threshold; missing or ambiguous stays null. Native pointerdown/pointerup/click timestamps correlate a unique interactionId.",
+    "Synthetic initial API delay is 0/800/3000 ms. Opening these disclosures is local and must issue no additional read, unknown endpoint or POST; background changes polling is counted separately. No POST is allowed throughout page lifetime. This is not a test of external Maps/Waze.",
+    "Long tasks cover the bounded observation window from pointerdown through the final sample, including tasks overlapping its start; they are not exclusively attributed to the disclosure.",
+    "Concluir is a separate mutating journey measured by bench-courier-v4.mjs; no fictitious completion-opening step is introduced here.",
+    "Controlled Chromium desktop with mobile viewport, not a physical phone, field INP or production acceptance."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-BHc15bfl.js",
+      "sha256": "bf94cf70cf85057a8eb2fde8bcfa02ada40eedc0c7708199d7d9060e1ea0f69a"
+    },
+    {
+      "path": "assets/CardPaymentForm-DJQDrZvj.js",
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+    },
+    {
+      "path": "assets/CheckoutScreen-C0XCUuWi.js",
+      "sha256": "ac8a0826a54213ef0f56254861352af563ae4be4000c2cce7c29a4ecd7cdb458"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/courier-OvWbmSFM.js",
+      "sha256": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82"
+    },
+    {
+      "path": "assets/DoneScreen-CrB3tPMP.js",
+      "sha256": "23c62f9680f5ee6829b4327a83d7a65ba8650bd58c8b082ab45966e27cfc0da6"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-CNhPiZa6.js",
+      "sha256": "05baeb9a4277b1c41735f9104af4bfbc1768e62ae9a59a05ba0976547ffef137"
+    },
+    {
+      "path": "assets/jsx-runtime-CbxdSO5t.js",
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+    },
+    {
+      "path": "assets/schedule-C0i16kj7.js",
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f"
+    },
+    {
+      "path": "index.html",
+      "sha256": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb"
+    },
+    {
+      "path": "version.json",
+      "sha256": "ffc153dbf649dcf0c20aeda71a7d15bdd513da6cebb738864dafaa5727533616"
+    }
+  ],
+  "browserPid": 41744,
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T14:48:33.105Z",
+  "failures": []
+}

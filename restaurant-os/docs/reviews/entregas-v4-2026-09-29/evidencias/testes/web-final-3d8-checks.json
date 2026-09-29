@@ -1,0 +1,37 @@
+{
+  "verifiedAt": "2026-09-29T15:32:49.6369996Z",
+  "checkpoint": "3d8f30f6dbf6788fe1e0ac3aa01471fc6e207453",
+  "buildManifest": "gate-web-courier-catalog-confirmation/manifest.json",
+  "webVersion": {
+    "service": "restaurant-os-web",
+    "commit": "3d8f30f6dbf6788fe1e0ac3aa01471fc6e207453",
+    "builtAt": "2026-09-29T15:28:26.449Z",
+    "configFingerprint": "sha256:f02b91b194524650"
+  },
+  "checks": [
+    {
+      "stage": 50,
+      "command": "node scripts/check-web-bundle-budget.mjs",
+      "exitCode": 0,
+      "deliveryKiBDisplayed": "399.79",
+      "budgetKiB": 400,
+      "responses": 111
+    },
+    {
+      "stage": 51,
+      "command": "node scripts/check-frontend-secret-exposure.mjs",
+      "exitCode": 0
+    }
+  ],
+  "logs": [
+    {
+      "path": "web-final-3d8-budget.log",
+      "sha256": "e612b8a8ccbd8bfd5617b9b3a829b7b81391d60e6d6461205064a48ec76810c7"
+    },
+    {
+      "path": "web-final-3d8-secrets.log",
+      "sha256": "4760c9ca9db6fea33becf7806318e633da142778fa5606674c1c182a7cd2fb7e"
+    }
+  ],
+  "temporalClaim": false
+}

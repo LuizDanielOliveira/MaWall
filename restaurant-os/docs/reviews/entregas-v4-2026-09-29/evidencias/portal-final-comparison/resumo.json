@@ -1,0 +1,782 @@
+{
+  "generatedAt": "2026-09-29T14:50:25.242Z",
+  "method": "Predeclared exclusion of run1 in each command cell; run2..6 are all five measured samples. Surface warmups are stored separately. No outlier deletion.",
+  "summaryMethodSha256": "7f192e5ea43bf5fd2de1a4c4ce097821060c34cbafcb6f1d6cc7cda5fb2abd5c",
+  "statistics": "Median and nearest-rank p95. Five samples per cell imply p95 equals maximum. Missing Event Timing is null, not zero and not a latency approval.",
+  "commandMetrics": "DOM and presentation values for each intention are the maximum of its human gesture values, never their sum. Legacy has two gestures and V4 has one. The separate completionIncludingNetwork statistic spans the full sequence, including network and runner observation.",
+  "limits": [
+    "Run only after the central soak, database tests and other browser/build processes owned by this work have finished.",
+    "No trace, CPU throttle or settings change. Preserve installed host security software.",
+    "DOM feedback and rAF/MessageChannel proxy are not paint. Event Timing absent entries remain null; never convert them to zero.",
+    "The original command benchmark uses the emitted click entry to find its interaction. Missing click means missing attribution, even if another native event was emitted.",
+    "First opening of Navegar/Problema/Ajuda uses a fresh browser context and disabled HTTP cache, but not a cold OS/browser/JIT.",
+    "The unchanged command runner opens a new tab per run in the same browser context with normal HTTP cache. Its warmup policy is identical before/after; it is not a cold-start benchmark."
+  ],
+  "identities": {
+    "before": {
+      "build": {
+        "commit": "ccd7f6d10762b8fa447a485fa88ac2891c94b6f4",
+        "builtAt": "2026-09-29T09:06:47.485Z"
+      },
+      "hashes": {
+        "courier.html": "88c88903fe56cc6481ff60922e6ff6e54a634c51cf96ad6ffd9223a27320d575",
+        "assets/courier-OkO8npQt.js": "16b40aed134545b98949f7235461bad645e766977c6ec2441d583322a946882f",
+        "assets/courier-enWrpXuw.css": "bb92d484bbadfa0794bf81ba3bb169e43c0eb304143cfea3f7cb77aecee7083a"
+      },
+      "fixture": "d007bd0fae778b3a69da5c8fabf380bde82cffd22515e3d9b2624bc28d69c6b2"
+    },
+    "after": {
+      "build": {
+        "commit": "73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce",
+        "builtAt": "2026-09-29T14:36:19.038Z"
+      },
+      "hashes": {
+        "courier.html": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f",
+        "assets/courier-OvWbmSFM.js": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82",
+        "assets/courier-CRRp40SR.css": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+      },
+      "fixture": "d007bd0fae778b3a69da5c8fabf380bde82cffd22515e3d9b2624bc28d69c6b2"
+    },
+    "surfaces": {
+      "artifacts": [
+        {
+          "path": "3ds.html",
+          "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+        },
+        {
+          "path": "3ds.js",
+          "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+        },
+        {
+          "path": "assets/AddressStep-BHc15bfl.js",
+          "sha256": "bf94cf70cf85057a8eb2fde8bcfa02ada40eedc0c7708199d7d9060e1ea0f69a"
+        },
+        {
+          "path": "assets/CardPaymentForm-DJQDrZvj.js",
+          "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+        },
+        {
+          "path": "assets/CheckoutScreen-C0XCUuWi.js",
+          "sha256": "ac8a0826a54213ef0f56254861352af563ae4be4000c2cce7c29a4ecd7cdb458"
+        },
+        {
+          "path": "assets/courier-CRRp40SR.css",
+          "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+        },
+        {
+          "path": "assets/courier-OvWbmSFM.js",
+          "sha256": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82"
+        },
+        {
+          "path": "assets/DoneScreen-CrB3tPMP.js",
+          "sha256": "23c62f9680f5ee6829b4327a83d7a65ba8650bd58c8b082ab45966e27cfc0da6"
+        },
+        {
+          "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+          "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+        },
+        {
+          "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+          "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+        },
+        {
+          "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+          "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+        },
+        {
+          "path": "assets/index-B5ViI8jP.css",
+          "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+        },
+        {
+          "path": "assets/index-CNhPiZa6.js",
+          "sha256": "05baeb9a4277b1c41735f9104af4bfbc1768e62ae9a59a05ba0976547ffef137"
+        },
+        {
+          "path": "assets/jsx-runtime-CbxdSO5t.js",
+          "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+        },
+        {
+          "path": "assets/schedule-C0i16kj7.js",
+          "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+        },
+        {
+          "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+          "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+        },
+        {
+          "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+          "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+        },
+        {
+          "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+          "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+        },
+        {
+          "path": "courier.html",
+          "sha256": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f"
+        },
+        {
+          "path": "index.html",
+          "sha256": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb"
+        },
+        {
+          "path": "version.json",
+          "sha256": "ffc153dbf649dcf0c20aeda71a7d15bdd513da6cebb738864dafaa5727533616"
+        }
+      ],
+      "fixture": "9ea18573bc94bb69c87470af983288835e38309b1ce6319a7a49b849c22648b1"
+    }
+  },
+  "commands": [
+    {
+      "variant": "before",
+      "latency": 0,
+      "humanSubmits": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 6.899999976158142,
+        "p95": 7.300000011920929,
+        "max": 7.300000011920929
+      },
+      "presentation": {
+        "samples": 4,
+        "missing": 1,
+        "median": 16,
+        "p95": 16,
+        "max": 16
+      },
+      "completionIncludingNetwork": {
+        "samples": 5,
+        "missing": 0,
+        "median": 143.60000002384186,
+        "p95": 144.79999995231628,
+        "max": 144.79999995231628
+      },
+      "gestures": {
+        "verify": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 6.899999976158142,
+            "p95": 7.300000011920929,
+            "max": 7.300000011920929
+          },
+          "presentation": {
+            "samples": 4,
+            "missing": 1,
+            "median": 16,
+            "p95": 16,
+            "max": 16
+          }
+        },
+        "deliver": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 4.599999964237213,
+            "p95": 5.5,
+            "max": 5.5
+          },
+          "presentation": {
+            "samples": 5,
+            "missing": 0,
+            "median": 16,
+            "p95": 16,
+            "max": 16
+          }
+        }
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": false,
+      "presentationBudgetStatus": "incomplete-measurement"
+    },
+    {
+      "variant": "before",
+      "latency": 800,
+      "humanSubmits": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 7.100000023841858,
+        "p95": 8.800000011920929,
+        "max": 8.800000011920929
+      },
+      "presentation": {
+        "samples": 4,
+        "missing": 1,
+        "median": 28,
+        "p95": 32,
+        "max": 32
+      },
+      "completionIncludingNetwork": {
+        "samples": 5,
+        "missing": 0,
+        "median": 1768.199999988079,
+        "p95": 1772.8999999761581,
+        "max": 1772.8999999761581
+      },
+      "gestures": {
+        "verify": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 7.100000023841858,
+            "p95": 8.800000011920929,
+            "max": 8.800000011920929
+          },
+          "presentation": {
+            "samples": 4,
+            "missing": 1,
+            "median": 28,
+            "p95": 32,
+            "max": 32
+          }
+        },
+        "deliver": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 4.5,
+            "p95": 7.099999964237213,
+            "max": 7.099999964237213
+          },
+          "presentation": {
+            "samples": 5,
+            "missing": 0,
+            "median": 16,
+            "p95": 24,
+            "max": 24
+          }
+        }
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": false,
+      "presentationBudgetStatus": "incomplete-measurement"
+    },
+    {
+      "variant": "before",
+      "latency": 3000,
+      "humanSubmits": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 6.600000023841858,
+        "p95": 6.900000035762787,
+        "max": 6.900000035762787
+      },
+      "presentation": {
+        "samples": 1,
+        "missing": 4,
+        "median": 16,
+        "p95": 16,
+        "max": 16
+      },
+      "completionIncludingNetwork": {
+        "samples": 5,
+        "missing": 0,
+        "median": 6133.600000023842,
+        "p95": 6168.199999988079,
+        "max": 6168.199999988079
+      },
+      "gestures": {
+        "verify": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 6.600000023841858,
+            "p95": 6.800000011920929,
+            "max": 6.800000011920929
+          },
+          "presentation": {
+            "samples": 1,
+            "missing": 4,
+            "median": 16,
+            "p95": 16,
+            "max": 16
+          }
+        },
+        "deliver": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 4.400000035762787,
+            "p95": 6.900000035762787,
+            "max": 6.900000035762787
+          },
+          "presentation": {
+            "samples": 5,
+            "missing": 0,
+            "median": 16,
+            "p95": 16,
+            "max": 16
+          }
+        }
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": false,
+      "presentationBudgetStatus": "incomplete-measurement"
+    },
+    {
+      "variant": "after",
+      "latency": 0,
+      "humanSubmits": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 7.5,
+        "p95": 7.899999976158142,
+        "max": 7.899999976158142
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "completionIncludingNetwork": {
+        "samples": 5,
+        "missing": 0,
+        "median": 76.10000002384186,
+        "p95": 78.30000001192093,
+        "max": 78.30000001192093
+      },
+      "gestures": {
+        "complete": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 7.5,
+            "p95": 7.899999976158142,
+            "max": 7.899999976158142
+          },
+          "presentation": {
+            "samples": 5,
+            "missing": 0,
+            "median": 24,
+            "p95": 24,
+            "max": 24
+          }
+        }
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "variant": "after",
+      "latency": 800,
+      "humanSubmits": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 7.399999976158142,
+        "p95": 8.5,
+        "max": 8.5
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "completionIncludingNetwork": {
+        "samples": 5,
+        "missing": 0,
+        "median": 1692.5,
+        "p95": 1700.800000011921,
+        "max": 1700.800000011921
+      },
+      "gestures": {
+        "complete": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 7.399999976158142,
+            "p95": 8.5,
+            "max": 8.5
+          },
+          "presentation": {
+            "samples": 5,
+            "missing": 0,
+            "median": 24,
+            "p95": 24,
+            "max": 24
+          }
+        }
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "variant": "after",
+      "latency": 3000,
+      "humanSubmits": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 7.100000023841858,
+        "p95": 7.399999976158142,
+        "max": 7.399999976158142
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "completionIncludingNetwork": {
+        "samples": 5,
+        "missing": 0,
+        "median": 6120.599999964237,
+        "p95": 6124.5,
+        "max": 6124.5
+      },
+      "gestures": {
+        "complete": {
+          "dom": {
+            "samples": 5,
+            "missing": 0,
+            "median": 7.100000023841858,
+            "p95": 7.399999976158142,
+            "max": 7.399999976158142
+          },
+          "presentation": {
+            "samples": 5,
+            "missing": 0,
+            "median": 24,
+            "p95": 24,
+            "max": 24
+          }
+        }
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    }
+  ],
+  "surfaces": [
+    {
+      "surface": "navegar",
+      "latency": 0,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3.399999976158142,
+        "p95": 4.099999964237213,
+        "max": 4.099999964237213
+      },
+      "presentation": {
+        "samples": 2,
+        "missing": 3,
+        "median": 20,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 6.699999988079071,
+        "p95": 18.599999964237213,
+        "max": 18.599999964237213
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": false,
+      "presentationBudgetStatus": "incomplete-measurement"
+    },
+    {
+      "surface": "problema",
+      "latency": 0,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3.300000011920929,
+        "p95": 3.5,
+        "max": 3.5
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 17.600000023841858,
+        "p95": 18.30000001192093,
+        "max": 18.30000001192093
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "surface": "ajuda",
+      "latency": 0,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 4.699999988079071,
+        "p95": 5.199999988079071,
+        "max": 5.199999988079071
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 17.30000001192093,
+        "p95": 17.899999976158142,
+        "max": 17.899999976158142
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "surface": "navegar",
+      "latency": 800,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3.299999952316284,
+        "p95": 5.100000023841858,
+        "max": 5.100000023841858
+      },
+      "presentation": {
+        "samples": 0,
+        "missing": 5,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 7.399999976158142,
+        "p95": 9.100000023841858,
+        "max": 9.100000023841858
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": false,
+      "presentationBudgetStatus": "incomplete-measurement"
+    },
+    {
+      "surface": "problema",
+      "latency": 800,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3.600000023841858,
+        "p95": 3.600000023841858,
+        "max": 3.600000023841858
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 18,
+        "p95": 18.600000023841858,
+        "max": 18.600000023841858
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "surface": "ajuda",
+      "latency": 800,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 4.099999964237213,
+        "p95": 4.199999988079071,
+        "max": 4.199999988079071
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 17.399999976158142,
+        "p95": 18.900000035762787,
+        "max": 18.900000035762787
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "surface": "navegar",
+      "latency": 3000,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3,
+        "p95": 3.100000023841858,
+        "max": 3.100000023841858
+      },
+      "presentation": {
+        "samples": 3,
+        "missing": 2,
+        "median": 16,
+        "p95": 16,
+        "max": 16
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 15.400000035762787,
+        "p95": 16.30000001192093,
+        "max": 16.30000001192093
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": false,
+      "presentationBudgetStatus": "incomplete-measurement"
+    },
+    {
+      "surface": "problema",
+      "latency": 3000,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3,
+        "p95": 3.199999988079071,
+        "max": 3.199999988079071
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 17.80000001192093,
+        "p95": 18.80000001192093,
+        "max": 18.80000001192093
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    },
+    {
+      "surface": "ajuda",
+      "latency": 3000,
+      "dom": {
+        "samples": 5,
+        "missing": 0,
+        "median": 3.800000011920929,
+        "p95": 4.100000023841858,
+        "max": 4.100000023841858
+      },
+      "presentation": {
+        "samples": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 24,
+        "max": 24
+      },
+      "rafChannelProxy": {
+        "samples": 5,
+        "missing": 0,
+        "median": 17.80000001192093,
+        "p95": 18,
+        "max": 18
+      },
+      "longTaskCount": 0,
+      "longestTaskMs": 0,
+      "localFeedbackBudgetPassed": true,
+      "presentationBudgetPassed": true,
+      "presentationBudgetStatus": "passed"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "mode": "post-run diagnostic summary; failed instrument; not gate52 approval",
+  "completedAt": "2026-09-29T13:00:01.644Z",
+  "suites": 139,
+  "maxHeapMiB": 1307.0,
+  "maxRssMiB": 1587.0,
+  "lastHeapMiB": 574.0,
+  "lastRssMiB": 1488.0,
+  "finalFreePhysicalMiB": 2816.0,
+  "gcSeconds": 32.02,
+  "cpuSeconds": 433.077,
+  "first10DurationSeconds": 287.527,
+  "last10DurationSeconds": 8.396,
+  "failedSuites": [
+    "src/observability/postgres-pool-saturation.integration.spec.ts"
+  ],
+  "summary": {
+    "totalSuites": 139,
+    "passedSuites": 138,
+    "failedSuites": 1,
+    "totalTests": 1073,
+    "passedTests": 1073,
+    "failedTests": 0,
+    "pendingTests": 0
+  },
+  "boundaries": "GC and timing describe only this instrumented run; no causal attribution to previous timeouts. One suite skipped by reporter exception; source unchanged."
+}

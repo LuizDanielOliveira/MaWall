@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: cada parte existe nos dois idiomas com as mesmas chaves
+ok 1 - cada parte existe nos dois idiomas com as mesmas chaves
+  ---
+  duration_ms: 5.1984
+  type: 'test'
+  ...
+# Subtest: delivery: a parte existe nos dois idiomas com as mesmas chaves
+not ok 2 - delivery: a parte existe nos dois idiomas com as mesmas chaves
+  ---
+  duration_ms: 1.5551
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\catalog-core-parts-contract.test.mjs:217:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    as partes nao duplicam nem sobrescrevem ramos de delivery
+    + actual - expected
+    
+    + [
+    +   'run',
+    +   'collect'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'run'
+    1: 'collect'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/catalog-core-parts-contract.test.mjs:228:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+  ...
+# Subtest: delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos nao voltam
+ok 3 - delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos nao voltam
+  ---
+  duration_ms: 0.5431
+  type: 'test'
+  ...
+# Subtest: delivery: a rota de entregas carrega a parte junto com o chunk, e so ela monta a Central
+ok 4 - delivery: a rota de entregas carrega a parte junto com o chunk, e so ela monta a Central
+  ---
+  duration_ms: 226.401
+  type: 'test'
+  ...
+# Subtest: delivery: nenhum arquivo fora de components/delivery le um ramo que saiu do nucleo
+ok 5 - delivery: nenhum arquivo fora de components/delivery le um ramo que saiu do nucleo
+  ---
+  duration_ms: 208.1159
+  type: 'test'
+  ...
+# Subtest: delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo
+ok 6 - delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo
+  ---
+  duration_ms: 507.2815
+  type: 'test'
+  ...
+# Subtest: ifoodDriver: a parte existe nos dois idiomas, so com o painel
+ok 7 - ifoodDriver: a parte existe nos dois idiomas, so com o painel
+  ---
+  duration_ms: 1.1597
+  type: 'test'
+  ...
+# Subtest: sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery
+ok 8 - sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery
+  ---
+  duration_ms: 5.3891
+  type: 'test'
+  ...
+# Subtest: sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival
+ok 9 - sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival
+  ---
+  duration_ms: 332.5343
+  type: 'test'
+  ...
+# Subtest: a parte existe nos dois idiomas com as mesmas chaves, e cobre cada motivo, divergencia e limitacao do servidor
+ok 10 - a parte existe nos dois idiomas com as mesmas chaves, e cobre cada motivo, divergencia e limitacao do servidor
+  ---
+  duration_ms: 56.0957
+  type: 'test'
+  ...
+# Subtest: todo alvo do cartao e um `.rd-btn` (piso de 44px da folha), nenhum literal cru, silencio respeitado
+ok 11 - todo alvo do cartao e um `.rd-btn` (piso de 44px da folha), nenhum literal cru, silencio respeitado
+  ---
+  duration_ms: 307.6029
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 10
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2664.9872

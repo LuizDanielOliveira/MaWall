@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 60868,
+  "startedAt": "2026-09-29T13:28:25.390Z",
+  "command": "node .tmp/run-gate-web-final.mjs --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-retention-confirmation",
+  "status": "finished",
+  "runnerPid": 27708,
+  "lastHeartbeat": "2026-09-29T13:33:16.027Z",
+  "exitCode": 0,
+  "signal": null,
+  "finishedAt": "2026-09-29T13:33:18.778Z"
+}

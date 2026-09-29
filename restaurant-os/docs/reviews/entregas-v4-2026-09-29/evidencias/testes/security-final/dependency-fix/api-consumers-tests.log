@@ -1,0 +1,6 @@
+
+Test Suites: 6 passed, 6 total
+Tests:       66 passed, 66 total
+Snapshots:   0 total
+Time:        9.792 s
+Ran all test suites within paths "src/app.controller.spec.ts", "src/core-ai/providers/openai/openai-responses.adapter.spec.ts", "src/media/media.controller.spec.ts", "src/media/media.service.spec.ts", "src/media/media-storage.spec.ts", "src/media/media-content.spec.ts".

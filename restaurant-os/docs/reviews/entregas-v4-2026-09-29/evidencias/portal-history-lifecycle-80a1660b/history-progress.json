@@ -1,0 +1,61 @@
+{
+  "fixtureRows": 10000,
+  "pageSize": 50,
+  "pagesRequested": [
+    {
+      "offset": 0,
+      "rows": 50
+    },
+    {
+      "offset": 50,
+      "rows": 50
+    },
+    {
+      "offset": 100,
+      "rows": 50
+    }
+  ],
+  "loadedRows": 150,
+  "cycles": 20,
+  "receiptRequests": 20,
+  "before": {
+    "usedHeapBytes": 1492800,
+    "documents": 1,
+    "nodes": 1781,
+    "jsEventListeners": 39,
+    "errors": 0,
+    "changesPeak": 1,
+    "changesActive": 1,
+    "changesCalls": 1,
+    "renderedRows": 150,
+    "lifecycle": [
+      {
+        "name": "pageshow",
+        "persisted": false,
+        "at": 138.80000001192093,
+        "visibility": "visible"
+      }
+    ]
+  },
+  "after": {
+    "usedHeapBytes": 1741568,
+    "documents": 1,
+    "nodes": 1320,
+    "jsEventListeners": 39,
+    "errors": 0,
+    "changesPeak": 1,
+    "changesActive": 1,
+    "changesCalls": 19,
+    "renderedRows": 150,
+    "lifecycle": [
+      {
+        "name": "pageshow",
+        "persisted": false,
+        "at": 138.80000001192093,
+        "visibility": "visible"
+      }
+    ]
+  },
+  "heapDeltaBytes": 248768,
+  "limits": "Real portal DOM, synthetic cursor API with 10,000 rows; only the first three pages requested, not 10,000 rendered nodes. No claim of backend query performance."
+}

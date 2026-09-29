@@ -1,0 +1,12 @@
+[comandos] latencia 0 ms, mapa parado, execucao 1: despachar toque->proxy 13.60 ms, em andamento 7.70 ms, concluido 31.10 ms · recolher toque->proxy 18.30 ms, em andamento 12.10 ms, concluido 28.60 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 1: despachar toque->proxy 20.70 ms, em andamento 10.90 ms, concluido 45.90 ms · recolher toque->proxy 31.20 ms, em andamento 22.00 ms, concluido 45.80 ms
+
+relatorios:
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-antes\windows-gpu-final\comandos-canonicos-smoke\cenario-comandos.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-antes\windows-gpu-final\comandos-canonicos-smoke\cenario-comandos.md
+[comandos] latencia 0 ms, mapa parado, execucao 1: despachar toque->proxy 12.70 ms, em andamento 4.10 ms, concluido 28.20 ms · recolher toque->proxy 17.30 ms, em andamento 11.00 ms, concluido 25.00 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 1: despachar toque->proxy 13.50 ms, em andamento 4.20 ms, concluido 46.90 ms · recolher toque->proxy 23.50 ms, em andamento 13.30 ms, concluido 50.90 ms
+
+relatorios:
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-final\comandos-canonicos-smoke\cenario-comandos.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-final\comandos-canonicos-smoke\cenario-comandos.md

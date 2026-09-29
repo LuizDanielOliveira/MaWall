@@ -1,0 +1,13 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const [report,out]=process.argv.slice(2),r=JSON.parse(readFileSync(report,'utf8'));
+const p=r.result.cells[0].runs[0].history.interaction.presentation;
+const raw=readFileSync(p.path),all=JSON.parse(raw).traceEvents;
+if(createHash('sha256').update(raw).digest('hex')!==p.sha256)throw Error('Hash mismatch');
+const a=p.paired[0],start=a.startUs-1000,end=Math.max(...p.paired.map(x=>x.endUs))+1000;
+const events=all.filter(x=>x.pid===a.tracePid&&x.tid===a.traceTid&&x.ts<end&&x.ts+(x.dur??0)>start);
+const functions=events.filter(x=>x.name==='FunctionCall').map(x=>({startUs:x.ts,durationMs:(x.dur??0)/1000,...x.args?.data}));
+const long=events.filter(x=>x.ph==='X'&&x.dur>=10000).map(x=>({name:x.name,startUs:x.ts,durationMs:x.dur/1000,args:x.args}));
+const result={tracePath:p.path,traceSha256:p.sha256,start,end,pid:a.tracePid,tid:a.traceTid,method:'All PID/TID events overlapping the native pointerdown through final exact event presentation, no top-N, no inferred long-task attribution from nearby entries. Integral durations retain trace/observer/host overhead.',functions,long,events};
+writeFileSync(out,JSON.stringify(result,null,2)+'\n');
+console.log(JSON.stringify({functions:functions.filter(x=>x.durationMs>=1),long},null,2));

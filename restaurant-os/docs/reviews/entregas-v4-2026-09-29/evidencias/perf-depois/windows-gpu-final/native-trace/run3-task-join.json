@@ -1,0 +1,858 @@
+{
+  "traceSha256": "5c4988aeb023b8e3bebeb0ef41f7e11b0461aee117e39f3f64ff4dfb606a36de",
+  "run": 3,
+  "method": "Same measured run only. Calibrate native performance clock to trace using all four phase marks; reject >1ms drift. Native longtask durations are browser-quantized. Require unique containing main-thread RunTask with1ms bound tolerance; preserve full task, thread CPU and nested tasks separately. No external attribution from missing scripts or wall/thread gaps.",
+  "marks": [
+    {
+      "phase": "rolar",
+      "pageMs": 13773.699999988079,
+      "matches": [
+        {
+          "traceUs": 328700851940,
+          "pid": 56840,
+          "tid": 36268,
+          "phase": "I",
+          "originUs": 328687078240
+        }
+      ]
+    },
+    {
+      "phase": "selecionar",
+      "pageMs": 15167.300000011921,
+      "matches": [
+        {
+          "traceUs": 328702245561,
+          "pid": 56840,
+          "tid": 36268,
+          "phase": "I",
+          "originUs": 328687078261
+        }
+      ]
+    },
+    {
+      "phase": "digitar",
+      "pageMs": 16551.5,
+      "matches": [
+        {
+          "traceUs": 328703629714,
+          "pid": 56840,
+          "tid": 36268,
+          "phase": "I",
+          "originUs": 328687078214
+        }
+      ]
+    },
+    {
+      "phase": "mapa",
+      "pageMs": 18346.5,
+      "matches": [
+        {
+          "traceUs": 328705424708,
+          "pid": 56840,
+          "tid": 36268,
+          "phase": "I",
+          "originUs": 328687078208
+        }
+      ]
+    }
+  ],
+  "originUs": 328687078230.75,
+  "driftUs": 53,
+  "results": [
+    {
+      "nativeTask": {
+        "startTime": 20015.30000001192,
+        "duration": 166
+      },
+      "startUs": 328707093530.75,
+      "endUs": 328707259530.75,
+      "containerCount": 1,
+      "loaf": [
+        {
+          "startTime": 20015.30000001192,
+          "duration": 181.60000002384186,
+          "blockingDuration": 125.7,
+          "renderStart": 20187.5,
+          "styleAndLayoutStart": 20194.69999998808,
+          "firstUIEventTimestamp": 0,
+          "paintTime": 20196.900000035763,
+          "presentationTime": 20272,
+          "scripts": []
+        }
+      ],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 328707069588,
+          "durationMs": 189.86,
+          "threadDurationMs": 23.422
+        },
+        {
+          "name": "RasterImplementation::Finish",
+          "startUs": 328707094165,
+          "durationMs": 165.273,
+          "threadDurationMs": 0.051
+        },
+        {
+          "name": "CommandBufferHelper::Finish",
+          "startUs": 328707094167,
+          "durationMs": 165.27,
+          "threadDurationMs": 0.049
+        },
+        {
+          "name": "CommandBufferProxyImpl::WaitForGetOffset",
+          "startUs": 328707094186,
+          "durationMs": 165.244,
+          "threadDurationMs": 0.034
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 328707069588,
+          "durationMs": 23.864,
+          "threadDurationMs": 22.663,
+          "args": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        },
+        {
+          "name": "ProxyMain::BeginMainFrame",
+          "startUs": 328707069591,
+          "durationMs": 23.858,
+          "threadDurationMs": 22.659
+        },
+        {
+          "name": "Layerize",
+          "startUs": 328707086033,
+          "durationMs": 5.758,
+          "threadDurationMs": 5.536
+        },
+        {
+          "name": "WidgetBase::WillBeginMainFrame",
+          "startUs": 328707069603,
+          "durationMs": 4.989,
+          "threadDurationMs": 4.871
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328707069609,
+          "durationMs": 3.68,
+          "threadDurationMs": 3.673
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328707081364,
+          "durationMs": 3.079,
+          "threadDurationMs": 3.07
+        },
+        {
+          "name": "HitTest",
+          "startUs": 328707075143,
+          "durationMs": 1.821,
+          "threadDurationMs": 1.814
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328707079580,
+          "durationMs": 1.329,
+          "threadDurationMs": 1.323
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707079582,
+          "durationMs": 1.317,
+          "threadDurationMs": 1.313
+        },
+        {
+          "name": "Layout",
+          "startUs": 328707073298,
+          "durationMs": 0.73,
+          "threadDurationMs": 0.726
+        },
+        {
+          "name": "Commit",
+          "startUs": 328707092751,
+          "durationMs": 0.697,
+          "threadDurationMs": 0.305
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328707078904,
+          "durationMs": 0.675,
+          "threadDurationMs": 0.673
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707078907,
+          "durationMs": 0.666,
+          "threadDurationMs": 0.667
+        },
+        {
+          "name": "Paint",
+          "startUs": 328707085415,
+          "durationMs": 0.589,
+          "threadDurationMs": 0.555
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 328707074634,
+          "durationMs": 0.507,
+          "threadDurationMs": 0.505
+        },
+        {
+          "name": "LayerTreeHost::DoUpdateLayers",
+          "startUs": 328707092755,
+          "durationMs": 0.505,
+          "threadDurationMs": 0.118
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 328707084597,
+          "durationMs": 0.435,
+          "threadDurationMs": 0.436
+        },
+        {
+          "name": "AnimationHost::TickAnimations",
+          "startUs": 328707080987,
+          "durationMs": 0.341,
+          "threadDurationMs": 0.34
+        },
+        {
+          "name": "RasterImplementation::RasterCHROMIUM",
+          "startUs": 328707093848,
+          "durationMs": 0.254,
+          "threadDurationMs": 0.248
+        },
+        {
+          "name": "RasterImplementation::RasterCHROMIUM",
+          "startUs": 328707093650,
+          "durationMs": 0.161,
+          "threadDurationMs": 0.16
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707077046,
+          "durationMs": 0.144,
+          "threadDurationMs": 0.136
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328707080910,
+          "durationMs": 0.07,
+          "threadDurationMs": 0.066
+        },
+        {
+          "name": "Paint",
+          "startUs": 328707085469,
+          "durationMs": 0.069,
+          "threadDurationMs": 0.067
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707080916,
+          "durationMs": 0.061,
+          "threadDurationMs": 0.059
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707077232,
+          "durationMs": 0.051,
+          "threadDurationMs": 0.043
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707077835,
+          "durationMs": 0.044,
+          "threadDurationMs": 0.036
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078625,
+          "durationMs": 0.044,
+          "threadDurationMs": 0.035
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707077074,
+          "durationMs": 0.041,
+          "threadDurationMs": 0.041
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707077288,
+          "durationMs": 0.041,
+          "threadDurationMs": 0.034
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078457,
+          "durationMs": 0.039,
+          "threadDurationMs": 0.031
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078743,
+          "durationMs": 0.038,
+          "threadDurationMs": 0.03
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078418,
+          "durationMs": 0.037,
+          "threadDurationMs": 0.029
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078671,
+          "durationMs": 0.037,
+          "threadDurationMs": 0.029
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078316,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.023
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078350,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.028
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707078709,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.025
+        }
+      ]
+    },
+    {
+      "nativeTask": {
+        "startTime": 20675.900000035763,
+        "duration": 74
+      },
+      "startUs": 328707754130.75006,
+      "endUs": 328707828130.75006,
+      "containerCount": 1,
+      "loaf": [
+        {
+          "startTime": 20675.900000035763,
+          "duration": 93.19999998807907,
+          "blockingDuration": 33.7,
+          "renderStart": 20759.5,
+          "styleAndLayoutStart": 20767.400000035763,
+          "firstUIEventTimestamp": 0,
+          "paintTime": 20769.100000023842,
+          "presentationTime": 20796,
+          "scripts": []
+        }
+      ],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 328707716907,
+          "durationMs": 110.907,
+          "threadDurationMs": 34.343
+        },
+        {
+          "name": "RasterImplementation::Finish",
+          "startUs": 328707754587,
+          "durationMs": 73.215,
+          "threadDurationMs": 0.061
+        },
+        {
+          "name": "CommandBufferHelper::Finish",
+          "startUs": 328707754591,
+          "durationMs": 73.21,
+          "threadDurationMs": 0.058
+        },
+        {
+          "name": "CommandBufferProxyImpl::WaitForGetOffset",
+          "startUs": 328707754621,
+          "durationMs": 73.177,
+          "threadDurationMs": 0.035
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 328707716908,
+          "durationMs": 37.211,
+          "threadDurationMs": 33.81,
+          "args": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        },
+        {
+          "name": "ProxyMain::BeginMainFrame",
+          "startUs": 328707716911,
+          "durationMs": 37.205,
+          "threadDurationMs": 33.806
+        },
+        {
+          "name": "Commit",
+          "startUs": 328707744679,
+          "durationMs": 9.433,
+          "threadDurationMs": 7.491
+        },
+        {
+          "name": "Layerize",
+          "startUs": 328707735151,
+          "durationMs": 8.04,
+          "threadDurationMs": 7.66
+        },
+        {
+          "name": "WidgetBase::WillBeginMainFrame",
+          "startUs": 328707716928,
+          "durationMs": 6.878,
+          "threadDurationMs": 6.638
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328707716939,
+          "durationMs": 5.187,
+          "threadDurationMs": 5.174
+        },
+        {
+          "name": "HitTest",
+          "startUs": 328707746938,
+          "durationMs": 3.937,
+          "threadDurationMs": 3.883
+        },
+        {
+          "name": "HitTest",
+          "startUs": 328707750918,
+          "durationMs": 3.118,
+          "threadDurationMs": 3.102
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328707730262,
+          "durationMs": 2.96,
+          "threadDurationMs": 2.959
+        },
+        {
+          "name": "HitTest",
+          "startUs": 328707724403,
+          "durationMs": 1.563,
+          "threadDurationMs": 1.561
+        },
+        {
+          "name": "ProxyMain::BeginMainFrame::commit",
+          "startUs": 328707745434,
+          "durationMs": 1.445,
+          "threadDurationMs": 0.042
+        },
+        {
+          "name": "LayerTreeHost::WaitForCommitCompletion",
+          "startUs": 328707745449,
+          "durationMs": 1.427,
+          "threadDurationMs": 0.026
+        },
+        {
+          "name": "Layout",
+          "startUs": 328707722135,
+          "durationMs": 0.753,
+          "threadDurationMs": 0.754
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328707728940,
+          "durationMs": 0.635,
+          "threadDurationMs": 0.632
+        },
+        {
+          "name": "LayerTreeHost::DoUpdateLayers",
+          "startUs": 328707744684,
+          "durationMs": 0.635,
+          "threadDurationMs": 0.172
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707728942,
+          "durationMs": 0.624,
+          "threadDurationMs": 0.623
+        },
+        {
+          "name": "Paint",
+          "startUs": 328707734541,
+          "durationMs": 0.579,
+          "threadDurationMs": 0.554
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 328707723868,
+          "durationMs": 0.532,
+          "threadDurationMs": 0.531
+        },
+        {
+          "name": "AnimationHost::TickAnimations",
+          "startUs": 328707729661,
+          "durationMs": 0.516,
+          "threadDurationMs": 0.514
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 328707733375,
+          "durationMs": 0.507,
+          "threadDurationMs": 0.504
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328707728731,
+          "durationMs": 0.209,
+          "threadDurationMs": 0.206
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707728734,
+          "durationMs": 0.2,
+          "threadDurationMs": 0.2
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707726486,
+          "durationMs": 0.105,
+          "threadDurationMs": 0.099
+        },
+        {
+          "name": "Paint",
+          "startUs": 328707734667,
+          "durationMs": 0.1,
+          "threadDurationMs": 0.098
+        },
+        {
+          "name": "RasterImplementation::RasterCHROMIUM",
+          "startUs": 328707754465,
+          "durationMs": 0.078,
+          "threadDurationMs": 0.078
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328707729575,
+          "durationMs": 0.076,
+          "threadDurationMs": 0.073
+        },
+        {
+          "name": "AnimationHost::UpdateAnimationState",
+          "startUs": 328707730182,
+          "durationMs": 0.067,
+          "threadDurationMs": 0.067
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707729582,
+          "durationMs": 0.065,
+          "threadDurationMs": 0.064
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727664,
+          "durationMs": 0.047,
+          "threadDurationMs": 0.037
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727617,
+          "durationMs": 0.046,
+          "threadDurationMs": 0.037
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727712,
+          "durationMs": 0.042,
+          "threadDurationMs": 0.035
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727838,
+          "durationMs": 0.042,
+          "threadDurationMs": 0.034
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727796,
+          "durationMs": 0.041,
+          "threadDurationMs": 0.033
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328707726503,
+          "durationMs": 0.04,
+          "threadDurationMs": 0.04
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727384,
+          "durationMs": 0.04,
+          "threadDurationMs": 0.032
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328707727494,
+          "durationMs": 0.04,
+          "threadDurationMs": 0.032
+        }
+      ]
+    },
+    {
+      "nativeTask": {
+        "startTime": 21126.400000035763,
+        "duration": 60
+      },
+      "startUs": 328708204630.75006,
+      "endUs": 328708264630.75006,
+      "containerCount": 1,
+      "loaf": [],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 328708204582,
+          "durationMs": 61.2,
+          "threadDurationMs": 55.087
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 328708204583,
+          "durationMs": 60.553,
+          "threadDurationMs": 54.466,
+          "args": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        },
+        {
+          "name": "ProxyMain::BeginMainFrame",
+          "startUs": 328708204585,
+          "durationMs": 60.547,
+          "threadDurationMs": 54.461
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328708219917,
+          "durationMs": 24.873,
+          "threadDurationMs": 23.95
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328708219920,
+          "durationMs": 24.237,
+          "threadDurationMs": 23.355
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328708221035,
+          "durationMs": 9.168,
+          "threadDurationMs": 9.123
+        },
+        {
+          "name": "Layerize",
+          "startUs": 328708248515,
+          "durationMs": 8.962,
+          "threadDurationMs": 8.584
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328708233805,
+          "durationMs": 6.148,
+          "threadDurationMs": 6.135
+        },
+        {
+          "name": "WidgetBase::WillBeginMainFrame",
+          "startUs": 328708204620,
+          "durationMs": 5.635,
+          "threadDurationMs": 5.479
+        },
+        {
+          "name": "Commit",
+          "startUs": 328708261467,
+          "durationMs": 3.664,
+          "threadDurationMs": 0.377
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328708204629,
+          "durationMs": 3.652,
+          "threadDurationMs": 3.645
+        },
+        {
+          "name": "ProxyMain::BeginMainFrame::commit",
+          "startUs": 328708262079,
+          "durationMs": 2.943,
+          "threadDurationMs": 0.026
+        },
+        {
+          "name": "LayerTreeHost::WaitForCommitCompletion",
+          "startUs": 328708262086,
+          "durationMs": 2.932,
+          "threadDurationMs": 0.017
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328708217271,
+          "durationMs": 2.553,
+          "threadDurationMs": 2.546
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328708217279,
+          "durationMs": 2.529,
+          "threadDurationMs": 2.525
+        },
+        {
+          "name": "HitTest",
+          "startUs": 328708210921,
+          "durationMs": 1.75,
+          "threadDurationMs": 1.749
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 328708246208,
+          "durationMs": 1.375,
+          "threadDurationMs": 1.369
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328708216121,
+          "durationMs": 1.15,
+          "threadDurationMs": 1.135
+        },
+        {
+          "name": "Layout",
+          "startUs": 328708208295,
+          "durationMs": 1.149,
+          "threadDurationMs": 1.146
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328708216127,
+          "durationMs": 1.132,
+          "threadDurationMs": 1.119
+        },
+        {
+          "name": "Layout",
+          "startUs": 328708230221,
+          "durationMs": 0.916,
+          "threadDurationMs": 0.917
+        },
+        {
+          "name": "RunMicrotasks",
+          "startUs": 328708244165,
+          "durationMs": 0.619,
+          "threadDurationMs": 0.581
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 328708210318,
+          "durationMs": 0.601,
+          "threadDurationMs": 0.6
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 328708245417,
+          "durationMs": 0.594,
+          "threadDurationMs": 0.594
+        },
+        {
+          "name": "Paint",
+          "startUs": 328708247902,
+          "durationMs": 0.547,
+          "threadDurationMs": 0.524
+        },
+        {
+          "name": "Layout",
+          "startUs": 328708239970,
+          "durationMs": 0.506,
+          "threadDurationMs": 0.498
+        },
+        {
+          "name": "AnimationHost::TickAnimations",
+          "startUs": 328708244806,
+          "durationMs": 0.499,
+          "threadDurationMs": 0.488
+        },
+        {
+          "name": "LayerTreeHost::DoUpdateLayers",
+          "startUs": 328708261469,
+          "durationMs": 0.476,
+          "threadDurationMs": 0.11
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328708215742,
+          "durationMs": 0.378,
+          "threadDurationMs": 0.374
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328708215746,
+          "durationMs": 0.361,
+          "threadDurationMs": 0.362
+        },
+        {
+          "name": "RunPendingMicrotask",
+          "startUs": 328708244186,
+          "durationMs": 0.188,
+          "threadDurationMs": 0.187
+        },
+        {
+          "name": "RasterImplementation::RasterCHROMIUM",
+          "startUs": 328708265576,
+          "durationMs": 0.139,
+          "threadDurationMs": 0.138
+        },
+        {
+          "name": "AnimationHost::UpdateAnimationState",
+          "startUs": 328708245306,
+          "durationMs": 0.102,
+          "threadDurationMs": 0.081
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 328708213421,
+          "durationMs": 0.098,
+          "threadDurationMs": 0.09
+        },
+        {
+          "name": "RasterImplementation::RasterCHROMIUM",
+          "startUs": 328708265439,
+          "durationMs": 0.095,
+          "threadDurationMs": 0.091
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 328708219825,
+          "durationMs": 0.092,
+          "threadDurationMs": 0.088
+        },
+        {
+          "name": "RunPendingMicrotask",
+          "startUs": 328708244378,
+          "durationMs": 0.083,
+          "threadDurationMs": 0.083
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 328708219835,
+          "durationMs": 0.079,
+          "threadDurationMs": 0.077
+        },
+        {
+          "name": "RunPendingMicrotask",
+          "startUs": 328708244630,
+          "durationMs": 0.076,
+          "threadDurationMs": 0.075
+        },
+        {
+          "name": "RunPendingMicrotask",
+          "startUs": 328708244543,
+          "durationMs": 0.075,
+          "threadDurationMs": 0.074
+        }
+      ]
+    }
+  ]
+}

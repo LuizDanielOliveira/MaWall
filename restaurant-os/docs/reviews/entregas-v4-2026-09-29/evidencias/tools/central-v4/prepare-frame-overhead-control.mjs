@@ -1,0 +1,13 @@
+import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const path='.tmp/bench-delivery-dock.frames.mjs',source=readFileSync(path,'utf8');
+const anchor=/export const TRACE_CATEGORIES = Object\.freeze\(\[[\s\S]*?\]\);/g;
+if([...source.matchAll(anchor)].length!==1)throw Error('Trace categories anchor mismatch');
+const categories=['disabled-by-default-devtools.timeline.frame','blink.user_timing'];
+const generated=source.replace(anchor,`export const TRACE_CATEGORIES = Object.freeze(${JSON.stringify(categories)});`);
+const target='.tmp/bench-delivery-dock.frames-minimal.mjs';writeFileSync(target,generated);
+const sha=value=>createHash('sha256').update(value).digest('hex');
+const manifest={preparedAt:new Date().toISOString(),base:{path,sha256:sha(source)},generated:{path:target,sha256:sha(generated)},categories,method:'Diagnostic paired overhead control, never subtract durations. Keep the identical whole-rAF probe, fixture and gestures. Minimal captures native frame events and marks only; complete capture also records timeline and V8 work. Minimal cannot approve own-work budget or long-task attribution. One warm-up plus one measured per arm; acceptance still requires five samples per declared cell. No CPU profiler or invalidation stacks in either arm.'};
+writeFileSync('.tmp/central-frame-overhead-generation.json',JSON.stringify(manifest,null,2)+'\n');
+for(const file of [target,'.tmp/central-frame-overhead-generation.json','.tmp/prepare-frame-overhead-control.mjs'])copyFileSync(file,'docs/reviews/entregas-v4-2026-09-29/evidencias/tools/central-v4/'+file.split('/').at(-1));
+console.log(JSON.stringify(manifest,null,2));

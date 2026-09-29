@@ -1,0 +1,120 @@
+{
+  "startedAt": "2026-09-29T18:25:20.077Z",
+  "head": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+  "node": "v22.23.3",
+  "before": {
+    "package.json": "a03ac7625c7a7ebec08b91e2230d65e27d1182ccb8ea92be57f531531b577b5b",
+    "pnpm-lock.yaml": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd",
+    "pnpm-workspace.yaml": "58c4a33b31e27fe42d34d0a550eaac0d235e78e98489c3b987f38a48503540f0",
+    "apps/web/dist/index.html": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+    "apps/menu/dist/index.html": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb"
+  },
+  "menuManifestSha256": "4c3fcc7be5b74d7c3275928e15e8cd62832d1eb6a58612b5c6e1501272e4238c",
+  "menuFilesVerified": 21,
+  "steps": [
+    {
+      "name": "web-security-baseline",
+      "command": "node",
+      "args": [
+        "scripts/check-web-security-baseline.mjs"
+      ],
+      "log": "web-security-baseline.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 235,
+      "passed": true
+    },
+    {
+      "name": "frontend-secret-exposure",
+      "command": "node",
+      "args": [
+        "scripts/check-frontend-secret-exposure.mjs"
+      ],
+      "log": "frontend-secret-exposure.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 355,
+      "passed": true
+    },
+    {
+      "name": "public-store-isolation",
+      "command": "node",
+      "args": [
+        "scripts/check-public-store-isolation.mjs"
+      ],
+      "log": "public-store-isolation.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 616,
+      "passed": true
+    },
+    {
+      "name": "tenant-isolation",
+      "command": "node",
+      "args": [
+        "scripts/check-tenant-isolation.mjs"
+      ],
+      "log": "tenant-isolation.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 1066,
+      "passed": true
+    },
+    {
+      "name": "tenant-query-scoping",
+      "command": "node",
+      "args": [
+        "scripts/check-tenant-query-scoping.mjs"
+      ],
+      "log": "tenant-query-scoping.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 1987,
+      "passed": true
+    },
+    {
+      "name": "mfa-runtime",
+      "command": "pnpm",
+      "args": [
+        "check:mfa-runtime"
+      ],
+      "log": "mfa-runtime.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 8047,
+      "passed": true
+    },
+    {
+      "name": "dependency-audit",
+      "command": "pnpm",
+      "args": [
+        "audit",
+        "--audit-level=moderate",
+        "--json"
+      ],
+      "log": "dependency-audit.log",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 2573,
+      "passed": true
+    }
+  ],
+  "boundary": "Local source and compiled artifacts only; no publication, authenticated production audit or performance acceptance.",
+  "after": {
+    "package.json": "a03ac7625c7a7ebec08b91e2230d65e27d1182ccb8ea92be57f531531b577b5b",
+    "pnpm-lock.yaml": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd",
+    "pnpm-workspace.yaml": "58c4a33b31e27fe42d34d0a550eaac0d235e78e98489c3b987f38a48503540f0",
+    "apps/web/dist/index.html": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+    "apps/menu/dist/index.html": "bb822ac02d3f89d512efe5feaff54f0dd4962807e2a9da55578ae8cb295babbb"
+  },
+  "identityUnchanged": true,
+  "completedAt": "2026-09-29T18:25:35.028Z",
+  "passed": true
+}

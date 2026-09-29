@@ -1,0 +1,55 @@
+Frontend gzip budgets (binary KiB):
+PASS entry JS                 163.24 KiB / 165.00 KiB  index-BbuRjM2W.js (+25 chunks estaticos)
+PASS global CSS               64.11 KiB / 70.00 KiB  index-BtiTFdLw.css
+PASS largest lazy route       54.96 KiB / 70.00 KiB  studio-scene-FloorStudioBridge-SalonStudio-BrIa5Axl.js
+PASS platform 3D route        5.45 KiB / 270.00 KiB  PlatformUniverse-DCJVOnEL.js
+PASS dashboard initial path   258.37 KiB / 300.00 KiB  index-BbuRjM2W.js (+25 chunks estaticos) + index-BtiTFdLw.css + OperationalDashboard-DQ0Fn7EP.js
+
+Script transferido por rota do painel (teto 400.00 KiB, brotli q9 + 300 B de cabecalho por resposta):
+FAIL delivery                 400.90 KiB / 400.00 KiB  111 respostas  RoutesDeliveries-CzWYWprf.js + LeafletDeliveryMap-cmHBNCHE.js
+PASS settings                 394.17 KiB / 400.00 KiB  126 respostas  SettingsCenter-Dy7NFQGO.js
+PASS orders                   368.32 KiB / 400.00 KiB  118 respostas  OrdersCenter-DCrDjtIX.js
+PASS kitchen                  360.40 KiB / 400.00 KiB  109 respostas  KdsSection-qyq8Ak4J.js
+PASS bar                      360.40 KiB / 400.00 KiB  109 respostas  KdsSection-qyq8Ak4J.js
+PASS reports                  359.45 KiB / 400.00 KiB  120 respostas  ReportsCenter-DcI3IJkH.js
+PASS cash                     355.50 KiB / 400.00 KiB  113 respostas  CashCenter-BVe5Bl6m.js
+PASS floor                    354.20 KiB / 400.00 KiB  109 respostas  FloorSection-CTZhlLut.js
+PASS ai                       352.78 KiB / 400.00 KiB  114 respostas  BrainCenter-CbUPN0NE.js
+PASS integrations             346.90 KiB / 400.00 KiB  106 respostas  IntegrationCenter-DuftN8rn.js
+PASS menu                     346.20 KiB / 400.00 KiB  115 respostas  MenuCenter-9hM4kYdP.js
+PASS billing                  342.81 KiB / 400.00 KiB  111 respostas  BillingCenter-ObQWSYrA.js
+PASS inventory                332.15 KiB / 400.00 KiB  106 respostas  InventoryCenter-DokxtQdC.js
+PASS help                     329.65 KiB / 400.00 KiB  88 respostas  HelpCenter-C6JcCdkn.js
+PASS sell                     315.91 KiB / 400.00 KiB  100 respostas  SellCenter-DQaQw-Ci.js
+PASS overview                 314.77 KiB / 400.00 KiB  96 respostas  OverviewSection-iZbfIPHx.js
+PASS reservations             314.73 KiB / 400.00 KiB  98 respostas  ReservationsCenter-CfX_OmOY.js
+PASS customers                312.21 KiB / 400.00 KiB  99 respostas  CustomersCenter-DoXvrENF.js
+PASS alerts                   311.33 KiB / 400.00 KiB  94 respostas  AlertsCenter-D1QK3OFy.js
+PASS onboarding               306.01 KiB / 400.00 KiB  94 respostas  OnboardingChecklist-BbXkb6VR.js
+PASS tables                   305.04 KiB / 400.00 KiB  93 respostas  TablesSection-WzFEpkDY.js
+
+Fora do fecho estatico da secao (so sob demanda):
+PASS delivery                 DispatchPresenceConfirm-*
+PASS delivery                 RouteSimulationPanel-*
+PASS delivery                 pt-BR.deliveryOnDemand-*
+PASS delivery                 RunReplanPanel-*
+PASS delivery                 RunCard-*
+PASS delivery                 pt-BR.deliveryRun-*
+PASS delivery                 run-collect-view-*
+PASS delivery                 RunInspector-*
+PASS delivery                 DeliveryIncidentPanel-*
+PASS delivery                 delivery-incident-*
+PASS delivery                 pt-BR.deliveryIncident-*
+PASS delivery                 DeliveryDestinationForm-*
+PASS delivery                 incident-api-*
+PASS delivery                 SinapseDispatchDialog-*
+PASS delivery                 pt-BR.sinapseDispatch-*
+PASS delivery                 RunReceiptView-*
+PASS delivery                 RunHistoryList-*
+PASS delivery                 CashDeliveryRuns-*
+PASS settings                 SinapseOutcomeSection-*
+PASS settings                 pt-BR.sinapseOutcome-*
+PASS cash                     RunReceiptView-*
+PASS cash                     RunHistoryList-*
+PASS cash                     CashDeliveryRuns-*
+Bundle budget exceeded. Split or remove code before raising a budget.

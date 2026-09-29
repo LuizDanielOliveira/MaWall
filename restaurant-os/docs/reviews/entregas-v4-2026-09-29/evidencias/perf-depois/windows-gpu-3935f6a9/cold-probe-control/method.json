@@ -1,0 +1,40 @@
+{
+  "preparedAt": "2026-09-29T18:04:19.218Z",
+  "method": "Predeclared paired diagnostic of observer overhead, same immutable3935 hardwareGPU pico cold30rows/context/cache bypass. Order original then rAF16ms; one excluded warmup+one retained each. Original evidence preserved, no old duration adjustment; missing exact presentation stays unknown. Does not approve budgets from one sample.",
+  "instruments": {
+    "original": "7e009012eecac8586ecb8db223db2c2d0dbfa7089e1b29cf4041d1edc157c186",
+    "raf60": "9bcb94d93e5ae2e00a9ff88486b5043a611c45066442c52af0d4626ebe137568"
+  },
+  "jobs": [
+    {
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/cold-probe-control/original/job.json",
+      "index": ".tmp/central-v4-3935f6a9-dist/index.html",
+      "args": [
+        ".tmp/bench-central-presentations.mjs",
+        "--scenarios=superficies",
+        "--runs=1",
+        "--warmup=1",
+        "--latencies=0",
+        "--seed=7",
+        "--gpu=hardware",
+        "--dist=.tmp/central-v4-3935f6a9-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/cold-probe-control/original"
+      ]
+    },
+    {
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/cold-probe-control/raf60/job.json",
+      "index": ".tmp/central-v4-3935f6a9-dist/index.html",
+      "args": [
+        ".tmp/bench-central-presentations.raf60.mjs",
+        "--scenarios=superficies",
+        "--runs=1",
+        "--warmup=1",
+        "--latencies=0",
+        "--seed=7",
+        "--gpu=hardware",
+        "--dist=.tmp/central-v4-3935f6a9-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/cold-probe-control/raf60"
+      ]
+    }
+  ]
+}

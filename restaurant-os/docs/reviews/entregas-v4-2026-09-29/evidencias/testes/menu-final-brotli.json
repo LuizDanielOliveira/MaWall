@@ -1,0 +1,69 @@
+{
+  "capturedAt": "2026-09-29T14:04:14.234Z",
+  "version": {
+    "service": "restaurant-os-menu",
+    "commit": "033b90db5339b1075b65c54fa58e30bd5f61bb11",
+    "builtAt": "2026-09-29T13:38:00.017Z",
+    "configFingerprint": "sha256:05763f816a1492da"
+  },
+  "algorithm": "Recursive every .js, node:zlib brotli quality 11; same as apps/menu/performance-budget.test.mjs",
+  "files": [
+    {
+      "file": "3ds.js",
+      "bytes": 1153,
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d",
+      "brotli": 520
+    },
+    {
+      "file": "assets/AddressStep-_7XA7MY-.js",
+      "bytes": 15390,
+      "sha256": "5379a2a6734a0d5c9ceb0fdbb9df5eeb0c5f0b821af908047d21e53c97a7d7ed",
+      "brotli": 4434
+    },
+    {
+      "file": "assets/CardPaymentForm-DJQDrZvj.js",
+      "bytes": 14859,
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6",
+      "brotli": 4537
+    },
+    {
+      "file": "assets/CheckoutScreen-irvmxMaO.js",
+      "bytes": 26327,
+      "sha256": "7f12153d983482e2505abf8068bfc85efe7617b2198c3d23e7926f3191d5b02c",
+      "brotli": 6335
+    },
+    {
+      "file": "assets/DoneScreen-1v9QaxW_.js",
+      "bytes": 18191,
+      "sha256": "cbec6aa7e366804aa317453192696208cecb3364119e51fe34cbafd0f0bb52e7",
+      "brotli": 5251
+    },
+    {
+      "file": "assets/courier-C2IwISO0.js",
+      "bytes": 123650,
+      "sha256": "9abb743caccedee8a23391f91ef9615307d6d5b15afdf39ee3e191f9382f1815",
+      "brotli": 34793
+    },
+    {
+      "file": "assets/index-DrQY-CZ7.js",
+      "bytes": 306917,
+      "sha256": "31fde5b82853ff808b1a34842d96075b96bf922cf6a732f2d961ee0c25f147f2",
+      "brotli": 81269
+    },
+    {
+      "file": "assets/jsx-runtime-CbxdSO5t.js",
+      "bytes": 13651,
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75",
+      "brotli": 4656
+    },
+    {
+      "file": "assets/schedule-C0i16kj7.js",
+      "bytes": 43806,
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f",
+      "brotli": 13687
+    }
+  ],
+  "total": 155482,
+  "limit": 155648,
+  "margin": 166
+}

@@ -1,0 +1,41 @@
+{"startedAt":"2026-09-29T16:28:11.877Z","endedAt":"2026-09-29T16:31:23.000Z","args":["scripts/bench-delivery-scenarios.mjs","--scenarios=comandos","--latencies=0,800,3000","--runs=5","--warmup=1","--seed=7","--gpu=hardware","--dist=.tmp/central-v4-3d8f30f6-dist","--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/comandos"],"exitCode":0}
+[comandos] latencia 0 ms, mapa parado, aquecimento 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 45.70 ms, em andamento 20.70 ms, concluido 60.70 ms
+[comandos] latencia 0 ms, mapa parado, execucao 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.00 ms, em andamento 15.30 ms, concluido 45.60 ms
+[comandos] latencia 0 ms, mapa parado, execucao 2: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 31.60 ms, em andamento 15.50 ms, concluido 49.10 ms
+[comandos] latencia 0 ms, mapa parado, execucao 3: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 39.90 ms, em andamento 16.20 ms, concluido 56.10 ms
+[comandos] latencia 0 ms, mapa parado, execucao 4: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 42.00 ms, em andamento 18.80 ms, concluido 60.30 ms
+[comandos] latencia 0 ms, mapa parado, execucao 5: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 30.50 ms, em andamento 14.20 ms, concluido 43.80 ms
+[comandos] latencia 0 ms, mapa em movimento, aquecimento 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 44.30 ms, em andamento 18.10 ms, concluido 68.10 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 37.20 ms, em andamento 16.10 ms, concluido 58.00 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 2: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 37.90 ms, em andamento 22.90 ms, concluido 55.80 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 3: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 43.00 ms, em andamento 24.20 ms, concluido 70.70 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 4: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.90 ms, em andamento 19.10 ms, concluido 52.90 ms
+[comandos] latencia 0 ms, mapa em movimento, execucao 5: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 43.10 ms, em andamento 27.00 ms, concluido 57.20 ms
+[comandos] latencia 800 ms, mapa parado, aquecimento 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.20 ms, em andamento 15.40 ms, concluido 842 ms
+[comandos] latencia 800 ms, mapa parado, execucao 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.00 ms, em andamento 15.60 ms, concluido 848 ms
+[comandos] latencia 800 ms, mapa parado, execucao 2: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 31.40 ms, em andamento 15.30 ms, concluido 842 ms
+[comandos] latencia 800 ms, mapa parado, execucao 3: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.30 ms, em andamento 14.20 ms, concluido 846 ms
+[comandos] latencia 800 ms, mapa parado, execucao 4: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.30 ms, em andamento 14.10 ms, concluido 842 ms
+[comandos] latencia 800 ms, mapa parado, execucao 5: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 35.30 ms, em andamento 16.40 ms, concluido 848 ms
+[comandos] latencia 800 ms, mapa em movimento, aquecimento 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 41.00 ms, em andamento 21.80 ms, concluido 859 ms
+[comandos] latencia 800 ms, mapa em movimento, execucao 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.70 ms, em andamento 16.30 ms, concluido 870 ms
+[comandos] latencia 800 ms, mapa em movimento, execucao 2: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 41.90 ms, em andamento 24.90 ms, concluido 854 ms
+[comandos] latencia 800 ms, mapa em movimento, execucao 3: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 42.80 ms, em andamento 25.10 ms, concluido 853 ms
+[comandos] latencia 800 ms, mapa em movimento, execucao 4: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 31.40 ms, em andamento 15.70 ms, concluido 841 ms
+[comandos] latencia 800 ms, mapa em movimento, execucao 5: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 46.30 ms, em andamento 23.10 ms, concluido 857 ms
+[comandos] latencia 3000 ms, mapa parado, aquecimento 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 41.80 ms, em andamento 19.30 ms, concluido 3053 ms
+[comandos] latencia 3000 ms, mapa parado, execucao 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 41.40 ms, em andamento 17.60 ms, concluido 3054 ms
+[comandos] latencia 3000 ms, mapa parado, execucao 2: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 42.00 ms, em andamento 23.70 ms, concluido 3057 ms
+[comandos] latencia 3000 ms, mapa parado, execucao 3: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 35.00 ms, em andamento 13.90 ms, concluido 3048 ms
+[comandos] latencia 3000 ms, mapa parado, execucao 4: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 34.30 ms, em andamento 14.60 ms, concluido 3043 ms
+[comandos] latencia 3000 ms, mapa parado, execucao 5: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 30.80 ms, em andamento 14.90 ms, concluido 3041 ms
+[comandos] latencia 3000 ms, mapa em movimento, aquecimento 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 32.80 ms, em andamento 18.20 ms, concluido 3045 ms
+[comandos] latencia 3000 ms, mapa em movimento, execucao 1: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 34.10 ms, em andamento 18.80 ms, concluido 3045 ms
+[comandos] latencia 3000 ms, mapa em movimento, execucao 2: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 43.10 ms, em andamento 27.00 ms, concluido 3053 ms
+[comandos] latencia 3000 ms, mapa em movimento, execucao 3: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 33.00 ms, em andamento 18.30 ms, concluido 3041 ms
+[comandos] latencia 3000 ms, mapa em movimento, execucao 4: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 38.50 ms, em andamento 17.40 ms, concluido 3048 ms
+[comandos] latencia 3000 ms, mapa em movimento, execucao 5: despachar toque->proxy — ms, em andamento — ms, concluido — ms · recolher toque->proxy 36.40 ms, em andamento 21.00 ms, concluido 3045 ms
+
+relatorios:
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-final\comandos\cenario-comandos.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-final\comandos\cenario-comandos.md

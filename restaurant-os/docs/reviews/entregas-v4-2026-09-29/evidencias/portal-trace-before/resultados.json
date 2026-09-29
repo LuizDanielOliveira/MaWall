@@ -1,0 +1,117 @@
+{
+  "startedAt": "2026-09-29T10:09:09.931Z",
+  "environment": {
+    "capturedAt": "2026-09-29T10:09:10.077Z",
+    "gitSha": "2dd625e229a45c5e386bb45917c6cc474c16c5ed",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "artifactHashes": {
+    "courier.html": "17f118f7fcfe9aac2273394f404266084baaf57da9c3c851bb0c291ccd10d642",
+    "assets/courier-DPP4OYvN.js": "d60fdac71616b458e259008aeaebc5feaa645e1f15a57ac5b5d954dc11d1e4f8",
+    "assets/courier-CudYisS8.css": "6e35949e76529fdd9cad9eea124e6e62c5b37356cd9b98cc838df5c31bef1b8d"
+  },
+  "distPinned": true,
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "apiPrefix": "/api/public/v1",
+  "mode": "v4-one-intent",
+  "tracingEnabled": true,
+  "artifactBuild": {
+    "commit": null,
+    "builtAt": "2026-09-29T10:06:38.204Z"
+  },
+  "fixtureSha256": "d007bd0fae778b3a69da5c8fabf380bde82cffd22515e3d9b2624bc28d69c6b2",
+  "browser": "Chrome/154.0.8037.58",
+  "artifactHtmlSha256": "17f118f7fcfe9aac2273394f404266084baaf57da9c3c851bb0c291ccd10d642",
+  "runs": 1,
+  "latencies": [
+    0
+  ],
+  "soakMinutes": 0,
+  "historySize": 0,
+  "lifecycleMinutes": 0,
+  "results": [
+    {
+      "latency": 0,
+      "run": 1,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 147.5999999642372,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 22,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 308.60000002384186,
+              "duration": 24,
+              "interactionId": 4326
+            },
+            {
+              "name": "pointerup",
+              "start": 329.19999998807907,
+              "duration": 32,
+              "interactionId": 4326
+            },
+            {
+              "name": "click",
+              "start": 329.19999998807907,
+              "duration": 32,
+              "interactionId": 4326
+            }
+          ],
+          "presentationInteractionMs": 32
+        }
+      ],
+      "domFeedbackMs": 22,
+      "presentationInteractionMs": 32,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 308.60000002384186,
+          "duration": 24,
+          "interactionId": 4326
+        },
+        {
+          "name": "pointerup",
+          "start": 329.19999998807907,
+          "duration": 32,
+          "interactionId": 4326
+        },
+        {
+          "name": "click",
+          "start": 329.19999998807907,
+          "duration": 32,
+          "interactionId": 4326
+        }
+      ],
+      "eventTimingSupported": true
+    }
+  ],
+  "samples": [],
+  "history": null,
+  "lifecycle": null,
+  "counts": {
+    "reads": 1,
+    "code": 1,
+    "delivery": 1,
+    "other": 0
+  },
+  "limits": [
+    "Synthetic same-origin API; no real server effects, device, GPU, Mapbox or external navigation.",
+    "DOM feedback is not paint. Presentation-inclusive Event Timing is reported only when emitted (16ms threshold).",
+    "Command completionMs spans the first human submit to observing the next task, including runner polling. humanGestures separates legacy verification/delivery; aggregate presentationInteractionMs is the maximum emitted duration per intent, not a sum or duplicate event sample.",
+    "Soak covers task/history/settings cycles and periodic snapshot refresh, not physical GPS or all external lifecycle scenarios."
+  ]
+}

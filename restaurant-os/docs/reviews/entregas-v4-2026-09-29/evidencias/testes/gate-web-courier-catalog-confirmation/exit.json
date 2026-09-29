@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 41844,
+  "startedAt": "2026-09-29T15:27:32.805Z",
+  "command": "node .tmp/run-gate-web-artifact-final.mjs --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-courier-catalog-confirmation",
+  "status": "finished",
+  "runnerPid": 32624,
+  "lastHeartbeat": "2026-09-29T15:31:13.288Z",
+  "exitCode": 0,
+  "signal": null,
+  "finishedAt": "2026-09-29T15:31:14.600Z"
+}

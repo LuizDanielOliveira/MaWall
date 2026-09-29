@@ -1,0 +1,4042 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "comandos",
+  "startedAt": "2026-09-29T17:57:33.922Z",
+  "finishedAt": "2026-09-29T17:57:56.651Z",
+  "settings": {
+    "runs": 1,
+    "warmup": 0,
+    "seed": 7,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "soakProfile": "operacao",
+    "heapEvery": 5,
+    "heapDumpDir": null,
+    "idleMs": 10000,
+    "latencies": [
+      0
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "gpu": "hardware",
+    "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-v4-3935f6a9-dist",
+    "trace": null,
+    "commandQuality": null,
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-29T17:57:30.486Z",
+    "gitSha": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384,
+    "gpu": {
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 8711,
+          "subSysId": 664342653,
+          "revision": 161,
+          "vendorString": "",
+          "deviceString": "NVIDIA GeForce RTX 3070 Ti",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "32.0.16.1692"
+        },
+        {
+          "vendorId": 5140,
+          "deviceId": 140,
+          "subSysId": 0,
+          "revision": 0,
+          "vendorString": "",
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVendor": "",
+          "driverVersion": "10.0.26100.9278"
+        }
+      ],
+      "auxiliary": {
+        "amdSwitchable": false,
+        "bgra8OverlaySupport": "SCALING",
+        "canSupportThreadedTextureMailbox": false,
+        "directComposition": true,
+        "directMLFeatureLevel": "Not supported",
+        "directRenderingVersion": "",
+        "displayType": "ANGLE_D3D11",
+        "dx12FeatureLevel": "Not supported",
+        "glExtensions": "GL_AMD_performance_monitor GL_ANGLE_base_vertex_base_instance_shader_builtin GL_ANGLE_blob_cache GL_ANGLE_client_arrays GL_ANGLE_clip_cull_distance GL_ANGLE_copy_texture_3d GL_ANGLE_depth_texture GL_ANGLE_framebuffer_blit GL_ANGLE_framebuffer_multisample GL_ANGLE_get_serialized_context_string GL_ANGLE_get_tex_level_parameter GL_ANGLE_instanced_arrays GL_ANGLE_memory_size GL_ANGLE_multiview_multisample GL_ANGLE_pack_reverse_row_order GL_ANGLE_polygon_mode GL_ANGLE_program_binary_readiness_query GL_ANGLE_program_cache_control GL_ANGLE_provoking_vertex GL_ANGLE_renderability_validation GL_ANGLE_request_extension GL_ANGLE_robust_client_memory GL_ANGLE_shader_pixel_local_storage GL_ANGLE_shader_pixel_local_storage_coherent GL_ANGLE_stencil_texturing GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ANGLE_texture_multisample GL_ANGLE_texture_usage GL_ANGLE_translated_shader_source GL_APPLE_clip_distance GL_ARM_rgba8 GL_CHROMIUM_bind_generates_resource GL_CHROMIUM_bind_uniform_location GL_CHROMIUM_copy_compressed_texture GL_CHROMIUM_copy_texture GL_CHROMIUM_lose_context GL_EXT_EGL_image_external_wrap_modes GL_EXT_base_instance GL_EXT_blend_func_extended GL_EXT_blend_minmax GL_EXT_clip_control GL_EXT_clip_cull_distance GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_conservative_depth GL_EXT_debug_label GL_EXT_debug_marker GL_EXT_depth_clamp GL_EXT_discard_framebuffer GL_EXT_disjoint_timer_query GL_EXT_draw_buffers GL_EXT_draw_buffers_indexed GL_EXT_draw_elements_base_vertex GL_EXT_float_blend GL_EXT_frag_depth GL_EXT_instanced_arrays GL_EXT_map_buffer_range GL_EXT_occlusion_query_boolean GL_EXT_polygon_offset_clamp GL_EXT_read_format_bgra GL_EXT_render_snorm GL_EXT_robustness GL_EXT_sRGB GL_EXT_shader_texture_lod GL_EXT_texture_border_clamp GL_EXT_texture_compression_bptc GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_compression_s3tc_srgb GL_EXT_texture_filter_anisotropic GL_EXT_texture_format_BGRA8888 GL_EXT_texture_mirror_clamp_to_edge GL_EXT_texture_norm16 GL_EXT_texture_rg GL_EXT_texture_storage GL_EXT_texture_type_2_10_10_10_REV GL_EXT_unpack_subimage GL_KHR_debug GL_KHR_parallel_shader_compile GL_KHR_robustness GL_NV_EGL_stream_consumer_external GL_NV_fence GL_NV_framebuffer_blit GL_NV_pack_subimage GL_NV_pixel_buffer_object GL_NV_shader_noperspective_interpolation GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_EGL_image_external_essl3 GL_OES_depth24 GL_OES_depth32 GL_OES_draw_buffers_indexed GL_OES_draw_elements_base_vertex GL_OES_element_index_uint GL_OES_fbo_render_mipmap GL_OES_get_program_binary GL_OES_mapbuffer GL_OES_packed_depth_stencil GL_OES_required_internalformat GL_OES_rgb8_rgba8 GL_OES_sample_variables GL_OES_shader_multisample_interpolation GL_OES_standard_derivatives GL_OES_surfaceless_context GL_OES_texture_border_clamp GL_OES_texture_float GL_OES_texture_float_linear GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_texture_npot GL_OES_texture_stencil8 GL_OES_texture_storage_multisample_2d_array GL_OES_vertex_array_object GL_OVR_multiview GL_OVR_multiview2 ",
+        "glImplementationParts": "(gl=egl-angle,angle=d3d11)",
+        "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002207) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692)",
+        "glResetNotificationStrategy": 33362,
+        "glVendor": "Google Inc. (NVIDIA)",
+        "glVersion": "OpenGL ES 3.0 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "glWsExtensions": "EGL_EXT_create_context_robustness EGL_ANGLE_d3d_share_handle_client_buffer EGL_ANGLE_d3d_texture_client_buffer EGL_ANGLE_surface_d3d_texture_2d_share_handle EGL_ANGLE_query_surface_pointer EGL_ANGLE_window_fixed_size EGL_ANGLE_keyed_mutex EGL_ANGLE_surface_orientation EGL_ANGLE_direct_composition EGL_NV_post_sub_buffer EGL_KHR_create_context EGL_KHR_image EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_gl_renderbuffer_image EGL_KHR_get_all_proc_addresses EGL_KHR_stream EGL_KHR_stream_consumer_gltexture EGL_NV_stream_consumer_gltexture_yuv EGL_ANGLE_stream_producer_d3d_texture EGL_ANGLE_create_context_webgl_compatibility EGL_CHROMIUM_create_context_bind_generates_resource EGL_CHROMIUM_sync_control EGL_EXT_pixel_format_float EGL_KHR_surfaceless_context EGL_ANGLE_display_texture_share_group EGL_ANGLE_display_semaphore_share_group EGL_ANGLE_create_context_client_arrays EGL_ANGLE_program_cache_control EGL_ANGLE_robust_resource_initialization EGL_ANGLE_create_context_extensions_enabled EGL_ANDROID_blob_cache EGL_ANDROID_recordable EGL_ANGLE_image_d3d11_texture EGL_ANGLE_create_context_backwards_compatible EGL_KHR_no_config_context EGL_KHR_create_context_no_error EGL_KHR_reusable_sync EGL_ANGLE_memory_usage_report ",
+        "glWsVendor": "Google Inc. (NVIDIA)",
+        "glWsVersion": "1.5 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "inProcessGpu": false,
+        "initializationTime": 0.58898,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "maxMsaaSamples": "8",
+        "nv12OverlaySupport": "SCALING",
+        "optimus": false,
+        "p010OverlaySupport": "SCALING",
+        "passthroughCmdDecoder": true,
+        "pixelShaderVersion": "5.0",
+        "processCrashCount": 0,
+        "rgb10a2OverlaySupport": "SCALING",
+        "sandboxed": false,
+        "skiaBackendType": "GaneshGL",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsOverlays": true,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "vertexShaderVersion": "5.0",
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported",
+        "yuy2OverlaySupport": "SCALING"
+      },
+      "features": {
+        "2d_canvas": "enabled",
+        "direct_rendering_display_compositor": "disabled_off_ok",
+        "gpu_compositing": "enabled",
+        "multiple_raster_threads": "enabled_on",
+        "opengl": "enabled_on",
+        "rasterization": "enabled",
+        "raw_draw": "disabled_off_ok",
+        "skia_graphite": "disabled_off",
+        "trees_in_viz": "disabled_off",
+        "video_decode": "enabled",
+        "video_encode": "enabled",
+        "webgl": "enabled",
+        "webgpu": "enabled",
+        "webnn": "disabled_off"
+      },
+      "workarounds": [
+        "disable_d3d11_vp9_ksvc_decoding",
+        "enable_webgl_timer_query_extensions",
+        "exit_on_context_lost",
+        "unpack_overlapping_rows_separately_unpack_buffer",
+        "disabled_extension_GL_KHR_blend_equation_advanced",
+        "disabled_extension_GL_KHR_blend_equation_advanced_coherent"
+      ]
+    },
+    "chromium": "Chrome/154.0.8037.58",
+    "chromiumExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "distMtime": "2026-09-29T17:38:09.267Z"
+  },
+  "result": {
+    "profile": "pico",
+    "targets": {
+      "dispatch": {
+        "id": "dlv-000039",
+        "code": "FX-000039",
+        "courierId": "courier-011",
+        "routeIndex": 0
+      },
+      "collect": {
+        "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+        "code": "FX-000231",
+        "summaryVersion": "21ebbfca3b4a99b4",
+        "expectedCashCents": 0,
+        "version": 0,
+        "stopIds": [
+          "dlv-000231",
+          "dlv-000232",
+          "dlv-000233",
+          "dlv-000234"
+        ]
+      },
+      "fullFixture": {
+        "deliveries": 250,
+        "runs": 73,
+        "deliveryIds": [
+          "dlv-000001",
+          "dlv-000002",
+          "dlv-000003",
+          "dlv-000004",
+          "dlv-000005",
+          "dlv-000006",
+          "dlv-000007",
+          "dlv-000008",
+          "dlv-000009",
+          "dlv-000010",
+          "dlv-000011",
+          "dlv-000012",
+          "dlv-000013",
+          "dlv-000014",
+          "dlv-000015",
+          "dlv-000016",
+          "dlv-000017",
+          "dlv-000018",
+          "dlv-000019",
+          "dlv-000020",
+          "dlv-000021",
+          "dlv-000022",
+          "dlv-000023",
+          "dlv-000024",
+          "dlv-000025",
+          "dlv-000026",
+          "dlv-000027",
+          "dlv-000028",
+          "dlv-000029",
+          "dlv-000030",
+          "dlv-000031",
+          "dlv-000032",
+          "dlv-000033",
+          "dlv-000034",
+          "dlv-000035",
+          "dlv-000036",
+          "dlv-000037",
+          "dlv-000038",
+          "dlv-000039",
+          "dlv-000040",
+          "dlv-000041",
+          "dlv-000042",
+          "dlv-000043",
+          "dlv-000044",
+          "dlv-000045",
+          "dlv-000046",
+          "dlv-000047",
+          "dlv-000048",
+          "dlv-000049",
+          "dlv-000050",
+          "dlv-000051",
+          "dlv-000052",
+          "dlv-000053",
+          "dlv-000054",
+          "dlv-000055",
+          "dlv-000056",
+          "dlv-000057",
+          "dlv-000058",
+          "dlv-000059",
+          "dlv-000060",
+          "dlv-000061",
+          "dlv-000062",
+          "dlv-000063",
+          "dlv-000064",
+          "dlv-000065",
+          "dlv-000066",
+          "dlv-000067",
+          "dlv-000068",
+          "dlv-000069",
+          "dlv-000070",
+          "dlv-000071",
+          "dlv-000072",
+          "dlv-000073",
+          "dlv-000074",
+          "dlv-000075",
+          "dlv-000076",
+          "dlv-000077",
+          "dlv-000078",
+          "dlv-000079",
+          "dlv-000080",
+          "dlv-000081",
+          "dlv-000082",
+          "dlv-000083",
+          "dlv-000084",
+          "dlv-000085",
+          "dlv-000086",
+          "dlv-000087",
+          "dlv-000088",
+          "dlv-000089",
+          "dlv-000090",
+          "dlv-000091",
+          "dlv-000092",
+          "dlv-000093",
+          "dlv-000094",
+          "dlv-000095",
+          "dlv-000096",
+          "dlv-000097",
+          "dlv-000098",
+          "dlv-000099",
+          "dlv-000100",
+          "dlv-000101",
+          "dlv-000102",
+          "dlv-000103",
+          "dlv-000104",
+          "dlv-000105",
+          "dlv-000106",
+          "dlv-000107",
+          "dlv-000108",
+          "dlv-000109",
+          "dlv-000110",
+          "dlv-000111",
+          "dlv-000112",
+          "dlv-000113",
+          "dlv-000114",
+          "dlv-000115",
+          "dlv-000116",
+          "dlv-000117",
+          "dlv-000118",
+          "dlv-000119",
+          "dlv-000120",
+          "dlv-000121",
+          "dlv-000122",
+          "dlv-000123",
+          "dlv-000124",
+          "dlv-000125",
+          "dlv-000126",
+          "dlv-000127",
+          "dlv-000128",
+          "dlv-000129",
+          "dlv-000130",
+          "dlv-000131",
+          "dlv-000132",
+          "dlv-000133",
+          "dlv-000134",
+          "dlv-000135",
+          "dlv-000136",
+          "dlv-000137",
+          "dlv-000138",
+          "dlv-000139",
+          "dlv-000140",
+          "dlv-000141",
+          "dlv-000142",
+          "dlv-000143",
+          "dlv-000144",
+          "dlv-000145",
+          "dlv-000146",
+          "dlv-000147",
+          "dlv-000148",
+          "dlv-000149",
+          "dlv-000150",
+          "dlv-000151",
+          "dlv-000152",
+          "dlv-000153",
+          "dlv-000154",
+          "dlv-000155",
+          "dlv-000156",
+          "dlv-000157",
+          "dlv-000158",
+          "dlv-000159",
+          "dlv-000160",
+          "dlv-000161",
+          "dlv-000162",
+          "dlv-000163",
+          "dlv-000164",
+          "dlv-000165",
+          "dlv-000166",
+          "dlv-000167",
+          "dlv-000168",
+          "dlv-000169",
+          "dlv-000170",
+          "dlv-000171",
+          "dlv-000172",
+          "dlv-000173",
+          "dlv-000174",
+          "dlv-000175",
+          "dlv-000176",
+          "dlv-000177",
+          "dlv-000178",
+          "dlv-000179",
+          "dlv-000180",
+          "dlv-000181",
+          "dlv-000182",
+          "dlv-000183",
+          "dlv-000184",
+          "dlv-000185",
+          "dlv-000186",
+          "dlv-000187",
+          "dlv-000188",
+          "dlv-000189",
+          "dlv-000190",
+          "dlv-000191",
+          "dlv-000192",
+          "dlv-000193",
+          "dlv-000194",
+          "dlv-000195",
+          "dlv-000196",
+          "dlv-000197",
+          "dlv-000198",
+          "dlv-000199",
+          "dlv-000200",
+          "dlv-000201",
+          "dlv-000202",
+          "dlv-000203",
+          "dlv-000204",
+          "dlv-000205",
+          "dlv-000206",
+          "dlv-000207",
+          "dlv-000208",
+          "dlv-000209",
+          "dlv-000210",
+          "dlv-000211",
+          "dlv-000212",
+          "dlv-000213",
+          "dlv-000214",
+          "dlv-000215",
+          "dlv-000216",
+          "dlv-000217",
+          "dlv-000218",
+          "dlv-000219",
+          "dlv-000220",
+          "dlv-000221",
+          "dlv-000222",
+          "dlv-000223",
+          "dlv-000224",
+          "dlv-000225",
+          "dlv-000226",
+          "dlv-000227",
+          "dlv-000228",
+          "dlv-000229",
+          "dlv-000230",
+          "dlv-000231",
+          "dlv-000232",
+          "dlv-000233",
+          "dlv-000234",
+          "dlv-000235",
+          "dlv-000236",
+          "dlv-000237",
+          "dlv-000238",
+          "dlv-000239",
+          "dlv-000240",
+          "dlv-000241",
+          "dlv-000242",
+          "dlv-000243",
+          "dlv-000244",
+          "dlv-000245",
+          "dlv-000246",
+          "dlv-000247",
+          "dlv-000248",
+          "dlv-000249",
+          "dlv-000250"
+        ],
+        "runIds": [
+          "legacy:courier-005@2026-09-29T16:30:12.000Z",
+          "legacy:courier-005@2026-09-29T17:33:59.000Z",
+          "legacy:courier-010@2026-09-29T16:09:10.000Z",
+          "legacy:courier-010@2026-09-29T17:49:16.000Z",
+          "legacy:courier-015@2026-09-29T17:44:10.000Z",
+          "legacy:courier-020@2026-09-29T16:51:37.000Z",
+          "legacy:courier-025@2026-09-29T17:12:51.000Z",
+          "legacy:courier-030@2026-09-29T17:41:18.000Z",
+          "legacy:courier-035@2026-09-29T17:33:05.000Z",
+          "legacy:courier-040@2026-09-29T17:14:08.000Z",
+          "legacy:courier-045@2026-09-29T17:33:37.000Z",
+          "legacy:courier-050@2026-09-29T17:47:08.000Z",
+          "legacy:courier-055@2026-09-29T16:55:08.000Z",
+          "legacy:courier-060@2026-09-29T17:35:54.000Z",
+          "run-00001",
+          "run-00002",
+          "run-00003",
+          "run-00004",
+          "run-00006",
+          "run-00007",
+          "run-00008",
+          "run-00009",
+          "run-00011",
+          "run-00012",
+          "run-00013",
+          "run-00014",
+          "run-00016",
+          "run-00017",
+          "run-00018",
+          "run-00019",
+          "run-00021",
+          "run-00022",
+          "run-00023",
+          "run-00024",
+          "run-00026",
+          "run-00027",
+          "run-00028",
+          "run-00029",
+          "run-00031",
+          "run-00032",
+          "run-00033",
+          "run-00034",
+          "run-00036",
+          "run-00037",
+          "run-00038",
+          "run-00039",
+          "run-00041",
+          "run-00042",
+          "run-00043",
+          "run-00044",
+          "run-00046",
+          "run-00047",
+          "run-00048",
+          "run-00049",
+          "run-00051",
+          "run-00052",
+          "run-00053",
+          "run-00054",
+          "run-00056",
+          "run-00057",
+          "run-00058",
+          "run-00059",
+          "run-00061",
+          "run-00062",
+          "run-00063",
+          "run-00064",
+          "run-00066",
+          "run-00067",
+          "run-00068",
+          "run-00069",
+          "run-00071",
+          "run-00072",
+          "run-00073"
+        ]
+      },
+      "policy": "First ID-sorted ASSIGNED delivery with courier; first ID-sorted AT_STORE run with no blockers/unknown money. Same IDs/search gestures on both builds. No per-build DOM selection and no fixture thinning."
+    },
+    "presentationSummary": {
+      "method": "Separate new instrumented canonical matrix on BOTH artifacts; 1 excluded warmup +5 retained per latency/motion cell; nearest-rank p95 (five => maximum). No sampling retries, null substitution, overhead discount or pooling across positions/cells. Legacy nearby EventTiming is diagnostic. Missing proof is unknown, not a functional failure or pass.",
+      "rawTraceFolder": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380",
+      "cells": [
+        {
+          "latencyMs": 0,
+          "moving": false,
+          "action": "dispatch-open",
+          "samples": 1,
+          "presented": 0,
+          "coverageComplete": false,
+          "feedbackPresentationP95Ms": null,
+          "feedbackPresentationMaxMs": null,
+          "interactionEndpointP95Ms": null,
+          "localBudget200MsPassed": null,
+          "feedbackDomP95Ms": null,
+          "terminalDomP95Ms": null,
+          "cameraReasonAtPointerdownCount": 0,
+          "motionLimit": "moving requires a trusted native wheel after trace startup, active camera reason and Leaflet zoom-animation class at the exact command pointerdown; identical algorithm before/after; no presumption from scenario name",
+          "missing": [
+            {
+              "run": 1,
+              "reason": "exact-gesture-presentation-not-proven"
+            }
+          ]
+        },
+        {
+          "latencyMs": 0,
+          "moving": false,
+          "action": "dispatch-confirm",
+          "samples": 1,
+          "presented": 1,
+          "coverageComplete": false,
+          "feedbackPresentationP95Ms": null,
+          "feedbackPresentationMaxMs": null,
+          "interactionEndpointP95Ms": null,
+          "localBudget200MsPassed": null,
+          "feedbackDomP95Ms": null,
+          "terminalDomP95Ms": null,
+          "cameraReasonAtPointerdownCount": 0,
+          "motionLimit": "moving requires a trusted native wheel after trace startup, active camera reason and Leaflet zoom-animation class at the exact command pointerdown; identical algorithm before/after; no presumption from scenario name",
+          "missing": []
+        },
+        {
+          "latencyMs": 0,
+          "moving": false,
+          "action": "collect",
+          "samples": 1,
+          "presented": 0,
+          "coverageComplete": false,
+          "feedbackPresentationP95Ms": null,
+          "feedbackPresentationMaxMs": null,
+          "interactionEndpointP95Ms": null,
+          "localBudget200MsPassed": null,
+          "feedbackDomP95Ms": null,
+          "terminalDomP95Ms": null,
+          "cameraReasonAtPointerdownCount": 0,
+          "motionLimit": "moving requires a trusted native wheel after trace startup, active camera reason and Leaflet zoom-animation class at the exact command pointerdown; identical algorithm before/after; no presumption from scenario name",
+          "missing": [
+            {
+              "run": 1,
+              "reason": "exact-gesture-presentation-not-proven"
+            }
+          ]
+        },
+        {
+          "latencyMs": 0,
+          "moving": true,
+          "action": "dispatch-open",
+          "samples": 1,
+          "presented": 0,
+          "coverageComplete": false,
+          "feedbackPresentationP95Ms": null,
+          "feedbackPresentationMaxMs": null,
+          "interactionEndpointP95Ms": null,
+          "localBudget200MsPassed": null,
+          "feedbackDomP95Ms": null,
+          "terminalDomP95Ms": null,
+          "cameraReasonAtPointerdownCount": 1,
+          "motionLimit": "moving requires a trusted native wheel after trace startup, active camera reason and Leaflet zoom-animation class at the exact command pointerdown; identical algorithm before/after; no presumption from scenario name",
+          "missing": [
+            {
+              "run": 1,
+              "reason": "no-visible-new-feedback-before-exact-presentation"
+            }
+          ]
+        },
+        {
+          "latencyMs": 0,
+          "moving": true,
+          "action": "dispatch-confirm",
+          "samples": 1,
+          "presented": 1,
+          "coverageComplete": false,
+          "feedbackPresentationP95Ms": null,
+          "feedbackPresentationMaxMs": null,
+          "interactionEndpointP95Ms": null,
+          "localBudget200MsPassed": null,
+          "feedbackDomP95Ms": null,
+          "terminalDomP95Ms": null,
+          "cameraReasonAtPointerdownCount": 1,
+          "motionLimit": "moving requires a trusted native wheel after trace startup, active camera reason and Leaflet zoom-animation class at the exact command pointerdown; identical algorithm before/after; no presumption from scenario name",
+          "missing": []
+        },
+        {
+          "latencyMs": 0,
+          "moving": true,
+          "action": "collect",
+          "samples": 1,
+          "presented": 0,
+          "coverageComplete": false,
+          "feedbackPresentationP95Ms": null,
+          "feedbackPresentationMaxMs": null,
+          "interactionEndpointP95Ms": null,
+          "localBudget200MsPassed": null,
+          "feedbackDomP95Ms": null,
+          "terminalDomP95Ms": null,
+          "cameraReasonAtPointerdownCount": 1,
+          "motionLimit": "moving requires a trusted native wheel after trace startup, active camera reason and Leaflet zoom-animation class at the exact command pointerdown; identical algorithm before/after; no presumption from scenario name",
+          "missing": [
+            {
+              "run": 1,
+              "reason": "exact-gesture-presentation-not-proven"
+            }
+          ]
+        }
+      ]
+    },
+    "quality": "auto",
+    "snapshot": {
+      "deliveries": 250,
+      "couriers": 60,
+      "runs": 73,
+      "legacyRuns": 14,
+      "byStatus": {
+        "DELIVERED": 144,
+        "DISPATCHED": 48,
+        "PENDING": 38,
+        "ASSIGNED": 20
+      },
+      "byPhase": {
+        "AT_STORE": 33,
+        "RETURNING": 15,
+        "ON_ROUTE": 25
+      },
+      "onRoad": 192,
+      "returned": 0,
+      "unsettledDelivered": 77,
+      "freshPositions": 30,
+      "vertices": 65948,
+      "bytes": 2053917
+    },
+    "latencies": [
+      0
+    ],
+    "cells": [
+      {
+        "latencyMs": 0,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000039",
+              "preparation": {
+                "target": {
+                  "id": "dlv-000039",
+                  "code": "FX-000039",
+                  "courierId": "courier-011",
+                  "routeIndex": 0
+                },
+                "selector": ".rd-panel .rd-dock-scroll .rd-row[data-delivery-id=\"dlv-000039\"] .rd-btn-act:not([aria-expanded])",
+                "targetState": {
+                  "query": "FX-000039",
+                  "enabled": true,
+                  "deliveryId": "dlv-000039",
+                  "runId": null
+                },
+                "mapBefore": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "mapAfter": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "preparationExcluded": true,
+                "script": "select tab; focus search; Ctrl+A/Backspace; type full FX code with native keys; await exact enabled ID; retain full map"
+              },
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 2.999999988079253,
+                  "afterPaintMs": 31.80000001192093,
+                  "eventTiming": {
+                    "name": "pointerout",
+                    "startTime": 4647.5,
+                    "duration": 48,
+                    "inputDelay": 1.199999988079071,
+                    "processing": 0.30000001192092896,
+                    "interactionId": 0,
+                    "target": "button.rd-btn.rd-btn-act"
+                  },
+                  "legacyEventTimingDiagnosticOnly": true,
+                  "presentation": {
+                    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380\\gesture-1.json",
+                    "sha256": "0780477076d8c42d2faba94609ea7c2141c94935b430415e9508c30650e97a00",
+                    "bytes": 4097646,
+                    "categories": [
+                      "devtools.timeline",
+                      "blink.user_timing",
+                      "latency",
+                      "input",
+                      "latencyInfo",
+                      "cc",
+                      "viz",
+                      "disabled-by-default-devtools.timeline.frame"
+                    ],
+                    "frameId": "6E84BA95DE2891E89A4E03F20766950F",
+                    "candidateInteractionIds": [
+                      9586
+                    ],
+                    "correlation": "paired-event-timing",
+                    "paired": [
+                      {
+                        "type": "pointerdown",
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1043,
+                        "interactionId": 9586,
+                        "stamp": 4585.281,
+                        "traceId": "0x22",
+                        "tracePid": 45440,
+                        "traceTid": 13836,
+                        "startUs": 333425706762,
+                        "endUs": 333425737545,
+                        "exactReportedDurationMs": 30.783,
+                        "pairedDurationMs": 30.783,
+                        "inputDelayMs": 1.042000000000371,
+                        "processingMs": 1.8689999999996871,
+                        "commitFinishTime": 4585.957
+                      },
+                      {
+                        "type": "pointerup",
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1043,
+                        "interactionId": 9586,
+                        "stamp": 4596.399,
+                        "traceId": "0x2a",
+                        "tracePid": 45440,
+                        "traceTid": 13836,
+                        "startUs": 333425717880,
+                        "endUs": 333425748642,
+                        "exactReportedDurationMs": 30.762,
+                        "pairedDurationMs": 30.762,
+                        "inputDelayMs": 6.8159999999998035,
+                        "processingMs": 0.4250000000001819,
+                        "commitFinishTime": 4616.688
+                      },
+                      {
+                        "type": "click",
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1043,
+                        "interactionId": 9586,
+                        "stamp": 4596.399,
+                        "traceId": "0x2c",
+                        "tracePid": 45440,
+                        "traceTid": 13836,
+                        "startUs": 333425717880,
+                        "endUs": 333425748642,
+                        "exactReportedDurationMs": 30.762,
+                        "pairedDurationMs": 30.762,
+                        "inputDelayMs": 7.326000000000022,
+                        "processingMs": 1.4989999999997963,
+                        "commitFinishTime": 4616.688
+                      }
+                    ],
+                    "latencyCandidateCounts": {
+                      "LatencyInfo.Flow": 38,
+                      "FirstEventCreation": 2,
+                      "EventCreation": 2,
+                      "EventLatency": 4,
+                      "EventsInAnimationFrame": 3,
+                      "EventProcessing": 10,
+                      "EventEndTime": 2,
+                      "EventPresentation": 2
+                    },
+                    "proofs": [
+                      {
+                        "type": "pointerdown",
+                        "interactionId": 9586,
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1043,
+                        "confirmed": false,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333425707804,
+                        "track": "45440:13836:{\"local\":\"0x20\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                      },
+                      {
+                        "type": "pointerup",
+                        "interactionId": 9586,
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1043,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333425724696,
+                        "track": "45440:13836:{\"local\":\"0x28\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "45440:13836:{\"local\":\"0x28\"}",
+                          "startUs": 333425724696,
+                          "endUs": 333425738169
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333425748642,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 30.762,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "click",
+                        "interactionId": 9586,
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1043,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333425725206,
+                        "track": "45440:13836:{\"local\":\"0x28\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "45440:13836:{\"local\":\"0x28\"}",
+                          "startUs": 333425724696,
+                          "endUs": 333425738169
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333425748642,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 30.762,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      }
+                    ],
+                    "presentationConfirmed": false,
+                    "presentationInteractionMs": null,
+                    "valueChangePresentation": null,
+                    "endpointDetails": [
+                      {
+                        "type": "pointerdown",
+                        "exactDurationMs": 30.783,
+                        "pairedDurationMs": 30.783,
+                        "processingMs": 1.8689999999996871,
+                        "fallbackReason": "None",
+                        "presented": false
+                      },
+                      {
+                        "type": "pointerup",
+                        "exactDurationMs": 30.762,
+                        "pairedDurationMs": 30.762,
+                        "processingMs": 0.4250000000001819,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "click",
+                        "exactDurationMs": 30.762,
+                        "pairedDurationMs": 30.762,
+                        "processingMs": 1.4989999999997963,
+                        "fallbackReason": "None",
+                        "presented": true
+                      }
+                    ],
+                    "maximumEventEndpointMs": 30.783,
+                    "gestureMeasurementComplete": false,
+                    "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                  },
+                  "nativeGesture": {
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 4585.300000011921,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 4596.399999976158,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 4596.399999976158,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      }
+                    ],
+                    "wheel": [],
+                    "moving": false
+                  },
+                  "motion": {
+                    "required": false
+                  }
+                },
+                "visual": {
+                  "observed": {
+                    "phase": "dispatch-open",
+                    "originalLabel": "E0Saiu",
+                    "moving": false,
+                    "armedAt": 4521.399999976158,
+                    "before": {
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 4585.300000011921,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 4596.399999976158,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 4596.399999976158,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      }
+                    ],
+                    "wheel": [],
+                    "firstFeedback": {
+                      "at": 4662.800000011921,
+                      "observation": {
+                        "node": 1,
+                        "kind": "visible-route-loading",
+                        "text": "Calculando ruas, distância e trânsito…",
+                        "rect": {
+                          "left": 115,
+                          "top": 222.328125,
+                          "width": 378,
+                          "height": 36.265625
+                        }
+                      }
+                    },
+                    "firstTerminal": {
+                      "at": 4673.899999976158,
+                      "observation": {
+                        "node": 3,
+                        "kind": "route-ready",
+                        "text": "Confirmar saída nesta rota",
+                        "rect": {
+                          "left": 209.84375,
+                          "top": 822.59375,
+                          "width": 281.15625,
+                          "height": 44
+                        }
+                      }
+                    },
+                    "timeline": [
+                      {
+                        "at": 4521.600000023842,
+                        "feedback": null,
+                        "terminal": null
+                      },
+                      {
+                        "at": 4662.800000011921,
+                        "feedback": {
+                          "node": 1,
+                          "kind": "visible-route-loading",
+                          "text": "Calculando ruas, distância e trânsito…",
+                          "rect": {
+                            "left": 115,
+                            "top": 222.328125,
+                            "width": 378,
+                            "height": 36.265625
+                          }
+                        },
+                        "terminal": null
+                      },
+                      {
+                        "at": 4673.899999976158,
+                        "feedback": {
+                          "node": 3,
+                          "kind": "route-ready",
+                          "text": "Confirmar saída nesta rota",
+                          "rect": {
+                            "left": 209.84375,
+                            "top": 822.59375,
+                            "width": 281.15625,
+                            "height": 44
+                          }
+                        },
+                        "terminal": {
+                          "node": 3,
+                          "kind": "route-ready",
+                          "text": "Confirmar saída nesta rota",
+                          "rect": {
+                            "left": 209.84375,
+                            "top": 822.59375,
+                            "width": 281.15625,
+                            "height": 44
+                          }
+                        }
+                      }
+                    ],
+                    "overflow": false,
+                    "preGestureStateViolation": false,
+                    "sampling": {
+                      "calls": 183,
+                      "totalMs": 190.49999982118607,
+                      "maxMs": 8.400000035762787,
+                      "method": "MutationObserver plus bounded rAF; all measured overhead retained; no discount"
+                    }
+                  },
+                  "feedbackDomMs": 77.5,
+                  "terminalDomMs": 88.59999996423721,
+                  "feedbackPresentation": {
+                    "confirmed": false,
+                    "reason": "exact-gesture-presentation-not-proven"
+                  },
+                  "limit": "Visible DOM observation is not paint by itself. Presentation requires same exact native gesture and no fallback; API fixture terminal remains local. Trace and sampler overhead is included."
+                },
+                "plannerVisibleMs": 60,
+                "routeReadyMs": 84.19999998807907
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 3.09999997615796,
+                  "afterPaintMs": 19.5,
+                  "eventTiming": {
+                    "name": "pointerleave",
+                    "startTime": 5973.699999988079,
+                    "duration": 40,
+                    "inputDelay": 1.199999988079071,
+                    "processing": 0,
+                    "interactionId": 0,
+                    "target": null
+                  },
+                  "legacyEventTimingDiagnosticOnly": true,
+                  "presentation": {
+                    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380\\gesture-2.json",
+                    "sha256": "01ed378a932f565c73be71f4b16b316e8fd4da4dffe5ec2f2779d9c67f0f0c10",
+                    "bytes": 3777526,
+                    "categories": [
+                      "devtools.timeline",
+                      "blink.user_timing",
+                      "latency",
+                      "input",
+                      "latencyInfo",
+                      "cc",
+                      "viz",
+                      "disabled-by-default-devtools.timeline.frame"
+                    ],
+                    "frameId": "6E84BA95DE2891E89A4E03F20766950F",
+                    "candidateInteractionIds": [
+                      9593
+                    ],
+                    "correlation": "paired-event-timing",
+                    "paired": [
+                      {
+                        "type": "pointerdown",
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1150,
+                        "interactionId": 9593,
+                        "stamp": 5918.607,
+                        "traceId": "0x1e",
+                        "tracePid": 45440,
+                        "traceTid": 13836,
+                        "startUs": 333427040088,
+                        "endUs": 333427059919,
+                        "exactReportedDurationMs": 19.831,
+                        "pairedDurationMs": 19.831,
+                        "inputDelayMs": 0.8479999999999563,
+                        "processingMs": 1.2160000000003492,
+                        "commitFinishTime": 5926.62
+                      },
+                      {
+                        "type": "pointerup",
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1150,
+                        "interactionId": 9593,
+                        "stamp": 5923.153,
+                        "traceId": "0x25",
+                        "tracePid": 45440,
+                        "traceTid": 13836,
+                        "startUs": 333427044634,
+                        "endUs": 333427076452,
+                        "exactReportedDurationMs": 31.818,
+                        "pairedDurationMs": 31.818,
+                        "inputDelayMs": 3.8659999999999854,
+                        "processingMs": 0.2359999999998763,
+                        "commitFinishTime": 5937.817
+                      },
+                      {
+                        "type": "click",
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1150,
+                        "interactionId": 9593,
+                        "stamp": 5923.153,
+                        "traceId": "0x27",
+                        "tracePid": 45440,
+                        "traceTid": 13836,
+                        "startUs": 333427044634,
+                        "endUs": 333427076452,
+                        "exactReportedDurationMs": 31.818,
+                        "pairedDurationMs": 31.818,
+                        "inputDelayMs": 4.1840000000001965,
+                        "processingMs": 4.677999999999884,
+                        "commitFinishTime": 5937.817
+                      }
+                    ],
+                    "latencyCandidateCounts": {
+                      "LatencyInfo.Flow": 38,
+                      "FirstEventCreation": 2,
+                      "EventCreation": 2,
+                      "EventLatency": 4,
+                      "EventsInAnimationFrame": 4,
+                      "EventProcessing": 10,
+                      "EventEndTime": 2,
+                      "EventPresentation": 2
+                    },
+                    "proofs": [
+                      {
+                        "type": "pointerdown",
+                        "interactionId": 9593,
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1150,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333427040936,
+                        "track": "45440:13836:{\"local\":\"0x1c\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "45440:13836:{\"local\":\"0x1c\"}",
+                          "startUs": 333427040936,
+                          "endUs": 333427048101
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333427059919,
+                        "overlapsNextFrameProcessing": true,
+                        "durationMs": 19.831,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "pointerup",
+                        "interactionId": 9593,
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1150,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333427048500,
+                        "track": "45440:13836:{\"local\":\"0x1c\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "45440:13836:{\"local\":\"0x1c\"}",
+                          "startUs": 333427048500,
+                          "endUs": 333427059298
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333427076452,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 31.818,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "click",
+                        "interactionId": 9593,
+                        "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                        "nodeId": 1150,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333427048818,
+                        "track": "45440:13836:{\"local\":\"0x1c\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "45440:13836:{\"local\":\"0x1c\"}",
+                          "startUs": 333427048500,
+                          "endUs": 333427059298
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333427076452,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 31.818,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      }
+                    ],
+                    "presentationConfirmed": true,
+                    "presentationInteractionMs": 31.818,
+                    "valueChangePresentation": null,
+                    "endpointDetails": [
+                      {
+                        "type": "pointerdown",
+                        "exactDurationMs": 19.831,
+                        "pairedDurationMs": 19.831,
+                        "processingMs": 1.2160000000003492,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "pointerup",
+                        "exactDurationMs": 31.818,
+                        "pairedDurationMs": 31.818,
+                        "processingMs": 0.2359999999998763,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "click",
+                        "exactDurationMs": 31.818,
+                        "pairedDurationMs": 31.818,
+                        "processingMs": 4.677999999999884,
+                        "fallbackReason": "None",
+                        "presented": true
+                      }
+                    ],
+                    "maximumEventEndpointMs": 31.818,
+                    "gestureMeasurementComplete": true,
+                    "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                  },
+                  "nativeGesture": {
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 5918.600000023842,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 5923.199999988079,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 5923.199999988079,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      }
+                    ],
+                    "wheel": [],
+                    "moving": false
+                  },
+                  "motion": {
+                    "required": false
+                  }
+                },
+                "visual": {
+                  "observed": {
+                    "phase": "dispatch-confirm",
+                    "originalLabel": "Confirmar saída nesta rota",
+                    "moving": false,
+                    "armedAt": 5902.300000011921,
+                    "before": {
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 5918.600000023842,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 5923.199999988079,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 5923.199999988079,
+                        "trusted": true,
+                        "mapBusy": "routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                      }
+                    ],
+                    "wheel": [],
+                    "firstFeedback": {
+                      "at": 5931.899999976158,
+                      "observation": {
+                        "node": 1,
+                        "kind": "visible-dispatching",
+                        "text": "Despachando…",
+                        "rect": {
+                          "left": 209.84375,
+                          "top": 822.59375,
+                          "width": 281.15625,
+                          "height": 44
+                        }
+                      }
+                    },
+                    "firstTerminal": {
+                      "at": 5973.399999976158,
+                      "observation": {
+                        "node": 2,
+                        "kind": "planner-closed-after-exact-response",
+                        "text": "FX-000039Entregador 011Cliente 0039Bairro Sintetico 16 · 7,6 kmhá 24 minR$ 97,88E0Saiu",
+                        "rect": {
+                          "left": 113,
+                          "top": 615.7036743164062,
+                          "width": 372,
+                          "height": 174.07818603515625
+                        }
+                      }
+                    },
+                    "timeline": [
+                      {
+                        "at": 5902.399999976158,
+                        "feedback": null,
+                        "terminal": null
+                      },
+                      {
+                        "at": 5931.899999976158,
+                        "feedback": {
+                          "node": 1,
+                          "kind": "visible-dispatching",
+                          "text": "Despachando…",
+                          "rect": {
+                            "left": 209.84375,
+                            "top": 822.59375,
+                            "width": 281.15625,
+                            "height": 44
+                          }
+                        },
+                        "terminal": null
+                      },
+                      {
+                        "at": 5973.399999976158,
+                        "feedback": {
+                          "node": 2,
+                          "kind": "planner-closed-after-exact-response",
+                          "text": "FX-000039Entregador 011Cliente 0039Bairro Sintetico 16 · 7,6 kmhá 24 minR$ 97,88E0Saiu",
+                          "rect": {
+                            "left": 113,
+                            "top": 615.7036743164062,
+                            "width": 372,
+                            "height": 174.07818603515625
+                          }
+                        },
+                        "terminal": {
+                          "node": 2,
+                          "kind": "planner-closed-after-exact-response",
+                          "text": "FX-000039Entregador 011Cliente 0039Bairro Sintetico 16 · 7,6 kmhá 24 minR$ 97,88E0Saiu",
+                          "rect": {
+                            "left": 113,
+                            "top": 615.7036743164062,
+                            "width": 372,
+                            "height": 174.07818603515625
+                          }
+                        }
+                      }
+                    ],
+                    "overflow": false,
+                    "preGestureStateViolation": false,
+                    "sampling": {
+                      "calls": 140,
+                      "totalMs": 92.30000001192093,
+                      "maxMs": 2.899999976158142,
+                      "method": "MutationObserver plus bounded rAF; all measured overhead retained; no discount"
+                    }
+                  },
+                  "feedbackDomMs": 13.299999952316284,
+                  "terminalDomMs": 54.799999952316284,
+                  "feedbackPresentation": {
+                    "confirmed": true,
+                    "kind": "visible-dispatching",
+                    "observation": {
+                      "node": 1,
+                      "kind": "visible-dispatching",
+                      "text": "Despachando…",
+                      "rect": {
+                        "left": 209.84375,
+                        "top": 822.59375,
+                        "width": 281.15625,
+                        "height": 44
+                      }
+                    },
+                    "observedAt": 5931.899999976158,
+                    "observedUs": 333427053381,
+                    "originUs": 333421121481,
+                    "presentationUs": 333427076452,
+                    "pagePresentationMs": 5954.971,
+                    "durationMs": 36.364,
+                    "maximumInteractionEndpointMs": 31.818,
+                    "nextObservationAt": 5973.399999976158,
+                    "reason": "new-visible-dom-state-before-same-exact-click-presentation"
+                  },
+                  "limit": "Visible DOM observation is not paint by itself. Presentation requires same exact native gesture and no fallback; API fixture terminal remains local. Trace and sampler overhead is included."
+                },
+                "busyMs": 10.199999988079071,
+                "doneMs": 54.5
+              },
+              "window": {
+                "durationMs": 851.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 851.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 137,
+                  "p50": 5.599999999999454,
+                  "p95": 6.940000000000269,
+                  "max": 27.800000000000182
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+              "preparation": {
+                "target": {
+                  "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                  "code": "FX-000231",
+                  "summaryVersion": "21ebbfca3b4a99b4",
+                  "expectedCashCents": 0,
+                  "version": 0,
+                  "stopIds": [
+                    "dlv-000231",
+                    "dlv-000232",
+                    "dlv-000233",
+                    "dlv-000234"
+                  ]
+                },
+                "selector": ".rd-panel .rd-dock-scroll .rd-run-card[data-run-id=\"legacy:courier-005@2026-09-29T16:30:12.000Z\"] .rd-collect-cta",
+                "targetState": {
+                  "query": "FX-000231",
+                  "enabled": true,
+                  "deliveryId": null,
+                  "runId": "legacy:courier-005@2026-09-29T16:30:12.000Z"
+                },
+                "mapBefore": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "mapAfter": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "preparationExcluded": true,
+                "script": "select tab; focus search; Ctrl+A/Backspace; type full FX code with native keys; await exact enabled ID; retain full map"
+              },
+              "interaction": {
+                "nextFrameMs": 2.4000000119212928,
+                "afterPaintMs": 39.19999998807907,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 9197.199999988079,
+                  "duration": 32,
+                  "inputDelay": 1.5,
+                  "processing": 4.600000023841858,
+                  "interactionId": 9691,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                },
+                "legacyEventTimingDiagnosticOnly": true,
+                "presentation": {
+                  "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380\\gesture-3.json",
+                  "sha256": "9b75a179cb709b0c8a66e09402e36ca4455e4d1bf44cb1efca6e332b424ed63e",
+                  "bytes": 4154684,
+                  "categories": [
+                    "devtools.timeline",
+                    "blink.user_timing",
+                    "latency",
+                    "input",
+                    "latencyInfo",
+                    "cc",
+                    "viz",
+                    "disabled-by-default-devtools.timeline.frame"
+                  ],
+                  "frameId": "6E84BA95DE2891E89A4E03F20766950F",
+                  "candidateInteractionIds": [
+                    9691
+                  ],
+                  "correlation": "paired-event-timing",
+                  "paired": [
+                    {
+                      "type": "pointerdown",
+                      "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                      "nodeId": 1181,
+                      "interactionId": 9691,
+                      "stamp": 9197.253,
+                      "traceId": "0x24",
+                      "tracePid": 45440,
+                      "traceTid": 13836,
+                      "startUs": 333430318734,
+                      "endUs": 333430348813,
+                      "exactReportedDurationMs": 30.079,
+                      "pairedDurationMs": 30.079,
+                      "inputDelayMs": 1.433999999999287,
+                      "processingMs": 4.6599999999998545,
+                      "commitFinishTime": 9198.133
+                    },
+                    {
+                      "type": "pointerup",
+                      "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                      "nodeId": 1181,
+                      "interactionId": 9691,
+                      "stamp": 9211.015,
+                      "traceId": "0x2b",
+                      "tracePid": 45440,
+                      "traceTid": 13836,
+                      "startUs": 333430332496,
+                      "endUs": 333430365480,
+                      "exactReportedDurationMs": 32.984,
+                      "pairedDurationMs": 32.984,
+                      "inputDelayMs": 4.665000000000873,
+                      "processingMs": 3.488999999999578,
+                      "commitFinishTime": 9230.21
+                    },
+                    {
+                      "type": "click",
+                      "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                      "nodeId": 1181,
+                      "interactionId": 9691,
+                      "stamp": 9211.015,
+                      "traceId": "0x2d",
+                      "tracePid": 45440,
+                      "traceTid": 13836,
+                      "startUs": 333430332496,
+                      "endUs": 333430365480,
+                      "exactReportedDurationMs": 32.984,
+                      "pairedDurationMs": 32.984,
+                      "inputDelayMs": 8.31500000000051,
+                      "processingMs": 1.6450000000004366,
+                      "commitFinishTime": 9230.21
+                    }
+                  ],
+                  "latencyCandidateCounts": {
+                    "LatencyInfo.Flow": 38,
+                    "FirstEventCreation": 2,
+                    "EventCreation": 2,
+                    "EventLatency": 4,
+                    "EventsInAnimationFrame": 3,
+                    "EventProcessing": 10,
+                    "EventEndTime": 2,
+                    "EventPresentation": 2
+                  },
+                  "proofs": [
+                    {
+                      "type": "pointerdown",
+                      "interactionId": 9691,
+                      "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                      "nodeId": 1181,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333430320168,
+                      "track": "45440:13836:{\"local\":\"0x22\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                    },
+                    {
+                      "type": "pointerup",
+                      "interactionId": 9691,
+                      "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                      "nodeId": 1181,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333430337161,
+                      "track": "45440:13836:{\"local\":\"0x29\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "45440:13836:{\"local\":\"0x29\"}",
+                        "startUs": 333430337161,
+                        "endUs": 333430351691
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333430365480,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 32.984,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    },
+                    {
+                      "type": "click",
+                      "interactionId": 9691,
+                      "frame": "6E84BA95DE2891E89A4E03F20766950F",
+                      "nodeId": 1181,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333430340811,
+                      "track": "45440:13836:{\"local\":\"0x29\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "45440:13836:{\"local\":\"0x29\"}",
+                        "startUs": 333430337161,
+                        "endUs": 333430351691
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333430365480,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 32.984,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    }
+                  ],
+                  "presentationConfirmed": false,
+                  "presentationInteractionMs": null,
+                  "valueChangePresentation": null,
+                  "endpointDetails": [
+                    {
+                      "type": "pointerdown",
+                      "exactDurationMs": 30.079,
+                      "pairedDurationMs": 30.079,
+                      "processingMs": 4.6599999999998545,
+                      "fallbackReason": "None",
+                      "presented": false
+                    },
+                    {
+                      "type": "pointerup",
+                      "exactDurationMs": 32.984,
+                      "pairedDurationMs": 32.984,
+                      "processingMs": 3.488999999999578,
+                      "fallbackReason": "None",
+                      "presented": true
+                    },
+                    {
+                      "type": "click",
+                      "exactDurationMs": 32.984,
+                      "pairedDurationMs": 32.984,
+                      "processingMs": 1.6450000000004366,
+                      "fallbackReason": "None",
+                      "presented": true
+                    }
+                  ],
+                  "maximumEventEndpointMs": 32.984,
+                  "gestureMeasurementComplete": false,
+                  "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                },
+                "nativeGesture": {
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 9197.199999988079,
+                      "trusted": true,
+                      "mapBusy": "routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 9211,
+                      "trusted": true,
+                      "mapBusy": "routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 9211,
+                      "trusted": true,
+                      "mapBusy": "routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                    }
+                  ],
+                  "wheel": [],
+                  "moving": false
+                },
+                "motion": {
+                  "required": false
+                }
+              },
+              "visual": {
+                "observed": {
+                  "phase": "collect",
+                  "originalLabel": "Recolher · sem dinheiro em espécie",
+                  "moving": false,
+                  "armedAt": 9180.899999976158,
+                  "before": {
+                    "feedback": null,
+                    "terminal": null
+                  },
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 9197.199999988079,
+                      "trusted": true,
+                      "mapBusy": "routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 9211,
+                      "trusted": true,
+                      "mapBusy": "routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 9211,
+                      "trusted": true,
+                      "mapBusy": "routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane"
+                    }
+                  ],
+                  "wheel": [],
+                  "firstFeedback": {
+                    "at": 9243.600000023842,
+                    "observation": {
+                      "node": 1,
+                      "kind": "visible-collecting",
+                      "text": "Recolhendo…",
+                      "rect": {
+                        "left": 129,
+                        "top": 636.75,
+                        "width": 354,
+                        "height": 52
+                      }
+                    }
+                  },
+                  "firstTerminal": {
+                    "at": 9284.800000011921,
+                    "observation": {
+                      "node": 2,
+                      "kind": "visible-collected",
+                      "text": "Corrida recolhidaVer recibo",
+                      "rect": {
+                        "left": 129,
+                        "top": 586.1512451171875,
+                        "width": 354,
+                        "height": 60
+                      }
+                    }
+                  },
+                  "timeline": [
+                    {
+                      "at": 9181.100000023842,
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    {
+                      "at": 9243.600000023842,
+                      "feedback": {
+                        "node": 1,
+                        "kind": "visible-collecting",
+                        "text": "Recolhendo…",
+                        "rect": {
+                          "left": 129,
+                          "top": 636.75,
+                          "width": 354,
+                          "height": 52
+                        }
+                      },
+                      "terminal": null
+                    },
+                    {
+                      "at": 9269,
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    {
+                      "at": 9284.800000011921,
+                      "feedback": {
+                        "node": 2,
+                        "kind": "visible-collected",
+                        "text": "Corrida recolhidaVer recibo",
+                        "rect": {
+                          "left": 129,
+                          "top": 586.1512451171875,
+                          "width": 354,
+                          "height": 60
+                        }
+                      },
+                      "terminal": {
+                        "node": 2,
+                        "kind": "visible-collected",
+                        "text": "Corrida recolhidaVer recibo",
+                        "rect": {
+                          "left": 129,
+                          "top": 586.1512451171875,
+                          "width": 354,
+                          "height": 60
+                        }
+                      }
+                    }
+                  ],
+                  "overflow": false,
+                  "preGestureStateViolation": false,
+                  "sampling": {
+                    "calls": 168,
+                    "totalMs": 109.30000042915344,
+                    "maxMs": 3.5,
+                    "method": "MutationObserver plus bounded rAF; all measured overhead retained; no discount"
+                  }
+                },
+                "feedbackDomMs": 46.40000003576279,
+                "terminalDomMs": 87.60000002384186,
+                "feedbackPresentation": {
+                  "confirmed": false,
+                  "reason": "exact-gesture-presentation-not-proven"
+                },
+                "limit": "Visible DOM observation is not paint by itself. Presentation requires same exact native gesture and no fallback; API fixture terminal remains local. Trace and sampler overhead is included."
+              },
+              "busyMs": 23.5,
+              "doneMs": 68.30000001192093,
+              "window": {
+                "durationMs": 940.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 940.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 160,
+                  "p50": 5.599999999998545,
+                  "p95": 5.705000000000744,
+                  "max": 22.200000000000728
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000039",
+                "respondedAt": 5940.399999976158
+              },
+              {
+                "kind": "collect",
+                "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                "respondedAt": 9242
+              }
+            ],
+            "commandProof": {
+              "passed": true,
+              "targets": {
+                "dispatch": {
+                  "id": "dlv-000039",
+                  "code": "FX-000039",
+                  "courierId": "courier-011",
+                  "routeIndex": 0
+                },
+                "collect": {
+                  "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                  "code": "FX-000231",
+                  "summaryVersion": "21ebbfca3b4a99b4",
+                  "expectedCashCents": 0,
+                  "version": 0,
+                  "stopIds": [
+                    "dlv-000231",
+                    "dlv-000232",
+                    "dlv-000233",
+                    "dlv-000234"
+                  ]
+                },
+                "fullFixture": {
+                  "deliveries": 250,
+                  "runs": 73,
+                  "deliveryIds": [
+                    "dlv-000001",
+                    "dlv-000002",
+                    "dlv-000003",
+                    "dlv-000004",
+                    "dlv-000005",
+                    "dlv-000006",
+                    "dlv-000007",
+                    "dlv-000008",
+                    "dlv-000009",
+                    "dlv-000010",
+                    "dlv-000011",
+                    "dlv-000012",
+                    "dlv-000013",
+                    "dlv-000014",
+                    "dlv-000015",
+                    "dlv-000016",
+                    "dlv-000017",
+                    "dlv-000018",
+                    "dlv-000019",
+                    "dlv-000020",
+                    "dlv-000021",
+                    "dlv-000022",
+                    "dlv-000023",
+                    "dlv-000024",
+                    "dlv-000025",
+                    "dlv-000026",
+                    "dlv-000027",
+                    "dlv-000028",
+                    "dlv-000029",
+                    "dlv-000030",
+                    "dlv-000031",
+                    "dlv-000032",
+                    "dlv-000033",
+                    "dlv-000034",
+                    "dlv-000035",
+                    "dlv-000036",
+                    "dlv-000037",
+                    "dlv-000038",
+                    "dlv-000039",
+                    "dlv-000040",
+                    "dlv-000041",
+                    "dlv-000042",
+                    "dlv-000043",
+                    "dlv-000044",
+                    "dlv-000045",
+                    "dlv-000046",
+                    "dlv-000047",
+                    "dlv-000048",
+                    "dlv-000049",
+                    "dlv-000050",
+                    "dlv-000051",
+                    "dlv-000052",
+                    "dlv-000053",
+                    "dlv-000054",
+                    "dlv-000055",
+                    "dlv-000056",
+                    "dlv-000057",
+                    "dlv-000058",
+                    "dlv-000059",
+                    "dlv-000060",
+                    "dlv-000061",
+                    "dlv-000062",
+                    "dlv-000063",
+                    "dlv-000064",
+                    "dlv-000065",
+                    "dlv-000066",
+                    "dlv-000067",
+                    "dlv-000068",
+                    "dlv-000069",
+                    "dlv-000070",
+                    "dlv-000071",
+                    "dlv-000072",
+                    "dlv-000073",
+                    "dlv-000074",
+                    "dlv-000075",
+                    "dlv-000076",
+                    "dlv-000077",
+                    "dlv-000078",
+                    "dlv-000079",
+                    "dlv-000080",
+                    "dlv-000081",
+                    "dlv-000082",
+                    "dlv-000083",
+                    "dlv-000084",
+                    "dlv-000085",
+                    "dlv-000086",
+                    "dlv-000087",
+                    "dlv-000088",
+                    "dlv-000089",
+                    "dlv-000090",
+                    "dlv-000091",
+                    "dlv-000092",
+                    "dlv-000093",
+                    "dlv-000094",
+                    "dlv-000095",
+                    "dlv-000096",
+                    "dlv-000097",
+                    "dlv-000098",
+                    "dlv-000099",
+                    "dlv-000100",
+                    "dlv-000101",
+                    "dlv-000102",
+                    "dlv-000103",
+                    "dlv-000104",
+                    "dlv-000105",
+                    "dlv-000106",
+                    "dlv-000107",
+                    "dlv-000108",
+                    "dlv-000109",
+                    "dlv-000110",
+                    "dlv-000111",
+                    "dlv-000112",
+                    "dlv-000113",
+                    "dlv-000114",
+                    "dlv-000115",
+                    "dlv-000116",
+                    "dlv-000117",
+                    "dlv-000118",
+                    "dlv-000119",
+                    "dlv-000120",
+                    "dlv-000121",
+                    "dlv-000122",
+                    "dlv-000123",
+                    "dlv-000124",
+                    "dlv-000125",
+                    "dlv-000126",
+                    "dlv-000127",
+                    "dlv-000128",
+                    "dlv-000129",
+                    "dlv-000130",
+                    "dlv-000131",
+                    "dlv-000132",
+                    "dlv-000133",
+                    "dlv-000134",
+                    "dlv-000135",
+                    "dlv-000136",
+                    "dlv-000137",
+                    "dlv-000138",
+                    "dlv-000139",
+                    "dlv-000140",
+                    "dlv-000141",
+                    "dlv-000142",
+                    "dlv-000143",
+                    "dlv-000144",
+                    "dlv-000145",
+                    "dlv-000146",
+                    "dlv-000147",
+                    "dlv-000148",
+                    "dlv-000149",
+                    "dlv-000150",
+                    "dlv-000151",
+                    "dlv-000152",
+                    "dlv-000153",
+                    "dlv-000154",
+                    "dlv-000155",
+                    "dlv-000156",
+                    "dlv-000157",
+                    "dlv-000158",
+                    "dlv-000159",
+                    "dlv-000160",
+                    "dlv-000161",
+                    "dlv-000162",
+                    "dlv-000163",
+                    "dlv-000164",
+                    "dlv-000165",
+                    "dlv-000166",
+                    "dlv-000167",
+                    "dlv-000168",
+                    "dlv-000169",
+                    "dlv-000170",
+                    "dlv-000171",
+                    "dlv-000172",
+                    "dlv-000173",
+                    "dlv-000174",
+                    "dlv-000175",
+                    "dlv-000176",
+                    "dlv-000177",
+                    "dlv-000178",
+                    "dlv-000179",
+                    "dlv-000180",
+                    "dlv-000181",
+                    "dlv-000182",
+                    "dlv-000183",
+                    "dlv-000184",
+                    "dlv-000185",
+                    "dlv-000186",
+                    "dlv-000187",
+                    "dlv-000188",
+                    "dlv-000189",
+                    "dlv-000190",
+                    "dlv-000191",
+                    "dlv-000192",
+                    "dlv-000193",
+                    "dlv-000194",
+                    "dlv-000195",
+                    "dlv-000196",
+                    "dlv-000197",
+                    "dlv-000198",
+                    "dlv-000199",
+                    "dlv-000200",
+                    "dlv-000201",
+                    "dlv-000202",
+                    "dlv-000203",
+                    "dlv-000204",
+                    "dlv-000205",
+                    "dlv-000206",
+                    "dlv-000207",
+                    "dlv-000208",
+                    "dlv-000209",
+                    "dlv-000210",
+                    "dlv-000211",
+                    "dlv-000212",
+                    "dlv-000213",
+                    "dlv-000214",
+                    "dlv-000215",
+                    "dlv-000216",
+                    "dlv-000217",
+                    "dlv-000218",
+                    "dlv-000219",
+                    "dlv-000220",
+                    "dlv-000221",
+                    "dlv-000222",
+                    "dlv-000223",
+                    "dlv-000224",
+                    "dlv-000225",
+                    "dlv-000226",
+                    "dlv-000227",
+                    "dlv-000228",
+                    "dlv-000229",
+                    "dlv-000230",
+                    "dlv-000231",
+                    "dlv-000232",
+                    "dlv-000233",
+                    "dlv-000234",
+                    "dlv-000235",
+                    "dlv-000236",
+                    "dlv-000237",
+                    "dlv-000238",
+                    "dlv-000239",
+                    "dlv-000240",
+                    "dlv-000241",
+                    "dlv-000242",
+                    "dlv-000243",
+                    "dlv-000244",
+                    "dlv-000245",
+                    "dlv-000246",
+                    "dlv-000247",
+                    "dlv-000248",
+                    "dlv-000249",
+                    "dlv-000250"
+                  ],
+                  "runIds": [
+                    "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                    "legacy:courier-005@2026-09-29T17:33:59.000Z",
+                    "legacy:courier-010@2026-09-29T16:09:10.000Z",
+                    "legacy:courier-010@2026-09-29T17:49:16.000Z",
+                    "legacy:courier-015@2026-09-29T17:44:10.000Z",
+                    "legacy:courier-020@2026-09-29T16:51:37.000Z",
+                    "legacy:courier-025@2026-09-29T17:12:51.000Z",
+                    "legacy:courier-030@2026-09-29T17:41:18.000Z",
+                    "legacy:courier-035@2026-09-29T17:33:05.000Z",
+                    "legacy:courier-040@2026-09-29T17:14:08.000Z",
+                    "legacy:courier-045@2026-09-29T17:33:37.000Z",
+                    "legacy:courier-050@2026-09-29T17:47:08.000Z",
+                    "legacy:courier-055@2026-09-29T16:55:08.000Z",
+                    "legacy:courier-060@2026-09-29T17:35:54.000Z",
+                    "run-00001",
+                    "run-00002",
+                    "run-00003",
+                    "run-00004",
+                    "run-00006",
+                    "run-00007",
+                    "run-00008",
+                    "run-00009",
+                    "run-00011",
+                    "run-00012",
+                    "run-00013",
+                    "run-00014",
+                    "run-00016",
+                    "run-00017",
+                    "run-00018",
+                    "run-00019",
+                    "run-00021",
+                    "run-00022",
+                    "run-00023",
+                    "run-00024",
+                    "run-00026",
+                    "run-00027",
+                    "run-00028",
+                    "run-00029",
+                    "run-00031",
+                    "run-00032",
+                    "run-00033",
+                    "run-00034",
+                    "run-00036",
+                    "run-00037",
+                    "run-00038",
+                    "run-00039",
+                    "run-00041",
+                    "run-00042",
+                    "run-00043",
+                    "run-00044",
+                    "run-00046",
+                    "run-00047",
+                    "run-00048",
+                    "run-00049",
+                    "run-00051",
+                    "run-00052",
+                    "run-00053",
+                    "run-00054",
+                    "run-00056",
+                    "run-00057",
+                    "run-00058",
+                    "run-00059",
+                    "run-00061",
+                    "run-00062",
+                    "run-00063",
+                    "run-00064",
+                    "run-00066",
+                    "run-00067",
+                    "run-00068",
+                    "run-00069",
+                    "run-00071",
+                    "run-00072",
+                    "run-00073"
+                  ]
+                },
+                "policy": "First ID-sorted ASSIGNED delivery with courier; first ID-sorted AT_STORE run with no blockers/unknown money. Same IDs/search gestures on both builds. No per-build DOM selection and no fixture thinning."
+              },
+              "evidence": {
+                "requests": [
+                  {
+                    "path": "/api/delivery/dlv-000039/route-options",
+                    "method": "POST",
+                    "body": null,
+                    "parseError": null,
+                    "ifMatch": null,
+                    "hasIdempotencyKey": true,
+                    "at": 4644.600000023842,
+                    "status": 200
+                  },
+                  {
+                    "path": "/api/delivery/dlv-000039/dispatch",
+                    "method": "POST",
+                    "body": {
+                      "routeIndex": 0
+                    },
+                    "parseError": null,
+                    "ifMatch": null,
+                    "hasIdempotencyKey": true,
+                    "at": 5939.800000011921,
+                    "status": 200
+                  },
+                  {
+                    "path": "/api/delivery/runs/legacy%3Acourier-005%402026-09-29T16%3A30%3A12.000Z/collect",
+                    "method": "POST",
+                    "body": {
+                      "summaryVersion": "21ebbfca3b4a99b4",
+                      "expectedCashCents": 0
+                    },
+                    "parseError": null,
+                    "ifMatch": "\"0\"",
+                    "hasIdempotencyKey": true,
+                    "at": 9241.800000011921,
+                    "status": 200
+                  }
+                ],
+                "clicks": [
+                  {
+                    "phase": "dispatch-open",
+                    "selector": ".rd-panel .rd-dock-scroll .rd-row[data-delivery-id=\"dlv-000039\"] .rd-btn-act:not([aria-expanded])",
+                    "at": 4585.300000011921,
+                    "trusted": true,
+                    "targetMatches": true,
+                    "deliveryId": "dlv-000039",
+                    "runId": null
+                  },
+                  {
+                    "phase": "dispatch-confirm",
+                    "selector": ".rd-route-planner footer .is-primary",
+                    "at": 5918.600000023842,
+                    "trusted": true,
+                    "targetMatches": true,
+                    "deliveryId": null,
+                    "runId": null
+                  },
+                  {
+                    "phase": "collect",
+                    "selector": ".rd-panel .rd-dock-scroll [data-run-id=\"legacy:courier-005@2026-09-29T16:30:12.000Z\"] .rd-collect-cta",
+                    "at": 9197.199999988079,
+                    "trusted": true,
+                    "targetMatches": true,
+                    "deliveryId": null,
+                    "runId": "legacy:courier-005@2026-09-29T16:30:12.000Z"
+                  }
+                ]
+              },
+              "limits": "Synthetic API preserves its original snapshot after mutations. This proves exact user command target/body/count and local UI outcome, not persistence or financial integration."
+            },
+            "traceFile": null
+          }
+        ],
+        "warmups": []
+      },
+      {
+        "latencyMs": 0,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": true,
+              "target": "dlv-000039",
+              "preparation": {
+                "target": {
+                  "id": "dlv-000039",
+                  "code": "FX-000039",
+                  "courierId": "courier-011",
+                  "routeIndex": 0
+                },
+                "selector": ".rd-panel .rd-dock-scroll .rd-row[data-delivery-id=\"dlv-000039\"] .rd-btn-act:not([aria-expanded])",
+                "targetState": {
+                  "query": "FX-000039",
+                  "enabled": true,
+                  "deliveryId": "dlv-000039",
+                  "runId": null
+                },
+                "mapBefore": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "mapAfter": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "preparationExcluded": true,
+                "script": "select tab; focus search; Ctrl+A/Backspace; type full FX code with native keys; await exact enabled ID; retain full map"
+              },
+              "open": {
+                "interaction": {
+                  "nextFrameMs": 6.899999964237395,
+                  "afterPaintMs": 32,
+                  "eventTiming": {
+                    "name": "pointerdown",
+                    "startTime": 4523.400000035763,
+                    "duration": 56,
+                    "inputDelay": 6.199999988079071,
+                    "processing": 2.100000023841858,
+                    "interactionId": 8446,
+                    "target": "button.rd-btn.rd-btn-act"
+                  },
+                  "legacyEventTimingDiagnosticOnly": true,
+                  "presentation": {
+                    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380\\gesture-4.json",
+                    "sha256": "861195ed395f13ea89939f8855d2213b4c66dbcba239dfadd879d443849b2211",
+                    "bytes": 4480964,
+                    "categories": [
+                      "devtools.timeline",
+                      "blink.user_timing",
+                      "latency",
+                      "input",
+                      "latencyInfo",
+                      "cc",
+                      "viz",
+                      "disabled-by-default-devtools.timeline.frame"
+                    ],
+                    "frameId": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                    "candidateInteractionIds": [
+                      8446
+                    ],
+                    "correlation": "paired-event-timing",
+                    "paired": [
+                      {
+                        "type": "pointerdown",
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1208,
+                        "interactionId": 8446,
+                        "stamp": 4523.502,
+                        "traceId": "0x72",
+                        "tracePid": 38900,
+                        "traceTid": 47760,
+                        "startUs": 333436392309,
+                        "endUs": 333436449090,
+                        "exactReportedDurationMs": 56.781,
+                        "pairedDurationMs": 56.781,
+                        "inputDelayMs": 6.16399999999976,
+                        "processingMs": 2.1859999999996944,
+                        "commitFinishTime": 4541.202
+                      },
+                      {
+                        "type": "pointerup",
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1208,
+                        "interactionId": 8446,
+                        "stamp": 4536.446,
+                        "traceId": "0x5d",
+                        "tracePid": 38900,
+                        "traceTid": 47760,
+                        "startUs": 333436405253,
+                        "endUs": 333436454630,
+                        "exactReportedDurationMs": 49.377,
+                        "pairedDurationMs": 49.377,
+                        "inputDelayMs": 5.319999999999709,
+                        "processingMs": 0.4720000000006621,
+                        "commitFinishTime": 4555.044
+                      },
+                      {
+                        "type": "click",
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1208,
+                        "interactionId": 8446,
+                        "stamp": 4536.446,
+                        "traceId": "0x5f",
+                        "tracePid": 38900,
+                        "traceTid": 47760,
+                        "startUs": 333436405253,
+                        "endUs": 333436454630,
+                        "exactReportedDurationMs": 49.377,
+                        "pairedDurationMs": 49.377,
+                        "inputDelayMs": 5.885000000000218,
+                        "processingMs": 1.219000000000051,
+                        "commitFinishTime": 4555.044
+                      }
+                    ],
+                    "latencyCandidateCounts": {
+                      "LatencyInfo.Flow": 46,
+                      "FirstEventCreation": 3,
+                      "EventCreation": 3,
+                      "EventLatency": 5,
+                      "EventsInAnimationFrame": 6,
+                      "EventEndTime": 3,
+                      "EventPresentation": 3,
+                      "EventProcessing": 30
+                    },
+                    "proofs": [
+                      {
+                        "type": "pointerdown",
+                        "interactionId": 8446,
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1208,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333436398473,
+                        "track": "38900:47760:{\"local\":\"0x70\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "38900:47760:{\"local\":\"0x70\"}",
+                          "startUs": 333436398473,
+                          "endUs": 333436410009
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333436449090,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 56.781,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "pointerup",
+                        "interactionId": 8446,
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1208,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333436410573,
+                        "track": "38900:47760:{\"local\":\"0x5c\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "38900:47760:{\"local\":\"0x5c\"}",
+                          "startUs": 333436410573,
+                          "endUs": 333436423851
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333436454630,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 49.377,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "click",
+                        "interactionId": 8446,
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1208,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333436411138,
+                        "track": "38900:47760:{\"local\":\"0x5c\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "38900:47760:{\"local\":\"0x5c\"}",
+                          "startUs": 333436410573,
+                          "endUs": 333436423851
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333436454630,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 49.377,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      }
+                    ],
+                    "presentationConfirmed": true,
+                    "presentationInteractionMs": 56.781,
+                    "valueChangePresentation": null,
+                    "endpointDetails": [
+                      {
+                        "type": "pointerdown",
+                        "exactDurationMs": 56.781,
+                        "pairedDurationMs": 56.781,
+                        "processingMs": 2.1859999999996944,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "pointerup",
+                        "exactDurationMs": 49.377,
+                        "pairedDurationMs": 49.377,
+                        "processingMs": 0.4720000000006621,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "click",
+                        "exactDurationMs": 49.377,
+                        "pairedDurationMs": 49.377,
+                        "processingMs": 1.219000000000051,
+                        "fallbackReason": "None",
+                        "presented": true
+                      }
+                    ],
+                    "maximumEventEndpointMs": 56.781,
+                    "gestureMeasurementComplete": true,
+                    "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                  },
+                  "nativeGesture": {
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 4523.400000035763,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 4536.300000011921,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 4536.300000011921,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      }
+                    ],
+                    "wheel": [
+                      {
+                        "stamp": 4483.100000023842,
+                        "trusted": true,
+                        "deltaY": 120,
+                        "onMap": true
+                      }
+                    ],
+                    "moving": true
+                  },
+                  "motion": {
+                    "required": true,
+                    "target": {
+                      "x": 1032,
+                      "y": 694.6484375,
+                      "fx": 0.7,
+                      "fy": 0.75,
+                      "tag": "DIV",
+                      "className": "rd-map rd-leaflet-map leaflet-container leaflet-touch leaflet-fade-anim leaflet-grab leaflet-touch-drag leaflet-touch-zoom"
+                    },
+                    "deltaY": 120,
+                    "check": {
+                      "hit": true,
+                      "centerUnchanged": true,
+                      "camera": true,
+                      "zoomAnimation": true
+                    },
+                    "method": "same native wheel after trace startup, camera+zoom class confirmed, original command target re-hit-tested without scrolling"
+                  }
+                },
+                "visual": {
+                  "observed": {
+                    "phase": "dispatch-open",
+                    "originalLabel": "E0Saiu",
+                    "moving": true,
+                    "armedAt": 4440.800000011921,
+                    "before": {
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 4523.400000035763,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 4536.300000011921,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 4536.300000011921,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      }
+                    ],
+                    "wheel": [
+                      {
+                        "stamp": 4483.100000023842,
+                        "trusted": true,
+                        "deltaY": 120,
+                        "onMap": true
+                      }
+                    ],
+                    "firstFeedback": {
+                      "at": 4613.100000023842,
+                      "observation": {
+                        "node": 1,
+                        "kind": "route-ready",
+                        "text": "Confirmar saída nesta rota",
+                        "rect": {
+                          "left": 209.84375,
+                          "top": 822.59375,
+                          "width": 281.15625,
+                          "height": 44
+                        }
+                      }
+                    },
+                    "firstTerminal": {
+                      "at": 4613.100000023842,
+                      "observation": {
+                        "node": 1,
+                        "kind": "route-ready",
+                        "text": "Confirmar saída nesta rota",
+                        "rect": {
+                          "left": 209.84375,
+                          "top": 822.59375,
+                          "width": 281.15625,
+                          "height": 44
+                        }
+                      }
+                    },
+                    "timeline": [
+                      {
+                        "at": 4440.900000035763,
+                        "feedback": null,
+                        "terminal": null
+                      },
+                      {
+                        "at": 4613.100000023842,
+                        "feedback": {
+                          "node": 1,
+                          "kind": "route-ready",
+                          "text": "Confirmar saída nesta rota",
+                          "rect": {
+                            "left": 209.84375,
+                            "top": 822.59375,
+                            "width": 281.15625,
+                            "height": 44
+                          }
+                        },
+                        "terminal": {
+                          "node": 1,
+                          "kind": "route-ready",
+                          "text": "Confirmar saída nesta rota",
+                          "rect": {
+                            "left": 209.84375,
+                            "top": 822.59375,
+                            "width": 281.15625,
+                            "height": 44
+                          }
+                        }
+                      }
+                    ],
+                    "overflow": false,
+                    "preGestureStateViolation": false,
+                    "sampling": {
+                      "calls": 198,
+                      "totalMs": 158.40000051259995,
+                      "maxMs": 5.899999976158142,
+                      "method": "MutationObserver plus bounded rAF; all measured overhead retained; no discount"
+                    }
+                  },
+                  "feedbackDomMs": 89.69999998807907,
+                  "terminalDomMs": 89.69999998807907,
+                  "feedbackPresentation": {
+                    "confirmed": false,
+                    "reason": "no-visible-new-feedback-before-exact-presentation",
+                    "originUs": 333431868807,
+                    "presentationUs": 333436454630,
+                    "pagePresentationMs": 4585.823
+                  },
+                  "limit": "Visible DOM observation is not paint by itself. Presentation requires same exact native gesture and no fallback; API fixture terminal remains local. Trace and sampler overhead is included."
+                },
+                "plannerVisibleMs": 56.39999997615814,
+                "routeReadyMs": 81.30000001192093
+              },
+              "confirm": {
+                "interaction": {
+                  "nextFrameMs": 1.9999999761585059,
+                  "afterPaintMs": 26,
+                  "eventTiming": {
+                    "name": "pointerleave",
+                    "startTime": 6218.200000047684,
+                    "duration": 32,
+                    "inputDelay": 2.399999976158142,
+                    "processing": 0,
+                    "interactionId": 0,
+                    "target": null
+                  },
+                  "legacyEventTimingDiagnosticOnly": true,
+                  "presentation": {
+                    "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380\\gesture-5.json",
+                    "sha256": "174ebf329acee5ce2b2b0159b64c386da432ed67e62dde60d71f8e1f3e170344",
+                    "bytes": 5473682,
+                    "categories": [
+                      "devtools.timeline",
+                      "blink.user_timing",
+                      "latency",
+                      "input",
+                      "latencyInfo",
+                      "cc",
+                      "viz",
+                      "disabled-by-default-devtools.timeline.frame"
+                    ],
+                    "frameId": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                    "candidateInteractionIds": [
+                      8460
+                    ],
+                    "correlation": "paired-event-timing",
+                    "paired": [
+                      {
+                        "type": "pointerdown",
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1246,
+                        "interactionId": 8460,
+                        "stamp": 6150.664,
+                        "traceId": "0x30",
+                        "tracePid": 38900,
+                        "traceTid": 47760,
+                        "startUs": 333438019471,
+                        "endUs": 333438043596,
+                        "exactReportedDurationMs": 24.125,
+                        "pairedDurationMs": 24.125,
+                        "inputDelayMs": 4.389000000000124,
+                        "processingMs": 1.0140000000001237,
+                        "commitFinishTime": 6164.701
+                      },
+                      {
+                        "type": "pointerup",
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1246,
+                        "interactionId": 8460,
+                        "stamp": 6159.068,
+                        "traceId": "0x1e",
+                        "tracePid": 38900,
+                        "traceTid": 47760,
+                        "startUs": 333438027875,
+                        "endUs": 333438054721,
+                        "exactReportedDurationMs": 26.846,
+                        "pairedDurationMs": 26.846,
+                        "inputDelayMs": 6.081999999999425,
+                        "processingMs": 0.193000000000211,
+                        "commitFinishTime": 6175.866
+                      },
+                      {
+                        "type": "click",
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1246,
+                        "interactionId": 8460,
+                        "stamp": 6159.068,
+                        "traceId": "0x20",
+                        "tracePid": 38900,
+                        "traceTid": 47760,
+                        "startUs": 333438027875,
+                        "endUs": 333438054721,
+                        "exactReportedDurationMs": 26.846,
+                        "pairedDurationMs": 26.846,
+                        "inputDelayMs": 6.323999999999614,
+                        "processingMs": 4.091000000000349,
+                        "commitFinishTime": 6175.866
+                      }
+                    ],
+                    "latencyCandidateCounts": {
+                      "LatencyInfo.Flow": 38,
+                      "FirstEventCreation": 2,
+                      "EventCreation": 2,
+                      "EventLatency": 4,
+                      "EventsInAnimationFrame": 5,
+                      "EventEndTime": 3,
+                      "EventPresentation": 3,
+                      "EventProcessing": 10
+                    },
+                    "proofs": [
+                      {
+                        "type": "pointerdown",
+                        "interactionId": 8460,
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1246,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333438023860,
+                        "track": "38900:47760:{\"local\":\"0x2e\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "38900:47760:{\"local\":\"0x2e\"}",
+                          "startUs": 333438023860,
+                          "endUs": 333438033508
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333438043596,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 24.125,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "pointerup",
+                        "interactionId": 8460,
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1246,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333438033957,
+                        "track": "38900:47760:{\"local\":\"0x1d\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "38900:47760:{\"local\":\"0x1d\"}",
+                          "startUs": 333438033957,
+                          "endUs": 333438044673
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333438054721,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 26.846,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      },
+                      {
+                        "type": "click",
+                        "interactionId": 8460,
+                        "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                        "nodeId": 1246,
+                        "confirmed": true,
+                        "processingMatchCount": 1,
+                        "processingStartUs": 333438034199,
+                        "track": "38900:47760:{\"local\":\"0x1d\"}",
+                        "fallbackReason": "None",
+                        "fallbackTime": 0,
+                        "animationFrame": {
+                          "key": "38900:47760:{\"local\":\"0x1d\"}",
+                          "startUs": 333438033957,
+                          "endUs": 333438044673
+                        },
+                        "presentationMatchCount": 1,
+                        "frameFallbackCount": 0,
+                        "endTimeMatches": 1,
+                        "presentationUs": 333438054721,
+                        "overlapsNextFrameProcessing": false,
+                        "durationMs": 26.846,
+                        "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                      }
+                    ],
+                    "presentationConfirmed": true,
+                    "presentationInteractionMs": 26.846,
+                    "valueChangePresentation": null,
+                    "endpointDetails": [
+                      {
+                        "type": "pointerdown",
+                        "exactDurationMs": 24.125,
+                        "pairedDurationMs": 24.125,
+                        "processingMs": 1.0140000000001237,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "pointerup",
+                        "exactDurationMs": 26.846,
+                        "pairedDurationMs": 26.846,
+                        "processingMs": 0.193000000000211,
+                        "fallbackReason": "None",
+                        "presented": true
+                      },
+                      {
+                        "type": "click",
+                        "exactDurationMs": 26.846,
+                        "pairedDurationMs": 26.846,
+                        "processingMs": 4.091000000000349,
+                        "fallbackReason": "None",
+                        "presented": true
+                      }
+                    ],
+                    "maximumEventEndpointMs": 26.846,
+                    "gestureMeasurementComplete": true,
+                    "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                  },
+                  "nativeGesture": {
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 6150.600000023842,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 6159,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 6159,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      }
+                    ],
+                    "wheel": [
+                      {
+                        "stamp": 6118,
+                        "trusted": true,
+                        "deltaY": 120,
+                        "onMap": true
+                      }
+                    ],
+                    "moving": true
+                  },
+                  "motion": {
+                    "required": true,
+                    "target": {
+                      "x": 1032,
+                      "y": 694.6484375,
+                      "fx": 0.7,
+                      "fy": 0.75,
+                      "tag": "DIV",
+                      "className": "rd-map rd-leaflet-map leaflet-container leaflet-touch leaflet-fade-anim leaflet-grab leaflet-touch-drag leaflet-touch-zoom"
+                    },
+                    "deltaY": 120,
+                    "check": {
+                      "hit": true,
+                      "centerUnchanged": true,
+                      "camera": true,
+                      "zoomAnimation": true
+                    },
+                    "method": "same native wheel after trace startup, camera+zoom class confirmed, original command target re-hit-tested without scrolling"
+                  }
+                },
+                "visual": {
+                  "observed": {
+                    "phase": "dispatch-confirm",
+                    "originalLabel": "Confirmar saída nesta rota",
+                    "moving": true,
+                    "armedAt": 6082.800000011921,
+                    "before": {
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    "gestures": [
+                      {
+                        "name": "pointerdown",
+                        "stamp": 6150.600000023842,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "pointerup",
+                        "stamp": 6159,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      },
+                      {
+                        "name": "click",
+                        "stamp": 6159,
+                        "trusted": true,
+                        "mapBusy": "camera routes",
+                        "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                      }
+                    ],
+                    "wheel": [
+                      {
+                        "stamp": 6118,
+                        "trusted": true,
+                        "deltaY": 120,
+                        "onMap": true
+                      }
+                    ],
+                    "firstFeedback": {
+                      "at": 6169.300000011921,
+                      "observation": {
+                        "node": 1,
+                        "kind": "visible-dispatching",
+                        "text": "Despachando…",
+                        "rect": {
+                          "left": 209.84375,
+                          "top": 822.59375,
+                          "width": 281.15625,
+                          "height": 44
+                        }
+                      }
+                    },
+                    "firstTerminal": {
+                      "at": 6210.300000011921,
+                      "observation": {
+                        "node": 2,
+                        "kind": "planner-closed-after-exact-response",
+                        "text": "FX-000039Entregador 011Cliente 0039Bairro Sintetico 16 · 7,6 kmhá 24 minR$ 97,88E0Saiu",
+                        "rect": {
+                          "left": 113,
+                          "top": 615.96875,
+                          "width": 372,
+                          "height": 174.078125
+                        }
+                      }
+                    },
+                    "timeline": [
+                      {
+                        "at": 6083,
+                        "feedback": null,
+                        "terminal": null
+                      },
+                      {
+                        "at": 6169.300000011921,
+                        "feedback": {
+                          "node": 1,
+                          "kind": "visible-dispatching",
+                          "text": "Despachando…",
+                          "rect": {
+                            "left": 209.84375,
+                            "top": 822.59375,
+                            "width": 281.15625,
+                            "height": 44
+                          }
+                        },
+                        "terminal": null
+                      },
+                      {
+                        "at": 6210.300000011921,
+                        "feedback": {
+                          "node": 2,
+                          "kind": "planner-closed-after-exact-response",
+                          "text": "FX-000039Entregador 011Cliente 0039Bairro Sintetico 16 · 7,6 kmhá 24 minR$ 97,88E0Saiu",
+                          "rect": {
+                            "left": 113,
+                            "top": 615.96875,
+                            "width": 372,
+                            "height": 174.078125
+                          }
+                        },
+                        "terminal": {
+                          "node": 2,
+                          "kind": "planner-closed-after-exact-response",
+                          "text": "FX-000039Entregador 011Cliente 0039Bairro Sintetico 16 · 7,6 kmhá 24 minR$ 97,88E0Saiu",
+                          "rect": {
+                            "left": 113,
+                            "top": 615.96875,
+                            "width": 372,
+                            "height": 174.078125
+                          }
+                        }
+                      }
+                    ],
+                    "overflow": false,
+                    "preGestureStateViolation": false,
+                    "sampling": {
+                      "calls": 305,
+                      "totalMs": 219.7999991774559,
+                      "maxMs": 4,
+                      "method": "MutationObserver plus bounded rAF; all measured overhead retained; no discount"
+                    }
+                  },
+                  "feedbackDomMs": 18.69999998807907,
+                  "terminalDomMs": 59.69999998807907,
+                  "feedbackPresentation": {
+                    "confirmed": true,
+                    "kind": "visible-dispatching",
+                    "observation": {
+                      "node": 1,
+                      "kind": "visible-dispatching",
+                      "text": "Despachando…",
+                      "rect": {
+                        "left": 209.84375,
+                        "top": 822.59375,
+                        "width": 281.15625,
+                        "height": 44
+                      }
+                    },
+                    "observedAt": 6169.300000011921,
+                    "observedUs": 333438038107,
+                    "originUs": 333431868807,
+                    "presentationUs": 333438054721,
+                    "pagePresentationMs": 6185.914,
+                    "durationMs": 35.25,
+                    "maximumInteractionEndpointMs": 26.846,
+                    "nextObservationAt": 6210.300000011921,
+                    "reason": "new-visible-dom-state-before-same-exact-click-presentation"
+                  },
+                  "limit": "Visible DOM observation is not paint by itself. Presentation requires same exact native gesture and no fallback; API fixture terminal remains local. Trace and sampler overhead is included."
+                },
+                "busyMs": 16.30000001192093,
+                "doneMs": 59.39999997615814
+              },
+              "window": {
+                "durationMs": 1591.8999999761581,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1591.8999999761581
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 195,
+                  "p50": 5.599999999999454,
+                  "p95": 22.299999999999546,
+                  "max": 44.5
+                },
+                "mainThread": null
+              }
+            },
+            "collect": {
+              "ok": true,
+              "runId": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+              "preparation": {
+                "target": {
+                  "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                  "code": "FX-000231",
+                  "summaryVersion": "21ebbfca3b4a99b4",
+                  "expectedCashCents": 0,
+                  "version": 0,
+                  "stopIds": [
+                    "dlv-000231",
+                    "dlv-000232",
+                    "dlv-000233",
+                    "dlv-000234"
+                  ]
+                },
+                "selector": ".rd-panel .rd-dock-scroll .rd-run-card[data-run-id=\"legacy:courier-005@2026-09-29T16:30:12.000Z\"] .rd-collect-cta",
+                "targetState": {
+                  "query": "FX-000231",
+                  "enabled": true,
+                  "deliveryId": null,
+                  "runId": "legacy:courier-005@2026-09-29T16:30:12.000Z"
+                },
+                "mapBefore": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "mapAfter": {
+                  "leafletContainers": 1,
+                  "mapboxCanvases": 0,
+                  "vehicleMarkers": 47,
+                  "markers": 250,
+                  "uncoveredStops": 0
+                },
+                "preparationExcluded": true,
+                "script": "select tab; focus search; Ctrl+A/Backspace; type full FX code with native keys; await exact enabled ID; retain full map"
+              },
+              "interaction": {
+                "nextFrameMs": 1.2999999642379407,
+                "afterPaintMs": 31.599999964237213,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 10145.900000035763,
+                  "duration": 32,
+                  "inputDelay": 4.800000011920929,
+                  "processing": 4.199999988079071,
+                  "interactionId": 8565,
+                  "target": null
+                },
+                "legacyEventTimingDiagnosticOnly": true,
+                "presentation": {
+                  "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-command-presentations-1790704650370-50380\\gesture-6.json",
+                  "sha256": "3aff61617908b3f3a5086d13a4a3fe89a5e4763a66bd2567a5922b9b5120348a",
+                  "bytes": 5674476,
+                  "categories": [
+                    "devtools.timeline",
+                    "blink.user_timing",
+                    "latency",
+                    "input",
+                    "latencyInfo",
+                    "cc",
+                    "viz",
+                    "disabled-by-default-devtools.timeline.frame"
+                  ],
+                  "frameId": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                  "candidateInteractionIds": [
+                    8565
+                  ],
+                  "correlation": "paired-event-timing",
+                  "paired": [
+                    {
+                      "type": "pointerdown",
+                      "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                      "nodeId": 1314,
+                      "interactionId": 8565,
+                      "stamp": 10145.995,
+                      "traceId": "0x38",
+                      "tracePid": 38900,
+                      "traceTid": 47760,
+                      "startUs": 333442014802,
+                      "endUs": 333442043832,
+                      "exactReportedDurationMs": 29.03,
+                      "pairedDurationMs": 29.03,
+                      "inputDelayMs": 4.7849999999998545,
+                      "processingMs": 4.154999999998836,
+                      "commitFinishTime": 10163.208
+                    },
+                    {
+                      "type": "pointerup",
+                      "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                      "nodeId": 1314,
+                      "interactionId": 8565,
+                      "stamp": 10157.265,
+                      "traceId": "0x3e",
+                      "tracePid": 38900,
+                      "traceTid": 47760,
+                      "startUs": 333442026072,
+                      "endUs": 333442054874,
+                      "exactReportedDurationMs": 28.802,
+                      "pairedDurationMs": 28.802,
+                      "inputDelayMs": 6.406000000000859,
+                      "processingMs": 2.850000000000364,
+                      "commitFinishTime": 10150.619
+                    },
+                    {
+                      "type": "click",
+                      "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                      "nodeId": 1314,
+                      "interactionId": 8565,
+                      "stamp": 10157.265,
+                      "traceId": "0x40",
+                      "tracePid": 38900,
+                      "traceTid": 47760,
+                      "startUs": 333442026072,
+                      "endUs": 333442054874,
+                      "exactReportedDurationMs": 28.802,
+                      "pairedDurationMs": 28.802,
+                      "inputDelayMs": 9.3700000000008,
+                      "processingMs": 1.3760000000002037,
+                      "commitFinishTime": 10150.619
+                    }
+                  ],
+                  "latencyCandidateCounts": {
+                    "LatencyInfo.Flow": 40,
+                    "FirstEventCreation": 2,
+                    "EventCreation": 2,
+                    "EventLatency": 5,
+                    "EventsInAnimationFrame": 4,
+                    "EventProcessing": 10,
+                    "EventEndTime": 3,
+                    "EventPresentation": 3
+                  },
+                  "proofs": [
+                    {
+                      "type": "pointerdown",
+                      "interactionId": 8565,
+                      "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                      "nodeId": 1314,
+                      "confirmed": true,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333442019587,
+                      "track": "38900:47760:{\"local\":\"0x36\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "animationFrame": {
+                        "key": "38900:47760:{\"local\":\"0x36\"}",
+                        "startUs": 333442019587,
+                        "endUs": 333442032015
+                      },
+                      "presentationMatchCount": 1,
+                      "frameFallbackCount": 0,
+                      "endTimeMatches": 1,
+                      "presentationUs": 333442043832,
+                      "overlapsNextFrameProcessing": false,
+                      "durationMs": 29.03,
+                      "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+                    },
+                    {
+                      "type": "pointerup",
+                      "interactionId": 8565,
+                      "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                      "nodeId": 1314,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333442032478,
+                      "track": "38900:47760:{\"local\":\"0x22\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                    },
+                    {
+                      "type": "click",
+                      "interactionId": 8565,
+                      "frame": "EBD7750F5A0D5AECA3CB2F7E77E02A51",
+                      "nodeId": 1314,
+                      "confirmed": false,
+                      "processingMatchCount": 1,
+                      "processingStartUs": 333442035442,
+                      "track": "38900:47760:{\"local\":\"0x22\"}",
+                      "fallbackReason": "None",
+                      "fallbackTime": 0,
+                      "reason": "missing-or-ambiguous-enclosing-animation-frame"
+                    }
+                  ],
+                  "presentationConfirmed": false,
+                  "presentationInteractionMs": null,
+                  "valueChangePresentation": null,
+                  "endpointDetails": [
+                    {
+                      "type": "pointerdown",
+                      "exactDurationMs": 29.03,
+                      "pairedDurationMs": 29.03,
+                      "processingMs": 4.154999999998836,
+                      "fallbackReason": "None",
+                      "presented": true
+                    },
+                    {
+                      "type": "pointerup",
+                      "exactDurationMs": 28.802,
+                      "pairedDurationMs": 28.802,
+                      "processingMs": 2.850000000000364,
+                      "fallbackReason": "None",
+                      "presented": false
+                    },
+                    {
+                      "type": "click",
+                      "exactDurationMs": 28.802,
+                      "pairedDurationMs": 28.802,
+                      "processingMs": 1.3760000000002037,
+                      "fallbackReason": "None",
+                      "presented": false
+                    }
+                  ],
+                  "maximumEventEndpointMs": 29.03,
+                  "gestureMeasurementComplete": false,
+                  "presentationNote": "Requires all three exact frame/node/interaction/type payloads, matching processing timestamps, enclosing animation-frame track, same-track EventPresentation and EventEndTime, consistent exact duration and no fallback. No first-DrawFrame or imprecise numeric latency-ID join."
+                },
+                "nativeGesture": {
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 10145.900000035763,
+                      "trusted": true,
+                      "mapBusy": "camera routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 10157.200000047684,
+                      "trusted": true,
+                      "mapBusy": "camera routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 10157.200000047684,
+                      "trusted": true,
+                      "mapBusy": "camera routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                    }
+                  ],
+                  "wheel": [
+                    {
+                      "stamp": 10100.5,
+                      "trusted": true,
+                      "deltaY": 120,
+                      "onMap": true
+                    }
+                  ],
+                  "moving": true
+                },
+                "motion": {
+                  "required": true,
+                  "target": {
+                    "x": 1032,
+                    "y": 694.6484375,
+                    "fx": 0.7,
+                    "fy": 0.75,
+                    "tag": "DIV",
+                    "className": "rd-map rd-leaflet-map leaflet-container leaflet-touch leaflet-fade-anim leaflet-grab leaflet-touch-drag leaflet-touch-zoom"
+                  },
+                  "deltaY": 120,
+                  "check": {
+                    "hit": true,
+                    "centerUnchanged": true,
+                    "camera": true,
+                    "zoomAnimation": true
+                  },
+                  "method": "same native wheel after trace startup, camera+zoom class confirmed, original command target re-hit-tested without scrolling"
+                }
+              },
+              "visual": {
+                "observed": {
+                  "phase": "collect",
+                  "originalLabel": "Recolher · sem dinheiro em espécie",
+                  "moving": true,
+                  "armedAt": 10077.600000023842,
+                  "before": {
+                    "feedback": null,
+                    "terminal": null
+                  },
+                  "gestures": [
+                    {
+                      "name": "pointerdown",
+                      "stamp": 10145.900000035763,
+                      "trusted": true,
+                      "mapBusy": "camera routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                    },
+                    {
+                      "name": "pointerup",
+                      "stamp": 10157.200000047684,
+                      "trusted": true,
+                      "mapBusy": "camera routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                    },
+                    {
+                      "name": "click",
+                      "stamp": 10157.200000047684,
+                      "trusted": true,
+                      "mapBusy": "camera routes",
+                      "mapPaneClass": "leaflet-pane leaflet-map-pane leaflet-zoom-anim"
+                    }
+                  ],
+                  "wheel": [
+                    {
+                      "stamp": 10100.5,
+                      "trusted": true,
+                      "deltaY": 120,
+                      "onMap": true
+                    }
+                  ],
+                  "firstFeedback": {
+                    "at": 10183.300000011921,
+                    "observation": {
+                      "node": 1,
+                      "kind": "visible-collecting",
+                      "text": "Recolhendo…",
+                      "rect": {
+                        "left": 129,
+                        "top": 636.75,
+                        "width": 354,
+                        "height": 52
+                      }
+                    }
+                  },
+                  "firstTerminal": {
+                    "at": 10228.200000047684,
+                    "observation": {
+                      "node": 2,
+                      "kind": "visible-collected",
+                      "text": "Corrida recolhidaVer recibo",
+                      "rect": {
+                        "left": 129,
+                        "top": 586.1583251953125,
+                        "width": 354,
+                        "height": 60
+                      }
+                    }
+                  },
+                  "timeline": [
+                    {
+                      "at": 10077.800000011921,
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    {
+                      "at": 10183.300000011921,
+                      "feedback": {
+                        "node": 1,
+                        "kind": "visible-collecting",
+                        "text": "Recolhendo…",
+                        "rect": {
+                          "left": 129,
+                          "top": 636.75,
+                          "width": 354,
+                          "height": 52
+                        }
+                      },
+                      "terminal": null
+                    },
+                    {
+                      "at": 10206,
+                      "feedback": null,
+                      "terminal": null
+                    },
+                    {
+                      "at": 10228.200000047684,
+                      "feedback": {
+                        "node": 2,
+                        "kind": "visible-collected",
+                        "text": "Corrida recolhidaVer recibo",
+                        "rect": {
+                          "left": 129,
+                          "top": 586.1583251953125,
+                          "width": 354,
+                          "height": 60
+                        }
+                      },
+                      "terminal": {
+                        "node": 2,
+                        "kind": "visible-collected",
+                        "text": "Corrida recolhidaVer recibo",
+                        "rect": {
+                          "left": 129,
+                          "top": 586.1583251953125,
+                          "width": 354,
+                          "height": 60
+                        }
+                      }
+                    }
+                  ],
+                  "overflow": false,
+                  "preGestureStateViolation": false,
+                  "sampling": {
+                    "calls": 250,
+                    "totalMs": 191.0000001192093,
+                    "maxMs": 3.399999976158142,
+                    "method": "MutationObserver plus bounded rAF; all measured overhead retained; no discount"
+                  }
+                },
+                "feedbackDomMs": 37.39999997615814,
+                "terminalDomMs": 82.30000001192093,
+                "feedbackPresentation": {
+                  "confirmed": false,
+                  "reason": "exact-gesture-presentation-not-proven"
+                },
+                "limit": "Visible DOM observation is not paint by itself. Presentation requires same exact native gesture and no fallback; API fixture terminal remains local. Trace and sampler overhead is included."
+              },
+              "busyMs": 21.899999976158142,
+              "doneMs": 57.39999997615814,
+              "window": {
+                "durationMs": 1429.9000000357628,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1429.9000000357628
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 216,
+                  "p50": 5.600000000000364,
+                  "p95": 11.199999999998909,
+                  "max": 50.20000000000073
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "dispatch",
+                "id": "dlv-000039",
+                "respondedAt": 6178.5
+              },
+              {
+                "kind": "collect",
+                "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                "respondedAt": 10182.100000023842
+              }
+            ],
+            "commandProof": {
+              "passed": true,
+              "targets": {
+                "dispatch": {
+                  "id": "dlv-000039",
+                  "code": "FX-000039",
+                  "courierId": "courier-011",
+                  "routeIndex": 0
+                },
+                "collect": {
+                  "id": "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                  "code": "FX-000231",
+                  "summaryVersion": "21ebbfca3b4a99b4",
+                  "expectedCashCents": 0,
+                  "version": 0,
+                  "stopIds": [
+                    "dlv-000231",
+                    "dlv-000232",
+                    "dlv-000233",
+                    "dlv-000234"
+                  ]
+                },
+                "fullFixture": {
+                  "deliveries": 250,
+                  "runs": 73,
+                  "deliveryIds": [
+                    "dlv-000001",
+                    "dlv-000002",
+                    "dlv-000003",
+                    "dlv-000004",
+                    "dlv-000005",
+                    "dlv-000006",
+                    "dlv-000007",
+                    "dlv-000008",
+                    "dlv-000009",
+                    "dlv-000010",
+                    "dlv-000011",
+                    "dlv-000012",
+                    "dlv-000013",
+                    "dlv-000014",
+                    "dlv-000015",
+                    "dlv-000016",
+                    "dlv-000017",
+                    "dlv-000018",
+                    "dlv-000019",
+                    "dlv-000020",
+                    "dlv-000021",
+                    "dlv-000022",
+                    "dlv-000023",
+                    "dlv-000024",
+                    "dlv-000025",
+                    "dlv-000026",
+                    "dlv-000027",
+                    "dlv-000028",
+                    "dlv-000029",
+                    "dlv-000030",
+                    "dlv-000031",
+                    "dlv-000032",
+                    "dlv-000033",
+                    "dlv-000034",
+                    "dlv-000035",
+                    "dlv-000036",
+                    "dlv-000037",
+                    "dlv-000038",
+                    "dlv-000039",
+                    "dlv-000040",
+                    "dlv-000041",
+                    "dlv-000042",
+                    "dlv-000043",
+                    "dlv-000044",
+                    "dlv-000045",
+                    "dlv-000046",
+                    "dlv-000047",
+                    "dlv-000048",
+                    "dlv-000049",
+                    "dlv-000050",
+                    "dlv-000051",
+                    "dlv-000052",
+                    "dlv-000053",
+                    "dlv-000054",
+                    "dlv-000055",
+                    "dlv-000056",
+                    "dlv-000057",
+                    "dlv-000058",
+                    "dlv-000059",
+                    "dlv-000060",
+                    "dlv-000061",
+                    "dlv-000062",
+                    "dlv-000063",
+                    "dlv-000064",
+                    "dlv-000065",
+                    "dlv-000066",
+                    "dlv-000067",
+                    "dlv-000068",
+                    "dlv-000069",
+                    "dlv-000070",
+                    "dlv-000071",
+                    "dlv-000072",
+                    "dlv-000073",
+                    "dlv-000074",
+                    "dlv-000075",
+                    "dlv-000076",
+                    "dlv-000077",
+                    "dlv-000078",
+                    "dlv-000079",
+                    "dlv-000080",
+                    "dlv-000081",
+                    "dlv-000082",
+                    "dlv-000083",
+                    "dlv-000084",
+                    "dlv-000085",
+                    "dlv-000086",
+                    "dlv-000087",
+                    "dlv-000088",
+                    "dlv-000089",
+                    "dlv-000090",
+                    "dlv-000091",
+                    "dlv-000092",
+                    "dlv-000093",
+                    "dlv-000094",
+                    "dlv-000095",
+                    "dlv-000096",
+                    "dlv-000097",
+                    "dlv-000098",
+                    "dlv-000099",
+                    "dlv-000100",
+                    "dlv-000101",
+                    "dlv-000102",
+                    "dlv-000103",
+                    "dlv-000104",
+                    "dlv-000105",
+                    "dlv-000106",
+                    "dlv-000107",
+                    "dlv-000108",
+                    "dlv-000109",
+                    "dlv-000110",
+                    "dlv-000111",
+                    "dlv-000112",
+                    "dlv-000113",
+                    "dlv-000114",
+                    "dlv-000115",
+                    "dlv-000116",
+                    "dlv-000117",
+                    "dlv-000118",
+                    "dlv-000119",
+                    "dlv-000120",
+                    "dlv-000121",
+                    "dlv-000122",
+                    "dlv-000123",
+                    "dlv-000124",
+                    "dlv-000125",
+                    "dlv-000126",
+                    "dlv-000127",
+                    "dlv-000128",
+                    "dlv-000129",
+                    "dlv-000130",
+                    "dlv-000131",
+                    "dlv-000132",
+                    "dlv-000133",
+                    "dlv-000134",
+                    "dlv-000135",
+                    "dlv-000136",
+                    "dlv-000137",
+                    "dlv-000138",
+                    "dlv-000139",
+                    "dlv-000140",
+                    "dlv-000141",
+                    "dlv-000142",
+                    "dlv-000143",
+                    "dlv-000144",
+                    "dlv-000145",
+                    "dlv-000146",
+                    "dlv-000147",
+                    "dlv-000148",
+                    "dlv-000149",
+                    "dlv-000150",
+                    "dlv-000151",
+                    "dlv-000152",
+                    "dlv-000153",
+                    "dlv-000154",
+                    "dlv-000155",
+                    "dlv-000156",
+                    "dlv-000157",
+                    "dlv-000158",
+                    "dlv-000159",
+                    "dlv-000160",
+                    "dlv-000161",
+                    "dlv-000162",
+                    "dlv-000163",
+                    "dlv-000164",
+                    "dlv-000165",
+                    "dlv-000166",
+                    "dlv-000167",
+                    "dlv-000168",
+                    "dlv-000169",
+                    "dlv-000170",
+                    "dlv-000171",
+                    "dlv-000172",
+                    "dlv-000173",
+                    "dlv-000174",
+                    "dlv-000175",
+                    "dlv-000176",
+                    "dlv-000177",
+                    "dlv-000178",
+                    "dlv-000179",
+                    "dlv-000180",
+                    "dlv-000181",
+                    "dlv-000182",
+                    "dlv-000183",
+                    "dlv-000184",
+                    "dlv-000185",
+                    "dlv-000186",
+                    "dlv-000187",
+                    "dlv-000188",
+                    "dlv-000189",
+                    "dlv-000190",
+                    "dlv-000191",
+                    "dlv-000192",
+                    "dlv-000193",
+                    "dlv-000194",
+                    "dlv-000195",
+                    "dlv-000196",
+                    "dlv-000197",
+                    "dlv-000198",
+                    "dlv-000199",
+                    "dlv-000200",
+                    "dlv-000201",
+                    "dlv-000202",
+                    "dlv-000203",
+                    "dlv-000204",
+                    "dlv-000205",
+                    "dlv-000206",
+                    "dlv-000207",
+                    "dlv-000208",
+                    "dlv-000209",
+                    "dlv-000210",
+                    "dlv-000211",
+                    "dlv-000212",
+                    "dlv-000213",
+                    "dlv-000214",
+                    "dlv-000215",
+                    "dlv-000216",
+                    "dlv-000217",
+                    "dlv-000218",
+                    "dlv-000219",
+                    "dlv-000220",
+                    "dlv-000221",
+                    "dlv-000222",
+                    "dlv-000223",
+                    "dlv-000224",
+                    "dlv-000225",
+                    "dlv-000226",
+                    "dlv-000227",
+                    "dlv-000228",
+                    "dlv-000229",
+                    "dlv-000230",
+                    "dlv-000231",
+                    "dlv-000232",
+                    "dlv-000233",
+                    "dlv-000234",
+                    "dlv-000235",
+                    "dlv-000236",
+                    "dlv-000237",
+                    "dlv-000238",
+                    "dlv-000239",
+                    "dlv-000240",
+                    "dlv-000241",
+                    "dlv-000242",
+                    "dlv-000243",
+                    "dlv-000244",
+                    "dlv-000245",
+                    "dlv-000246",
+                    "dlv-000247",
+                    "dlv-000248",
+                    "dlv-000249",
+                    "dlv-000250"
+                  ],
+                  "runIds": [
+                    "legacy:courier-005@2026-09-29T16:30:12.000Z",
+                    "legacy:courier-005@2026-09-29T17:33:59.000Z",
+                    "legacy:courier-010@2026-09-29T16:09:10.000Z",
+                    "legacy:courier-010@2026-09-29T17:49:16.000Z",
+                    "legacy:courier-015@2026-09-29T17:44:10.000Z",
+                    "legacy:courier-020@2026-09-29T16:51:37.000Z",
+                    "legacy:courier-025@2026-09-29T17:12:51.000Z",
+                    "legacy:courier-030@2026-09-29T17:41:18.000Z",
+                    "legacy:courier-035@2026-09-29T17:33:05.000Z",
+                    "legacy:courier-040@2026-09-29T17:14:08.000Z",
+                    "legacy:courier-045@2026-09-29T17:33:37.000Z",
+                    "legacy:courier-050@2026-09-29T17:47:08.000Z",
+                    "legacy:courier-055@2026-09-29T16:55:08.000Z",
+                    "legacy:courier-060@2026-09-29T17:35:54.000Z",
+                    "run-00001",
+                    "run-00002",
+                    "run-00003",
+                    "run-00004",
+                    "run-00006",
+                    "run-00007",
+                    "run-00008",
+                    "run-00009",
+                    "run-00011",
+                    "run-00012",
+                    "run-00013",
+                    "run-00014",
+                    "run-00016",
+                    "run-00017",
+                    "run-00018",
+                    "run-00019",
+                    "run-00021",
+                    "run-00022",
+                    "run-00023",
+                    "run-00024",
+                    "run-00026",
+                    "run-00027",
+                    "run-00028",
+                    "run-00029",
+                    "run-00031",
+                    "run-00032",
+                    "run-00033",
+                    "run-00034",
+                    "run-00036",
+                    "run-00037",
+                    "run-00038",
+                    "run-00039",
+                    "run-00041",
+                    "run-00042",
+                    "run-00043",
+                    "run-00044",
+                    "run-00046",
+                    "run-00047",
+                    "run-00048",
+                    "run-00049",
+                    "run-00051",
+                    "run-00052",
+                    "run-00053",
+                    "run-00054",
+                    "run-00056",
+                    "run-00057",
+                    "run-00058",
+                    "run-00059",
+                    "run-00061",
+                    "run-00062",
+                    "run-00063",
+                    "run-00064",
+                    "run-00066",
+                    "run-00067",
+                    "run-00068",
+                    "run-00069",
+                    "run-00071",
+                    "run-00072",
+                    "run-00073"
+                  ]
+                },
+                "policy": "First ID-sorted ASSIGNED delivery with courier; first ID-sorted AT_STORE run with no blockers/unknown money. Same IDs/search gestures on both builds. No per-build DOM selection and no fixture thinning."
+              },
+              "evidence": {
+                "requests": [
+                  {
+                    "path": "/api/delivery/dlv-000039/route-options",
+                    "method": "POST",
+                    "body": null,
+                    "parseError": null,
+                    "ifMatch": null,
+                    "hasIdempotencyKey": true,
+                    "at": 4579.100000023842,
+                    "status": 200
+                  },
+                  {
+                    "path": "/api/delivery/dlv-000039/dispatch",
+                    "method": "POST",
+                    "body": {
+                      "routeIndex": 0
+                    },
+                    "parseError": null,
+                    "ifMatch": null,
+                    "hasIdempotencyKey": true,
+                    "at": 6178.300000011921,
+                    "status": 200
+                  },
+                  {
+                    "path": "/api/delivery/runs/legacy%3Acourier-005%402026-09-29T16%3A30%3A12.000Z/collect",
+                    "method": "POST",
+                    "body": {
+                      "summaryVersion": "21ebbfca3b4a99b4",
+                      "expectedCashCents": 0
+                    },
+                    "parseError": null,
+                    "ifMatch": "\"0\"",
+                    "hasIdempotencyKey": true,
+                    "at": 10182,
+                    "status": 200
+                  }
+                ],
+                "clicks": [
+                  {
+                    "phase": "dispatch-open",
+                    "selector": ".rd-panel .rd-dock-scroll .rd-row[data-delivery-id=\"dlv-000039\"] .rd-btn-act:not([aria-expanded])",
+                    "at": 4523.400000035763,
+                    "trusted": true,
+                    "targetMatches": true,
+                    "deliveryId": "dlv-000039",
+                    "runId": null
+                  },
+                  {
+                    "phase": "dispatch-confirm",
+                    "selector": ".rd-route-planner footer .is-primary",
+                    "at": 6150.600000023842,
+                    "trusted": true,
+                    "targetMatches": true,
+                    "deliveryId": null,
+                    "runId": null
+                  },
+                  {
+                    "phase": "collect",
+                    "selector": ".rd-panel .rd-dock-scroll [data-run-id=\"legacy:courier-005@2026-09-29T16:30:12.000Z\"] .rd-collect-cta",
+                    "at": 10145.900000035763,
+                    "trusted": true,
+                    "targetMatches": true,
+                    "deliveryId": null,
+                    "runId": "legacy:courier-005@2026-09-29T16:30:12.000Z"
+                  }
+                ]
+              },
+              "limits": "Synthetic API preserves its original snapshot after mutations. This proves exact user command target/body/count and local UI outcome, not persistence or financial integration."
+            },
+            "traceFile": null
+          }
+        ],
+        "warmups": []
+      }
+    ]
+  }
+}

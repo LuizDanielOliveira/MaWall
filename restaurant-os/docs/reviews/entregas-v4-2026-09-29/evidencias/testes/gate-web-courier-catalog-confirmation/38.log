@@ -1,0 +1,5 @@
+[38/53] salao 3D fora do caminho critico do bundle
+PASS salon studio lazy boundary: FloorSection-DFCgtLJ5.js (63 static chunks, no 3D)
+PASS operation: FloorStudioBridge-rgzZUFF9.js (81 static chunks, no editor/GLTF/SVG)
+PASS editor, local imports and software preview stay lazy: SalonStudio-B9ZhR3j_.js
+PASS PWA: 362 precached JavaScript files, no heavy 3D

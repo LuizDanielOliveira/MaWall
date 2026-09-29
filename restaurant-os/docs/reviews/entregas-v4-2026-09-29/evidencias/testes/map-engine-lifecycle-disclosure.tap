@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: H2.1 — uma instancia: refetch, dinheiro, selecao, tema, GPS e relogio nao criam outro Map nem reescrevem rotas
+ok 1 - H2.1 — uma instancia: refetch, dinheiro, selecao, tema, GPS e relogio nao criam outro Map nem reescrevem rotas
+  ---
+  duration_ms: 239.1008
+  type: 'test'
+  ...
+# Subtest: H2.3 — no maximo 12 pinos ricos; os outros sao camada leve com lista textual; o leve selecionado vira rico e o clique nele seleciona
+ok 2 - H2.3 — no maximo 12 pinos ricos; os outros sao camada leve com lista textual; o leve selecionado vira rico e o clique nele seleciona
+  ---
+  duration_ms: 78.2496
+  type: 'test'
+  ...
+# Subtest: H2.6 — 'lite' explicito: atributo na raiz, vidro sem blur pela razao quality, 3D e rotulos secundarios fora, pai avisado
+ok 3 - H2.6 — 'lite' explicito: atributo na raiz, vidro sem blur pela razao quality, 3D e rotulos secundarios fora, pai avisado
+  ---
+  duration_ms: 46.3145
+  type: 'test'
+  ...
+# Subtest: H2.8 — contexto WebGL perdido e nao restaurado: recria o Map na mesma camera, duas vezes; na terceira desiste UMA vez
+ok 4 - H2.8 — contexto WebGL perdido e nao restaurado: recria o Map na mesma camera, duas vezes; na terceira desiste UMA vez
+  ---
+  duration_ms: 124.2677
+  type: 'test'
+  ...
+# Subtest: H2.9 — 20 montagens e desmontagens: nada sobrevive (Map, listeners, marcadores, timers, observadores, documento)
+ok 5 - H2.9 — 20 montagens e desmontagens: nada sobrevive (Map, listeners, marcadores, timers, observadores, documento)
+  ---
+  duration_ms: 897.5394
+  type: 'test'
+  ...
+# Subtest: M12 — abrir/fechar o inspetor 5x nao redimensiona o canvas por quadro; `resizes` do diagnostico conta cada resize do motor
+ok 6 - M12 — abrir/fechar o inspetor 5x nao redimensiona o canvas por quadro; `resizes` do diagnostico conta cada resize do motor
+  ---
+  duration_ms: 365.796
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3824.4903

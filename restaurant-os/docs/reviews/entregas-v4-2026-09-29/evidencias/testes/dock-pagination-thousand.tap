@@ -1,0 +1,17 @@
+TAP version 13
+# [V3-PER03] {"pending":{"shown":230,"aria":"Saídas · 230 saídas"},"dispatched":{"shown":128,"aria":"Na rua · 128 corridas · 309 paradas · 21 atrasados"},"collect":{"shown":193,"aria":"Recolher · 193 corridas · 461 paradas · 130 atrasados"},"queueRows":230,"dispatchedCards":128,"dispatchedStops":309,"dispatchedPages":6,"collectCards":193,"collectStops":461,"collectPages":8,"search":[{"tab":"pending","code":"FX-000193","rows":1},{"tab":"dispatched","code":"FX-000466","cards":1,"runStops":4},{"tab":"collect","code":"FX-000710","cards":1,"runStops":2}],"phone":{"query":"(00) 0000-0090","rows":1}}
+# Subtest: V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido
+ok 1 - V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido
+  ---
+  duration_ms: 9652.2796
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11653.1935

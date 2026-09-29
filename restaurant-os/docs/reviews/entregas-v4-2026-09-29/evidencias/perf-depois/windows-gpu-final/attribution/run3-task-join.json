@@ -1,0 +1,1134 @@
+{
+  "traceSha256": "705f561040ab4ccfe5093d5878ffcc86526ea06a06f2713ca35bc3f2f1dbbcaa",
+  "run": 3,
+  "method": "Same measured run only. Calibrate native performance clock to trace using all four phase marks; reject >1ms drift. Native longtask durations are browser-quantized. Require unique containing main-thread RunTask with1ms bound tolerance; preserve full task, thread CPU and nested tasks separately. No external attribution from missing scripts or wall/thread gaps.",
+  "marks": [
+    {
+      "phase": "rolar",
+      "pageMs": 13723.5,
+      "matches": [
+        {
+          "traceUs": 327480414420,
+          "pid": 36048,
+          "tid": 27916,
+          "phase": "I",
+          "originUs": 327466690920
+        }
+      ]
+    },
+    {
+      "phase": "selecionar",
+      "pageMs": 15082.100000023842,
+      "matches": [
+        {
+          "traceUs": 327481773001,
+          "pid": 36048,
+          "tid": 27916,
+          "phase": "I",
+          "originUs": 327466690901
+        }
+      ]
+    },
+    {
+      "phase": "digitar",
+      "pageMs": 16453,
+      "matches": [
+        {
+          "traceUs": 327483143833,
+          "pid": 36048,
+          "tid": 27916,
+          "phase": "I",
+          "originUs": 327466690833
+        }
+      ]
+    },
+    {
+      "phase": "mapa",
+      "pageMs": 18277.80000001192,
+      "matches": [
+        {
+          "traceUs": 327484968688,
+          "pid": 36048,
+          "tid": 27916,
+          "phase": "I",
+          "originUs": 327466690888
+        }
+      ]
+    }
+  ],
+  "originUs": 327466690885.5,
+  "driftUs": 87,
+  "results": [
+    {
+      "nativeTask": {
+        "startTime": 16904,
+        "duration": 62
+      },
+      "startUs": 327483594885.5,
+      "endUs": 327483656885.5,
+      "containerCount": 1,
+      "loaf": [],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 327483594996,
+          "durationMs": 71.671,
+          "threadDurationMs": 70.968
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 327483594997,
+          "durationMs": 62.025,
+          "threadDurationMs": 61.363,
+          "args": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327483599302,
+          "durationMs": 33.789,
+          "threadDurationMs": 33.623
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483599517,
+          "durationMs": 32.734,
+          "threadDurationMs": 32.605
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327483633117,
+          "durationMs": 11.868,
+          "threadDurationMs": 11.799
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327483633320,
+          "durationMs": 11.662,
+          "threadDurationMs": 11.604
+        },
+        {
+          "name": "Layerize",
+          "startUs": 327483650484,
+          "durationMs": 5.61,
+          "threadDurationMs": 5.602
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327483635552,
+          "durationMs": 4.912,
+          "threadDurationMs": 4.881
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483635724,
+          "durationMs": 4.668,
+          "threadDurationMs": 4.646
+        },
+        {
+          "name": "Layout",
+          "startUs": 327483640476,
+          "durationMs": 4.438,
+          "threadDurationMs": 4.428
+        },
+        {
+          "name": "Layout",
+          "startUs": 327483595011,
+          "durationMs": 4.157,
+          "threadDurationMs": 4.147
+        },
+        {
+          "name": "Layout",
+          "startUs": 327483609953,
+          "durationMs": 4.035,
+          "threadDurationMs": 3.992
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483648098,
+          "durationMs": 2.279,
+          "threadDurationMs": 2.251
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483648428,
+          "durationMs": 1.938,
+          "threadDurationMs": 1.914
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327483608478,
+          "durationMs": 1.458,
+          "threadDurationMs": 1.455
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 327483645056,
+          "durationMs": 1.146,
+          "threadDurationMs": 1.147
+        },
+        {
+          "name": "Layout",
+          "startUs": 327483633633,
+          "durationMs": 0.857,
+          "threadDurationMs": 0.859
+        },
+        {
+          "name": "Commit",
+          "startUs": 327483656334,
+          "durationMs": 0.686,
+          "threadDurationMs": 0.334
+        },
+        {
+          "name": "Layout",
+          "startUs": 327483634847,
+          "durationMs": 0.498,
+          "threadDurationMs": 0.499
+        },
+        {
+          "name": "Layout",
+          "startUs": 327483647225,
+          "durationMs": 0.474,
+          "threadDurationMs": 0.475
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327483646871,
+          "durationMs": 0.349,
+          "threadDurationMs": 0.343
+        },
+        {
+          "name": "RunMicrotasks",
+          "startUs": 327483632535,
+          "durationMs": 0.298,
+          "threadDurationMs": 0.29
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483632539,
+          "durationMs": 0.274,
+          "threadDurationMs": 0.271
+        },
+        {
+          "name": "HitTest",
+          "startUs": 327483646205,
+          "durationMs": 0.224,
+          "threadDurationMs": 0.224
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327483634664,
+          "durationMs": 0.178,
+          "threadDurationMs": 0.176
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 327483647745,
+          "durationMs": 0.167,
+          "threadDurationMs": 0.167
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327483606149,
+          "durationMs": 0.13,
+          "threadDurationMs": 0.129
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327483646720,
+          "durationMs": 0.104,
+          "threadDurationMs": 0.101
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483646723,
+          "durationMs": 0.096,
+          "threadDurationMs": 0.095
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483599406,
+          "durationMs": 0.085,
+          "threadDurationMs": 0.084
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483649273,
+          "durationMs": 0.08,
+          "threadDurationMs": 0.081
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483648956,
+          "durationMs": 0.076,
+          "threadDurationMs": 0.076
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483649355,
+          "durationMs": 0.07,
+          "threadDurationMs": 0.069
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483649648,
+          "durationMs": 0.069,
+          "threadDurationMs": 0.069
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327483633560,
+          "durationMs": 0.066,
+          "threadDurationMs": 0.065
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483632839,
+          "durationMs": 0.065,
+          "threadDurationMs": 0.066
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483649033,
+          "durationMs": 0.064,
+          "threadDurationMs": 0.063
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483649207,
+          "durationMs": 0.064,
+          "threadDurationMs": 0.063
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327483632947,
+          "durationMs": 0.063,
+          "threadDurationMs": 0.063
+        },
+        {
+          "name": "Paint",
+          "startUs": 327483648364,
+          "durationMs": 0.063,
+          "threadDurationMs": 0.062
+        }
+      ]
+    },
+    {
+      "nativeTask": {
+        "startTime": 19813.80000001192,
+        "duration": 167
+      },
+      "startUs": 327486504685.5,
+      "endUs": 327486671685.5,
+      "containerCount": 1,
+      "loaf": [
+        {
+          "startTime": 19813.80000001192,
+          "duration": 183,
+          "blockingDuration": 126.8,
+          "renderStart": 19987,
+          "styleAndLayoutStart": 19992.900000035763,
+          "firstUIEventTimestamp": 0,
+          "paintTime": 19996.80000001192,
+          "presentationTime": 20060,
+          "scripts": []
+        }
+      ],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 327486480672,
+          "durationMs": 190.666,
+          "threadDurationMs": 45.278
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 327486480675,
+          "durationMs": 23.993,
+          "threadDurationMs": 23.293,
+          "args": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        },
+        {
+          "name": "Layerize",
+          "startUs": 327486498064,
+          "durationMs": 5.228,
+          "threadDurationMs": 5.214
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327486480707,
+          "durationMs": 3.432,
+          "threadDurationMs": 3.41
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327486492669,
+          "durationMs": 3.311,
+          "threadDurationMs": 3.302
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327486489980,
+          "durationMs": 2.156,
+          "threadDurationMs": 2.15
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327486489990,
+          "durationMs": 2.127,
+          "threadDurationMs": 2.125
+        },
+        {
+          "name": "HitTest",
+          "startUs": 327486485724,
+          "durationMs": 1.536,
+          "threadDurationMs": 1.528
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327486488985,
+          "durationMs": 0.994,
+          "threadDurationMs": 0.988
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327486488989,
+          "durationMs": 0.971,
+          "threadDurationMs": 0.969
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497181,
+          "durationMs": 0.854,
+          "threadDurationMs": 0.813
+        },
+        {
+          "name": "Layout",
+          "startUs": 327486484149,
+          "durationMs": 0.808,
+          "threadDurationMs": 0.81
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 327486496146,
+          "durationMs": 0.614,
+          "threadDurationMs": 0.615
+        },
+        {
+          "name": "Commit",
+          "startUs": 327486504071,
+          "durationMs": 0.595,
+          "threadDurationMs": 0.256
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 327486485360,
+          "durationMs": 0.362,
+          "threadDurationMs": 0.363
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486487307,
+          "durationMs": 0.229,
+          "threadDurationMs": 0.221
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497263,
+          "durationMs": 0.161,
+          "threadDurationMs": 0.149
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327486487325,
+          "durationMs": 0.133,
+          "threadDurationMs": 0.13
+        },
+        {
+          "name": "V8.StackGuard",
+          "startUs": 327486487342,
+          "durationMs": 0.096,
+          "threadDurationMs": 0.095
+        },
+        {
+          "name": "V8.HandleInterrupts",
+          "startUs": 327486487343,
+          "durationMs": 0.094,
+          "threadDurationMs": 0.094
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327486492137,
+          "durationMs": 0.076,
+          "threadDurationMs": 0.074
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488236,
+          "durationMs": 0.073,
+          "threadDurationMs": 0.064
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327486492148,
+          "durationMs": 0.062,
+          "threadDurationMs": 0.061
+        },
+        {
+          "name": "PaintImage",
+          "startUs": 327486497310,
+          "durationMs": 0.059,
+          "threadDurationMs": 0.048
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486487574,
+          "durationMs": 0.049,
+          "threadDurationMs": 0.041
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497580,
+          "durationMs": 0.047,
+          "threadDurationMs": 0.044
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497429,
+          "durationMs": 0.045,
+          "threadDurationMs": 0.044
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488412,
+          "durationMs": 0.04,
+          "threadDurationMs": 0.033
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497628,
+          "durationMs": 0.039,
+          "threadDurationMs": 0.038
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488487,
+          "durationMs": 0.038,
+          "threadDurationMs": 0.032
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488693,
+          "durationMs": 0.037,
+          "threadDurationMs": 0.03
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497476,
+          "durationMs": 0.036,
+          "threadDurationMs": 0.034
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488342,
+          "durationMs": 0.035,
+          "threadDurationMs": 0.028
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488656,
+          "durationMs": 0.035,
+          "threadDurationMs": 0.025
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486487627,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.026
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488453,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.027
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488527,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.024
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488594,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.027
+        },
+        {
+          "name": "Paint",
+          "startUs": 327486497545,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.031
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327486488310,
+          "durationMs": 0.031,
+          "threadDurationMs": 0.024
+        }
+      ]
+    },
+    {
+      "nativeTask": {
+        "startTime": 20807.700000047684,
+        "duration": 51
+      },
+      "startUs": 327487498585.50006,
+      "endUs": 327487549585.50006,
+      "containerCount": 1,
+      "loaf": [
+        {
+          "startTime": 20807.5,
+          "duration": 71.90000003576279,
+          "blockingDuration": 14.1,
+          "renderStart": 20866.600000023842,
+          "styleAndLayoutStart": 20876.30000001192,
+          "firstUIEventTimestamp": 0,
+          "paintTime": 20879.400000035763,
+          "presentationTime": 21000,
+          "scripts": [
+            {
+              "startTime": 20807.700000047684,
+              "duration": 51.299999952316284,
+              "executionStart": 20807.700000047684,
+              "forcedStyleAndLayoutDuration": 8.1,
+              "pauseDuration": 0,
+              "invoker": "TimerHandler:setTimeout",
+              "invokerType": "user-callback",
+              "sourceURL": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+              "sourceFunctionName": "_onZoomTransitionEnd",
+              "sourceCharPosition": 48435,
+              "windowAttribution": "self",
+              "sourceClass": "app-or-sdk"
+            }
+          ]
+        }
+      ],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 327487498642,
+          "durationMs": 51.532,
+          "threadDurationMs": 66.985
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 327487498643,
+          "durationMs": 51.258,
+          "threadDurationMs": 66.712,
+          "args": {
+            "chrome_task_annotator": {
+              "delay_policy": "FLEXIBLE_NO_SOONER",
+              "task_delay_us": 249999
+            },
+            "src_file": "third_party/blink/renderer/core/scheduler/dom_timer.cc",
+            "src_func": "DOMTimer",
+            "src_line": 348
+          }
+        },
+        {
+          "name": "TimerFire",
+          "startUs": 327487498644,
+          "durationMs": 51.256,
+          "threadDurationMs": 66.711
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487498647,
+          "durationMs": 51.149,
+          "threadDurationMs": 66.609
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327487501487,
+          "durationMs": 7.662,
+          "threadDurationMs": 27.058
+        },
+        {
+          "name": "MinorGC",
+          "startUs": 327487531659,
+          "durationMs": 4.881,
+          "threadDurationMs": 1.134
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "startUs": 327487531671,
+          "durationMs": 4.834,
+          "threadDurationMs": 1.09
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "startUs": 327487531682,
+          "durationMs": 4.815,
+          "threadDurationMs": 1.075
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "startUs": 327487531895,
+          "durationMs": 4.118,
+          "threadDurationMs": 0.403
+        },
+        {
+          "name": "Layout",
+          "startUs": 327487509187,
+          "durationMs": 0.411,
+          "threadDurationMs": 0.41
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "startUs": 327487535728,
+          "durationMs": 0.237,
+          "threadDurationMs": 0.155
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_FINALIZE",
+          "startUs": 327487536087,
+          "durationMs": 0.235,
+          "threadDurationMs": 0.235
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_ROOTS",
+          "startUs": 327487531906,
+          "durationMs": 0.128,
+          "threadDurationMs": 0.128
+        },
+        {
+          "name": "V8.GC_SCAVENGER_FREE_REMEMBERED_SET",
+          "startUs": 327487536358,
+          "durationMs": 0.103,
+          "threadDurationMs": 0.103
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_WEAK_GLOBAL_HANDLES_IDENTIFY",
+          "startUs": 327487531753,
+          "durationMs": 0.1,
+          "threadDurationMs": 0.088
+        },
+        {
+          "name": "RunMicrotasks",
+          "startUs": 327487549811,
+          "durationMs": 0.081,
+          "threadDurationMs": 0.079
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_WEAK_GLOBAL_HANDLES_PROCESS",
+          "startUs": 327487536015,
+          "durationMs": 0.071,
+          "threadDurationMs": 0.068
+        },
+        {
+          "name": "V8.GC_SCAVENGER_TRACED_HANDLES_COMPUTE_WEAKNESS_PARALLEL",
+          "startUs": 327487531769,
+          "durationMs": 0.065,
+          "threadDurationMs": 0.064
+        },
+        {
+          "name": "V8.GC_SCAVENGER_TRACED_HANDLES_RESET_PARALLEL",
+          "startUs": 327487536032,
+          "durationMs": 0.047,
+          "threadDurationMs": 0.046
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487549845,
+          "durationMs": 0.043,
+          "threadDurationMs": 0.042
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_COLLECT_OLD_TO_NEW_PAGES",
+          "startUs": 327487531853,
+          "durationMs": 0.041,
+          "threadDurationMs": 0.04
+        },
+        {
+          "name": "ParseHTML",
+          "startUs": 327487537551,
+          "durationMs": 0.037,
+          "threadDurationMs": 0.036
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "startUs": 327487535693,
+          "durationMs": 0.033,
+          "threadDurationMs": 0.029
+        },
+        {
+          "name": "V8.StackGuard",
+          "startUs": 327487499838,
+          "durationMs": 0.031,
+          "threadDurationMs": 0.029
+        },
+        {
+          "name": "V8.GC_HEAP_EXTERNAL_EPILOGUE",
+          "startUs": 327487536544,
+          "durationMs": 0.03,
+          "threadDurationMs": 0.018
+        },
+        {
+          "name": "V8.HandleInterrupts",
+          "startUs": 327487499839,
+          "durationMs": 0.029,
+          "threadDurationMs": 0.028
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_RESTORE_AND_QUARANTINE_PINNED",
+          "startUs": 327487536323,
+          "durationMs": 0.024,
+          "threadDurationMs": 0.023
+        },
+        {
+          "name": "V8.StackGuard",
+          "startUs": 327487499018,
+          "durationMs": 0.018,
+          "threadDurationMs": 0.016
+        },
+        {
+          "name": "V8.StackGuard",
+          "startUs": 327487499369,
+          "durationMs": 0.017,
+          "threadDurationMs": 0.015
+        },
+        {
+          "name": "V8.StackGuard",
+          "startUs": 327487510277,
+          "durationMs": 0.017,
+          "threadDurationMs": 0.016
+        },
+        {
+          "name": "V8.HandleInterrupts",
+          "startUs": 327487499020,
+          "durationMs": 0.015,
+          "threadDurationMs": 0.015
+        },
+        {
+          "name": "V8.HandleInterrupts",
+          "startUs": 327487510279,
+          "durationMs": 0.015,
+          "threadDurationMs": 0.015
+        },
+        {
+          "name": "V8.HandleInterrupts",
+          "startUs": 327487499371,
+          "durationMs": 0.014,
+          "threadDurationMs": 0.014
+        },
+        {
+          "name": "V8.StackGuard",
+          "startUs": 327487500002,
+          "durationMs": 0.012,
+          "threadDurationMs": 0.01
+        },
+        {
+          "name": "ParseHTML",
+          "startUs": 327487537929,
+          "durationMs": 0.011,
+          "threadDurationMs": 0.01
+        },
+        {
+          "name": "ParseHTML",
+          "startUs": 327487537748,
+          "durationMs": 0.01,
+          "threadDurationMs": 0.009
+        },
+        {
+          "name": "V8.HandleInterrupts",
+          "startUs": 327487500004,
+          "durationMs": 0.009,
+          "threadDurationMs": 0.009
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SWEEP_ARRAY_BUFFERS",
+          "startUs": 327487536463,
+          "durationMs": 0.009,
+          "threadDurationMs": 0.008
+        },
+        {
+          "name": "ParseHTML",
+          "startUs": 327487537818,
+          "durationMs": 0.009,
+          "threadDurationMs": 0.008
+        },
+        {
+          "name": "ParseHTML",
+          "startUs": 327487537875,
+          "durationMs": 0.008,
+          "threadDurationMs": 0.007
+        }
+      ]
+    },
+    {
+      "nativeTask": {
+        "startTime": 20887,
+        "duration": 86
+      },
+      "startUs": 327487577885.5,
+      "endUs": 327487663885.5,
+      "containerCount": 1,
+      "loaf": [],
+      "details": [
+        {
+          "name": "RunTask",
+          "startUs": 327487552181,
+          "durationMs": 111.401,
+          "threadDurationMs": 24.554
+        },
+        {
+          "name": "ThreadControllerImpl::RunTask",
+          "startUs": 327487552182,
+          "durationMs": 25.71,
+          "threadDurationMs": 24.207,
+          "args": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        },
+        {
+          "name": "Layerize",
+          "startUs": 327487571349,
+          "durationMs": 4.798,
+          "threadDurationMs": 4.767
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327487552221,
+          "durationMs": 4.007,
+          "threadDurationMs": 3.999
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327487563649,
+          "durationMs": 2.618,
+          "threadDurationMs": 2.614
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487563654,
+          "durationMs": 2.599,
+          "threadDurationMs": 2.597
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "startUs": 327487567209,
+          "durationMs": 2.48,
+          "threadDurationMs": 2.479
+        },
+        {
+          "name": "HitTest",
+          "startUs": 327487557892,
+          "durationMs": 1.528,
+          "threadDurationMs": 1.525
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327487562853,
+          "durationMs": 0.795,
+          "threadDurationMs": 0.79
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487562859,
+          "durationMs": 0.781,
+          "threadDurationMs": 0.778
+        },
+        {
+          "name": "Layout",
+          "startUs": 327487556239,
+          "durationMs": 0.748,
+          "threadDurationMs": 0.749
+        },
+        {
+          "name": "Paint",
+          "startUs": 327487570614,
+          "durationMs": 0.683,
+          "threadDurationMs": 0.593
+        },
+        {
+          "name": "Commit",
+          "startUs": 327487577221,
+          "durationMs": 0.669,
+          "threadDurationMs": 0.328
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 327487557466,
+          "durationMs": 0.424,
+          "threadDurationMs": 0.424
+        },
+        {
+          "name": "PrePaint",
+          "startUs": 327487569942,
+          "durationMs": 0.377,
+          "threadDurationMs": 0.378
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327487566343,
+          "durationMs": 0.363,
+          "threadDurationMs": 0.357
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487566345,
+          "durationMs": 0.357,
+          "threadDurationMs": 0.352
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560038,
+          "durationMs": 0.087,
+          "threadDurationMs": 0.081
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327487566268,
+          "durationMs": 0.074,
+          "threadDurationMs": 0.071
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487566277,
+          "durationMs": 0.063,
+          "threadDurationMs": 0.061
+        },
+        {
+          "name": "Paint",
+          "startUs": 327487570941,
+          "durationMs": 0.045,
+          "threadDurationMs": 0.043
+        },
+        {
+          "name": "Paint",
+          "startUs": 327487570652,
+          "durationMs": 0.042,
+          "threadDurationMs": 0.039
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487562782,
+          "durationMs": 0.036,
+          "threadDurationMs": 0.028
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487562748,
+          "durationMs": 0.032,
+          "threadDurationMs": 0.025
+        },
+        {
+          "name": "FireAnimationFrame",
+          "startUs": 327487562821,
+          "durationMs": 0.031,
+          "threadDurationMs": 0.03
+        },
+        {
+          "name": "PaintImage",
+          "startUs": 327487570660,
+          "durationMs": 0.031,
+          "threadDurationMs": 0.029
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487561631,
+          "durationMs": 0.029,
+          "threadDurationMs": 0.018
+        },
+        {
+          "name": "FunctionCall",
+          "startUs": 327487560050,
+          "durationMs": 0.028,
+          "threadDurationMs": 0.028
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487561103,
+          "durationMs": 0.027,
+          "threadDurationMs": 0.018
+        },
+        {
+          "name": "Paint",
+          "startUs": 327487571047,
+          "durationMs": 0.027,
+          "threadDurationMs": 0.025
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560126,
+          "durationMs": 0.026,
+          "threadDurationMs": 0.019
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560153,
+          "durationMs": 0.026,
+          "threadDurationMs": 0.019
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560805,
+          "durationMs": 0.026,
+          "threadDurationMs": 0.018
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487562134,
+          "durationMs": 0.024,
+          "threadDurationMs": 0.016
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487562679,
+          "durationMs": 0.024,
+          "threadDurationMs": 0.016
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560571,
+          "durationMs": 0.023,
+          "threadDurationMs": 0.016
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560615,
+          "durationMs": 0.023,
+          "threadDurationMs": 0.017
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487562572,
+          "durationMs": 0.023,
+          "threadDurationMs": 0.017
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560492,
+          "durationMs": 0.022,
+          "threadDurationMs": 0.014
+        },
+        {
+          "name": "EventDispatch",
+          "startUs": 327487560659,
+          "durationMs": 0.022,
+          "threadDurationMs": 0.014
+        }
+      ]
+    }
+  ]
+}

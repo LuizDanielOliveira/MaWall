@@ -1,0 +1,121 @@
+{
+  "frozenAt": "2026-09-29T13:32:56.352Z",
+  "source": "apps/menu/dist",
+  "target": ".tmp/portal-v4-final-dist",
+  "head": "758ba492aa91c073ba628831145a4551d04c7b8e",
+  "sourceDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "build": {
+    "service": "restaurant-os-menu",
+    "commit": "758ba492aa91c073ba628831145a4551d04c7b8e",
+    "builtAt": "2026-09-29T13:25:08.008Z",
+    "configFingerprint": "sha256:05763f816a1492da"
+  },
+  "verifiedEqualBeforeAfterAndCopy": true,
+  "files": [
+    {
+      "path": "3ds.html",
+      "bytes": 3258,
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "bytes": 1153,
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-O5YKP8VF.js",
+      "bytes": 15390,
+      "sha256": "33619bd3f354406f7ae12f8777538d39104fd57ec4907e22f5dc342889d9243f"
+    },
+    {
+      "path": "assets/CardPaymentForm-DJQDrZvj.js",
+      "bytes": 14859,
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+    },
+    {
+      "path": "assets/CheckoutScreen-B-GFtEW5.js",
+      "bytes": 26327,
+      "sha256": "60c30ebaf975b516fa39f9a11a63a68ece42bf8b5ff0ce16403b908028db6c73"
+    },
+    {
+      "path": "assets/courier-C2IwISO0.js",
+      "bytes": 123650,
+      "sha256": "9abb743caccedee8a23391f91ef9615307d6d5b15afdf39ee3e191f9382f1815"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "bytes": 62504,
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/DoneScreen-Dj1lzT8N.js",
+      "bytes": 18192,
+      "sha256": "36ce6f10d9e3b6ca44401ce364cf9d10068cb9063ee6f9d686d5f77eb64cca56"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "bytes": 19588,
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "bytes": 34704,
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "bytes": 9320,
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-_k6AogPb.js",
+      "bytes": 306917,
+      "sha256": "757ee102a9ed15ec190e1f31793c50268104ee4d092de1c9900c6f7cb37ecf06"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "bytes": 152017,
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/jsx-runtime-CbxdSO5t.js",
+      "bytes": 13651,
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+    },
+    {
+      "path": "assets/schedule-C0i16kj7.js",
+      "bytes": 43806,
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "bytes": 18940,
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "bytes": 22288,
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "bytes": 6712,
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "bytes": 2145,
+      "sha256": "f5bc391f441d4ab3d4611a2ad1e665885f5b19b2bfc16e5a5e40da9d9b2f853b"
+    },
+    {
+      "path": "index.html",
+      "bytes": 2627,
+      "sha256": "02d0f46c9f66fa4b3a20459981f85c23ed206877adcf926dfd85d1c1d310de4a"
+    },
+    {
+      "path": "version.json",
+      "bytes": 185,
+      "sha256": "3584e317fe18842d091c3052a69b87b5e041b0dd0f2b5bb659e83de18344b403"
+    }
+  ]
+}

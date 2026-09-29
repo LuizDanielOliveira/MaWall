@@ -1,0 +1,6 @@
+{
+  "checkedAt": "2026-09-29T12:44:05.5891569Z",
+  "teamWindow": "Root released serial DB tests after all team browser/soak/build work ended. Team performs reads/docs/menu edits only.",
+  "scope": "Team-controlled workloads only; user applications not stopped or certified idle.",
+  "matchingTeamNodeProcesses": []
+}

@@ -1,0 +1,20 @@
+{
+  "startedAt": "2026-09-29T17:59:10.126Z",
+  "args": [
+    ".tmp/bench-central-presentations.mjs",
+    "--scenarios=superficies,digitar",
+    "--latencies=0",
+    "--runs=1",
+    "--warmup=0",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3935f6a9-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/presentation-smoke"
+  ],
+  "method": "Explicit new output directories preserve all previous attempts. Primary LoAF method unchanged on both artifacts; valid frozen-main primary dock baseline is reused. Exact command matrix and cold presentation supplement use the reviewed new instruments on immutable snapshots. Smoke is separate from acceptance. Five retained samples per cell, one prior discarded warmup; unknown presentation stays unknown.",
+  "harnessSha256": "7e009012eecac8586ecb8db223db2c2d0dbfa7089e1b29cf4041d1edc157c186",
+  "indexSha256": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+  "endedAt": "2026-09-29T17:59:35.148Z",
+  "exitCode": 0,
+  "indexUnchanged": true
+}

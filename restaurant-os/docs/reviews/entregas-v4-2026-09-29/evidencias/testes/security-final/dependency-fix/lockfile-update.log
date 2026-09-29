@@ -1,0 +1,16 @@
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 5d ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 116, reused 0, downloaded 0, added 0
+Progress: resolved 263, reused 0, downloaded 0, added 0
+Progress: resolved 483, reused 0, downloaded 0, added 0
+Progress: resolved 693, reused 0, downloaded 0, added 0
+Progress: resolved 912, reused 0, downloaded 0, added 0
+Progress: resolved 1139, reused 0, downloaded 0, added 0
+Progress: resolved 1505, reused 0, downloaded 0, added 0
+Progress: resolved 1714, reused 0, downloaded 0, added 0
+[WARN] 9 deprecated subdependencies found: boolean@3.2.0, cron-parser@4.9.0, glob@10.5.0, glob@11.1.0, glob@7.2.3, inflight@1.0.6, rimraf@2.6.3, source-map@0.8.0-beta.0, whatwg-encoding@3.1.1
+Progress: resolved 1715, reused 0, downloaded 0, added 0
+Progress: resolved 1715, reused 0, downloaded 0, added 0, done
+
+Done in 11s using pnpm v11.26.0

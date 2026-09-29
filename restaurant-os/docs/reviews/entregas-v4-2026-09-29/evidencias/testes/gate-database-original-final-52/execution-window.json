@@ -1,0 +1,18 @@
+{
+  "recordedAt": "2026-09-29T13:40:48.1531706Z",
+  "authorization": "Root authorized after menu46-51 exit0 and branch 3DS smoke cleanup confirmation",
+  "menuGate": "gate-menu-3ds-final:46-51 passed;1039 contracts",
+  "smokeCleanup": "menu-native-3ds-after-cleanup.json: browser/server/profile complete",
+  "expectedScope": "139 suites / 1074 tests, original stage52 command, no custom reporter",
+  "concurrentTeamWork": [
+    "Central retention-only soak60 started13:24:07UTC, minute interaction and periodic heap snapshots"
+  ],
+  "excludedTeamWork": [
+    "No builds",
+    "No other tests",
+    "No browser QA",
+    "No temporal performance benchmark"
+  ],
+  "limitation": "User processes left untouched; this is not an absolutely idle host",
+  "timeoutMs": 900000
+}

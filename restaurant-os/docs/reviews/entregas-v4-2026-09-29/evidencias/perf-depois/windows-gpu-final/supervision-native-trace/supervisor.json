@@ -1,0 +1,24 @@
+{
+  "status": "complete",
+  "phase": "Diagnostic native categories, fixed one warmup plus three runs; not acceptance",
+  "startedAt": "2026-09-29T16:36:57.779Z",
+  "supervisorPid": 27652,
+  "pid": 13852,
+  "args": [
+    ".tmp/bench-delivery-dock.native-trace.mjs",
+    "--profiles=estresse",
+    "--runs=3",
+    "--warmup=1",
+    "--idle-ms=10000",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3d8f30f6-dist",
+    "--trace=.tmp/central-final-native-trace.json",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/native-trace"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "concurrency": "Exclusive diagnostic browser window; no builds/tests/soaks or other browsers. Trace overhead explicitly included.",
+  "heartbeatAt": "2026-09-29T16:39:19.110Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:39:19.110Z"
+}

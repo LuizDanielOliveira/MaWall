@@ -1,0 +1,2043 @@
+{
+  "status": "passed-instrument-checks-with-two-unproven-warmup-samples",
+  "concurrency": "Smoke concurrent with central gate; all durations diagnostic, including the 52.320ms split key event.",
+  "records": [
+    {
+      "label": "code-digit-1",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+      "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+      "unproven": true,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 3112,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010325449,
+          "track": "7628:48604:{\"local\":\"0x26\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "reason": "missing-or-ambiguous-enclosing-animation-frame"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 3112,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010335486,
+          "track": "7628:48604:{\"local\":\"0x26\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "reason": "missing-or-ambiguous-enclosing-animation-frame"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 3112,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010342671,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324010342890,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "valueChange": {
+        "confirmed": false,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "reason": "value-producing-events-not-presented"
+      },
+      "rejectedInvalidVariants": []
+    },
+    {
+      "label": "code-digit-2",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+      "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+      "wholeInteractionPresented": true,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324009874954,
+        "inputUs": 324010581154.00006,
+        "domUs": 324010581454,
+        "processingStartUs": 324010580202,
+        "processingEndUs": 324010581548,
+        "presentationUs": 324010598019,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 18.549,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 18.549,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 3119,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010579899,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324010579899,
+            "endUs": 324010592999
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 4,
+          "presentationUs": 324010598019,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 18.549,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 3119,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010580202,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324010579899,
+            "endUs": 324010592999
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 4,
+          "presentationUs": 324010598019,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 18.549,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 3119,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010585459,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324010579899,
+            "endUs": 324010592999
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 4,
+          "presentationUs": 324010598019,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 12.83,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 18.549,
+          "pairedDurationMs": 18.549,
+          "processingMs": 0.2939999999999827,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 18.549,
+          "pairedDurationMs": 18.549,
+          "processingMs": 1.3460000000000036,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 12.83,
+          "pairedDurationMs": 12.83,
+          "processingMs": 0.18100000000004002,
+          "fallbackReason": "None",
+          "presented": true
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-3",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+      "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324009874954,
+        "inputUs": 324010809654.00006,
+        "domUs": 324010809854.00006,
+        "processingStartUs": 324010808838,
+        "processingEndUs": 324010809987,
+        "presentationUs": 324010813057,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 4.933,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 4.933,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 3126,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010808455,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324010808455,
+            "endUs": 324010811592
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324010813057,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 4.933,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 3126,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010808838,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324010808455,
+            "endUs": 324010811592
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324010813057,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 4.933,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 3126,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324010812623,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324010812792,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 4.933,
+          "pairedDurationMs": 4.933,
+          "processingMs": 0.3730000000000473,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 4.933,
+          "pairedDurationMs": 4.933,
+          "processingMs": 1.149000000000001,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.772,
+          "pairedDurationMs": 0.772,
+          "processingMs": 0.1270000000000664,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-4",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+      "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324009874954,
+        "inputUs": 324011034554,
+        "domUs": 324011034854.00006,
+        "processingStartUs": 324011033401,
+        "processingEndUs": 324011034988,
+        "presentationUs": 324011038796,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 6.29,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 6.29,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 3133,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011033012,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324011033012,
+            "endUs": 324011036957
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324011038796,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 6.29,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 3133,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011033401,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324011033012,
+            "endUs": 324011036957
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324011038796,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 6.29,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 3133,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011038523,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324011038755,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 6.29,
+          "pairedDurationMs": 6.29,
+          "processingMs": 0.37599999999997635,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 6.29,
+          "pairedDurationMs": 6.29,
+          "processingMs": 1.5870000000002165,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.457,
+          "pairedDurationMs": 0.457,
+          "processingMs": 0.17599999999993088,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-5",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+      "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324009874954,
+        "inputUs": 324011269354.00006,
+        "domUs": 324011269654.00006,
+        "processingStartUs": 324011268509,
+        "processingEndUs": 324011269725,
+        "presentationUs": 324011273910,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 6.126,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 6.126,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 3140,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011268180,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324011268180,
+            "endUs": 324011271464
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324011273910,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 6.126,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 3140,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011268509,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324011268180,
+            "endUs": 324011271464
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324011273910,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 6.126,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 3140,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011273510,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324011273782,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 6.126,
+          "pairedDurationMs": 6.126,
+          "processingMs": 0.31899999999996,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 6.126,
+          "pairedDurationMs": 6.126,
+          "processingMs": 1.2159999999998945,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.748,
+          "pairedDurationMs": 0.748,
+          "processingMs": 0.21000000000003638,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-6",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-0.json",
+      "sha256": "77f1424a7039c9d928970de9995ab1651e21b6a3b2879e430d40653b63d62b08",
+      "unproven": true,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 3147,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011503602,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324011503602,
+            "endUs": 324011506854
+          },
+          "presentationMatchCount": 0,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 0,
+          "reason": "presentation-or-endpoint-not-uniquely-proven"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 3147,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011503978,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "7628:48604:{\"local\":\"0x39\"}",
+            "startUs": 324011503602,
+            "endUs": 324011506854
+          },
+          "presentationMatchCount": 0,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 0,
+          "reason": "presentation-or-endpoint-not-uniquely-proven"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 3147,
+          "frame": "2462ADAB6594108628B0E271F5780617",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324011508427,
+          "track": "7628:48604:{\"local\":\"0x39\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324011508650,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "valueChange": {
+        "confirmed": false,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "reason": "value-producing-events-not-presented"
+      },
+      "rejectedInvalidVariants": []
+    },
+    {
+      "label": "code-digit-1",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+      "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324012658248,
+        "inputUs": 324013234248,
+        "domUs": 324013234847.99994,
+        "processingStartUs": 324013232763,
+        "processingEndUs": 324013235264,
+        "presentationUs": 324013244406,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 25.823,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 25.823,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 4556,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013219051,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324013219051,
+            "endUs": 324013238762
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324013244406,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 25.823,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 4556,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013232763,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324013219051,
+            "endUs": 324013238762
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324013244406,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 25.823,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 4556,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013248300,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324013248510,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 25.823,
+          "pairedDurationMs": 25.823,
+          "processingMs": 13.691000000000031,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 25.823,
+          "pairedDurationMs": 25.823,
+          "processingMs": 2.5009999999999764,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.465,
+          "pairedDurationMs": 0.465,
+          "processingMs": 0.16599999999993997,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-2",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+      "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324012658248,
+        "inputUs": 324013541748,
+        "domUs": 324013542048,
+        "processingStartUs": 324013540745,
+        "processingEndUs": 324013542339,
+        "presentationUs": 324013546454,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 6.625,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 6.625,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 4563,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013540413,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324013540413,
+            "endUs": 324013544542
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324013546454,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 6.625,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 4563,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013540745,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324013540413,
+            "endUs": 324013544542
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324013546454,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 6.625,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 4563,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013554471,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324013554783,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 6.625,
+          "pairedDurationMs": 6.625,
+          "processingMs": 0.32300000000009277,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 6.625,
+          "pairedDurationMs": 6.625,
+          "processingMs": 1.594000000000051,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.698,
+          "pairedDurationMs": 0.698,
+          "processingMs": 0.2340000000000373,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-3",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+      "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324012658248,
+        "inputUs": 324013834548,
+        "domUs": 324013834948,
+        "processingStartUs": 324013833640,
+        "processingEndUs": 324013835126,
+        "presentationUs": 324013839957,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 7.254,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 7.254,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 4570,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013833119,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324013833119,
+            "endUs": 324013837423
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324013839957,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 7.254,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 4570,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013833640,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324013833119,
+            "endUs": 324013837423
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324013839957,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 7.254,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 4570,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324013841082,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324013841326,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 7.254,
+          "pairedDurationMs": 7.254,
+          "processingMs": 0.5099999999999909,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 7.254,
+          "pairedDurationMs": 7.254,
+          "processingMs": 1.4859999999998763,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.551,
+          "pairedDurationMs": 0.551,
+          "processingMs": 0.19200000000000728,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-4",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+      "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324012658248,
+        "inputUs": 324014117448,
+        "domUs": 324014117948,
+        "processingStartUs": 324014116186,
+        "processingEndUs": 324014118168,
+        "presentationUs": 324014122078,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 6.821,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 6.821,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 4577,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014115838,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324014115838,
+            "endUs": 324014120258
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324014122078,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 6.821,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 4577,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014116186,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324014115838,
+            "endUs": 324014120258
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324014122078,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 6.821,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 4577,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014138878,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324014139157,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 6.821,
+          "pairedDurationMs": 6.821,
+          "processingMs": 0.3369999999999891,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 6.821,
+          "pairedDurationMs": 6.821,
+          "processingMs": 1.981999999999971,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.608,
+          "pairedDurationMs": 0.608,
+          "processingMs": 0.2139999999999418,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-5",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+      "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324012658248,
+        "inputUs": 324014386048,
+        "domUs": 324014386347.99994,
+        "processingStartUs": 324014385246,
+        "processingEndUs": 324014386535,
+        "presentationUs": 324014391274,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 7.089,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 7.089,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 4584,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014384895,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324014384895,
+            "endUs": 324014388245
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324014391274,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 7.089,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 4584,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014385246,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324014384895,
+            "endUs": 324014388245
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324014391274,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 7.089,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 4584,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014395523,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324014395810,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 7.089,
+          "pairedDurationMs": 7.089,
+          "processingMs": 0.3400000000001455,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 7.089,
+          "pairedDurationMs": 7.089,
+          "processingMs": 1.2889999999999873,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.626,
+          "pairedDurationMs": 0.626,
+          "processingMs": 0.22100000000000364,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "code-digit-6",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\code-0-1.json",
+      "sha256": "43adb05fe2190ac666074803a3c0fa574827d010f62a4077f0349d5c0badb44a",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324012658248,
+        "inputUs": 324014637648,
+        "domUs": 324014638048,
+        "processingStartUs": 324014636741,
+        "processingEndUs": 324014638238,
+        "presentationUs": 324014641814,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 6.032,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 6.032,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 4591,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014636332,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324014636332,
+            "endUs": 324014640113
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324014641814,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 6.032,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 4591,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014636741,
+          "track": "21292:11388:{\"local\":\"0x29\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "21292:11388:{\"local\":\"0x29\"}",
+            "startUs": 324014636332,
+            "endUs": 324014640113
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324014641814,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 6.032,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 4591,
+          "frame": "BE9DF7821D6A81003756566DC7AA0C63",
+          "nodeId": 7,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324014640600,
+          "track": "21292:11388:{\"local\":\"0x3d\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324014640783,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 6.032,
+          "pairedDurationMs": 6.032,
+          "processingMs": 0.3969999999999345,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 6.032,
+          "pairedDurationMs": 6.032,
+          "processingMs": 1.497000000000071,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.846,
+          "pairedDurationMs": 0.846,
+          "processingMs": 0.13799999999991996,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "select-split",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-0.json",
+      "sha256": "872779c1676587e2bd922a692bb6efad8984cbee0ae53df43e7d320fb02e5e9b",
+      "wholeInteractionPresented": true,
+      "valueChange": null,
+      "maximumEventEndpointMs": 37.606,
+      "proofs": [
+        {
+          "type": "pointerdown",
+          "interactionId": 2805,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 22,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324016510993,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324016510993,
+            "endUs": 324016532863
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 324016547961,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 37.606,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "pointerup",
+          "interactionId": 2805,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 22,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324016516387,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324016510993,
+            "endUs": 324016532863
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 324016547961,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 32.292,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "click",
+          "interactionId": 2805,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 22,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324016516680,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324016510993,
+            "endUs": 324016532863
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 324016547961,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 32.292,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "exactDurationMs": 37.606,
+          "pairedDurationMs": 37.606,
+          "processingMs": 0.3779999999999859,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "pointerup",
+          "exactDurationMs": 32.292,
+          "pairedDurationMs": 32.292,
+          "processingMs": 0.24699999999995725,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "click",
+          "exactDurationMs": 32.292,
+          "pairedDurationMs": 32.292,
+          "processingMs": 9.388000000000034,
+          "fallbackReason": "None",
+          "presented": true
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame"
+      ]
+    },
+    {
+      "label": "split-digit-1",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-0.json",
+      "sha256": "872779c1676587e2bd922a692bb6efad8984cbee0ae53df43e7d320fb02e5e9b",
+      "wholeInteractionPresented": true,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324016056679,
+        "inputUs": 324017214679,
+        "domUs": 324017215179,
+        "processingStartUs": 324017213325,
+        "processingEndUs": 324017231677,
+        "presentationUs": 324017243217,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 40.799,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 40.799,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 2833,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324017202866,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324017202866,
+            "endUs": 324017235747
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324017243217,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 40.799,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 2833,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324017213325,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324017202866,
+            "endUs": 324017235747
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324017243217,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 40.799,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 2833,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324017237721,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324017237721,
+            "endUs": 324017238796
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 1,
+          "presentationUs": 324017240506,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 3.374,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 40.799,
+          "pairedDurationMs": 40.799,
+          "processingMs": 10.439000000000078,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 40.799,
+          "pairedDurationMs": 40.799,
+          "processingMs": 18.35200000000009,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 3.374,
+          "pairedDurationMs": 3.374,
+          "processingMs": 0.16600000000016735,
+          "fallbackReason": "None",
+          "presented": true
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "split-digit-2",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-0.json",
+      "sha256": "872779c1676587e2bd922a692bb6efad8984cbee0ae53df43e7d320fb02e5e9b",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324016056679,
+        "inputUs": 324017539179,
+        "domUs": 324017539479,
+        "processingStartUs": 324017538239,
+        "processingEndUs": 324017548030,
+        "presentationUs": 324017553411,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 16.072,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 16.072,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 2840,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324017537899,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324017537899,
+            "endUs": 324017550084
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324017553411,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 16.072,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 2840,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324017538239,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "22840:31320:{\"local\":\"0x28\"}",
+            "startUs": 324017537899,
+            "endUs": 324017550084
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324017553411,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 16.072,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 2840,
+          "frame": "0C8C5649F5C569DAA6EB28F7DC86BAC1",
+          "nodeId": 26,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324017560917,
+          "track": "22840:31320:{\"local\":\"0x28\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324017561173,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 16.072,
+          "pairedDurationMs": 16.072,
+          "processingMs": 0.32999999999992724,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 16.072,
+          "pairedDurationMs": 16.072,
+          "processingMs": 9.791000000000167,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 0.568,
+          "pairedDurationMs": 0.568,
+          "processingMs": 0.1959999999999127,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "select-split",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-1.json",
+      "sha256": "ac4b36c09f7f94ebc7995ca7b195da7e4fae95dd8b315052f0221b97bdcd4183",
+      "wholeInteractionPresented": true,
+      "valueChange": null,
+      "maximumEventEndpointMs": 28.097,
+      "proofs": [
+        {
+          "type": "pointerdown",
+          "interactionId": 820,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324019762059,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324019762059,
+            "endUs": 324019773688
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 1,
+          "presentationUs": 324019773703,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 12.24,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "pointerup",
+          "interactionId": 820,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324019774779,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324019774779,
+            "endUs": 324019793848
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 1,
+          "presentationUs": 324019802431,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 28.097,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "click",
+          "interactionId": 820,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 26,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324019775061,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324019774779,
+            "endUs": 324019793848
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 1,
+          "presentationUs": 324019802431,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 28.097,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "exactDurationMs": 12.24,
+          "pairedDurationMs": 12.24,
+          "processingMs": 0.4249999999999545,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "pointerup",
+          "exactDurationMs": 28.097,
+          "pairedDurationMs": 28.097,
+          "processingMs": 0.22199999999998,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "click",
+          "exactDurationMs": 28.097,
+          "pairedDurationMs": 28.097,
+          "processingMs": 8.403999999999996,
+          "fallbackReason": "None",
+          "presented": true
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame"
+      ]
+    },
+    {
+      "label": "split-digit-1",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-1.json",
+      "sha256": "ac4b36c09f7f94ebc7995ca7b195da7e4fae95dd8b315052f0221b97bdcd4183",
+      "wholeInteractionPresented": true,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324019238155,
+        "inputUs": 324020285055.00006,
+        "domUs": 324020285855,
+        "processingStartUs": 324020283616,
+        "processingEndUs": 324020301504,
+        "presentationUs": 324020324265,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 52.32,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 52.32,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 848,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 31,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324020272425,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324020272425,
+            "endUs": 324020305845
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324020324265,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 52.32,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 848,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 31,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324020283616,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324020272425,
+            "endUs": 324020305845
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324020324265,
+          "overlapsNextFrameProcessing": true,
+          "durationMs": 52.32,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 848,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 31,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324020309349,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324020309349,
+            "endUs": 324020319761
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 1,
+          "presentationUs": 324020325357,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 17.072,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 52.32,
+          "pairedDurationMs": 52.32,
+          "processingMs": 11.166999999999916,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 52.32,
+          "pairedDurationMs": 52.32,
+          "processingMs": 17.88799999999992,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 17.072,
+          "pairedDurationMs": 17.072,
+          "processingMs": 0.1410000000000764,
+          "fallbackReason": "None",
+          "presented": true
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    },
+    {
+      "label": "split-digit-2",
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-smoke\\split-0-1.json",
+      "sha256": "ac4b36c09f7f94ebc7995ca7b195da7e4fae95dd8b315052f0221b97bdcd4183",
+      "wholeInteractionPresented": false,
+      "valueChange": {
+        "confirmed": true,
+        "kind": "input-value-change-presentation",
+        "nativeInputCount": 1,
+        "originUs": 324019238155,
+        "inputUs": 324020555355,
+        "domUs": 324020555755,
+        "processingStartUs": 324020554319,
+        "processingEndUs": 324020564850,
+        "presentationUs": 324020570690,
+        "inputTimestampToleranceUs": 200,
+        "durationMs": 17.133,
+        "reason": "trusted-input-in-keypress-processing-and-observed-value-before-exact-presentation"
+      },
+      "maximumEventEndpointMs": 17.133,
+      "proofs": [
+        {
+          "type": "keydown",
+          "interactionId": 855,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 31,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324020553997,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324020553997,
+            "endUs": 324020567373
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324020570690,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 17.133,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keypress",
+          "interactionId": 855,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 31,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 324020554319,
+          "track": "51648:36760:{\"local\":\"0x20\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "51648:36760:{\"local\":\"0x20\"}",
+            "startUs": 324020553997,
+            "endUs": 324020567373
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 3,
+          "presentationUs": 324020570690,
+          "overlapsNextFrameProcessing": false,
+          "durationMs": 17.133,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "keyup",
+          "interactionId": 855,
+          "frame": "92E2986725AB8ABE8AD75FAA6736F238",
+          "nodeId": 31,
+          "confirmed": false,
+          "processingMatchCount": 1,
+          "processingStartUs": 324020567614,
+          "track": "51648:36760:{\"local\":\"0x54\"}",
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "fallbackTime": 324020567852,
+          "reason": "fallback-or-unknown-endpoint"
+        }
+      ],
+      "endpoints": [
+        {
+          "type": "keydown",
+          "exactDurationMs": 17.133,
+          "pairedDurationMs": 17.133,
+          "processingMs": 0.30999999999994543,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keypress",
+          "exactDurationMs": 17.133,
+          "pairedDurationMs": 17.133,
+          "processingMs": 10.530999999999949,
+          "fallbackReason": "None",
+          "presented": true
+        },
+        {
+          "type": "keyup",
+          "exactDurationMs": 1.157,
+          "pairedDurationMs": 1.157,
+          "processingMs": 0.18399999999996908,
+          "fallbackReason": "DoesNotNeedNextPaint",
+          "presented": false
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "wrong-presentation-track",
+        "wrong-presentation-timestamp",
+        "missing-duration",
+        "wrong-document-frame",
+        "input-outside-processing",
+        "dom-after-presentation"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,423 @@
+{
+  "mode": "corrected-required-web-stages-34-45",
+  "originalInvocationStatus": "failed-at-stage-37",
+  "gateSourceSha256": "d42067f836132a43c6d39e5415e377d507b390c4ca376a2f994276d856b59213",
+  "gateStageCount": 53,
+  "selectedStages": [
+    {
+      "nome": "typecheck do front",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "typecheck"
+      ],
+      "index": 34
+    },
+    {
+      "nome": "orcamento de lint do front",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "lint"
+      ],
+      "index": 35
+    },
+    {
+      "nome": "build do front",
+      "comando": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--build-only"
+      ],
+      "index": 36
+    },
+    {
+      "nome": "contratos do front",
+      "comando": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--test-only"
+      ],
+      "index": 37
+    },
+    {
+      "nome": "salao 3D fora do caminho critico do bundle",
+      "comando": "node",
+      "args": [
+        "./scripts/check-salon-studio-bundle.mjs"
+      ],
+      "index": 38
+    },
+    {
+      "nome": "motores 3D inicializam em processo isolado",
+      "comando": "node",
+      "args": [
+        "./scripts/check-salon-studio-runtime.mjs"
+      ],
+      "index": 39
+    },
+    {
+      "nome": "salao 3D no navegador (WebGL real, console e troca de tema)",
+      "comando": "node",
+      "args": [
+        "./scripts/check-salon-studio-console.mjs"
+      ],
+      "index": 40
+    },
+    {
+      "nome": "adocao de i18n",
+      "comando": "node",
+      "args": [
+        "./scripts/check-i18n-adoption.mjs"
+      ],
+      "index": 41
+    },
+    {
+      "nome": "adocao de tokens",
+      "comando": "node",
+      "args": [
+        "./scripts/check-token-adoption.mjs"
+      ],
+      "index": 42
+    },
+    {
+      "nome": "contrato de design",
+      "comando": "node",
+      "args": [
+        "./scripts/check-web-design-contract.mjs"
+      ],
+      "index": 43
+    },
+    {
+      "nome": "contrato de acessibilidade",
+      "comando": "node",
+      "args": [
+        "./scripts/check-web-accessibility-contract.mjs"
+      ],
+      "index": 44
+    },
+    {
+      "nome": "seguranca do front",
+      "comando": "node",
+      "args": [
+        "./scripts/check-web-security-baseline.mjs"
+      ],
+      "index": 45
+    }
+  ],
+  "stepTimeoutMs": 900000,
+  "databaseIsolation": "Original stage52/53 runners create and drop named disposable databases; stage53 uses a unique Redis queue prefix.",
+  "startedAt": "2026-09-29T15:02:39.917Z",
+  "status": "remaining-stages-passed",
+  "results": [
+    {
+      "index": 34,
+      "name": "typecheck do front",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "typecheck"
+      ],
+      "status": "passed",
+      "durationMs": 36475,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/34.log",
+      "logSha256": "a28c90ff7feacc44f5c83f24e409ce43a84175b2b8f190d2671115811a5158e3"
+    },
+    {
+      "index": 35,
+      "name": "orcamento de lint do front",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "lint"
+      ],
+      "status": "passed",
+      "durationMs": 22555,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/35.log",
+      "logSha256": "f4387a25bdacea4109e61e66338aeadd4a81de3595088c5b88d48c0d013ebd3e"
+    },
+    {
+      "index": 36,
+      "name": "build do front",
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--build-only"
+      ],
+      "status": "passed",
+      "durationMs": 55962,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/36.log",
+      "logSha256": "36b42da5d834a17f61c091363774e649690f572bc0a1bd66b1d3dc8219dafc20"
+    },
+    {
+      "index": 37,
+      "name": "contratos do front",
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--test-only"
+      ],
+      "status": "passed",
+      "durationMs": 106264,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/37.log",
+      "logSha256": "d4a5a4ea246a2cd29f736a20fab5cbdc011d717f57af42877e0fa3975ff3e718"
+    },
+    {
+      "index": 38,
+      "name": "salao 3D fora do caminho critico do bundle",
+      "command": "node",
+      "args": [
+        "./scripts/check-salon-studio-bundle.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 161,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/38.log",
+      "logSha256": "066967e57c94dbfe1862a638bf411d7fc8f24a5433f6f9a556cd1a719abaa94c"
+    },
+    {
+      "index": 39,
+      "name": "motores 3D inicializam em processo isolado",
+      "command": "node",
+      "args": [
+        "./scripts/check-salon-studio-runtime.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 2363,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/39.log",
+      "logSha256": "30c58680d172a188ab2fa7e0fb4753a34ddd337ccad021691af516a01c6de825"
+    },
+    {
+      "index": 40,
+      "name": "salao 3D no navegador (WebGL real, console e troca de tema)",
+      "command": "node",
+      "args": [
+        "./scripts/check-salon-studio-console.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 37165,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/40.log",
+      "logSha256": "529f4f3b5af2cbe7e3016eec6892703d8a942f5191511a0aca80ef5aae0688ca"
+    },
+    {
+      "index": 41,
+      "name": "adocao de i18n",
+      "command": "node",
+      "args": [
+        "./scripts/check-i18n-adoption.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 279,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/41.log",
+      "logSha256": "bfdf575cd4e82a0ad02f74db32e4eeb0bc7ee4b6e74b3e8ecc195dc155b37f00"
+    },
+    {
+      "index": 42,
+      "name": "adocao de tokens",
+      "command": "node",
+      "args": [
+        "./scripts/check-token-adoption.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 329,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/42.log",
+      "logSha256": "84828b224a16aa6274876d6e022d76983287b7d49d5a43b69348f432ef78cfb9"
+    },
+    {
+      "index": 43,
+      "name": "contrato de design",
+      "command": "node",
+      "args": [
+        "./scripts/check-web-design-contract.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 79,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/43.log",
+      "logSha256": "cd5afcbebd1c28a33176ed82a12ecab027ee2badd05ca636880caeae5cc10277"
+    },
+    {
+      "index": 44,
+      "name": "contrato de acessibilidade",
+      "command": "node",
+      "args": [
+        "./scripts/check-web-accessibility-contract.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 71,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/44.log",
+      "logSha256": "1bc9435034828aefe36588276a33c2a30eafad17e1164d8287bbe21dbfb9c9ea"
+    },
+    {
+      "index": 45,
+      "name": "seguranca do front",
+      "command": "node",
+      "args": [
+        "./scripts/check-web-security-baseline.mjs"
+      ],
+      "status": "passed",
+      "durationMs": 119,
+      "code": 0,
+      "signal": null,
+      "timedOut": false,
+      "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/45.log",
+      "logSha256": "53992697ffd879de29f192f43be3fda2c6904004f8ea9b86ee7cab7a673dc08a"
+    }
+  ],
+  "totalScopePassed": true,
+  "services": {},
+  "toolchainProbes": [
+    {
+      "label": "pnpm",
+      "status": 0,
+      "versions": [
+        "11.26.0"
+      ],
+      "stdoutLength": 8,
+      "stderrLength": 0,
+      "stdoutSha256": "876920fa937c20e747164ca214583459c6da5b46c743caa512067839b5fe51ab"
+    },
+    {
+      "label": "pnpm script Node",
+      "status": 0,
+      "versions": [
+        "v22.23.2"
+      ],
+      "stdoutLength": 205,
+      "stderrLength": 0,
+      "stdoutSha256": "05df039dcb99f5fe8aece27dd0a56d640d3eb11e64b88fbd5c9b072d56d5047d"
+    }
+  ],
+  "toolchain": {
+    "node": "v22.23.2",
+    "pnpm": "11.26.0",
+    "scriptNode": "v22.23.2"
+  },
+  "sourceFingerprint": {
+    "sha256": "13ded66dcebcf28dad9a3bca85328817b664486f73d4f7734594fb03dc0876c5",
+    "files": 4197,
+    "scope": [
+      "restaurant-os/apps",
+      "restaurant-os/packages",
+      "restaurant-os/scripts",
+      "restaurant-os/services",
+      "restaurant-os/package.json",
+      "restaurant-os/pnpm-lock.yaml",
+      "restaurant-os/pnpm-workspace.yaml",
+      "restaurant-os/tsconfig.base.json"
+    ]
+  },
+  "git": {
+    "head": "371f6272dc04bdaef274946fce5e9ba772fb0f35",
+    "branch": "codex/portal-v4-20260929",
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "originalInvocation": {
+    "log": ".tmp/portal-v4-required-gate-final.log",
+    "sha256": "f22cb807400cc943a47271992fd0372d128970bd88edc9b941d55351eb0bcb94",
+    "status": "failed",
+    "passedStages": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36
+    ],
+    "failedStage": 37
+  },
+  "gitAfter": {
+    "head": "371f6272dc04bdaef274946fce5e9ba772fb0f35",
+    "diffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "sourceFingerprintAfter": {
+    "sha256": "13ded66dcebcf28dad9a3bca85328817b664486f73d4f7734594fb03dc0876c5",
+    "files": 4197,
+    "scope": [
+      "restaurant-os/apps",
+      "restaurant-os/packages",
+      "restaurant-os/scripts",
+      "restaurant-os/services",
+      "restaurant-os/package.json",
+      "restaurant-os/pnpm-lock.yaml",
+      "restaurant-os/pnpm-workspace.yaml",
+      "restaurant-os/tsconfig.base.json"
+    ]
+  },
+  "sourceChangedDuringRun": false,
+  "notRunStages": [],
+  "finishedAt": "2026-09-29T15:07:12.642Z"
+}

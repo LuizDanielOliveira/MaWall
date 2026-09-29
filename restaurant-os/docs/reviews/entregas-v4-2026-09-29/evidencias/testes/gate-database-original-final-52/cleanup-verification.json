@@ -1,0 +1,8 @@
+{
+  "mode": "read-only-post-run-cleanup-verification",
+  "checkedAt": "2026-09-29T13:55:01.087Z",
+  "database": "mawall_test_20260929134044284_2c5497a50be5",
+  "databaseExists": false,
+  "runnerLoggedDrop": true,
+  "redis": "disabled-by-integration-runner"
+}

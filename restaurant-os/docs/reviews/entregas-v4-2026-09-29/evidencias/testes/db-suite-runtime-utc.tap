@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: database subprocesses and their descendants parse UTC timestamps independently of the host timezone
+ok 1 - database subprocesses and their descendants parse UTC timestamps independently of the host timezone
+  ---
+  duration_ms: 631.3027
+  type: 'test'
+  ...
+# Subtest: certification mode preserves Jest arguments and never adds forceExit
+ok 2 - certification mode preserves Jest arguments and never adds forceExit
+  ---
+  duration_ms: 1.0601
+  type: 'test'
+  ...
+# Subtest: diagnostic mode is explicit and owns timeout, reporter and forceExit
+ok 3 - diagnostic mode is explicit and owns timeout, reporter and forceExit
+  ---
+  duration_ms: 0.5054
+  type: 'test'
+  ...
+# Subtest: disposable database cleanup runs after a suite failure
+ok 4 - disposable database cleanup runs after a suite failure
+  ---
+  duration_ms: 0.8222
+  type: 'test'
+  ...
+# Subtest: cleanup failure does not hide the original suite failure
+ok 5 - cleanup failure does not hide the original suite failure
+  ---
+  duration_ms: 0.4378
+  type: 'test'
+  ...
+# Subtest: cleanup still runs when CREATE succeeds but its wrapper later rejects
+ok 6 - cleanup still runs when CREATE succeeds but its wrapper later rejects
+  ---
+  duration_ms: 0.2844
+  type: 'test'
+  ...
+# Subtest: a diagnostic phase error cannot skip disposable database cleanup
+ok 7 - a diagnostic phase error cannot skip disposable database cleanup
+  ---
+  duration_ms: 0.386
+  type: 'test'
+  ...
+# Subtest: watchdog terminates the child but waits for its exit before rejecting
+ok 8 - watchdog terminates the child but waits for its exit before rejecting
+  ---
+  duration_ms: 9.7562
+  type: 'test'
+  ...
+# Subtest: SIGTERM aborts only the active child and handlers are removable
+ok 9 - SIGTERM aborts only the active child and handlers are removable
+  ---
+  duration_ms: 1.7869
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 760.7815

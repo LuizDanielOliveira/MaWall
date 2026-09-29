@@ -1,0 +1,103 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+
+const root = resolve('..');
+const prior = resolve('docs/reviews/entregas-v4-2026-09-29/evidencias/testes/security-final');
+const output = join(prior, 'semgrep-confirmation');
+const fixtures = resolve('.tmp/semgrep-final-fixtures');
+const image = 'semgrep/semgrep:1.162.0@sha256:9349edbadf90c3f3c0c3f55867625354e89680e6fa10d9034042af52fdb0e0d0';
+const container = `mawall-semgrep-final-${process.pid}`;
+const sha = value => createHash('sha256').update(value).digest('hex');
+const json = value => JSON.stringify(value, null, 2) + '\n';
+await mkdir(output, { recursive: true });
+if (process.version !== 'v22.23.3') throw new Error('This confirmation requires Node22.23.3');
+
+function run(command, args, timeout = 1_200_000, ownedContainer = null) {
+  return new Promise((done, reject) => {
+    const child = spawn(command, args, { cwd: root, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '', timedOut = false;
+    const start = Date.now();
+    child.stdout.on('data', chunk => stdout += chunk);
+    child.stderr.on('data', chunk => stderr += chunk);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (ownedContainer) {
+        const cleanup = spawn('docker', ['rm', '--force', ownedContainer], { windowsHide: true, shell: false, stdio: 'ignore' });
+        cleanup.on('close', () => child.kill());
+        cleanup.on('error', () => child.kill());
+      } else child.kill();
+    }, timeout);
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => { clearTimeout(timer); done({ code, stdout, stderr, timedOut, durationMs: Date.now() - start, pid: child.pid }); });
+  });
+}
+async function git(args) {
+  const result = await run('git', args);
+  if (result.code !== 0) throw new Error('git failed: ' + args.join(' '));
+  return result.stdout;
+}
+const initialReport = JSON.parse(await readFile(join(prior, 'semgrep-repository.json'), 'utf8'));
+const initialPaths = new Set(initialReport.paths.scanned);
+const code = /\.(?:[cm]?[jt]sx?|vue|svelte)$/i;
+const config = /\.(?:json|json5|ya?ml|toml|lock|properties|conf|ini|sh|ps1)$/i;
+const special = /(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|\.dockerignore|\.gitignore|\.semgrepignore|\.nvmrc|\.node-version|\.npmrc)$/;
+async function fingerprint() {
+  const paths = [...new Set((await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0').filter(Boolean))]
+    .filter(path => initialPaths.has(path) || code.test(path) || path.startsWith('.github/') || special.test(path) || (config.test(path) && !path.includes('/docs/'))).sort();
+  const files = [];
+  for (const path of paths) files.push({ path, sha256: sha(await readFile(join(root, path))) });
+  return { files, sha256: sha(JSON.stringify(files)), count: files.length, scope: 'All nonignored code files, every previously scanned file, all .github files, Docker/runtime/git/semgrep configuration, and non-documentation JSON/YAML/TOML/lock/shell configuration. Includes uncommitted and untracked relevant files. Documentation prose, reports and build outputs are not source identity.' };
+}
+const workflow = await readFile(join(root, '.github/workflows/security.yml'), 'utf8');
+const ruleBytes = await readFile(join(root, '.github/security/semgrep.yml'));
+const previous = JSON.parse(await readFile(join(prior, 'semgrep-manifest.json'), 'utf8'));
+const manifest = { kind: 'local-required-semgrep-confirmation', startedAt: new Date().toISOString(), status: 'running', node: process.version, bundledUndici: process.versions.undici, sourceHead: (await git(['rev-parse', 'HEAD'])).trim(), workflowSHA256: sha(workflow), rulesSHA256: sha(ruleBytes), image, container, network: 'none', metrics: 'off', upload: false, fixtureReuse: [], limitations: ['Six local workflow rules only; not CodeQL, registry rules, dependency audit, remote CI or production validation.'], fidelity: 'Same required workflow image, local rules, isolation and scan flags; --pull never forbids downloads. Exact fixture bytes and prior successful reports are checked before reuse.' };
+const save = () => writeFile(join(output, 'manifest.json'), json(manifest));
+try {
+  if (previous.image !== image || previous.rulesSHA256 !== manifest.rulesSHA256) throw new Error('Fixture reuse requires identical image and rules');
+  const expectedRules = ['no-dynamic-code-evaluation', 'no-untrusted-html-sinks', 'no-dangerously-set-inner-html', 'no-disabled-tls-verification', 'no-child-process-exec', 'no-child-process-shell'];
+  for (const name of ['positive', 'negative']) {
+    const block = workflow.match(new RegExp('cat >"\\$FIXTURE_ROOT/' + name + '\\.tsx" <<\'EOF\'\\r?\\n([\\s\\S]*?)          EOF'));
+    if (!block) throw new Error('Missing workflow fixture ' + name);
+    const expected = block[1].replace(/^          /gm, '').replace(/\r\n/g, '\n');
+    const actual = await readFile(join(fixtures, name + '.tsx'), 'utf8');
+    const reportBytes = await readFile(join(prior, `semgrep-${name}.json`));
+    const entry = previous.commands.find(value => value.name === name);
+    const report = JSON.parse(reportBytes);
+    if (actual !== expected || !entry?.passed || sha(reportBytes) !== entry.stdoutSHA256 || report.errors.length !== 0 || entry.exitCode !== (name === 'positive' ? 1 : 0)) throw new Error('Fixture proof mismatch: ' + name);
+    if (name === 'positive' ? !expectedRules.every(rule => report.results.some(row => row.check_id.endsWith('.' + rule))) : report.results.length !== 0) throw new Error('Fixture rules mismatch');
+    manifest.fixtureReuse.push({ name, fixtureSHA256: sha(actual), report: `../semgrep-${name}.json`, reportSHA256: sha(reportBytes), originalExitCode: entry.exitCode, originalFindings: report.results.length, originalErrors: 0, exactBytesVerified: true });
+  }
+  const before = await fingerprint();
+  await writeFile(join(output, 'source-before.json'), json(before));
+  manifest.sourceFingerprintBefore = before.sha256;
+  manifest.sourceFiles = before.count;
+  manifest.relevantUncommittedPaths = (await git(['diff', '--name-only'])).trim().split('\n').filter(path => before.files.some(file => file.path === path));
+  manifest.args = ['run', '--rm', '--pull', 'never', '--name', container, '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', '65534:65534', '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777', '--env', 'HOME=/tmp', '--env', 'XDG_CACHE_HOME=/tmp', '--volume', root + ':/src:ro', '--volume', fixtures + ':/fixtures:ro', '--workdir', '/src', '--entrypoint', 'semgrep', image, 'scan', '--config', '.github/security/semgrep.yml', '--strict', '--metrics=off', '--disable-version-check', '--error', '--json', 'restaurant-os'];
+  await save();
+  console.log(`[semgrep] repository start ${new Date().toISOString()} sourceFiles=${before.count} fingerprint=${before.sha256}`);
+  const result = await run('docker', manifest.args, 1_200_000, container);
+  await writeFile(join(output, 'repository.json'), result.stdout);
+  await writeFile(join(output, 'repository.stderr.log'), result.stderr);
+  const report = JSON.parse(result.stdout);
+  manifest.result = { exitCode: result.code, timedOut: result.timedOut, durationMs: result.durationMs, findings: report.results?.length, errors: report.errors?.length, scannedFiles: report.paths?.scanned?.length, version: report.version, stdoutSHA256: sha(result.stdout), stderrSHA256: sha(result.stderr) };
+  const after = await fingerprint();
+  await writeFile(join(output, 'source-after.json'), json(after));
+  manifest.sourceFingerprintAfter = after.sha256;
+  manifest.sourceHeadAfter = (await git(['rev-parse', 'HEAD'])).trim();
+  manifest.uncapturedScannedPaths = report.paths.scanned.filter(path => !before.files.some(file => file.path === path));
+  manifest.unexpectedScopePaths = report.paths.scanned.filter(path => !path.startsWith('restaurant-os/') || /\/(?:node_modules|\.tmp|dist)\//.test(path));
+  if (result.code !== 0 || result.timedOut || report.results.length || report.errors.length) throw new Error('Required SAST did not return zero findings and zero errors');
+  if (after.sha256 !== before.sha256 || manifest.sourceHeadAfter !== manifest.sourceHead || manifest.uncapturedScannedPaths.length || manifest.unexpectedScopePaths.length) throw new Error('Source identity or scan scope changed');
+  manifest.status = 'passed';
+  console.log(`[semgrep] PASS ${JSON.stringify(manifest.result)}`);
+} catch (error) {
+  manifest.status = 'failed'; manifest.error = String(error?.message ?? error); process.exitCode = 1; console.error(manifest.error);
+} finally {
+  const remaining = await run('docker', ['ps', '-a', '--filter', 'name=^/' + container + '$', '--format', '{{.ID}}'], 20_000);
+  manifest.cleanup = { inspectExitCode: remaining.code, ownedContainerAbsent: remaining.code === 0 && !remaining.stdout.trim() };
+  if (!manifest.cleanup.ownedContainerAbsent) { manifest.status = 'failed'; manifest.cleanup.error = 'Owned container remains or inspection failed'; process.exitCode = 1; }
+  manifest.finishedAt = new Date().toISOString(); await save();
+}

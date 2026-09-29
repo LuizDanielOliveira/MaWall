@@ -1,0 +1,16 @@
+{
+  "preparedAt": "2026-09-29T17:35:23.459Z",
+  "base": {
+    "path": ".tmp/bench-central-cold-surfaces.mjs",
+    "sha256": "9f2927b3317ea1dbb1a9943f4d904afdd44854c92e539134142df97b29e86745"
+  },
+  "helper": {
+    "path": ".tmp/scenario-disclosure-source.mjs",
+    "sha256": "2985b5b81d863ed1b8aea526bc0281d87ea604aaa91fba29158630067462611c"
+  },
+  "generated": {
+    "path": ".tmp/bench-central-disclosure.mjs",
+    "sha256": "177b2a72affc3634d0cd3ad9e66474580af6dad2e35f7e276bc59bbcfae653bd"
+  },
+  "method": "Prepared before execution, short first-open diagnostic only. --scenarios=destinos --runs=1 --warmup=0 --gpu=hardware --dist=<immutable pin>. No mutation, native user click; full fixture and exact light-destination count, one map, no runtime errors. Missing paint remains unknown."
+}

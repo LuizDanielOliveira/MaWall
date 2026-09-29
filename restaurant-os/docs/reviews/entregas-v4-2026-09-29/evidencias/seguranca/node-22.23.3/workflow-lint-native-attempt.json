@@ -1,0 +1,11 @@
+{
+  "recordedAt": "2026-09-29T18:28:18.5204999Z",
+  "status": "indeterminate; native process did not complete",
+  "process": {
+    "ProcessId": 47060,
+    "ParentProcessId": 20072,
+    "Name": "actionlint.exe",
+    "CommandLine": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\node_modules\\.cache\\actionlint\\1.7.12\\actionlint.exe -shellcheck shellcheck C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.github\\workflows\\ci.yml C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.github\\workflows\\go-promotion.yml C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.github\\workflows\\security.yml C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.github\\workflows\\watchdog-release-tag.yml"
+  },
+  "reason": "No output after several minutes; explicit repository Docker fallback will analyze the same workflows with mandatory ShellCheck"
+}

@@ -1,0 +1,12 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {percentiles} from '../scripts/lib/bench-report.mjs';
+const raw=readFileSync(process.argv[2]),events=JSON.parse(raw).traceEvents;
+const markers=events.filter(event=>/^central-v4:(idle|gestures):(start|end)$/.test(event.name));
+if(markers.length!==4)throw Error('Missing unique phase marks');
+const pid=markers[0].pid,local=events.filter(event=>event.pid===pid);
+const layers=new Map();for(const event of local.filter(event=>event.name==='BeginFrame'))layers.set(event.args?.layerTreeId,(layers.get(event.args?.layerTreeId)??0)+1);
+const layer=[...layers].sort((a,b)=>b[1]-a[1])[0]?.[0];if(layer===undefined)throw Error('No native frame layer');
+const windows=['idle','gestures'].map(name=>{const start=markers.find(e=>e.name===`central-v4:${name}:start`).ts,end=markers.find(e=>e.name===`central-v4:${name}:end`).ts;const draws=[...new Set(local.filter(e=>e.name==='DrawFrame'&&e.args?.layerTreeId===layer&&e.ts>=start&&e.ts<=end).map(e=>e.ts))].sort((a,b)=>a-b);if(draws.length<100)throw Error('Insufficient native draws');return{name,start,end,draws:draws.length,drawIntervalMs:percentiles(draws.slice(1).map((end,i)=>(end-draws[i])/1000))};});
+const result={traceSha256:createHash('sha256').update(raw).digest('hex'),traceBytes:raw.length,pid,layer,method:'Actual DrawFrame timestamps from the dominant BeginFrame layer; frame-only diagnostic instrument. No inference about script, own-work, event presentation or absent tasks. Same native draws parser as complete trace; no cost subtraction.',windows};
+writeFileSync(process.argv[3],JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result,null,2));

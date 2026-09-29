@@ -1,0 +1,17 @@
+import {readFileSync,writeFileSync,copyFileSync,mkdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const input='.tmp/bench-central-presentations.mjs',original=readFileSync(input,'utf8');
+const sha=s=>createHash('sha256').update(s).digest('hex');
+if(sha(original)!=='7e009012eecac8586ecb8db223db2c2d0dbfa7089e1b29cf4041d1edc157c186')throw Error('Original changed');
+const replaceOnce=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Missing unique template');return s.replace(a,b)};
+let changed=replaceOnce(original,'const observer=new MutationObserver(observe);','const observer=new MutationObserver(records=>{state.sampling.mutationRecords=(state.sampling.mutationRecords??0)+records.length;});');
+changed=replaceOnce(changed,'const sampleFrame=()=>{if(!active)return;observe();frame=requestAnimationFrame(sampleFrame);};','let lastSample=-Infinity;const sampleFrame=(timestamp)=>{if(!active)return;if(timestamp-lastSample>=16){lastSample=timestamp;observe();}frame=requestAnimationFrame(sampleFrame);};');
+changed=replaceOnce(changed,'MutationObserver plus bounded rAF to observe CSS animation visibility; durations include this instrumentation and are never discounted.','MutationObserver only counts records without reading geometry; rAF samples at most once per 16 ms and is canceled on completion/timeout. Sampling may overestimate first-visible latency by up to a sampling interval; costs retained and no subtraction.');
+const output='.tmp/bench-central-presentations.raf60.mjs';writeFileSync(output,changed);
+const archive='docs/reviews/entregas-v4-2026-09-29/evidencias/tools/central-v4';mkdirSync(archive,{recursive:true});
+for(const path of [output,'.tmp/prepare-cold-probe-control.mjs'])copyFileSync(path,archive+'/'+path.split('/').at(-1));
+const folder='docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/cold-probe-control';mkdirSync(folder,{recursive:true});
+const config={preparedAt:new Date().toISOString(),method:'Predeclared paired diagnostic of observer overhead, same immutable3935 hardwareGPU pico cold30rows/context/cache bypass. Order original then rAF16ms; one excluded warmup+one retained each. Original evidence preserved, no old duration adjustment; missing exact presentation stays unknown. Does not approve budgets from one sample.',instruments:{original:sha(original),raf60:sha(changed)},jobs:['original','raf60'].map(mode=>({receipt:folder+'/'+mode+'/job.json',index:'.tmp/central-v4-3935f6a9-dist/index.html',args:[mode==='original'?input:output,'--scenarios=superficies','--runs=1','--warmup=1','--latencies=0','--seed=7','--gpu=hardware','--dist=.tmp/central-v4-3935f6a9-dist','--out='+folder+'/'+mode]}))};
+writeFileSync('.tmp/central-cold-probe-control-jobs.json',JSON.stringify(config,null,2)+'\n');
+writeFileSync(folder+'/method.json',JSON.stringify(config,null,2)+'\n');
+console.log(config.instruments);

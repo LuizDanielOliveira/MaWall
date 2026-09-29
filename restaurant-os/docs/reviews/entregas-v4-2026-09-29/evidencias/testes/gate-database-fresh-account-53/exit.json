@@ -1,0 +1,14 @@
+{
+  "supervisorPid": 51648,
+  "startedAt": "2026-09-29T12:31:45.742Z",
+  "timezone": "UTC",
+  "resolvedTimezone": "UTC",
+  "command": "node .tmp/run-gate-fresh-account.mjs --database-only --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-fresh-account-53",
+  "status": "failed",
+  "runnerPid": 37900,
+  "lastHeartbeat": "2026-09-29T12:31:50.780Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T12:31:53.885Z"
+}

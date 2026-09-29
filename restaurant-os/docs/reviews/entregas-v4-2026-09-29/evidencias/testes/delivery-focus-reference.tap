@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: inspector navigation preserves its trigger, closing restores focus and releases the parent reference
+ok 1 - inspector navigation preserves its trigger, closing restores focus and releases the parent reference
+  ---
+  duration_ms: 1572.3133
+  type: 'test'
+  ...
+# Subtest: planner closing restores focus and releases its trigger; an obsolete frame does not clear a reopened panel
+ok 2 - planner closing restores focus and releases its trigger; an obsolete frame does not clear a reopened panel
+  ---
+  duration_ms: 705.8962
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5629.3504

@@ -1,0 +1,3 @@
+[39/53] motores 3D inicializam em processo isolado
+PASS salon studio runtime: 26 emitted Three.js engine/addon roots initialized in isolated processes
+No application boot, API request, canvas or GPU rendering was performed.

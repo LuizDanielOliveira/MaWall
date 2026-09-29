@@ -1,0 +1,10 @@
+{
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "out": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/supervision-command-smoke",
+  "phase": "Canonical command paired functional smoke before full rerun",
+  "args": [
+    ".tmp/run-central-batch.mjs",
+    ".tmp/central-command-smoke-jobs.json"
+  ],
+  "concurrency": "Exclusive browser window; functional smoke only."
+}

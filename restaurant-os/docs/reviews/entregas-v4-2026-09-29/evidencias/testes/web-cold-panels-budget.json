@@ -1,0 +1,15 @@
+{
+  "checkpoint": "371f6272dc04bdaef274946fce5e9ba772fb0f35",
+  "command": "node scripts/check-web-bundle-budget.mjs",
+  "node": "22.23.2",
+  "status": "failed",
+  "exitCode": 1,
+  "deliveryKiBDisplayed": "400.20",
+  "deliveryBudgetKiB": 400,
+  "deliveryResponses": 111,
+  "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/web-cold-panels-budget.log",
+  "logSha256": "bd875e8060724f28c2adfc8022604350720105fe40d78c50272ed7338141e66b",
+  "logWrittenAt": "2026-09-29T15:05:25.4372777Z",
+  "buildManifest": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-cold-panels-final/manifest.json",
+  "limitation": "Size verification only; ran while frontend contracts were running and makes no latency claim. Source/build checkpoint identified by the preceding stage36 manifest."
+}

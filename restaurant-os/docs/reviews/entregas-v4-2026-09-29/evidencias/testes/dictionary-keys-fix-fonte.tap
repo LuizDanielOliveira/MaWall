@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: os fontes reais: o programa renomeado compila, e so os objetos com chave-dado ficam inteiros
+ok 1 - os fontes reais: o programa renomeado compila, e so os objetos com chave-dado ficam inteiros
+  ---
+  duration_ms: 11795.4441
+  type: 'test'
+  ...
+# Subtest: um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo
+ok 2 - um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo
+  ---
+  duration_ms: 11151.6705
+  type: 'test'
+  ...
+# Subtest: o analisador: todo uso que nao e `.chave` estatica deixa as chaves do objeto como estao
+ok 3 - o analisador: todo uso que nao e `.chave` estatica deixa as chaves do objeto como estao
+  ---
+  duration_ms: 1525.0182
+  type: 'test'
+  ...
+# Subtest: shortName: a, b, …, Z, aa, … — e nunca um nome de Object.prototype
+ok 4 - shortName: a, b, …, Z, aa, … — e nunca um nome de Object.prototype
+  ---
+  duration_ms: 3.0731
+  type: 'test'
+  ...
+# Subtest: a tela do portal desenhada pelos fontes renomeados e a mesma, byte a byte
+ok 5 - a tela do portal desenhada pelos fontes renomeados e a mesma, byte a byte
+  ---
+  duration_ms: 594.6879
+  type: 'test'
+  ...
+# Subtest: o dicionario da loja renomeado guarda os MESMOS valores, chave a chave
+ok 6 - o dicionario da loja renomeado guarda os MESMOS valores, chave a chave
+  ---
+  duration_ms: 378.6369
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 26188.4527

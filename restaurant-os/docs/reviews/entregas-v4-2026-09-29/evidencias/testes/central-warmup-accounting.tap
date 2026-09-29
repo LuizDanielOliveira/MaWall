@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: required portal readiness waits for the actual matching DOM
+ok 1 - required portal readiness waits for the actual matching DOM
+  ---
+  duration_ms: 54.8903
+  type: 'test'
+  ...
+# Subtest: a missing required UI fails instead of producing a successful capture
+ok 2 - a missing required UI fails instead of producing a successful capture
+  ---
+  duration_ms: 123.5229
+  type: 'test'
+  ...
+# Subtest: browser evaluation failure is not converted into successful readiness
+ok 3 - browser evaluation failure is not converted into successful readiness
+  ---
+  duration_ms: 0.5365
+  type: 'test'
+  ...
+# Subtest: CLI accepts non-negative warm-up counts and defaults to the prior zero count
+ok 4 - CLI accepts non-negative warm-up counts and defaults to the prior zero count
+  ---
+  duration_ms: 5.3846
+  type: 'test'
+  ...
+# Subtest: commands: one excluded warm-up per latency/movement cell preserves exactly five measured pages
+ok 5 - commands: one excluded warm-up per latency/movement cell preserves exactly five measured pages
+  ---
+  duration_ms: 11.7036
+  type: 'test'
+  ...
+# Subtest: commands: zero warm-up preserves the prior requested execution count
+ok 6 - commands: zero warm-up preserves the prior requested execution count
+  ---
+  duration_ms: 2.1519
+  type: 'test'
+  ...
+# Subtest: quality: all three modes retain warm-up separately and measure five executions each
+ok 7 - quality: all three modes retain warm-up separately and measure five executions each
+  ---
+  duration_ms: 7.1611
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1100.4255

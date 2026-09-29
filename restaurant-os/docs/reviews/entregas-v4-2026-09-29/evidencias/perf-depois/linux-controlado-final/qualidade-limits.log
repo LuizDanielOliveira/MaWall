@@ -1,0 +1,22 @@
+{"started":"2026-09-29T16:43:30.131Z","ended":"2026-09-29T16:43:31.858Z","args":["docker","run","--rm","--network=none","--cpus=4","--cpuset-cpus=0-3","--memory=4g","--shm-size=1g","--mount","type=bind,source=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os,target=/repo,readonly","--tmpfs","/repo/node_modules","--mount","type=bind,source=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\node_modules\\.pnpm\\typescript@5.9.3\\node_modules\\typescript,target=/repo/node_modules/typescript,readonly","--mount","type=bind,source=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias,target=/evidence","-w","/repo","mawall-browser-v4:20260929","node","-e","const fs=require('node:fs');const os=require('node:os');const read=p=>{try{return fs.readFileSync(p,'utf8').trim()}catch{return null}};const value={capturedAt:new Date().toISOString(),node:process.version,cpuMax:read('/sys/fs/cgroup/cpu.max'),cpuSet:read('/sys/fs/cgroup/cpuset.cpus.effective'),memoryMax:read('/sys/fs/cgroup/memory.max'),logicalCpus:os.cpus().length,availableParallelism:os.availableParallelism(),hostMemory:os.totalmem(),shm:fs.statfsSync('/dev/shm'),flags:{cpus:4,cpuset:'0-3',memory:'4g',shm:'1g',network:'none'},concurrency:'Exclusive benchmark window: no gate, DB tests, build, capture, trace or active soak. Normal host processes remain; timing includes any disturbance.'};fs.writeFileSync('/evidence/perf-depois/linux-controlado-final/limits.json',JSON.stringify(value,null,2));console.log(value);"],"code":0}
+{
+  capturedAt: '2026-09-29T16:43:31.569Z',
+  node: 'v22.23.2',
+  cpuMax: '400000 100000',
+  cpuSet: '0-3',
+  memoryMax: '4294967296',
+  logicalCpus: 16,
+  availableParallelism: 4,
+  hostMemory: 8002809856,
+  shm: StatFs {
+    type: 16914836,
+    bsize: 4096,
+    blocks: 262144,
+    bfree: 262144,
+    bavail: 262144,
+    files: 976905,
+    ffree: 976904
+  },
+  flags: { cpus: 4, cpuset: '0-3', memory: '4g', shm: '1g', network: 'none' },
+  concurrency: 'Exclusive benchmark window: no gate, DB tests, build, capture, trace or active soak. Normal host processes remain; timing includes any disturbance.'
+}

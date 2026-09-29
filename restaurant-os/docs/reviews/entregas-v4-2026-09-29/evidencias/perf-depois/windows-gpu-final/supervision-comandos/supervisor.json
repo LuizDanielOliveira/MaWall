@@ -1,0 +1,17 @@
+{
+  "status": "complete",
+  "phase": "Windows GPU: before/after dispatch and collect, stationary/moving,0/800/3000ms,one warmup+five measurements",
+  "startedAt": "2026-09-29T16:22:45.516Z",
+  "supervisorPid": 21528,
+  "pid": 59956,
+  "args": [
+    ".tmp/central-windows-v4.mjs",
+    "comandos",
+    "central-v4-3d8f30f6-dist"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "concurrency": "Exclusive benchmark window after portal runners ended; no builds, tests, audit browsers, soaks or traces. Ordinary host processes remain included. Hardware renderer must be confirmed by report.",
+  "heartbeatAt": "2026-09-29T16:31:23.090Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:31:23.090Z"
+}

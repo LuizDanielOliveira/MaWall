@@ -1,0 +1,16 @@
+{
+  "status": "complete",
+  "phase": "3935 Windows hardware GPU stress: one excluded warm-up and five measured runs, bounded LoAF primary method",
+  "startedAt": "2026-09-29T17:50:11.434Z",
+  "supervisorPid": 33680,
+  "pid": 14168,
+  "args": [
+    ".tmp/run-central-batch.mjs",
+    ".tmp/central-3935f6a9-stress-jobs.json"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3935f6a9-dist/artifact.json",
+  "concurrency": "Exclusive shared host; other agents only edit/read small documents. No builds, tests, trace parsing, Docker or other browser jobs. Normal host processes remain; no costs discounted.",
+  "heartbeatAt": "2026-09-29T17:53:06.862Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T17:53:06.862Z"
+}

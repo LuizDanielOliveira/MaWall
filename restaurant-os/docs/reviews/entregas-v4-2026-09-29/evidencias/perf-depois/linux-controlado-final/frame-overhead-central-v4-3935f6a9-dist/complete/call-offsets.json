@@ -1,0 +1,575 @@
+{
+  "method": "Every FunctionCall grouped by recorded URL/name/offset per marked phase. Sums are not unioned across nested calls and are diagnostic only; no own-work or frame approval from this table.",
+  "traceSha256": "8927613ee42edb055bf0973a6c54adf4e9e715c8056df2608df7166962af4e24",
+  "rows": [
+    {
+      "phase": "bench:gestures:rolar",
+      "groups": [
+        {
+          "url": "central-frame-observer.js",
+          "name": "",
+          "line": 29,
+          "column": 47,
+          "count": 174,
+          "totalMs": 8.853999999999989,
+          "maxMs": 0.615
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "lp",
+          "line": 9,
+          "column": 28293,
+          "count": 288,
+          "totalMs": 6.098999999999985,
+          "maxMs": 0.257
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "",
+          "line": 8,
+          "column": 122898,
+          "count": 4,
+          "totalMs": 5.159,
+          "maxMs": 2.981
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "up",
+          "line": 9,
+          "column": 28386,
+          "count": 156,
+          "totalMs": 1.7119999999999969,
+          "maxMs": 0.117
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/live-clock-DkfJCo9a.js",
+          "name": "o",
+          "line": 1,
+          "column": 372,
+          "count": 2,
+          "totalMs": 0.359,
+          "maxMs": 0.2
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "r",
+          "line": 1,
+          "column": 149603,
+          "count": 1,
+          "totalMs": 0.088,
+          "maxMs": 0.088
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "a",
+          "line": 2,
+          "column": 14247,
+          "count": 1,
+          "totalMs": 0.039,
+          "maxMs": 0.039
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/scheduler-DETrBFsU.js",
+          "name": "D",
+          "line": 1,
+          "column": 1340,
+          "count": 2,
+          "totalMs": 0.039,
+          "maxMs": 0.02
+        }
+      ]
+    },
+    {
+      "phase": "bench:gestures:selecionar",
+      "groups": [
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "",
+          "line": 8,
+          "column": 122898,
+          "count": 51,
+          "totalMs": 112.65899999999999,
+          "maxMs": 16.376
+        },
+        {
+          "url": "central-frame-observer.js",
+          "name": "",
+          "line": 29,
+          "column": 47,
+          "count": 159,
+          "totalMs": 9.284999999999998,
+          "maxMs": 0.571
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/scheduler-DETrBFsU.js",
+          "name": "D",
+          "line": 1,
+          "column": 1340,
+          "count": 13,
+          "totalMs": 6.114999999999998,
+          "maxMs": 3.419
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "up",
+          "line": 9,
+          "column": 28386,
+          "count": 352,
+          "totalMs": 5.04099999999999,
+          "maxMs": 0.193
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "cp",
+          "line": 9,
+          "column": 28200,
+          "count": 140,
+          "totalMs": 4.863999999999995,
+          "maxMs": 0.574
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "lp",
+          "line": 9,
+          "column": 28293,
+          "count": 144,
+          "totalMs": 2.157999999999998,
+          "maxMs": 0.111
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/web-WeyKvsmo.js",
+          "name": "",
+          "line": 2,
+          "column": 12907,
+          "count": 3,
+          "totalMs": 1.137,
+          "maxMs": 0.767
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "W",
+          "line": 1,
+          "column": 21028,
+          "count": 4,
+          "totalMs": 0.627,
+          "maxMs": 0.205
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "a",
+          "line": 2,
+          "column": 14247,
+          "count": 10,
+          "totalMs": 0.40900000000000003,
+          "maxMs": 0.07
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/press-origin-DRxND42p.js",
+          "name": "document.addEventListener.capture",
+          "line": 1,
+          "column": 135,
+          "count": 5,
+          "totalMs": 0.34199999999999997,
+          "maxMs": 0.104
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/RoutesDeliveries-DE-v033I.js",
+          "name": "e",
+          "line": 2,
+          "column": 30964,
+          "count": 5,
+          "totalMs": 0.3320000000000001,
+          "maxMs": 0.152
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "t",
+          "line": 2,
+          "column": 77693,
+          "count": 5,
+          "totalMs": 0.24600000000000002,
+          "maxMs": 0.092
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/live-clock-DkfJCo9a.js",
+          "name": "o",
+          "line": 1,
+          "column": 372,
+          "count": 1,
+          "totalMs": 0.141,
+          "maxMs": 0.141
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "e",
+          "line": 2,
+          "column": 10505,
+          "count": 5,
+          "totalMs": 0.113,
+          "maxMs": 0.033
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "dn",
+          "line": 8,
+          "column": 14131,
+          "count": 15,
+          "totalMs": 0.078,
+          "maxMs": 0.019
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/removable-BRUhVLD8.js",
+          "name": "",
+          "line": 1,
+          "column": 5226,
+          "count": 6,
+          "totalMs": 0.07300000000000001,
+          "maxMs": 0.029
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "r",
+          "line": 1,
+          "column": 149603,
+          "count": 1,
+          "totalMs": 0.05,
+          "maxMs": 0.05
+        }
+      ]
+    },
+    {
+      "phase": "bench:gestures:digitar",
+      "groups": [
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "cp",
+          "line": 9,
+          "column": 28200,
+          "count": 210,
+          "totalMs": 35.587,
+          "maxMs": 8.574
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "",
+          "line": 8,
+          "column": 122898,
+          "count": 40,
+          "totalMs": 12.810999999999996,
+          "maxMs": 4.73
+        },
+        {
+          "url": "central-frame-observer.js",
+          "name": "",
+          "line": 29,
+          "column": 47,
+          "count": 212,
+          "totalMs": 11.938999999999993,
+          "maxMs": 0.637
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/scheduler-DETrBFsU.js",
+          "name": "D",
+          "line": 1,
+          "column": 1340,
+          "count": 18,
+          "totalMs": 7.978,
+          "maxMs": 1.719
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "up",
+          "line": 9,
+          "column": 28386,
+          "count": 132,
+          "totalMs": 2.363999999999997,
+          "maxMs": 0.15
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "lp",
+          "line": 9,
+          "column": 28293,
+          "count": 58,
+          "totalMs": 1.2929999999999995,
+          "maxMs": 0.178
+        },
+        {
+          "url": "",
+          "name": "",
+          "line": 88,
+          "column": 33,
+          "count": 8,
+          "totalMs": 1.096,
+          "maxMs": 0.258
+        },
+        {
+          "url": "",
+          "name": "channel.port1.onmessage",
+          "line": 92,
+          "column": 35,
+          "count": 8,
+          "totalMs": 0.566,
+          "maxMs": 0.187
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "t",
+          "line": 2,
+          "column": 77693,
+          "count": 9,
+          "totalMs": 0.55,
+          "maxMs": 0.13
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "a",
+          "line": 2,
+          "column": 14247,
+          "count": 10,
+          "totalMs": 0.30400000000000005,
+          "maxMs": 0.046
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/live-clock-DkfJCo9a.js",
+          "name": "o",
+          "line": 1,
+          "column": 372,
+          "count": 2,
+          "totalMs": 0.266,
+          "maxMs": 0.167
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "t",
+          "line": 2,
+          "column": 31701,
+          "count": 8,
+          "totalMs": 0.21600000000000005,
+          "maxMs": 0.147
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/press-origin-DRxND42p.js",
+          "name": "document.addEventListener.capture",
+          "line": 1,
+          "column": 135,
+          "count": 1,
+          "totalMs": 0.12,
+          "maxMs": 0.12
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/RoutesDeliveries-DE-v033I.js",
+          "name": "t",
+          "line": 2,
+          "column": 31697,
+          "count": 8,
+          "totalMs": 0.11500000000000005,
+          "maxMs": 0.07
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "t",
+          "line": 2,
+          "column": 10567,
+          "count": 8,
+          "totalMs": 0.11300000000000002,
+          "maxMs": 0.073
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "e",
+          "line": 2,
+          "column": 26751,
+          "count": 8,
+          "totalMs": 0.105,
+          "maxMs": 0.042
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "e",
+          "line": 2,
+          "column": 10505,
+          "count": 1,
+          "totalMs": 0.053,
+          "maxMs": 0.053
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "dn",
+          "line": 8,
+          "column": 14131,
+          "count": 4,
+          "totalMs": 0.024999999999999998,
+          "maxMs": 0.01
+        }
+      ]
+    },
+    {
+      "phase": "bench:gestures:mapa",
+      "groups": [
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "_onZoomTransitionEnd",
+          "line": 1,
+          "column": 48453,
+          "count": 4,
+          "totalMs": 66.25200000000001,
+          "maxMs": 19.397
+        },
+        {
+          "url": "central-frame-observer.js",
+          "name": "",
+          "line": 29,
+          "column": 47,
+          "count": 233,
+          "totalMs": 61.805000000000035,
+          "maxMs": 11.247
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "a",
+          "line": 1,
+          "column": 24692,
+          "count": 279,
+          "totalMs": 31.70599999999998,
+          "maxMs": 11.004
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/scheduler-DETrBFsU.js",
+          "name": "D",
+          "line": 1,
+          "column": 1340,
+          "count": 12,
+          "totalMs": 25.411,
+          "maxMs": 15.103
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "up",
+          "line": 9,
+          "column": 28386,
+          "count": 3132,
+          "totalMs": 16.954000000000025,
+          "maxMs": 0.256
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "",
+          "line": 8,
+          "column": 122898,
+          "count": 19,
+          "totalMs": 7.7749999999999995,
+          "maxMs": 2.488
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "lp",
+          "line": 9,
+          "column": 28293,
+          "count": 160,
+          "totalMs": 2.993999999999995,
+          "maxMs": 0.29
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "_performZoom",
+          "line": 1,
+          "column": 143973,
+          "count": 4,
+          "totalMs": 1.289,
+          "maxMs": 0.554
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "_pruneTiles",
+          "line": 1,
+          "column": 112244,
+          "count": 5,
+          "totalMs": 0.924,
+          "maxMs": 0.342
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "cp",
+          "line": 9,
+          "column": 28200,
+          "count": 28,
+          "totalMs": 0.6250000000000002,
+          "maxMs": 0.075
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "a",
+          "line": 2,
+          "column": 14247,
+          "count": 14,
+          "totalMs": 0.48800000000000004,
+          "maxMs": 0.076
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/live-clock-DkfJCo9a.js",
+          "name": "o",
+          "line": 1,
+          "column": 372,
+          "count": 2,
+          "totalMs": 0.182,
+          "maxMs": 0.108
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/LeafletDeliveryMap-DBy0Zqnm.js",
+          "name": "i",
+          "line": 1,
+          "column": 19862,
+          "count": 1,
+          "totalMs": 0.063,
+          "maxMs": 0.063
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/RoutesDeliveries-DE-v033I.js",
+          "name": "",
+          "line": 2,
+          "column": 33694,
+          "count": 1,
+          "totalMs": 0.059,
+          "maxMs": 0.059
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/press-origin-DRxND42p.js",
+          "name": "document.addEventListener.capture",
+          "line": 1,
+          "column": 135,
+          "count": 1,
+          "totalMs": 0.047,
+          "maxMs": 0.047
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "t",
+          "line": 2,
+          "column": 77693,
+          "count": 1,
+          "totalMs": 0.039,
+          "maxMs": 0.039
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/OperationalDashboard-DQCHj-oQ.js",
+          "name": "e",
+          "line": 2,
+          "column": 10505,
+          "count": 1,
+          "totalMs": 0.023,
+          "maxMs": 0.023
+        },
+        {
+          "url": "http://127.0.0.1:45597/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "name": "dn",
+          "line": 8,
+          "column": 14131,
+          "count": 2,
+          "totalMs": 0.006,
+          "maxMs": 0.004
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1190 @@
+{
+  "startedAt": "2026-09-29T14:45:12.166Z",
+  "environment": {
+    "capturedAt": "2026-09-29T14:45:12.259Z",
+    "gitSha": "73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "artifactHashes": {
+    "courier.html": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f",
+    "assets/courier-OvWbmSFM.js": "c8bc0e54a9e2b0e0e7a4d15589786736167950978873eeddc76aef058c467e82",
+    "assets/courier-CRRp40SR.css": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+  },
+  "distPinned": true,
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-final-return-fixed-dist",
+  "apiPrefix": "/api/public/v1",
+  "mode": "v4-one-intent",
+  "tracingEnabled": false,
+  "artifactBuild": {
+    "commit": "73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce",
+    "builtAt": "2026-09-29T14:36:19.038Z"
+  },
+  "fixtureSha256": "d007bd0fae778b3a69da5c8fabf380bde82cffd22515e3d9b2624bc28d69c6b2",
+  "browser": "Chrome/154.0.8037.58",
+  "artifactHtmlSha256": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f",
+  "runs": 6,
+  "latencies": [
+    0,
+    800,
+    3000
+  ],
+  "soakMinutes": 0,
+  "historySize": 0,
+  "lifecycleMinutes": 0,
+  "results": [
+    {
+      "latency": 0,
+      "run": 1,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 76.10000002384186,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 8.5,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 179,
+              "duration": 24,
+              "interactionId": 8392
+            },
+            {
+              "name": "pointerup",
+              "start": 187.10000002384186,
+              "duration": 16,
+              "interactionId": 8392
+            },
+            {
+              "name": "click",
+              "start": 187.10000002384186,
+              "duration": 16,
+              "interactionId": 8392
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 8.5,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 179,
+          "duration": 24,
+          "interactionId": 8392
+        },
+        {
+          "name": "pointerup",
+          "start": 187.10000002384186,
+          "duration": 16,
+          "interactionId": 8392
+        },
+        {
+          "name": "click",
+          "start": 187.10000002384186,
+          "duration": 16,
+          "interactionId": 8392
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 0,
+      "run": 2,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 78.30000001192093,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.5,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 169.10000002384186,
+              "duration": 24,
+              "interactionId": 9993
+            },
+            {
+              "name": "pointerup",
+              "start": 177.30000001192093,
+              "duration": 16,
+              "interactionId": 9993
+            },
+            {
+              "name": "click",
+              "start": 177.30000001192093,
+              "duration": 16,
+              "interactionId": 9993
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.5,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 169.10000002384186,
+          "duration": 24,
+          "interactionId": 9993
+        },
+        {
+          "name": "pointerup",
+          "start": 177.30000001192093,
+          "duration": 16,
+          "interactionId": 9993
+        },
+        {
+          "name": "click",
+          "start": 177.30000001192093,
+          "duration": 16,
+          "interactionId": 9993
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 0,
+      "run": 3,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 76.10000002384186,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.899999976158142,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 155.30000001192093,
+              "duration": 24,
+              "interactionId": 9541
+            },
+            {
+              "name": "pointerup",
+              "start": 163.30000001192093,
+              "duration": 16,
+              "interactionId": 9541
+            },
+            {
+              "name": "click",
+              "start": 163.30000001192093,
+              "duration": 16,
+              "interactionId": 9541
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.899999976158142,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 155.30000001192093,
+          "duration": 24,
+          "interactionId": 9541
+        },
+        {
+          "name": "pointerup",
+          "start": 163.30000001192093,
+          "duration": 16,
+          "interactionId": 9541
+        },
+        {
+          "name": "click",
+          "start": 163.30000001192093,
+          "duration": 16,
+          "interactionId": 9541
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 0,
+      "run": 4,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 76.10000002384186,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.800000011920929,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 155.89999997615814,
+              "duration": 24,
+              "interactionId": 3719
+            },
+            {
+              "name": "pointerup",
+              "start": 164.60000002384186,
+              "duration": 16,
+              "interactionId": 3719
+            },
+            {
+              "name": "click",
+              "start": 164.60000002384186,
+              "duration": 16,
+              "interactionId": 3719
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.800000011920929,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 155.89999997615814,
+          "duration": 24,
+          "interactionId": 3719
+        },
+        {
+          "name": "pointerup",
+          "start": 164.60000002384186,
+          "duration": 16,
+          "interactionId": 3719
+        },
+        {
+          "name": "click",
+          "start": 164.60000002384186,
+          "duration": 16,
+          "interactionId": 3719
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 0,
+      "run": 5,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 65.19999998807907,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.399999976158142,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 160,
+              "duration": 24,
+              "interactionId": 325
+            },
+            {
+              "name": "pointerup",
+              "start": 167.0999999642372,
+              "duration": 16,
+              "interactionId": 325
+            },
+            {
+              "name": "click",
+              "start": 167.0999999642372,
+              "duration": 16,
+              "interactionId": 325
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.399999976158142,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 160,
+          "duration": 24,
+          "interactionId": 325
+        },
+        {
+          "name": "pointerup",
+          "start": 167.0999999642372,
+          "duration": 16,
+          "interactionId": 325
+        },
+        {
+          "name": "click",
+          "start": 167.0999999642372,
+          "duration": 16,
+          "interactionId": 325
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 0,
+      "run": 6,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 69.89999997615814,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.5,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 167,
+              "duration": 24,
+              "interactionId": 1065
+            },
+            {
+              "name": "pointerup",
+              "start": 174.69999998807907,
+              "duration": 16,
+              "interactionId": 1065
+            },
+            {
+              "name": "click",
+              "start": 174.69999998807907,
+              "duration": 16,
+              "interactionId": 1065
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.5,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 167,
+          "duration": 24,
+          "interactionId": 1065
+        },
+        {
+          "name": "pointerup",
+          "start": 174.69999998807907,
+          "duration": 16,
+          "interactionId": 1065
+        },
+        {
+          "name": "click",
+          "start": 174.69999998807907,
+          "duration": 16,
+          "interactionId": 1065
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 800,
+      "run": 1,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 1701.699999988079,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.699999988079071,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 943.1999999880791,
+              "duration": 24,
+              "interactionId": 4024
+            },
+            {
+              "name": "pointerup",
+              "start": 951,
+              "duration": 16,
+              "interactionId": 4024
+            },
+            {
+              "name": "click",
+              "start": 951,
+              "duration": 16,
+              "interactionId": 4024
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.699999988079071,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 943.1999999880791,
+          "duration": 24,
+          "interactionId": 4024
+        },
+        {
+          "name": "pointerup",
+          "start": 951,
+          "duration": 16,
+          "interactionId": 4024
+        },
+        {
+          "name": "click",
+          "start": 951,
+          "duration": 16,
+          "interactionId": 4024
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 800,
+      "run": 2,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 1692.3999999761581,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.099999964237213,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 928.1999999880791,
+              "duration": 24,
+              "interactionId": 9924
+            },
+            {
+              "name": "pointerup",
+              "start": 935.8999999761581,
+              "duration": 16,
+              "interactionId": 9924
+            },
+            {
+              "name": "click",
+              "start": 935.8999999761581,
+              "duration": 16,
+              "interactionId": 9924
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.099999964237213,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 928.1999999880791,
+          "duration": 24,
+          "interactionId": 9924
+        },
+        {
+          "name": "pointerup",
+          "start": 935.8999999761581,
+          "duration": 16,
+          "interactionId": 9924
+        },
+        {
+          "name": "click",
+          "start": 935.8999999761581,
+          "duration": 16,
+          "interactionId": 9924
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 800,
+      "run": 3,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 1692.5,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.399999976158142,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 935.4000000357628,
+              "duration": 24,
+              "interactionId": 4643
+            },
+            {
+              "name": "pointerup",
+              "start": 942.7000000476837,
+              "duration": 16,
+              "interactionId": 4643
+            },
+            {
+              "name": "click",
+              "start": 942.7000000476837,
+              "duration": 16,
+              "interactionId": 4643
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.399999976158142,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 935.4000000357628,
+          "duration": 24,
+          "interactionId": 4643
+        },
+        {
+          "name": "pointerup",
+          "start": 942.7000000476837,
+          "duration": 16,
+          "interactionId": 4643
+        },
+        {
+          "name": "click",
+          "start": 942.7000000476837,
+          "duration": 16,
+          "interactionId": 4643
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 800,
+      "run": 4,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 1689.6000000238419,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 8.5,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 940.6999999880791,
+              "duration": 24,
+              "interactionId": 1051
+            },
+            {
+              "name": "pointerup",
+              "start": 949.6999999880791,
+              "duration": 16,
+              "interactionId": 1051
+            },
+            {
+              "name": "click",
+              "start": 949.6999999880791,
+              "duration": 16,
+              "interactionId": 1051
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 8.5,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 940.6999999880791,
+          "duration": 24,
+          "interactionId": 1051
+        },
+        {
+          "name": "pointerup",
+          "start": 949.6999999880791,
+          "duration": 16,
+          "interactionId": 1051
+        },
+        {
+          "name": "click",
+          "start": 949.6999999880791,
+          "duration": 16,
+          "interactionId": 1051
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 800,
+      "run": 5,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 1696.6000000238419,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.5,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 939,
+              "duration": 24,
+              "interactionId": 4022
+            },
+            {
+              "name": "pointerup",
+              "start": 946.5999999642372,
+              "duration": 16,
+              "interactionId": 4022
+            },
+            {
+              "name": "click",
+              "start": 946.5999999642372,
+              "duration": 16,
+              "interactionId": 4022
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.5,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 939,
+          "duration": 24,
+          "interactionId": 4022
+        },
+        {
+          "name": "pointerup",
+          "start": 946.5999999642372,
+          "duration": 16,
+          "interactionId": 4022
+        },
+        {
+          "name": "click",
+          "start": 946.5999999642372,
+          "duration": 16,
+          "interactionId": 4022
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 800,
+      "run": 6,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 1700.800000011921,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 933.8999999761581,
+              "duration": 24,
+              "interactionId": 638
+            },
+            {
+              "name": "pointerup",
+              "start": 941.5999999642372,
+              "duration": 16,
+              "interactionId": 638
+            },
+            {
+              "name": "click",
+              "start": 941.5999999642372,
+              "duration": 16,
+              "interactionId": 638
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 933.8999999761581,
+          "duration": 24,
+          "interactionId": 638
+        },
+        {
+          "name": "pointerup",
+          "start": 941.5999999642372,
+          "duration": 16,
+          "interactionId": 638
+        },
+        {
+          "name": "click",
+          "start": 941.5999999642372,
+          "duration": 16,
+          "interactionId": 638
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 3000,
+      "run": 1,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 6102.699999988079,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 8.100000023841858,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3143.5,
+              "duration": 24,
+              "interactionId": 4375
+            },
+            {
+              "name": "pointerup",
+              "start": 3150.900000035763,
+              "duration": 16,
+              "interactionId": 4375
+            },
+            {
+              "name": "click",
+              "start": 3150.900000035763,
+              "duration": 16,
+              "interactionId": 4375
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 8.100000023841858,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 3143.5,
+          "duration": 24,
+          "interactionId": 4375
+        },
+        {
+          "name": "pointerup",
+          "start": 3150.900000035763,
+          "duration": 16,
+          "interactionId": 4375
+        },
+        {
+          "name": "click",
+          "start": 3150.900000035763,
+          "duration": 16,
+          "interactionId": 4375
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 3000,
+      "run": 2,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 6120.599999964237,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.399999976158142,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3142.5,
+              "duration": 16,
+              "interactionId": 2526
+            },
+            {
+              "name": "pointerup",
+              "start": 3149.5,
+              "duration": 16,
+              "interactionId": 2526
+            },
+            {
+              "name": "click",
+              "start": 3149.5,
+              "duration": 16,
+              "interactionId": 2526
+            }
+          ],
+          "presentationInteractionMs": 16
+        }
+      ],
+      "domFeedbackMs": 7.399999976158142,
+      "presentationInteractionMs": 16,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 3142.5,
+          "duration": 16,
+          "interactionId": 2526
+        },
+        {
+          "name": "pointerup",
+          "start": 3149.5,
+          "duration": 16,
+          "interactionId": 2526
+        },
+        {
+          "name": "click",
+          "start": 3149.5,
+          "duration": 16,
+          "interactionId": 2526
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 3000,
+      "run": 3,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 6104.300000011921,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.100000023841858,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3143,
+              "duration": 24,
+              "interactionId": 3176
+            },
+            {
+              "name": "pointerup",
+              "start": 3150.2999999523163,
+              "duration": 16,
+              "interactionId": 3176
+            },
+            {
+              "name": "click",
+              "start": 3150.2999999523163,
+              "duration": 16,
+              "interactionId": 3176
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.100000023841858,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 3143,
+          "duration": 24,
+          "interactionId": 3176
+        },
+        {
+          "name": "pointerup",
+          "start": 3150.2999999523163,
+          "duration": 16,
+          "interactionId": 3176
+        },
+        {
+          "name": "click",
+          "start": 3150.2999999523163,
+          "duration": 16,
+          "interactionId": 3176
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 3000,
+      "run": 4,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 6103.600000023842,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7.199999988079071,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3128.5,
+              "duration": 24,
+              "interactionId": 5886
+            },
+            {
+              "name": "pointerup",
+              "start": 3135.800000011921,
+              "duration": 16,
+              "interactionId": 5886
+            },
+            {
+              "name": "click",
+              "start": 3135.800000011921,
+              "duration": 16,
+              "interactionId": 5886
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7.199999988079071,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 3128.5,
+          "duration": 24,
+          "interactionId": 5886
+        },
+        {
+          "name": "pointerup",
+          "start": 3135.800000011921,
+          "duration": 16,
+          "interactionId": 5886
+        },
+        {
+          "name": "click",
+          "start": 3135.800000011921,
+          "duration": 16,
+          "interactionId": 5886
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 3000,
+      "run": 5,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 6121.800000011921,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3131.600000023842,
+              "duration": 16,
+              "interactionId": 7450
+            },
+            {
+              "name": "pointerup",
+              "start": 3138.699999988079,
+              "duration": 16,
+              "interactionId": 7450
+            },
+            {
+              "name": "click",
+              "start": 3138.699999988079,
+              "duration": 16,
+              "interactionId": 7450
+            }
+          ],
+          "presentationInteractionMs": 16
+        }
+      ],
+      "domFeedbackMs": 7,
+      "presentationInteractionMs": 16,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 3131.600000023842,
+          "duration": 16,
+          "interactionId": 7450
+        },
+        {
+          "name": "pointerup",
+          "start": 3138.699999988079,
+          "duration": 16,
+          "interactionId": 7450
+        },
+        {
+          "name": "click",
+          "start": 3138.699999988079,
+          "duration": 16,
+          "interactionId": 7450
+        }
+      ],
+      "eventTimingSupported": true
+    },
+    {
+      "latency": 3000,
+      "run": 6,
+      "codeCommands": 1,
+      "deliveryCommands": 1,
+      "humanSubmits": 1,
+      "completionMs": 6124.5,
+      "longTasks": [],
+      "errors": 0,
+      "nextAddress": true,
+      "overflow": 0,
+      "humanGestures": [
+        {
+          "action": "complete",
+          "domFeedbackMs": 7,
+          "eventTimingSupported": true,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 3127.399999976158,
+              "duration": 24,
+              "interactionId": 2200
+            },
+            {
+              "name": "pointerup",
+              "start": 3134.5,
+              "duration": 16,
+              "interactionId": 2200
+            },
+            {
+              "name": "click",
+              "start": 3134.5,
+              "duration": 16,
+              "interactionId": 2200
+            }
+          ],
+          "presentationInteractionMs": 24
+        }
+      ],
+      "domFeedbackMs": 7,
+      "presentationInteractionMs": 24,
+      "presentationEvents": [
+        {
+          "name": "pointerdown",
+          "start": 3127.399999976158,
+          "duration": 24,
+          "interactionId": 2200
+        },
+        {
+          "name": "pointerup",
+          "start": 3134.5,
+          "duration": 16,
+          "interactionId": 2200
+        },
+        {
+          "name": "click",
+          "start": 3134.5,
+          "duration": 16,
+          "interactionId": 2200
+        }
+      ],
+      "eventTimingSupported": true
+    }
+  ],
+  "samples": [],
+  "history": null,
+  "lifecycle": null,
+  "counts": {
+    "reads": 30,
+    "code": 18,
+    "delivery": 18,
+    "other": 0
+  },
+  "limits": [
+    "Synthetic same-origin API; no real server effects, device, GPU, Mapbox or external navigation.",
+    "DOM feedback is not paint. Presentation-inclusive Event Timing is reported only when emitted (16ms threshold).",
+    "Command completionMs spans the first human submit to observing the next task, including runner polling. humanGestures separates legacy verification/delivery; aggregate presentationInteractionMs is the maximum duration per intent only when every gesture emitted an event, otherwise null; never a sum or duplicate event sample.",
+    "Soak covers task/history/settings cycles and changes-channel polling against a fixed snapshot revision; no operational mutation/refetch, physical GPS or external app lifecycle is exercised during that hour."
+  ]
+}

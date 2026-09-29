@@ -1,0 +1,6 @@
+{
+  "status": "refused-before-checks",
+  "reason": "The initial helper compared menu index.html to the recorded courier.html hash. No security command ran in that attempt.",
+  "resolution": "The corrected helper validates all files against the frozen 73bcc5fb artifact manifest. Current dist and preserved pin index.html have the same hash; no build or product change was needed.",
+  "originalExpectedHash": "0a0f8b17159379b5deb1e0902e9667da20fb2d1e8de08f95217fa736d2948a3f"
+}

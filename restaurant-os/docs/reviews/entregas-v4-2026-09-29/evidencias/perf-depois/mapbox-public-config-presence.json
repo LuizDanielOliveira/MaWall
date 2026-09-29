@@ -1,0 +1,332 @@
+{
+  "capturedAt": "2026-09-29T10:17:22.438967Z",
+  "scope": "Only expected project dotenv paths and named public frontend Mapbox variables; no secret values recorded",
+  "checks": [
+    {
+      "source": "../.env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "../.env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "../.env",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "../.env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "../.env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "../.env.local",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.local",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.production",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.production",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.production",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.production.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.production.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": ".env.production.local",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.local",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.production",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.production",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.production",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.production.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.production.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "apps/web/.env.production.local",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "services/api/.env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "services/api/.env",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "services/api/.env",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "services/api/.env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "services/api/.env.local",
+      "fileExists": false,
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "services/api/.env.local",
+      "fileExists": false,
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Process",
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Process",
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Process",
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-User",
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-User",
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-User",
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Machine",
+      "name": "VITE_MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Machine",
+      "name": "VITE_MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Machine",
+      "name": "MAPBOX_PUBLIC_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    }
+  ],
+  "documentedLegacyVariable": [
+    {
+      "source": "env-Process",
+      "name": "MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-User",
+      "name": "MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    },
+    {
+      "source": "env-Machine",
+      "name": "MAPBOX_TOKEN",
+      "present": false,
+      "type": "empty-or-absent"
+    }
+  ]
+}

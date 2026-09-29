@@ -1,0 +1,4 @@
+
+[tenant-scoping] 2581 queries tenant-scoped analisadas, 345 sem tenantId em 70 arquivos.
+[tenant-scoping] 1 melhorias — rode check:tenant-query-scoping:update para apertar a catraca.
+[tenant-scoping] OK — nenhuma query nova sem tenantId.

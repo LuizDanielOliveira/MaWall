@@ -1,0 +1,7 @@
+{
+  "status": "error",
+  "gate": "menu-browser-quality",
+  "sourceSha": "e7f60cec0859a0242288e58d31453c8dd9ad00ff",
+  "profile": "beta",
+  "error": "MENU_BROWSER_BUILD_MISSING: construa a loja antes do gate — pnpm --filter @restaurant-os/menu build"
+}

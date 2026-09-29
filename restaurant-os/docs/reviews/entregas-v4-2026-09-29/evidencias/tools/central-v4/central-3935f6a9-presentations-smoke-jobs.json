@@ -1,0 +1,55 @@
+{
+  "preparedAt": "2026-09-29T17:40:51.729Z",
+  "artifact": "central-v4-3935f6a9-dist",
+  "indexSha256": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+  "beforeIndexSha256": "f2f9b14add1ee6154e18bfeab24c7bf31c311f7ba5169f952c3170f1552d934b",
+  "method": "Explicit new output directories preserve all previous attempts. Primary LoAF method unchanged on both artifacts; valid frozen-main primary dock baseline is reused. Exact command matrix and cold presentation supplement use the reviewed new instruments on immutable snapshots. Smoke is separate from acceptance. Five retained samples per cell, one prior discarded warmup; unknown presentation stays unknown.",
+  "group": "presentations-smoke",
+  "instruments": [
+    {
+      "path": ".tmp/bench-delivery-dock.loaf.mjs",
+      "sha256": "a413440effb746eb883f8a0652ef711ee385e3770b3c8c46252c217f57c9c8b0"
+    },
+    {
+      "path": "scripts/bench-delivery-dock.mjs",
+      "sha256": "7d7d97ce2d0ca1953e46c5194fa29a55c61dbfc7c0e8f88360f2ac14a9b526ce"
+    },
+    {
+      "path": "scripts/bench-delivery-scenarios.mjs",
+      "sha256": "5b8ab4c4ea3a2cf0d81ea840816218a0b5025b9f034328d1c68e6aa567659c6a"
+    },
+    {
+      "path": ".tmp/bench-delivery-dock.geometry-ref.mjs",
+      "sha256": "3ed9ba396a86db191601128e3704ba3f5da9732206efb5b550f731dc53d1b5e9"
+    },
+    {
+      "path": ".tmp/bench-delivery-scenarios.comandos-presentations.mjs",
+      "sha256": "c3b5236707ec54792dd52ad94c529f9d048269a80f9a5a5c9e8d1383a6f52537"
+    },
+    {
+      "path": ".tmp/bench-central-cold-surfaces.mjs",
+      "sha256": "9f2927b3317ea1dbb1a9943f4d904afdd44854c92e539134142df97b29e86745"
+    },
+    {
+      "path": ".tmp/bench-central-presentations.mjs",
+      "sha256": "7e009012eecac8586ecb8db223db2c2d0dbfa7089e1b29cf4041d1edc157c186"
+    }
+  ],
+  "jobs": [
+    {
+      "receipt": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/presentation-smoke/job-presentations-smoke.json",
+      "index": ".tmp/central-v4-3935f6a9-dist/index.html",
+      "args": [
+        ".tmp/bench-central-presentations.mjs",
+        "--scenarios=superficies,digitar",
+        "--latencies=0",
+        "--runs=1",
+        "--warmup=0",
+        "--seed=7",
+        "--gpu=hardware",
+        "--dist=.tmp/central-v4-3935f6a9-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/presentation-smoke"
+      ]
+    }
+  ]
+}

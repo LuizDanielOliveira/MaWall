@@ -1,0 +1,1716 @@
+[
+  {
+    "id": "browser-zoom200-amplo-light",
+    "testCase": {
+      "id": "browser-zoom200-amplo",
+      "width": 2560,
+      "height": 1600,
+      "browserZoom": 2
+    },
+    "theme": "light",
+    "browser": "Chrome/154.0.8037.58",
+    "states": [
+      {
+        "tone": "pending",
+        "before": {
+          "viewport": {
+            "innerWidth": 1272,
+            "innerHeight": 752,
+            "outerWidth": 2560,
+            "outerHeight": 1600,
+            "devicePixelRatio": 2,
+            "visualScale": 1,
+            "rootFont": "16px"
+          },
+          "theme": "light",
+          "horizontalOverflow": 0,
+          "pager": {
+            "label": "Páginas da lista de entregas",
+            "range": "1–25 de 230",
+            "live": "polite",
+            "box": {
+              "x": 113,
+              "y": 4142.875,
+              "width": 377,
+              "height": 52,
+              "right": 490,
+              "bottom": 4194.875
+            },
+            "controls": [
+              {
+                "text": "Anterior",
+                "disabled": true,
+                "box": {
+                  "x": 113,
+                  "y": 4146.875,
+                  "width": 74.2109375,
+                  "height": 44,
+                  "right": 187.2109375,
+                  "bottom": 4190.875
+                },
+                "hit": false
+              },
+              {
+                "text": "Próxima",
+                "disabled": false,
+                "box": {
+                  "x": 416.9921875,
+                  "y": 4146.875,
+                  "width": 73.0078125,
+                  "height": 44,
+                  "right": 490,
+                  "bottom": 4190.875
+                },
+                "hit": false
+              }
+            ]
+          },
+          "visibleRows": 25,
+          "mountedRows": 25,
+          "first": "dlv-000011",
+          "last": "dlv-000044",
+          "focus": {
+            "tag": "BUTTON",
+            "classes": "rd-tab",
+            "text": "Saídas · 230 saídas"
+          },
+          "activeTab": "Saídas · 230 saídas",
+          "tabs": [
+            {
+              "name": "Saídas · 230 saídas",
+              "pressed": "true",
+              "box": {
+                "x": 117,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 239.6640625,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 242.6640625,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 365.328125,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 368.328125,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 490.9921875,
+                "bottom": 217.59375
+              }
+            }
+          ],
+          "errors": [],
+          "writes": 0,
+          "financial": []
+        },
+        "actions": []
+      },
+      {
+        "tone": "dispatched",
+        "before": {
+          "viewport": {
+            "innerWidth": 1272,
+            "innerHeight": 752,
+            "outerWidth": 2560,
+            "outerHeight": 1600,
+            "devicePixelRatio": 2,
+            "visualScale": 1,
+            "rootFont": "16px"
+          },
+          "theme": "light",
+          "horizontalOverflow": 0,
+          "pager": {
+            "label": "Páginas da lista de entregas",
+            "range": "1–25 de 127",
+            "live": "polite",
+            "box": {
+              "x": 113,
+              "y": 1879.9140625,
+              "width": 377,
+              "height": 52,
+              "right": 490,
+              "bottom": 1931.9140625
+            },
+            "controls": [
+              {
+                "text": "Anterior",
+                "disabled": true,
+                "box": {
+                  "x": 113,
+                  "y": 1883.9140625,
+                  "width": 74.2109375,
+                  "height": 44,
+                  "right": 187.2109375,
+                  "bottom": 1927.9140625
+                },
+                "hit": false
+              },
+              {
+                "text": "Próxima",
+                "disabled": false,
+                "box": {
+                  "x": 416.9921875,
+                  "y": 1883.9140625,
+                  "width": 73.0078125,
+                  "height": 44,
+                  "right": 490,
+                  "bottom": 1927.9140625
+                },
+                "hit": false
+              }
+            ]
+          },
+          "visibleRows": 25,
+          "mountedRows": 25,
+          "first": "run-00038",
+          "last": "run-00174",
+          "focus": {
+            "tag": "BUTTON",
+            "classes": "rd-tab",
+            "text": "Na rua · 127 corridas · 312 paradas · 18 atrasados"
+          },
+          "activeTab": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+          "tabs": [
+            {
+              "name": "Saídas · 230 saídas",
+              "pressed": "false",
+              "box": {
+                "x": 117,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 239.6640625,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+              "pressed": "true",
+              "box": {
+                "x": 242.6640625,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 365.328125,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 368.328125,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 490.9921875,
+                "bottom": 217.59375
+              }
+            }
+          ],
+          "errors": [],
+          "writes": 0,
+          "financial": []
+        },
+        "actions": []
+      },
+      {
+        "tone": "collect",
+        "before": {
+          "viewport": {
+            "innerWidth": 1272,
+            "innerHeight": 752,
+            "outerWidth": 2560,
+            "outerHeight": 1600,
+            "devicePixelRatio": 2,
+            "visualScale": 1,
+            "rootFont": "16px"
+          },
+          "theme": "light",
+          "horizontalOverflow": 0,
+          "pager": {
+            "label": "Páginas da lista de entregas",
+            "range": "1–25 de 191",
+            "live": "polite",
+            "box": {
+              "x": 113,
+              "y": 297.90625,
+              "width": 377,
+              "height": 52,
+              "right": 490,
+              "bottom": 349.90625
+            },
+            "controls": [
+              {
+                "text": "Anterior",
+                "disabled": true,
+                "box": {
+                  "x": 113,
+                  "y": 301.90625,
+                  "width": 74.2109375,
+                  "height": 44,
+                  "right": 187.2109375,
+                  "bottom": 345.90625
+                },
+                "hit": true
+              },
+              {
+                "text": "Próxima",
+                "disabled": false,
+                "box": {
+                  "x": 416.9921875,
+                  "y": 301.90625,
+                  "width": 73.0078125,
+                  "height": 44,
+                  "right": 490,
+                  "bottom": 345.90625
+                },
+                "hit": true
+              }
+            ]
+          },
+          "visibleRows": 25,
+          "mountedRows": 25,
+          "first": "run-00254",
+          "last": "run-00269",
+          "focus": {
+            "tag": "BUTTON",
+            "classes": "rd-tab",
+            "text": "Recolher · 191 corridas · 458 paradas · 126 atrasados"
+          },
+          "activeTab": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+          "tabs": [
+            {
+              "name": "Saídas · 230 saídas",
+              "pressed": "false",
+              "box": {
+                "x": 117,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 239.6640625,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 242.6640625,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 365.328125,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+              "pressed": "true",
+              "box": {
+                "x": 368.328125,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 490.9921875,
+                "bottom": 217.59375
+              }
+            }
+          ],
+          "errors": [],
+          "writes": 0,
+          "financial": [
+            {
+              "box": {
+                "x": 129,
+                "y": 508.3046875,
+                "width": 349,
+                "height": 41.59375,
+                "right": 478,
+                "bottom": 549.8984375
+              },
+              "columns": "105.891px 231.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 516.3046875,
+                    "width": 105.890625,
+                    "height": 17.046875,
+                    "right": 234.890625,
+                    "bottom": 533.3515625
+                  },
+                  "scrollWidth": 106,
+                  "clientWidth": 106,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "—R$ 0,00 em vendas + R$ 20,00 de fundo de troco",
+                  "box": {
+                    "x": 246.890625,
+                    "y": 508.3046875,
+                    "width": 231.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 549.8984375
+                  },
+                  "scrollWidth": 231,
+                  "clientWidth": 231,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 557.8984375,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 578.046875
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Pré-pagos",
+                  "box": {
+                    "x": 129,
+                    "y": 560.3984375,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 577.4453125
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 112,80",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 557.8984375,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 578.046875
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 586.046875,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 606.1953125
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Já acertado por parada",
+                  "box": {
+                    "x": 129,
+                    "y": 588.546875,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 605.59375
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 137,24",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 586.046875,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 606.1953125
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1065.6796875,
+                "width": 349,
+                "height": 41.59375,
+                "right": 478,
+                "bottom": 1107.2734375
+              },
+              "columns": "105.891px 231.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 1073.6796875,
+                    "width": 105.890625,
+                    "height": 17.046875,
+                    "right": 234.890625,
+                    "bottom": 1090.7265625
+                  },
+                  "scrollWidth": 106,
+                  "clientWidth": 106,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 30,00R$ 0,00 em vendas + R$ 30,00 de fundo de troco",
+                  "box": {
+                    "x": 246.890625,
+                    "y": 1065.6796875,
+                    "width": 231.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 1107.2734375
+                  },
+                  "scrollWidth": 231,
+                  "clientWidth": 231,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1115.2734375,
+                "width": 349,
+                "height": 18.59375,
+                "right": 478,
+                "bottom": 1133.8671875
+              },
+              "columns": "185.227px 151.773px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Eletrônicos",
+                  "box": {
+                    "x": 129,
+                    "y": 1116.7734375,
+                    "width": 185.2265625,
+                    "height": 17.046875,
+                    "right": 314.2265625,
+                    "bottom": 1133.8203125
+                  },
+                  "scrollWidth": 185,
+                  "clientWidth": 185,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "FX-000969PixR$ 114,20",
+                  "box": {
+                    "x": 326.2265625,
+                    "y": 1115.2734375,
+                    "width": 151.7734375,
+                    "height": 18.59375,
+                    "right": 478,
+                    "bottom": 1133.8671875
+                  },
+                  "scrollWidth": 152,
+                  "clientWidth": 152,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1141.8671875,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1162.015625
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Pré-pagos",
+                  "box": {
+                    "x": 129,
+                    "y": 1144.3671875,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1161.4140625
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 170,43",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1141.8671875,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1162.015625
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1170.015625,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1190.1640625
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Já acertado por parada",
+                  "box": {
+                    "x": 129,
+                    "y": 1172.515625,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1189.5625
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 202,59",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1170.015625,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1190.1640625
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1476.5625,
+                "width": 349,
+                "height": 41.59375,
+                "right": 478,
+                "bottom": 1518.15625
+              },
+              "columns": "105.891px 231.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 1484.5625,
+                    "width": 105.890625,
+                    "height": 17.046875,
+                    "right": 234.890625,
+                    "bottom": 1501.609375
+                  },
+                  "scrollWidth": 106,
+                  "clientWidth": 106,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 50,00R$ 0,00 em vendas + R$ 50,00 de fundo de troco",
+                  "box": {
+                    "x": 246.890625,
+                    "y": 1476.5625,
+                    "width": 231.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 1518.15625
+                  },
+                  "scrollWidth": 231,
+                  "clientWidth": 231,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1526.15625,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1546.3046875
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Pré-pagos",
+                  "box": {
+                    "x": 129,
+                    "y": 1528.65625,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1545.703125
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 152,12",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1526.15625,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1546.3046875
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1554.3046875,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1574.453125
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Já acertado por parada",
+                  "box": {
+                    "x": 129,
+                    "y": 1556.8046875,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1573.8515625
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 113,11",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1554.3046875,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1574.453125
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1860.8515625,
+                "width": 349,
+                "height": 42.09375,
+                "right": 478,
+                "bottom": 1902.9453125
+              },
+              "columns": "93.8906px 243.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 1868.8515625,
+                    "width": 93.890625,
+                    "height": 34.09375,
+                    "right": 222.890625,
+                    "bottom": 1902.9453125
+                  },
+                  "scrollWidth": 94,
+                  "clientWidth": 94,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 124,03R$ 104,03 em vendas + R$ 20,00 de fundo de troco",
+                  "box": {
+                    "x": 234.890625,
+                    "y": 1860.8515625,
+                    "width": 243.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 1902.4453125
+                  },
+                  "scrollWidth": 243,
+                  "clientWidth": 243,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1910.9453125,
+                "width": 349,
+                "height": 18.59375,
+                "right": 478,
+                "bottom": 1929.5390625
+              },
+              "columns": "8.95312px 328.047px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Eletrônicos",
+                  "box": {
+                    "x": 129,
+                    "y": 1912.4453125,
+                    "width": 8.953125,
+                    "height": 17.046875,
+                    "right": 137.953125,
+                    "bottom": 1929.4921875
+                  },
+                  "scrollWidth": 77,
+                  "clientWidth": 9,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "FX-000803CréditoR$ 143,33declarado pelo motoboy",
+                  "box": {
+                    "x": 149.953125,
+                    "y": 1910.9453125,
+                    "width": 328.046875,
+                    "height": 18.59375,
+                    "right": 478,
+                    "bottom": 1929.5390625
+                  },
+                  "scrollWidth": 328,
+                  "clientWidth": 328,
+                  "fontSize": "13px"
+                }
+              ]
+            }
+          ]
+        },
+        "actions": []
+      }
+    ]
+  },
+  {
+    "id": "browser-zoom200-amplo-dark",
+    "testCase": {
+      "id": "browser-zoom200-amplo",
+      "width": 2560,
+      "height": 1600,
+      "browserZoom": 2
+    },
+    "theme": "dark",
+    "browser": "Chrome/154.0.8037.58",
+    "states": [
+      {
+        "tone": "pending",
+        "before": {
+          "viewport": {
+            "innerWidth": 1272,
+            "innerHeight": 752,
+            "outerWidth": 2560,
+            "outerHeight": 1600,
+            "devicePixelRatio": 2,
+            "visualScale": 1,
+            "rootFont": "16px"
+          },
+          "theme": "dark",
+          "horizontalOverflow": 0,
+          "pager": {
+            "label": "Páginas da lista de entregas",
+            "range": "1–25 de 230",
+            "live": "polite",
+            "box": {
+              "x": 113,
+              "y": 4142.875,
+              "width": 377,
+              "height": 52,
+              "right": 490,
+              "bottom": 4194.875
+            },
+            "controls": [
+              {
+                "text": "Anterior",
+                "disabled": true,
+                "box": {
+                  "x": 113,
+                  "y": 4146.875,
+                  "width": 74.2109375,
+                  "height": 44,
+                  "right": 187.2109375,
+                  "bottom": 4190.875
+                },
+                "hit": false
+              },
+              {
+                "text": "Próxima",
+                "disabled": false,
+                "box": {
+                  "x": 416.9921875,
+                  "y": 4146.875,
+                  "width": 73.0078125,
+                  "height": 44,
+                  "right": 490,
+                  "bottom": 4190.875
+                },
+                "hit": false
+              }
+            ]
+          },
+          "visibleRows": 25,
+          "mountedRows": 25,
+          "first": "dlv-000011",
+          "last": "dlv-000044",
+          "focus": {
+            "tag": "BUTTON",
+            "classes": "rd-tab",
+            "text": "Saídas · 230 saídas"
+          },
+          "activeTab": "Saídas · 230 saídas",
+          "tabs": [
+            {
+              "name": "Saídas · 230 saídas",
+              "pressed": "true",
+              "box": {
+                "x": 117,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 239.6640625,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 242.6640625,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 365.328125,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 368.328125,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 490.9921875,
+                "bottom": 217.59375
+              }
+            }
+          ],
+          "errors": [],
+          "writes": 0,
+          "financial": []
+        },
+        "actions": []
+      },
+      {
+        "tone": "dispatched",
+        "before": {
+          "viewport": {
+            "innerWidth": 1272,
+            "innerHeight": 752,
+            "outerWidth": 2560,
+            "outerHeight": 1600,
+            "devicePixelRatio": 2,
+            "visualScale": 1,
+            "rootFont": "16px"
+          },
+          "theme": "dark",
+          "horizontalOverflow": 0,
+          "pager": {
+            "label": "Páginas da lista de entregas",
+            "range": "1–25 de 127",
+            "live": "polite",
+            "box": {
+              "x": 113,
+              "y": 1879.9140625,
+              "width": 377,
+              "height": 52,
+              "right": 490,
+              "bottom": 1931.9140625
+            },
+            "controls": [
+              {
+                "text": "Anterior",
+                "disabled": true,
+                "box": {
+                  "x": 113,
+                  "y": 1883.9140625,
+                  "width": 74.2109375,
+                  "height": 44,
+                  "right": 187.2109375,
+                  "bottom": 1927.9140625
+                },
+                "hit": false
+              },
+              {
+                "text": "Próxima",
+                "disabled": false,
+                "box": {
+                  "x": 416.9921875,
+                  "y": 1883.9140625,
+                  "width": 73.0078125,
+                  "height": 44,
+                  "right": 490,
+                  "bottom": 1927.9140625
+                },
+                "hit": false
+              }
+            ]
+          },
+          "visibleRows": 25,
+          "mountedRows": 25,
+          "first": "run-00038",
+          "last": "run-00174",
+          "focus": {
+            "tag": "BUTTON",
+            "classes": "rd-tab",
+            "text": "Na rua · 127 corridas · 312 paradas · 18 atrasados"
+          },
+          "activeTab": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+          "tabs": [
+            {
+              "name": "Saídas · 230 saídas",
+              "pressed": "false",
+              "box": {
+                "x": 117,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 239.6640625,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+              "pressed": "true",
+              "box": {
+                "x": 242.6640625,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 365.328125,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 368.328125,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 490.9921875,
+                "bottom": 217.59375
+              }
+            }
+          ],
+          "errors": [],
+          "writes": 0,
+          "financial": []
+        },
+        "actions": []
+      },
+      {
+        "tone": "collect",
+        "before": {
+          "viewport": {
+            "innerWidth": 1272,
+            "innerHeight": 752,
+            "outerWidth": 2560,
+            "outerHeight": 1600,
+            "devicePixelRatio": 2,
+            "visualScale": 1,
+            "rootFont": "16px"
+          },
+          "theme": "dark",
+          "horizontalOverflow": 0,
+          "pager": {
+            "label": "Páginas da lista de entregas",
+            "range": "1–25 de 191",
+            "live": "polite",
+            "box": {
+              "x": 113,
+              "y": 297.90625,
+              "width": 377,
+              "height": 52,
+              "right": 490,
+              "bottom": 349.90625
+            },
+            "controls": [
+              {
+                "text": "Anterior",
+                "disabled": true,
+                "box": {
+                  "x": 113,
+                  "y": 301.90625,
+                  "width": 74.2109375,
+                  "height": 44,
+                  "right": 187.2109375,
+                  "bottom": 345.90625
+                },
+                "hit": true
+              },
+              {
+                "text": "Próxima",
+                "disabled": false,
+                "box": {
+                  "x": 416.9921875,
+                  "y": 301.90625,
+                  "width": 73.0078125,
+                  "height": 44,
+                  "right": 490,
+                  "bottom": 345.90625
+                },
+                "hit": true
+              }
+            ]
+          },
+          "visibleRows": 25,
+          "mountedRows": 25,
+          "first": "run-00254",
+          "last": "run-00269",
+          "focus": {
+            "tag": "BUTTON",
+            "classes": "rd-tab",
+            "text": "Recolher · 191 corridas · 458 paradas · 126 atrasados"
+          },
+          "activeTab": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+          "tabs": [
+            {
+              "name": "Saídas · 230 saídas",
+              "pressed": "false",
+              "box": {
+                "x": 117,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 239.6640625,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Na rua · 127 corridas · 312 paradas · 18 atrasados",
+              "pressed": "false",
+              "box": {
+                "x": 242.6640625,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 365.328125,
+                "bottom": 217.59375
+              }
+            },
+            {
+              "name": "Recolher · 191 corridas · 458 paradas · 126 atrasados",
+              "pressed": "true",
+              "box": {
+                "x": 368.328125,
+                "y": 173.59375,
+                "width": 122.6640625,
+                "height": 44,
+                "right": 490.9921875,
+                "bottom": 217.59375
+              }
+            }
+          ],
+          "errors": [],
+          "writes": 0,
+          "financial": [
+            {
+              "box": {
+                "x": 129,
+                "y": 508.3046875,
+                "width": 349,
+                "height": 41.59375,
+                "right": 478,
+                "bottom": 549.8984375
+              },
+              "columns": "105.891px 231.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 516.3046875,
+                    "width": 105.890625,
+                    "height": 17.046875,
+                    "right": 234.890625,
+                    "bottom": 533.3515625
+                  },
+                  "scrollWidth": 106,
+                  "clientWidth": 106,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "—R$ 0,00 em vendas + R$ 20,00 de fundo de troco",
+                  "box": {
+                    "x": 246.890625,
+                    "y": 508.3046875,
+                    "width": 231.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 549.8984375
+                  },
+                  "scrollWidth": 231,
+                  "clientWidth": 231,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 557.8984375,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 578.046875
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Pré-pagos",
+                  "box": {
+                    "x": 129,
+                    "y": 560.3984375,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 577.4453125
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 112,80",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 557.8984375,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 578.046875
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 586.046875,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 606.1953125
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Já acertado por parada",
+                  "box": {
+                    "x": 129,
+                    "y": 588.546875,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 605.59375
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 137,24",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 586.046875,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 606.1953125
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1065.6796875,
+                "width": 349,
+                "height": 41.59375,
+                "right": 478,
+                "bottom": 1107.2734375
+              },
+              "columns": "105.891px 231.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 1073.6796875,
+                    "width": 105.890625,
+                    "height": 17.046875,
+                    "right": 234.890625,
+                    "bottom": 1090.7265625
+                  },
+                  "scrollWidth": 106,
+                  "clientWidth": 106,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 30,00R$ 0,00 em vendas + R$ 30,00 de fundo de troco",
+                  "box": {
+                    "x": 246.890625,
+                    "y": 1065.6796875,
+                    "width": 231.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 1107.2734375
+                  },
+                  "scrollWidth": 231,
+                  "clientWidth": 231,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1115.2734375,
+                "width": 349,
+                "height": 18.59375,
+                "right": 478,
+                "bottom": 1133.8671875
+              },
+              "columns": "185.227px 151.773px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Eletrônicos",
+                  "box": {
+                    "x": 129,
+                    "y": 1116.7734375,
+                    "width": 185.2265625,
+                    "height": 17.046875,
+                    "right": 314.2265625,
+                    "bottom": 1133.8203125
+                  },
+                  "scrollWidth": 185,
+                  "clientWidth": 185,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "FX-000969PixR$ 114,20",
+                  "box": {
+                    "x": 326.2265625,
+                    "y": 1115.2734375,
+                    "width": 151.7734375,
+                    "height": 18.59375,
+                    "right": 478,
+                    "bottom": 1133.8671875
+                  },
+                  "scrollWidth": 152,
+                  "clientWidth": 152,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1141.8671875,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1162.015625
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Pré-pagos",
+                  "box": {
+                    "x": 129,
+                    "y": 1144.3671875,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1161.4140625
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 170,43",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1141.8671875,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1162.015625
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1170.015625,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1190.1640625
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Já acertado por parada",
+                  "box": {
+                    "x": 129,
+                    "y": 1172.515625,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1189.5625
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 202,59",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1170.015625,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1190.1640625
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1476.5625,
+                "width": 349,
+                "height": 41.59375,
+                "right": 478,
+                "bottom": 1518.15625
+              },
+              "columns": "105.891px 231.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 1484.5625,
+                    "width": 105.890625,
+                    "height": 17.046875,
+                    "right": 234.890625,
+                    "bottom": 1501.609375
+                  },
+                  "scrollWidth": 106,
+                  "clientWidth": 106,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 50,00R$ 0,00 em vendas + R$ 50,00 de fundo de troco",
+                  "box": {
+                    "x": 246.890625,
+                    "y": 1476.5625,
+                    "width": 231.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 1518.15625
+                  },
+                  "scrollWidth": 231,
+                  "clientWidth": 231,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1526.15625,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1546.3046875
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Pré-pagos",
+                  "box": {
+                    "x": 129,
+                    "y": 1528.65625,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1545.703125
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 152,12",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1526.15625,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1546.3046875
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1554.3046875,
+                "width": 349,
+                "height": 20.1484375,
+                "right": 478,
+                "bottom": 1574.453125
+              },
+              "columns": "268.234px 68.7656px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Já acertado por parada",
+                  "box": {
+                    "x": 129,
+                    "y": 1556.8046875,
+                    "width": 268.234375,
+                    "height": 17.046875,
+                    "right": 397.234375,
+                    "bottom": 1573.8515625
+                  },
+                  "scrollWidth": 268,
+                  "clientWidth": 268,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 113,11",
+                  "box": {
+                    "x": 409.234375,
+                    "y": 1554.3046875,
+                    "width": 68.765625,
+                    "height": 20.1484375,
+                    "right": 478,
+                    "bottom": 1574.453125
+                  },
+                  "scrollWidth": 69,
+                  "clientWidth": 69,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1860.8515625,
+                "width": 349,
+                "height": 42.09375,
+                "right": 478,
+                "bottom": 1902.9453125
+              },
+              "columns": "93.8906px 243.109px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Espécie esperada",
+                  "box": {
+                    "x": 129,
+                    "y": 1868.8515625,
+                    "width": 93.890625,
+                    "height": 34.09375,
+                    "right": 222.890625,
+                    "bottom": 1902.9453125
+                  },
+                  "scrollWidth": 94,
+                  "clientWidth": 94,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "R$ 124,03R$ 104,03 em vendas + R$ 20,00 de fundo de troco",
+                  "box": {
+                    "x": 234.890625,
+                    "y": 1860.8515625,
+                    "width": 243.109375,
+                    "height": 41.59375,
+                    "right": 478,
+                    "bottom": 1902.4453125
+                  },
+                  "scrollWidth": 243,
+                  "clientWidth": 243,
+                  "fontSize": "13px"
+                }
+              ]
+            },
+            {
+              "box": {
+                "x": 129,
+                "y": 1910.9453125,
+                "width": 349,
+                "height": 18.59375,
+                "right": 478,
+                "bottom": 1929.5390625
+              },
+              "columns": "8.95312px 328.047px",
+              "children": [
+                {
+                  "tag": "DT",
+                  "text": "Eletrônicos",
+                  "box": {
+                    "x": 129,
+                    "y": 1912.4453125,
+                    "width": 8.953125,
+                    "height": 17.046875,
+                    "right": 137.953125,
+                    "bottom": 1929.4921875
+                  },
+                  "scrollWidth": 77,
+                  "clientWidth": 9,
+                  "fontSize": "11px"
+                },
+                {
+                  "tag": "DD",
+                  "text": "FX-000803CréditoR$ 143,33declarado pelo motoboy",
+                  "box": {
+                    "x": 149.953125,
+                    "y": 1910.9453125,
+                    "width": 328.046875,
+                    "height": 18.59375,
+                    "right": 478,
+                    "bottom": 1929.5390625
+                  },
+                  "scrollWidth": 328,
+                  "clientWidth": 328,
+                  "fontSize": "13px"
+                }
+              ]
+            }
+          ]
+        },
+        "actions": []
+      }
+    ]
+  }
+]

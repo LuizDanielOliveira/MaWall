@@ -1,0 +1,7 @@
+[estresse] aquecimento 1/1... doca 1041 ms · cartoes de corrida 475 ms · parado: 0 long tasks, rAF p95 5.70 ms · gestos: 1 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 1/51.00), rAF p95 22.20 ms · modo completo: parado 10005 ms, gestos 7080 ms · heap Δ 134.8 KiB · 503/sem resposta: 0
+[estresse] execucao 1/3... doca 898 ms · cartoes de corrida 341 ms · parado: 0 long tasks, rAF p95 5.70 ms · gestos: 1 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 1/53.00), rAF p95 27.16 ms · modo completo: parado 10015 ms, gestos 7546 ms · heap Δ -246.7 KiB · 503/sem resposta: 0
+[estresse] execucao 2/3... doca 903 ms · cartoes de corrida 345 ms · parado: 0 long tasks, rAF p95 5.60 ms · gestos: 1 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 1/70.00), rAF p95 22.22 ms · modo completo: parado 10006 ms, gestos 7320 ms · heap Δ -98.7 KiB · 503/sem resposta: 0
+[estresse] execucao 3/3... doca 917 ms · cartoes de corrida 341 ms · parado: 0 long tasks, rAF p95 5.70 ms · gestos: 3 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 3/166), rAF p95 27.80 ms · modo completo: parado 10012 ms, gestos 7578 ms · heap Δ -237.0 KiB · 503/sem resposta: 0
+
+relatorios: C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-final\native-trace\dock-estresse.json
+            C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-final\native-trace\dock.md

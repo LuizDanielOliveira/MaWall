@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: dock drafts: only live versions retain data; removed callbacks cannot recreate it
+ok 1 - dock drafts: only live versions retain data; removed callbacks cannot recreate it
+  ---
+  duration_ms: 1.9791
+  type: 'test'
+  ...
+# Subtest: collect drafts: five fields survive page unmount and equal revision; changed summary resets all
+ok 2 - collect drafts: five fields survive page unmount and equal revision; changed summary resets all
+  ---
+  duration_ms: 804.9629
+  type: 'test'
+  ...
+# Subtest: collect drafts: sending guard survives a page change before queued command and blocks a second gesture
+ok 3 - collect drafts: sending guard survives a page change before queued command and blocks a second gesture
+  ---
+  duration_ms: 105.2478
+  type: 'test'
+  ...
+# Subtest: collect drafts: changed authority or cleared session cancels queued work without repopulating drafts
+ok 4 - collect drafts: changed authority or cleared session cancels queued work without repopulating drafts
+  ---
+  duration_ms: 58.4304
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7567.6355

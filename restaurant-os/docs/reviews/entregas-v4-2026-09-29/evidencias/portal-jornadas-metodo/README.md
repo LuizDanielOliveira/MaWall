@@ -1,0 +1,15 @@
+# Reprodução dos instrumentos
+
+Os oito helpers foram copiados antes da amostragem final e possuem hashes em `manifesto.json`. Para executá-los, restaure os nomes listados na pasta `restaurant-os/.tmp`, mantendo o diretório de trabalho `restaurant-os`. Não execute diretamente desta pasta de documentação: seus imports relativos foram escritos para `.tmp`.
+
+`dependencias.json` registra os módulos locais importados e o fixture explícito, com cópias em `dependencias/` que preservam os caminhos do repositório. Em uma reprodução isolada, compare os hashes antes de restaurá-los em seus caminhos originais. A cópia não instala pacotes nem altera automaticamente um checkout existente. Node 22.23.2 e Chromium são dependências de execução, cujas versões e flags ficam nos resultados.
+
+Use o pin de portal identificado em `portal-final-artifact-return-fixed/artifact.json`, verificando todos os seus hashes. Não substitua pelo dist que estiver atualmente no checkout. O HEAD do checkout pode ter avançado por alterações da central; a identidade dos bytes do portal é independente.
+
+Jornadas: `.tmp/start-portal-journeys.ps1 -Dist .tmp/portal-v4-final-return-fixed-dist -Out docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final`. Use outro diretório de saída em qualquer reprodução para preservar a prova anterior. Após o supervisor encerrar, execute `node .tmp/summarize-portal-journeys.mjs <saida>/resultados.json`.
+
+Complemento formal ativo: execute com Node 22.23.2 `.tmp/supervise-portal-gestures-trace.mjs .tmp/portal-v4-final-return-fixed-dist docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final .tmp/portal-v4-gestures-traces-final`, em processo próprio oculto. Os cinco helpers adicionais e seus hashes estão em `complemento-gestos-manifesto.json`. Após encerrar, execute `node .tmp/summarize-portal-gestures-trace.mjs <saida>/resultados.json`. O último diretório preserva os arquivos brutos; os resultados guardam seus hashes e tamanhos. Não misture percentis desta execução instrumentada com a rodada sem trace. O helper inicial somente de Navegar e seu smoke permanecem como evolução do instrumento; a rodada formal conjunta já inclui Navegar e dispensa outra bateria isolada.
+
+Ambos os supervisores devem executar em janela coordenada, sem builds, testes ou outras medições da equipe. A ausência de processos do usuário não é presumida. Falhas, timeouts, valores ausentes e limpeza incompleta precisam permanecer registrados; não ajustar limites após ver o resultado.
+
+Matriz específica do retorno: `.tmp/start-portal-return-visible.ps1 -Dist .tmp/portal-v4-final-return-fixed-dist -Out docs/reviews/entregas-v4-2026-09-29/evidencias/portal-retorno-feedback-final -TraceRaw .tmp/portal-v4-return-feedback-traces-final`. Depois de encerrar, use `node .tmp/summarize-portal-return-visible.mjs <saida>/resultados.json`. Seus helpers estão neste arquivo de métodos e os hashes em `retorno-visivel-manifesto.json`/`retorno-summary.json`. Essa matriz fecha o seletor de espera do botão sem alterar os nulos originais; o plano anterior à execução está em `portal-retorno-feedback-plano.md`.

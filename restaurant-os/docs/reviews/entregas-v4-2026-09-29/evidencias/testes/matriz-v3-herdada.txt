@@ -1,0 +1,5 @@
+[delivery-v3] 230 requisitos
+  implementation: not_started=0 partial=1 implemented=229 unknown=0
+  integration: not_integrated=0 partial=0 integrated=230 unknown=0
+  verification: not_run=0 passed=221 failed=3 blocked=6
+  acceptance: not_evaluated=6 approved=221 rejected=3

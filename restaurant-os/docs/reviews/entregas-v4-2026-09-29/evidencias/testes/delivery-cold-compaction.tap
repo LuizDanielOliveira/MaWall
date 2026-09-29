@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: a newer field focus during the inspector download survives the chunk resolving
+ok 1 - a newer field focus during the inspector download survives the chunk resolving
+  ---
+  duration_ms: 620.9153
+  type: 'test'
+  ...
+# Subtest: cold inspector announces loading, closes with pointer or Escape, and a late chunk cannot reopen it
+ok 2 - cold inspector announces loading, closes with pointer or Escape, and a late chunk cannot reopen it
+  ---
+  duration_ms: 1097.8562
+  type: 'test'
+  ...
+# Subtest: cold simulation can be cancelled and hands focus to its resolved panel without creating a delivery
+ok 3 - cold simulation can be cancelled and hands focus to its resolved panel without creating a delivery
+  ---
+  duration_ms: 1081.9113
+  type: 'test'
+  ...
+# Subtest: inspector navigation preserves its trigger, closing restores focus and releases the parent reference
+ok 4 - inspector navigation preserves its trigger, closing restores focus and releases the parent reference
+  ---
+  duration_ms: 1624.3298
+  type: 'test'
+  ...
+# Subtest: planner closing restores focus and releases its trigger; an obsolete frame does not clear a reopened panel
+ok 5 - planner closing restores focus and releases its trigger; an obsolete frame does not clear a reopened panel
+  ---
+  duration_ms: 770.9285
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4752.1728

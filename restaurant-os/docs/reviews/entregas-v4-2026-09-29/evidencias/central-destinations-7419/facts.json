@@ -1,0 +1,2486 @@
+[
+  {
+    "id": "desktop-baixo-light",
+    "testCase": {
+      "id": "desktop-baixo",
+      "width": 1280,
+      "height": 640
+    },
+    "theme": "light",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 1280,
+          "innerHeight": 640,
+          "devicePixelRatio": 1,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 889,
+            "y": 151.59375,
+            "width": 318,
+            "height": 44,
+            "right": 1207,
+            "bottom": 195.59375
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000003",
+          "FX-000011",
+          "FX-000027",
+          "FX-000030",
+          "FX-000075",
+          "FX-000111",
+          "FX-000125",
+          "FX-000137",
+          "FX-000205",
+          "FX-000650",
+          "FX-000651",
+          "FX-000769"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalExpandir navegaçãoBuscar no sistemaCtrl KVisão geralResumo da operaçãoMapa do salãoMesas em tempo realCozinhaFila de preparoBarFi",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 1233,
+              "y": 161.59375,
+              "width": 30,
+              "height": 30,
+              "right": 1263,
+              "bottom": 191.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 1233,
+              "y": 191.59375,
+              "width": 30,
+              "height": 30,
+              "right": 1263,
+              "bottom": 221.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 1168,
+              "y": 94.59375,
+              "width": 44,
+              "height": 44,
+              "right": 1212,
+              "bottom": 138.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 1220,
+              "y": 94.59375,
+              "width": 44,
+              "height": 44,
+              "right": 1264,
+              "bottom": 138.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 1193,
+              "y": 211.59375,
+              "width": 44,
+              "height": 44,
+              "right": 1237,
+              "bottom": 255.59375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 961,
+              "y": 289.90625,
+              "width": 276,
+              "height": 44,
+              "right": 1237,
+              "bottom": 333.90625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 961,
+              "y": 337.90625,
+              "width": 276,
+              "height": 44,
+              "right": 1237,
+              "bottom": 381.90625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 965,
+              "y": 435.21875,
+              "width": 86.65625,
+              "height": 44,
+              "right": 1051.65625,
+              "bottom": 479.21875
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 1055.65625,
+              "y": 435.21875,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1142.328125,
+              "bottom": 479.21875
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 1146.328125,
+              "y": 435.21875,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1233,
+              "bottom": 479.21875
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 965,
+              "y": 577.53125,
+              "width": 86.65625,
+              "height": 44,
+              "right": 1051.65625,
+              "bottom": 621.53125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 1055.65625,
+              "y": 577.53125,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1142.328125,
+              "bottom": 621.53125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 1146.328125,
+              "y": 577.53125,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1233,
+              "bottom": 621.53125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 961,
+              "y": 834.84375,
+              "width": 276,
+              "height": 44,
+              "right": 1237,
+              "bottom": 878.84375
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "desktop-baixo-dark",
+    "testCase": {
+      "id": "desktop-baixo",
+      "width": 1280,
+      "height": 640
+    },
+    "theme": "dark",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 1280,
+          "innerHeight": 640,
+          "devicePixelRatio": 1,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 889,
+            "y": 151.59375,
+            "width": 318,
+            "height": 44,
+            "right": 1207,
+            "bottom": 195.59375
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000003",
+          "FX-000011",
+          "FX-000027",
+          "FX-000030",
+          "FX-000075",
+          "FX-000111",
+          "FX-000125",
+          "FX-000137",
+          "FX-000205",
+          "FX-000650",
+          "FX-000651",
+          "FX-000769"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalExpandir navegaçãoBuscar no sistemaCtrl KVisão geralResumo da operaçãoMapa do salãoMesas em tempo realCozinhaFila de preparoBarFi",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 1233,
+              "y": 161.59375,
+              "width": 30,
+              "height": 30,
+              "right": 1263,
+              "bottom": 191.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 1233,
+              "y": 191.59375,
+              "width": 30,
+              "height": 30,
+              "right": 1263,
+              "bottom": 221.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 1168,
+              "y": 94.59375,
+              "width": 44,
+              "height": 44,
+              "right": 1212,
+              "bottom": 138.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 1220,
+              "y": 94.59375,
+              "width": 44,
+              "height": 44,
+              "right": 1264,
+              "bottom": 138.59375
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 1193,
+              "y": 211.59375,
+              "width": 44,
+              "height": 44,
+              "right": 1237,
+              "bottom": 255.59375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 961,
+              "y": 289.90625,
+              "width": 276,
+              "height": 44,
+              "right": 1237,
+              "bottom": 333.90625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 961,
+              "y": 337.90625,
+              "width": 276,
+              "height": 44,
+              "right": 1237,
+              "bottom": 381.90625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 965,
+              "y": 435.21875,
+              "width": 86.65625,
+              "height": 44,
+              "right": 1051.65625,
+              "bottom": 479.21875
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 1055.65625,
+              "y": 435.21875,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1142.328125,
+              "bottom": 479.21875
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 1146.328125,
+              "y": 435.21875,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1233,
+              "bottom": 479.21875
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 965,
+              "y": 577.53125,
+              "width": 86.65625,
+              "height": 44,
+              "right": 1051.65625,
+              "bottom": 621.53125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 1055.65625,
+              "y": 577.53125,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1142.328125,
+              "bottom": 621.53125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 1146.328125,
+              "y": 577.53125,
+              "width": 86.671875,
+              "height": 44,
+              "right": 1233,
+              "bottom": 621.53125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 961,
+              "y": 834.84375,
+              "width": 276,
+              "height": 44,
+              "right": 1237,
+              "bottom": 878.84375
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "estreito-light",
+    "testCase": {
+      "id": "estreito",
+      "width": 640,
+      "height": 800
+    },
+    "theme": "light",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 640,
+          "innerHeight": 800,
+          "devicePixelRatio": 1,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 17,
+            "y": 149,
+            "width": 498,
+            "height": 44,
+            "right": 515,
+            "bottom": 193
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000002",
+          "FX-000212",
+          "FX-000280",
+          "FX-000288",
+          "FX-000289",
+          "FX-000299",
+          "FX-000419",
+          "FX-000420",
+          "FX-000534",
+          "FX-000709",
+          "FX-000758",
+          "FX-000945"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalMapa vivo + rota da IARotas & EntregasRedeDisponívelEventosConectandoDadosNão observadosSincronizandoTurno fechado11 alerta opera",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 593,
+              "y": 215,
+              "width": 30,
+              "height": 30,
+              "right": 623,
+              "bottom": 245
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 593,
+              "y": 245,
+              "width": 30,
+              "height": 30,
+              "right": 623,
+              "bottom": 275
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 528,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 572,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 580,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 624,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 553,
+              "y": 265,
+              "width": 44,
+              "height": 44,
+              "right": 597,
+              "bottom": 309
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 321,
+              "y": 343.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 387.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 321,
+              "y": 391.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 435.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 325,
+              "y": 488.625,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 415.65625,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 506.328125,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 325,
+              "y": 630.9375,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 415.65625,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 506.328125,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 321,
+              "y": 888.25,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 932.25
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "estreito-dark",
+    "testCase": {
+      "id": "estreito",
+      "width": 640,
+      "height": 800
+    },
+    "theme": "dark",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 640,
+          "innerHeight": 800,
+          "devicePixelRatio": 1,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 17,
+            "y": 149,
+            "width": 498,
+            "height": 44,
+            "right": 515,
+            "bottom": 193
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000002",
+          "FX-000212",
+          "FX-000280",
+          "FX-000288",
+          "FX-000289",
+          "FX-000299",
+          "FX-000419",
+          "FX-000420",
+          "FX-000534",
+          "FX-000709",
+          "FX-000758",
+          "FX-000945"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalMapa vivo + rota da IARotas & EntregasRedeDisponívelEventosConectandoDadosNão observadosSincronizandoTurno fechado11 alerta opera",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 593,
+              "y": 215,
+              "width": 30,
+              "height": 30,
+              "right": 623,
+              "bottom": 245
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 593,
+              "y": 245,
+              "width": 30,
+              "height": 30,
+              "right": 623,
+              "bottom": 275
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 528,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 572,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 580,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 624,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 553,
+              "y": 265,
+              "width": 44,
+              "height": 44,
+              "right": 597,
+              "bottom": 309
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 321,
+              "y": 343.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 387.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 321,
+              "y": 391.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 435.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 325,
+              "y": 488.625,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 415.65625,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 506.328125,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 325,
+              "y": 630.9375,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 415.65625,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 506.328125,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 321,
+              "y": 888.25,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 932.25
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "estreito-baixo-light",
+    "testCase": {
+      "id": "estreito-baixo",
+      "width": 640,
+      "height": 520
+    },
+    "theme": "light",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 640,
+          "innerHeight": 520,
+          "devicePixelRatio": 1,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 17,
+            "y": 149,
+            "width": 430,
+            "height": 44,
+            "right": 447,
+            "bottom": 193
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000044",
+          "FX-000067",
+          "FX-000076",
+          "FX-000088",
+          "FX-000104",
+          "FX-000161",
+          "FX-000174",
+          "FX-000179",
+          "FX-000228",
+          "FX-000341",
+          "FX-000342",
+          "FX-000462"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalMapa vivo + rota da IARotas & EntregasRedeDisponívelEventosConectandoDadosNão observadosSincronizandoTurno fechado11 alerta opera",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 459,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 489,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 489,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 519,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 528,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 572,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 580,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 624,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 553,
+              "y": 265,
+              "width": 44,
+              "height": 44,
+              "right": 597,
+              "bottom": 309
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 321,
+              "y": 343.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 387.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 321,
+              "y": 391.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 435.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 325,
+              "y": 488.625,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 415.65625,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 506.328125,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 325,
+              "y": 630.9375,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 415.65625,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 506.328125,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 321,
+              "y": 888.25,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 932.25
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "estreito-baixo-dark",
+    "testCase": {
+      "id": "estreito-baixo",
+      "width": 640,
+      "height": 520
+    },
+    "theme": "dark",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 640,
+          "innerHeight": 520,
+          "devicePixelRatio": 1,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 17,
+            "y": 149,
+            "width": 430,
+            "height": 44,
+            "right": 447,
+            "bottom": 193
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000044",
+          "FX-000067",
+          "FX-000076",
+          "FX-000088",
+          "FX-000104",
+          "FX-000161",
+          "FX-000174",
+          "FX-000179",
+          "FX-000228",
+          "FX-000341",
+          "FX-000342",
+          "FX-000462"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalMapa vivo + rota da IARotas & EntregasRedeDisponívelEventosConectandoDadosNão observadosSincronizandoTurno fechado11 alerta opera",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 459,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 489,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 489,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 519,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 528,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 572,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 580,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 624,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 553,
+              "y": 265,
+              "width": 44,
+              "height": 44,
+              "right": 597,
+              "bottom": 309
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 321,
+              "y": 343.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 387.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 321,
+              "y": 391.3125,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 435.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 325,
+              "y": 488.625,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 415.65625,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 506.328125,
+              "y": 488.625,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 325,
+              "y": 630.9375,
+              "width": 86.65625,
+              "height": 44,
+              "right": 411.65625,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 415.65625,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 502.328125,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 506.328125,
+              "y": 630.9375,
+              "width": 86.671875,
+              "height": 44,
+              "right": 593,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 321,
+              "y": 888.25,
+              "width": 276,
+              "height": 44,
+              "right": 597,
+              "bottom": 932.25
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "texto200-light",
+    "testCase": {
+      "id": "texto200",
+      "width": 1280,
+      "height": 900,
+      "textScale": 2
+    },
+    "theme": "light",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 1280,
+          "innerHeight": 900,
+          "devicePixelRatio": 1,
+          "rootFont": "32px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 977,
+            "y": 290.578125,
+            "width": 158,
+            "height": 281.78125,
+            "right": 1135,
+            "bottom": 572.359375
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000042",
+          "FX-000111",
+          "FX-000125",
+          "FX-000205",
+          "FX-000226",
+          "FX-000528",
+          "FX-000538",
+          "FX-000650",
+          "FX-000651",
+          "FX-000769",
+          "FX-000858",
+          "FX-000970"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalExpandir navegaçãoBuscar no sistemaCtrl KVisão geralResumo da operaçãoMapa do salãoMesas em tempo realCozinhaFila de preparoBarFi",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 1217,
+              "y": 300.578125,
+              "width": 30,
+              "height": 30,
+              "right": 1247,
+              "bottom": 330.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 1217,
+              "y": 330.578125,
+              "width": 30,
+              "height": 30,
+              "right": 1247,
+              "bottom": 360.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 1056,
+              "y": 177.578125,
+              "width": 88,
+              "height": 88,
+              "right": 1144,
+              "bottom": 265.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 1160,
+              "y": 177.578125,
+              "width": 88,
+              "height": 88,
+              "right": 1248,
+              "bottom": 265.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 1117,
+              "y": 410.578125,
+              "width": 88,
+              "height": 88,
+              "right": 1205,
+              "bottom": 498.578125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 641,
+              "y": 532.890625,
+              "width": 564,
+              "height": 88,
+              "right": 1205,
+              "bottom": 620.890625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 641,
+              "y": 628.890625,
+              "width": 564,
+              "height": 88,
+              "right": 1205,
+              "bottom": 716.890625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 649,
+              "y": 774.203125,
+              "width": 177.328125,
+              "height": 88,
+              "right": 826.328125,
+              "bottom": 862.203125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 834.328125,
+              "y": 774.203125,
+              "width": 177.34375,
+              "height": 88,
+              "right": 1011.671875,
+              "bottom": 862.203125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 1019.671875,
+              "y": 774.203125,
+              "width": 177.328125,
+              "height": 88,
+              "right": 1197,
+              "bottom": 862.203125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 649,
+              "y": 952.015625,
+              "width": 177.328125,
+              "height": 88,
+              "right": 826.328125,
+              "bottom": 1040.015625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 834.328125,
+              "y": 952.015625,
+              "width": 177.34375,
+              "height": 88,
+              "right": 1011.671875,
+              "bottom": 1040.015625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 1019.671875,
+              "y": 952.015625,
+              "width": 177.328125,
+              "height": 88,
+              "right": 1197,
+              "bottom": 1040.015625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 641,
+              "y": 1224.828125,
+              "width": 564,
+              "height": 88,
+              "right": 1205,
+              "bottom": 1312.828125
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "texto200-dark",
+    "testCase": {
+      "id": "texto200",
+      "width": 1280,
+      "height": 900,
+      "textScale": 2
+    },
+    "theme": "dark",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 1280,
+          "innerHeight": 900,
+          "devicePixelRatio": 1,
+          "rootFont": "32px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 977,
+            "y": 290.578125,
+            "width": 158,
+            "height": 281.78125,
+            "right": 1135,
+            "bottom": 572.359375
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000042",
+          "FX-000111",
+          "FX-000125",
+          "FX-000205",
+          "FX-000226",
+          "FX-000528",
+          "FX-000538",
+          "FX-000650",
+          "FX-000651",
+          "FX-000769",
+          "FX-000858",
+          "FX-000970"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalExpandir navegaçãoBuscar no sistemaCtrl KVisão geralResumo da operaçãoMapa do salãoMesas em tempo realCozinhaFila de preparoBarFi",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 1217,
+              "y": 300.578125,
+              "width": 30,
+              "height": 30,
+              "right": 1247,
+              "bottom": 330.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 1217,
+              "y": 330.578125,
+              "width": 30,
+              "height": 30,
+              "right": 1247,
+              "bottom": 360.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 1056,
+              "y": 177.578125,
+              "width": 88,
+              "height": 88,
+              "right": 1144,
+              "bottom": 265.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 1160,
+              "y": 177.578125,
+              "width": 88,
+              "height": 88,
+              "right": 1248,
+              "bottom": 265.578125
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 1117,
+              "y": 410.578125,
+              "width": 88,
+              "height": 88,
+              "right": 1205,
+              "bottom": 498.578125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 641,
+              "y": 532.890625,
+              "width": 564,
+              "height": 88,
+              "right": 1205,
+              "bottom": 620.890625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 641,
+              "y": 628.890625,
+              "width": 564,
+              "height": 88,
+              "right": 1205,
+              "bottom": 716.890625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 649,
+              "y": 774.203125,
+              "width": 177.328125,
+              "height": 88,
+              "right": 826.328125,
+              "bottom": 862.203125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 834.328125,
+              "y": 774.203125,
+              "width": 177.34375,
+              "height": 88,
+              "right": 1011.671875,
+              "bottom": 862.203125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 1019.671875,
+              "y": 774.203125,
+              "width": 177.328125,
+              "height": 88,
+              "right": 1197,
+              "bottom": 862.203125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 649,
+              "y": 952.015625,
+              "width": 177.328125,
+              "height": 88,
+              "right": 826.328125,
+              "bottom": 1040.015625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 834.328125,
+              "y": 952.015625,
+              "width": 177.34375,
+              "height": 88,
+              "right": 1011.671875,
+              "bottom": 1040.015625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 1019.671875,
+              "y": 952.015625,
+              "width": 177.328125,
+              "height": 88,
+              "right": 1197,
+              "bottom": 1040.015625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 641,
+              "y": 1224.828125,
+              "width": 564,
+              "height": 88,
+              "right": 1205,
+              "bottom": 1312.828125
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "browser-zoom200-light",
+    "testCase": {
+      "id": "browser-zoom200",
+      "width": 1280,
+      "height": 900,
+      "browserZoom": 2
+    },
+    "theme": "light",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 632,
+          "innerHeight": 402,
+          "devicePixelRatio": 2,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 17,
+            "y": 149,
+            "width": 422,
+            "height": 44,
+            "right": 439,
+            "bottom": 193
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000044",
+          "FX-000067",
+          "FX-000076",
+          "FX-000088",
+          "FX-000104",
+          "FX-000161",
+          "FX-000174",
+          "FX-000179",
+          "FX-000188",
+          "FX-000228",
+          "FX-000341",
+          "FX-000342"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalMapa vivo + rota da IARotas & EntregasRedeDisponívelEventosConectandoDadosNão observadosSincronizandoTurno fechado11 alerta opera",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 451,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 481,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 481,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 511,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 520,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 564,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 572,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 616,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 550,
+              "y": 265,
+              "width": 44,
+              "height": 44,
+              "right": 594,
+              "bottom": 309
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 313,
+              "y": 343.3125,
+              "width": 281,
+              "height": 44,
+              "right": 594,
+              "bottom": 387.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 313,
+              "y": 391.3125,
+              "width": 281,
+              "height": 44,
+              "right": 594,
+              "bottom": 435.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 317,
+              "y": 488.625,
+              "width": 88.328125,
+              "height": 44,
+              "right": 405.328125,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 409.328125,
+              "y": 488.625,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 497.6640625,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 501.6640625,
+              "y": 488.625,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 590,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 317,
+              "y": 630.9375,
+              "width": 88.328125,
+              "height": 44,
+              "right": 405.328125,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 409.328125,
+              "y": 630.9375,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 497.6640625,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 501.6640625,
+              "y": 630.9375,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 590,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 313,
+              "y": 888.25,
+              "width": 281,
+              "height": 44,
+              "right": 594,
+              "bottom": 932.25
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  },
+  {
+    "id": "browser-zoom200-dark",
+    "testCase": {
+      "id": "browser-zoom200",
+      "width": 1280,
+      "height": 900,
+      "browserZoom": 2
+    },
+    "theme": "dark",
+    "states": [
+      {
+        "stage": "closed",
+        "viewport": {
+          "innerWidth": 632,
+          "innerHeight": 402,
+          "devicePixelRatio": 2,
+          "rootFont": "16px"
+        },
+        "open": false,
+        "summary": {
+          "text": "Paradas fora do foco do mapa (988)",
+          "box": {
+            "x": 17,
+            "y": 149,
+            "width": 422,
+            "height": 44,
+            "right": 439,
+            "bottom": 193
+          },
+          "hit": true
+        },
+        "list": null,
+        "buttons": 0,
+        "codes": [
+          "FX-000044",
+          "FX-000067",
+          "FX-000076",
+          "FX-000088",
+          "FX-000104",
+          "FX-000161",
+          "FX-000174",
+          "FX-000179",
+          "FX-000188",
+          "FX-000228",
+          "FX-000341",
+          "FX-000342"
+        ],
+        "horizontalOverflow": 0,
+        "active": {
+          "tag": "BODY",
+          "text": "Pular para o conteúdo principalMapa vivo + rota da IARotas & EntregasRedeDisponívelEventosConectandoDadosNão observadosSincronizandoTurno fechado11 alerta opera",
+          "inList": false,
+          "isSummary": false,
+          "hit": true,
+          "outline": "none"
+        },
+        "dock": "closed",
+        "controls": [
+          {
+            "text": "Zoom in",
+            "box": {
+              "x": 451,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 481,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Zoom out",
+            "box": {
+              "x": 481,
+              "y": 159,
+              "width": 30,
+              "height": 30,
+              "right": 511,
+              "bottom": 189
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Centralizar",
+            "box": {
+              "x": 520,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 564,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Opções do mapa",
+            "box": {
+              "x": 572,
+              "y": 148,
+              "width": 44,
+              "height": 44,
+              "right": 616,
+              "bottom": 192
+            },
+            "hit": true,
+            "disabled": false
+          },
+          {
+            "text": "Fechar opções do mapa",
+            "box": {
+              "x": 550,
+              "y": 265,
+              "width": 44,
+              "height": 44,
+              "right": 594,
+              "bottom": 309
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Entregues",
+            "box": {
+              "x": 313,
+              "y": 343.3125,
+              "width": 281,
+              "height": 44,
+              "right": 594,
+              "bottom": 387.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Zonas",
+            "box": {
+              "x": 313,
+              "y": 391.3125,
+              "width": 281,
+              "height": 44,
+              "right": 594,
+              "bottom": 435.3125
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Automático",
+            "box": {
+              "x": 317,
+              "y": 488.625,
+              "width": 88.328125,
+              "height": 44,
+              "right": 405.328125,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Completo",
+            "box": {
+              "x": 409.328125,
+              "y": 488.625,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 497.6640625,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Leve",
+            "box": {
+              "x": 501.6640625,
+              "y": 488.625,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 590,
+              "bottom": 532.625
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "1×",
+            "box": {
+              "x": 317,
+              "y": 630.9375,
+              "width": 88.328125,
+              "height": 44,
+              "right": 405.328125,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "10×",
+            "box": {
+              "x": 409.328125,
+              "y": 630.9375,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 497.6640625,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "60×",
+            "box": {
+              "x": 501.6640625,
+              "y": 630.9375,
+              "width": 88.3359375,
+              "height": 44,
+              "right": 590,
+              "bottom": 674.9375
+            },
+            "hit": false,
+            "disabled": false
+          },
+          {
+            "text": "Atualizar entregas",
+            "box": {
+              "x": 313,
+              "y": 888.25,
+              "width": 281,
+              "height": 44,
+              "right": 594,
+              "bottom": 932.25
+            },
+            "hit": false,
+            "disabled": false
+          }
+        ],
+        "errors": [],
+        "commands": [],
+        "nonReads": []
+      }
+    ],
+    "error": "AssertionError [ERR_ASSERTION]: Map control must remain reachable: Fechar opções do mapa\n\nfalse !== true\n\n    at assertUsable (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:51:67)\n    at examine (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:106:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/audit-map-destinations.mjs:141:18",
+    "passed": false
+  }
+]

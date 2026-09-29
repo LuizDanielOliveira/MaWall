@@ -1,0 +1,23 @@
+{
+  "status": "complete",
+  "phase": "Windows GPU geometry-ref final stress supplement, one warmup plus five measured runs",
+  "startedAt": "2026-09-29T16:12:35.710Z",
+  "supervisorPid": 42192,
+  "pid": 45284,
+  "args": [
+    ".tmp/bench-delivery-dock.geometry-ref.mjs",
+    "--profiles=estresse",
+    "--runs=5",
+    "--warmup=1",
+    "--idle-ms=10000",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3d8f30f6-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/geometry-ref"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-final/geometry-ref/after-stress-artifact.json",
+  "concurrency": "Exclusive formal window. No tests, builds, audit browsers, traces or soaks; normal host processes remain included.",
+  "heartbeatAt": "2026-09-29T16:15:22.129Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:15:22.129Z"
+}

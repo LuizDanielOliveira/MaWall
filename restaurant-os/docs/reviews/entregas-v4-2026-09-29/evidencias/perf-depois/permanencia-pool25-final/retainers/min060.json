@@ -1,0 +1,4852 @@
+{
+  "capturedAt": "2026-09-29T13:05:42.990Z",
+  "inputSha256": "0ee1141f0e42bf5ed6e0c362c5cf0ad64f8911d833e5ba56fe104ea49bb4d52f",
+  "nodes": 943860,
+  "reachable": 943781,
+  "detached": 1033,
+  "classes": [
+    [
+      "<span>",
+      230
+    ],
+    [
+      "<i>",
+      129
+    ],
+    [
+      "<b>",
+      114
+    ],
+    [
+      "<button>",
+      91
+    ],
+    [
+      "<li>",
+      89
+    ],
+    [
+      "SVGCircleElement",
+      75
+    ],
+    [
+      "Text",
+      49
+    ],
+    [
+      "SVGSVGElement",
+      48
+    ],
+    [
+      "<strong>",
+      26
+    ],
+    [
+      "<div>",
+      25
+    ],
+    [
+      "<p>",
+      25
+    ],
+    [
+      "<article>",
+      25
+    ],
+    [
+      "<header>",
+      25
+    ],
+    [
+      "<em>",
+      25
+    ],
+    [
+      "<small>",
+      25
+    ],
+    [
+      "<ol>",
+      25
+    ],
+    [
+      "<option>",
+      2
+    ],
+    [
+      "<select>",
+      1
+    ],
+    [
+      "<nav>",
+      1
+    ],
+    [
+      "<section>",
+      1
+    ],
+    [
+      "<label>",
+      1
+    ],
+    [
+      "<h3>",
+      1
+    ]
+  ],
+  "paths": [
+    {
+      "count": 23,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Global",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "(internal)"
+        },
+        {
+          "node": "Window",
+          "edge": "global_object"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(property)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<div>",
+          "edge": "root"
+        }
+      ]
+    },
+    {
+      "count": 23,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Global",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "(internal)"
+        },
+        {
+          "node": "Window",
+          "edge": "global_object"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(property)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "element"
+        }
+      ]
+    },
+    {
+      "count": 5,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 5,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "C++",
+          "edge": "[index]"
+        },
+        {
+          "node": "MutationObserver::Delegate",
+          "edge": "(internal)"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutFlexibleBox",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::MeasureCache",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::LayoutResult",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalBoxFragment",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::PhysicalFragment::OofData",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::AnchorMap",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapHashTableBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "<select>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<label>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<div>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<strong>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    }
+  ],
+  "method": "Shortest strong path from V8 synthetic root, weak edges excluded and shortcut edges only from root. Content strings are suppressed; only constructor/tag/property labels emitted. These paths describe retainers, not necessarily leaks; compare equivalent post-GC checkpoints.",
+  "collectionPaths": [
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "(code):shared",
+        "(code):script",
+        "(string):source"
+      ],
+      "count": 1,
+      "selfBytes": 8472516
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "Array:routeGeometry",
+        "Array:[index]"
+      ],
+      "count": 46927,
+      "selfBytes": 750832
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "Array:routeGeometry",
+        "Array:[index]"
+      ],
+      "count": 46927,
+      "selfBytes": 750832
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:L",
+        "E:Bounds",
+        "system:context",
+        "system:previous",
+        "system:previous",
+        "WeakMap:Ee",
+        "(array):table",
+        "Array:(internal)",
+        "Array:[index]"
+      ],
+      "count": 39438,
+      "selfBytes": 631008
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "native_bind:base",
+        "(closure):bound_function",
+        "(code):shared",
+        "(code):script",
+        "(string):source"
+      ],
+      "count": 1,
+      "selfBytes": 401684
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "Array:returnGeometry",
+        "Array:[index]"
+      ],
+      "count": 19021,
+      "selfBytes": 304336
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "Array:returnGeometry",
+        "Array:[index]"
+      ],
+      "count": 19021,
+      "selfBytes": 304336
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):signature"
+      ],
+      "count": 1700,
+      "selfBytes": 162328
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "ScriptedAnimationController:[index]",
+        "blink::HeapVectorBacking:[index]",
+        "V8FrameCallback:[index]",
+        "V8FrameRequestCallback:[index]",
+        "c:[index]",
+        "system:context",
+        "Map:e",
+        "(array):table",
+        "Object:(internal)",
+        "Array:pts",
+        "Array:[index]"
+      ],
+      "count": 9129,
+      "selfBytes": 146064
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]"
+      ],
+      "count": 1700,
+      "selfBytes": 81600
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):aria"
+      ],
+      "count": 1689,
+      "selfBytes": 73756
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]"
+      ],
+      "count": 250,
+      "selfBytes": 57000
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Q",
+        "Object:[index]"
+      ],
+      "count": 250,
+      "selfBytes": 57000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):tooltip",
+        "(string):first",
+        "(string):first",
+        "(string):first",
+        "(string):first"
+      ],
+      "count": 1502,
+      "selfBytes": 36048
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:nt",
+        "Object:current",
+        "get:get size",
+        "system:context",
+        "Map:t",
+        "(array):table",
+        "Array:(internal)",
+        "Array:[index]"
+      ],
+      "count": 2194,
+      "selfBytes": 35104
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):tooltip",
+        "(string):second"
+      ],
+      "count": 1502,
+      "selfBytes": 33324
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::Scrollbar:(internal)",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutBlockFlow:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<section>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "tt:onKeyDown",
+        "system:context",
+        "Object:D",
+        "i:isRetained",
+        "system:context",
+        "Set:n",
+        "(array):table",
+        "(string):(internal)"
+      ],
+      "count": 621,
+      "selfBytes": 30836
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):tooltip"
+      ],
+      "count": 1510,
+      "selfBytes": 30456
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):tooltip",
+        "(string):first"
+      ],
+      "count": 1502,
+      "selfBytes": 30040
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):tooltip",
+        "(string):first",
+        "(string):first"
+      ],
+      "count": 1502,
+      "selfBytes": 30040
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):tooltip",
+        "(string):first",
+        "(string):first",
+        "(string):first"
+      ],
+      "count": 1502,
+      "selfBytes": 30040
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:st",
+        "Map:current",
+        "(array):table",
+        "(string):(internal)"
+      ],
+      "count": 238,
+      "selfBytes": 28048
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::WebLocalFrameImpl:(internal)",
+        "blink::LocalFrame:[index]",
+        "blink::LocalFrameView:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<button>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "Object:pendingProps",
+        "onClick:onClick",
+        "system:context",
+        "Map:Re",
+        "(array):table",
+        "(string):(internal)",
+        "(string):second"
+      ],
+      "count": 184,
+      "selfBytes": 27536
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<section>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:sibling",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "Map:Re",
+        "(array):table",
+        "(string):(internal)",
+        "(string):second"
+      ],
+      "count": 184,
+      "selfBytes": 27536
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):label"
+      ],
+      "count": 1307,
+      "selfBytes": 26140
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::Scrollbar:(internal)",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutBlockFlow:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<section>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "tt:onKeyDown",
+        "system:context",
+        "Map:Re",
+        "(array):table",
+        "(string):(internal)",
+        "(string):second"
+      ],
+      "count": 166,
+      "selfBytes": 24944
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:at",
+        "Map:current",
+        "(array):table",
+        "Object:(internal)",
+        "(string):signature"
+      ],
+      "count": 238,
+      "selfBytes": 22728
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_targets",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):signature"
+      ],
+      "count": 238,
+      "selfBytes": 22724
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "Array:items",
+        "Object:[index]",
+        "(string):name"
+      ],
+      "count": 623,
+      "selfBytes": 17828
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "Array:items",
+        "Object:[index]",
+        "(string):name"
+      ],
+      "count": 623,
+      "selfBytes": 17444
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "Pending:(internal)",
+        "blink::HeapVectorBacking:[index]",
+        "PerformanceObserver:[index]",
+        "V8PerformanceObserverCallback:[index]",
+        "(closure):[index]",
+        "system:context",
+        "system:previous",
+        "(closure):e",
+        "system:context",
+        "system:previous",
+        "(string):_t"
+      ],
+      "count": 1,
+      "selfBytes": 17404
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "(string):_t"
+      ],
+      "count": 1,
+      "selfBytes": 17404
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "(string):_t"
+      ],
+      "count": 1,
+      "selfBytes": 17404
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Eternal:[index]",
+        "system:(internal)",
+        "system:(hidden)",
+        "system:(hidden)",
+        "system:(hidden)",
+        "system:(hidden)",
+        "(string):(hidden)"
+      ],
+      "count": 588,
+      "selfBytes": 15860
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]",
+        "(string):aria",
+        "(string):first"
+      ],
+      "count": 328,
+      "selfBytes": 15508
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:options",
+        "t:icon",
+        "Object:options",
+        "(string):html",
+        "(string):first",
+        "(string):parent"
+      ],
+      "count": 30,
+      "selfBytes": 15272
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:remove",
+        "Object:[index]"
+      ],
+      "count": 710,
+      "selfBytes": 14200
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Eternal:[index]",
+        "system:(internal)",
+        "system:(hidden)",
+        "system:(hidden)",
+        "system:(hidden)",
+        "(string):(hidden)"
+      ],
+      "count": 675,
+      "selfBytes": 14068
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "ScriptedAnimationController:[index]",
+        "blink::HeapVectorBacking:[index]",
+        "V8FrameCallback:[index]",
+        "V8FrameRequestCallback:[index]",
+        "c:[index]",
+        "system:context",
+        "Map:e",
+        "(array):table",
+        "Object:(internal)",
+        "(string):signature"
+      ],
+      "count": 40,
+      "selfBytes": 12760
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "<button>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "br:onPointerDown",
+        "system:context",
+        "system:extension",
+        "(array):(hidden)",
+        "system:(internal)",
+        "Object:value",
+        "(array):properties",
+        "(string):(internal)"
+      ],
+      "count": 399,
+      "selfBytes": 12748
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "Array:items",
+        "Object:[index]"
+      ],
+      "count": 623,
+      "selfBytes": 12460
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "Array:items",
+        "Object:[index]"
+      ],
+      "count": 623,
+      "selfBytes": 12460
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:remove",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "Object:e"
+      ],
+      "count": 438,
+      "selfBytes": 12264
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:options"
+      ],
+      "count": 438,
+      "selfBytes": 12264
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events"
+      ],
+      "count": 438,
+      "selfBytes": 12264
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:nt",
+        "Object:current",
+        "get:get size",
+        "system:context",
+        "Map:t",
+        "(array):table",
+        "(string):(internal)"
+      ],
+      "count": 64,
+      "selfBytes": 12228
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:at",
+        "Map:current",
+        "(array):table",
+        "Object:(internal)"
+      ],
+      "count": 250,
+      "selfBytes": 12000
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_targets",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]",
+        "(closure):fn",
+        "system:context",
+        "system:previous",
+        "Array:f",
+        "Object:[index]"
+      ],
+      "count": 238,
+      "selfBytes": 11424
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<ul>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children",
+        "Object:props",
+        "(string):children",
+        "(string):first"
+      ],
+      "count": 222,
+      "selfBytes": 10468
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "(array):properties",
+        "system:(internal)",
+        "(string):(hidden)"
+      ],
+      "count": 838,
+      "selfBytes": 9776
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_order"
+      ],
+      "count": 398,
+      "selfBytes": 9552
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:click",
+        "Object:[index]"
+      ],
+      "count": 476,
+      "selfBytes": 9520
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):placedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):promisedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):deadlineAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):placedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):promisedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):deadlineAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "system:previous",
+        "Object:e",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):promisedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "system:previous",
+        "Object:e",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):placedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "system:previous",
+        "Object:e",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):deadlineAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):placedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):promisedAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):deadlineAt"
+      ],
+      "count": 250,
+      "selfBytes": 9000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):addressLine"
+      ],
+      "count": 250,
+      "selfBytes": 8688
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "blink::SVGDocumentExtensions:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "SVGSVGElement:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "Array:children",
+        "Object:[index]"
+      ],
+      "count": 271,
+      "selfBytes": 8672
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Map:Kr",
+        "(array):table",
+        "(string):(internal)"
+      ],
+      "count": 192,
+      "selfBytes": 8668
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):addressLine"
+      ],
+      "count": 250,
+      "selfBytes": 8608
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):neighborhood"
+      ],
+      "count": 250,
+      "selfBytes": 8600
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:sibling",
+        "Object:pendingProps",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children",
+        "Object:props",
+        "(string):children",
+        "(string):first"
+      ],
+      "count": 176,
+      "selfBytes": 8316
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):neighborhood"
+      ],
+      "count": 250,
+      "selfBytes": 8000
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<ul>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "Array:children",
+        "Object:[index]"
+      ],
+      "count": 238,
+      "selfBytes": 7616
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:sibling",
+        "Object:pendingProps",
+        "Array:children",
+        "Object:[index]"
+      ],
+      "count": 238,
+      "selfBytes": 7616
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next"
+      ],
+      "count": 237,
+      "selfBytes": 7584
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:sibling",
+        "Object:pendingProps",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children"
+      ],
+      "count": 236,
+      "selfBytes": 7552
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<ul>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children"
+      ],
+      "count": 235,
+      "selfBytes": 7520
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "Pending:(internal)",
+        "blink::HeapVectorBacking:[index]",
+        "PerformanceObserver:[index]",
+        "V8PerformanceObserverCallback:[index]",
+        "(closure):[index]",
+        "system:context",
+        "system:previous",
+        "(closure):e",
+        "system:context",
+        "system:previous",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "(string):pathSignature"
+      ],
+      "count": 40,
+      "selfBytes": 7420
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "(string):pathSignature"
+      ],
+      "count": 40,
+      "selfBytes": 7420
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "(string):pathSignature"
+      ],
+      "count": 40,
+      "selfBytes": 7420
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "<button>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "br:onPointerDown",
+        "system:context",
+        "__vite__mapDeps:__vite__mapDeps",
+        "Array:f",
+        "(string):[index]"
+      ],
+      "count": 166,
+      "selfBytes": 7212
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):code"
+      ],
+      "count": 250,
+      "selfBytes": 7120
+    },
+    {
+      "nodeClass": "Array",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "Object:_events",
+        "Array:remove"
+      ],
+      "count": 438,
+      "selfBytes": 7008
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "Pending:(internal)",
+        "blink::HeapVectorBacking:[index]",
+        "PerformanceObserver:[index]",
+        "V8PerformanceObserverCallback:[index]",
+        "(closure):[index]",
+        "system:context",
+        "system:previous",
+        "(closure):e",
+        "system:context",
+        "system:previous",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "Array:stops",
+        "Object:[index]"
+      ],
+      "count": 102,
+      "selfBytes": 6936
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "Array:stops",
+        "Object:[index]"
+      ],
+      "count": 102,
+      "selfBytes": 6936
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "Array:stops",
+        "Object:[index]"
+      ],
+      "count": 102,
+      "selfBytes": 6936
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):dispatchedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::WebLocalFrameImpl:(internal)",
+        "blink::LocalFrame:[index]",
+        "blink::LocalFrameView:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<button>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "Object:pendingProps",
+        "onClick:onClick",
+        "system:context",
+        "system:previous",
+        "Array:t",
+        "Object:[index]",
+        "(string):dispatchedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::WebLocalFrameImpl:(internal)",
+        "blink::LocalFrame:[index]",
+        "blink::LocalFrameView:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<button>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "Object:pendingProps",
+        "onClick:onClick",
+        "system:context",
+        "system:previous",
+        "Array:t",
+        "Object:[index]",
+        "(string):deadlineAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::WebLocalFrameImpl:(internal)",
+        "blink::LocalFrame:[index]",
+        "blink::LocalFrameView:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<button>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "Object:pendingProps",
+        "onClick:onClick",
+        "system:context",
+        "system:previous",
+        "Array:t",
+        "Object:[index]",
+        "(string):placedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::WebLocalFrameImpl:(internal)",
+        "blink::LocalFrame:[index]",
+        "blink::LocalFrameView:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<button>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "Object:pendingProps",
+        "onClick:onClick",
+        "system:context",
+        "system:previous",
+        "Array:t",
+        "Object:[index]",
+        "(string):promisedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "system:previous",
+        "Object:e",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):dispatchedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):dispatchedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):dispatchedAt"
+      ],
+      "count": 192,
+      "selfBytes": 6912
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "(string):customerName"
+      ],
+      "count": 250,
+      "selfBytes": 6840
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "blink::SVGDocumentExtensions:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "SVGSVGElement:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:alternate",
+        "Object:pendingProps",
+        "Array:children",
+        "Object:[index]"
+      ],
+      "count": 213,
+      "selfBytes": 6816
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "t:_tooltip",
+        "Object:options"
+      ],
+      "count": 238,
+      "selfBytes": 6664
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "Array:eventTimings",
+        "Object:[index]"
+      ],
+      "count": 164,
+      "selfBytes": 6560
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:sibling",
+        "Object:pendingProps",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children",
+        "Object:props",
+        "(string):children"
+      ],
+      "count": 234,
+      "selfBytes": 6536
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::ScriptStateImpl:(internal)",
+        "blink::V8PerContextData:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "Modulator:[index]",
+        "blink::ModuleRecordResolverImpl:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::BoxedV8Module:[index]",
+        "system:[index]",
+        "(array):(hidden)",
+        "system:(internal)",
+        "Array:value",
+        "(array):elements",
+        "(string):(internal)"
+      ],
+      "count": 184,
+      "selfBytes": 6524
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "Pending:(internal)",
+        "blink::HeapVectorBacking:[index]",
+        "PerformanceObserver:[index]",
+        "V8PerformanceObserverCallback:[index]",
+        "(closure):[index]",
+        "system:context",
+        "system:previous",
+        "(closure):e",
+        "system:context",
+        "system:previous",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "(string):motionSignature"
+      ],
+      "count": 40,
+      "selfBytes": 6472
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "(string):motionSignature"
+      ],
+      "count": 40,
+      "selfBytes": 6472
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "Object:H",
+        "Array:runs",
+        "Object:[index]",
+        "(string):motionSignature"
+      ],
+      "count": 40,
+      "selfBytes": 6472
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Gr",
+        "Object:[index]"
+      ],
+      "count": 73,
+      "selfBytes": 6424
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Gr",
+        "Object:[index]"
+      ],
+      "count": 73,
+      "selfBytes": 6424
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "Object:updateQueue",
+        "Object:lastEffect",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:next",
+        "Object:inst",
+        "(closure):destroy",
+        "system:context",
+        "system:previous",
+        "system:previous",
+        "(closure):r",
+        "system:context",
+        "Array:Gr",
+        "Object:[index]"
+      ],
+      "count": 73,
+      "selfBytes": 6424
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):id"
+      ],
+      "count": 250,
+      "selfBytes": 6000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):customerName"
+      ],
+      "count": 250,
+      "selfBytes": 6000
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "Object:bill"
+      ],
+      "count": 250,
+      "selfBytes": 6000
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Array:Q",
+        "Object:[index]",
+        "Object:bill"
+      ],
+      "count": 250,
+      "selfBytes": 6000
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):courierName"
+      ],
+      "count": 212,
+      "selfBytes": 5936
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:runs",
+        "Object:[index]"
+      ],
+      "count": 73,
+      "selfBytes": 5840
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "(closure):mi",
+        "system:context",
+        "Array:Ur",
+        "Object:[index]"
+      ],
+      "count": 73,
+      "selfBytes": 5840
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:return",
+        "(closure):type",
+        "(code):code",
+        "(code):instruction_stream",
+        "(string):(hidden)"
+      ],
+      "count": 182,
+      "selfBytes": 5792
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "HTMLDocument:(property)",
+        "blink::SVGDocumentExtensions:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "SVGSVGElement:[index]",
+        "<button>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "Array:children",
+        "Object:[index]"
+      ],
+      "count": 178,
+      "selfBytes": 5696
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:_leaflet_events",
+        "a:resize5_2",
+        "system:context",
+        "t:r",
+        "Object:_layers",
+        "t:[index]",
+        "t:_tooltip",
+        "(string):_content",
+        "(string):first",
+        "(string):first",
+        "(string):first",
+        "(string):first"
+      ],
+      "count": 237,
+      "selfBytes": 5688
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "vi:sibling",
+        "Object:pendingProps",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children",
+        "Object:props"
+      ],
+      "count": 234,
+      "selfBytes": 5616
+    },
+    {
+      "nodeClass": "Object",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "blink::HeapHashTableBacking:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<div>:[index]",
+        "<ul>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "Array:children",
+        "Object:[index]",
+        "Object:props",
+        "Object:children",
+        "Object:props"
+      ],
+      "count": 233,
+      "selfBytes": 5592
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "MutationObserver::Delegate:(internal)",
+        "<select>:[index]",
+        "Object:__reactProps$x0r0m177qaa",
+        "onChange:onChange",
+        "system:context",
+        "Object:p",
+        "Object:current",
+        "recenter:recenter",
+        "system:context",
+        "Object:at",
+        "Map:current",
+        "(array):table",
+        "Object:(internal)",
+        "(string):tooltip",
+        "(string):first",
+        "(string):first",
+        "(string):first",
+        "(string):first"
+      ],
+      "count": 228,
+      "selfBytes": 5472
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "(Global:[index]",
+        "system:(internal)",
+        "Window:global_object",
+        "Object:__mawallBench",
+        "(closure):swapSnapshot",
+        "system:context",
+        "Object:snapshot",
+        "Array:deliveries",
+        "Object:[index]",
+        "(string):arrivedAt"
+      ],
+      "count": 150,
+      "selfBytes": 5400
+    },
+    {
+      "nodeClass": "(string)",
+      "path": [
+        "(GC:[index]",
+        "C++:[index]",
+        "blink::WebLocalFrameImpl:(internal)",
+        "blink::LocalFrame:[index]",
+        "blink::LocalFrameView:[index]",
+        "blink::HeapHashTableBacking:[index]",
+        "blink::PaintLayerScrollableArea:[index]",
+        "blink::PaintLayer:[index]",
+        "blink::LayoutFlexibleBox:[index]",
+        "<button>:[index]",
+        "vi:__reactFiber$x0r0m177qaa",
+        "Object:pendingProps",
+        "onClick:onClick",
+        "system:context",
+        "system:previous",
+        "Array:t",
+        "Object:[index]",
+        "(string):arrivedAt"
+      ],
+      "count": 150,
+      "selfBytes": 5400
+    }
+  ],
+  "collectionPathGroups": 41715
+}

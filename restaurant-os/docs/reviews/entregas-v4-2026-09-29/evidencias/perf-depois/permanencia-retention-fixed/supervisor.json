@@ -1,0 +1,27 @@
+{
+  "status": "complete",
+  "startedAt": "2026-09-29T13:24:07.022Z",
+  "supervisorPid": 56464,
+  "pid": 36608,
+  "args": [
+    "scripts/bench-delivery-scenarios.mjs",
+    "--scenarios=permanencia",
+    "--soak-min=60",
+    "--soak-profile=pico",
+    "--heap-every=5",
+    "--heap-dump-dir=.tmp/central-retention-fixed-heaps",
+    "--gpu=hardware",
+    "--seed=7",
+    "--dist=.tmp/central-v4-retention-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/permanencia-retention-fixed"
+  ],
+  "artifact": "29f3426318772d1aa0fe74f92700be8898aef792125e257edf864ffdb95e1c68",
+  "sourceHead": "1b0f1c5380e1258e742b2ba1dcd53e02373a358a",
+  "concurrency": "Memory/lifecycle only: required functional validation and API suite may run. Heap captures every5min cause short pauses; this run does not approve frame/latency budgets. Temporal benchmarks must use a separate exclusive window.",
+  "heartbeatAt": "2026-09-29T14:24:26.444Z",
+  "completedMinutes": 60,
+  "progressStatus": "complete",
+  "lastProgressAt": "2026-09-29T14:24:23.208Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T14:24:26.428Z"
+}

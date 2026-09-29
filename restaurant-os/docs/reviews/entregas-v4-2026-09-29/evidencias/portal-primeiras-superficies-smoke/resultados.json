@@ -1,0 +1,350 @@
+{
+  "startedAt": "2026-09-29T13:11:53.383Z",
+  "status": "passed-functional-measurements-recorded",
+  "head": "1ddb1fcb5d41b3c31ef356a4606a9e23615ddb9b",
+  "node": "v22.23.2",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "dpr": 2
+  },
+  "theme": "light",
+  "fixtureSha256": "9ea18573bc94bb69c87470af983288835e38309b1ce6319a7a49b849c22648b1",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "runsPerCell": 1,
+  "excludedWarmupsPerCell": 1,
+  "cells": [
+    {
+      "surface": "navegar",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 3.5,
+          "rafChannelProxyMs": 4.5,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": null,
+          "presentationEvents": [],
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4.400000035762787,
+          "rafChannelProxyMs": 17.100000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 32,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 415.5,
+              "duration": 32,
+              "id": 6613
+            },
+            {
+              "name": "pointerup",
+              "start": 417.4000000357628,
+              "duration": 32,
+              "id": 6613
+            },
+            {
+              "name": "click",
+              "start": 417.4000000357628,
+              "duration": 32,
+              "id": 6613
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "problema",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 3.5,
+          "rafChannelProxyMs": 17.700000047683716,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 378.89999997615814,
+              "duration": 24,
+              "id": 1533
+            },
+            {
+              "name": "pointerup",
+              "start": 380.5,
+              "duration": 16,
+              "id": 1533
+            },
+            {
+              "name": "click",
+              "start": 380.5,
+              "duration": 16,
+              "id": 1533
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 5.5,
+          "rafChannelProxyMs": 16.80000001192093,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 372.10000002384186,
+              "duration": 24,
+              "id": 4630
+            },
+            {
+              "name": "pointerup",
+              "start": 375.10000002384186,
+              "duration": 16,
+              "id": 4630
+            },
+            {
+              "name": "click",
+              "start": 375.10000002384186,
+              "duration": 16,
+              "id": 4630
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "surface": "ajuda",
+      "latencyMs": 0,
+      "runs": [
+        {
+          "domFeedbackMs": 4.600000023841858,
+          "rafChannelProxyMs": 17.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 356,
+              "duration": 24,
+              "id": 1359
+            },
+            {
+              "name": "pointerup",
+              "start": 357.5,
+              "duration": 16,
+              "id": 1359
+            },
+            {
+              "name": "click",
+              "start": 357.5,
+              "duration": 16,
+              "id": 1359
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ],
+      "warmups": [
+        {
+          "domFeedbackMs": 4.599999964237213,
+          "rafChannelProxyMs": 17.69999998807907,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 24,
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 344.2000000476837,
+              "duration": 24,
+              "id": 5974
+            },
+            {
+              "name": "pointerup",
+              "start": 345.9000000357628,
+              "duration": 16,
+              "id": 5974
+            },
+            {
+              "name": "click",
+              "start": 345.9000000357628,
+              "duration": 16,
+              "id": 5974
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "visible": true,
+          "overflow": false,
+          "open": true,
+          "apiDelta": {
+            "reads": 0,
+            "other": 0,
+            "posts": 0
+          }
+        }
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture server",
+      "status": "passed"
+    },
+    {
+      "name": "owned workspace",
+      "status": "passed"
+    }
+  ],
+  "limits": [
+    "Cold browser contexts and disabled HTTP cache; first opening per surface. One excluded warm-up per latency/surface cell.",
+    "DOM feedback and rAF + MessageChannel are counted from pointerdown and are proxies, not raster/presentation evidence. Event Timing is presentation-inclusive only when emitted at the 16 ms threshold; missing stays null.",
+    "Synthetic initial API delay is 0/800/3000 ms. Opening these disclosures is local and must issue no additional API operation; this is not a test of external Maps/Waze.",
+    "Concluir is a separate mutating journey measured by bench-courier-v4.mjs; no fictitious completion-opening step is introduced here.",
+    "Controlled Chromium desktop with mobile viewport, not a physical phone, field INP or production acceptance."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-CUijNQyz.js",
+      "sha256": "0e301fd5ce373de43152778df1261ee58de4ef22b109f9d3560fb96d8896068b"
+    },
+    {
+      "path": "assets/CardPaymentForm-ho_w3l01.js",
+      "sha256": "103d6a440cceb058c4201073f3e6fe43414e277937d4c785af5e755d06e455e6"
+    },
+    {
+      "path": "assets/CheckoutScreen-LR9U0akO.js",
+      "sha256": "d9090c061809873df04dbaef2b9192a33f399185abc7e774ad1e2db9dc1dee4e"
+    },
+    {
+      "path": "assets/courier-C2IwISO0.js",
+      "sha256": "9abb743caccedee8a23391f91ef9615307d6d5b15afdf39ee3e191f9382f1815"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/DoneScreen-BYiaL3Pu.js",
+      "sha256": "2eb528037a2c3183ae37479b9895613228514132d04894fd91441e9d0be8f2a8"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-CY0gB9bo.js",
+      "sha256": "85618e18fdcaaad1bd0ac932ac77086a01a97f7fc974efad42dc9045eb7d9cd6"
+    },
+    {
+      "path": "assets/jsx-runtime-B2PYfmy6.js",
+      "sha256": "4699861aeb66d423d605c9f802eb3f0f370bc67159a55a3dd681a1d5656d91da"
+    },
+    {
+      "path": "assets/schedule-CInBasOw.js",
+      "sha256": "60a7161e4180a01218fe4c2da318d7084849713d9ba8eb85260d250416c2d3c4"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "4b5b40d71b67cfca2bbcd95aae6f7c5b64c407ba5c35a0ff96f00bda6bdf5823"
+    },
+    {
+      "path": "index.html",
+      "sha256": "02a489f9971e97df7bcfd41b3e97c56a83da26c3388c25340851d3e9297b9a07"
+    },
+    {
+      "path": "version.json",
+      "sha256": "fb3f50b2ce34d82ee86fb611a4d19b07ad366a38bcc6d2aabb30b15ef97150fb"
+    }
+  ],
+  "browserPid": 58272,
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T13:12:00.137Z",
+  "failures": []
+}

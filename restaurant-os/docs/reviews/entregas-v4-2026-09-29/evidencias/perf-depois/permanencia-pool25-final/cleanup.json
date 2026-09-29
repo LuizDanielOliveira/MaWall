@@ -1,0 +1,8 @@
+{
+  "checkedAt": "2026-09-29T12:45:15.8692438Z",
+  "supervisorPid": 46696,
+  "runnerPid": 51996,
+  "activeOwnedProcesses": [],
+  "absent": true,
+  "scope": "Only the central soak supervisor, runner and Chromium benchmark profile; no unrelated process was stopped."
+}

@@ -1,0 +1,38 @@
+{
+  "frozenAt": "2026-09-29T15:31:53.620Z",
+  "scope": "Seven local gesture journeys, 1+5 x 0/800/3000ms, 126 contexts and 210 retained gesture measurements. No separate navigate-only formal.",
+  "rawTraceDirectory": ".tmp/portal-v4-gestures-traces-final",
+  "plan": "../portal-gestos-trace-plano.md",
+  "files": [
+    {
+      "source": ".tmp\\bench-portal-gestures-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\bench-portal-gestures-trace.mjs",
+      "bytes": 35351,
+      "sha256": "ee50054038129c28be19da0dcfe4c557d4713f8f5bca7790a8ebf168b8c7afad"
+    },
+    {
+      "source": ".tmp\\portal-gesture-interaction-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\portal-gesture-interaction-trace.mjs",
+      "bytes": 12198,
+      "sha256": "f2f652002882627c95272d09bffa78758c41f48dd501a9de3d767d2ef28b76f5"
+    },
+    {
+      "source": ".tmp\\supervise-portal-gestures-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\supervise-portal-gestures-trace.mjs",
+      "bytes": 4695,
+      "sha256": "86602ef6072fa1ab703ac0dc50666055a4b3ac16abc607bcb9727da14c5b08f1"
+    },
+    {
+      "source": ".tmp\\verify-portal-gesture-trace-join.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\verify-portal-gesture-trace-join.mjs",
+      "bytes": 3184,
+      "sha256": "38bffa6701ac5dd2449532fe304ad3deaa913bb5e73b21042119ca82bb5a7517"
+    },
+    {
+      "source": ".tmp\\summarize-portal-gestures-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\summarize-portal-gestures-trace.mjs",
+      "bytes": 5093,
+      "sha256": "7a2fcd39558bc96d9d3ad1d902c5789c537824dbc35af638a375c7f89e5a8197"
+    }
+  ]
+}

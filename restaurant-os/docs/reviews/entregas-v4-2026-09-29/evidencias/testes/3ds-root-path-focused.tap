@@ -1,0 +1,142 @@
+TAP version 13
+# Subtest: link montado por terceiro nao emoldura o site dele
+ok 1 - link montado por terceiro nao emoldura o site dele
+  ---
+  duration_ms: 2.1688
+  type: 'test'
+  ...
+# Subtest: o desafio de verdade abre, e o destino vem do registro
+ok 2 - o desafio de verdade abre, e o destino vem do registro
+  ---
+  duration_ms: 1.6222
+  type: 'test'
+  ...
+# Subtest: chave valida com destino do atacante injetado no link e ignorada
+ok 3 - chave valida com destino do atacante injetado no link e ignorada
+  ---
+  duration_ms: 0.7149
+  type: 'test'
+  ...
+# Subtest: o registro e de USO UNICO: reabrir o mesmo link nao ressuscita o desafio
+ok 4 - o registro e de USO UNICO: reabrir o mesmo link nao ressuscita o desafio
+  ---
+  duration_ms: 1.4698
+  type: 'test'
+  ...
+# Subtest: registro vencido nao abre
+ok 5 - registro vencido nao abre
+  ---
+  duration_ms: 0.8449
+  type: 'test'
+  ...
+# Subtest: destino http: e recusado mesmo vindo do registro
+ok 6 - destino http: e recusado mesmo vindo do registro
+  ---
+  duration_ms: 0.7125
+  type: 'test'
+  ...
+# Subtest: destino javascript: e recusado
+ok 7 - destino javascript: e recusado
+  ---
+  duration_ms: 0.7529
+  type: 'test'
+  ...
+# Subtest: chave fora do formato nao vira sonda do armazenamento da loja
+ok 8 - chave fora do formato nao vira sonda do armazenamento da loja
+  ---
+  duration_ms: 2.4876
+  type: 'test'
+  ...
+# Subtest: armazenamento bloqueado recusa com a frase certa, e nao com um botao morto
+ok 9 - armazenamento bloqueado recusa com a frase certa, e nao com um botao morto
+  ---
+  duration_ms: 0.8321
+  type: 'test'
+  ...
+# Subtest: a tela do pedido grava o registro e manda so a chave no link
+ok 10 - a tela do pedido grava o registro e manda so a chave no link
+  ---
+  duration_ms: 8.109
+  type: 'test'
+  ...
+# Subtest: o 3ds.js minificado tem o mesmo desfecho do fonte em todo cenario
+ok 11 - o 3ds.js minificado tem o mesmo desfecho do fonte em todo cenario
+  ---
+  duration_ms: 19.606
+  type: 'test'
+  ...
+# Subtest: o dist publica exatamente o 3ds.js minificado
+ok 12 - o dist publica exatamente o 3ds.js minificado
+  ---
+  duration_ms: 1.4362
+  type: 'test'
+  ...
+# Subtest: the bank challenge opens its root document from the final tracking URL with a fresh one-use registry
+ok 13 - the bank challenge opens its root document from the final tracking URL with a fresh one-use registry
+  ---
+  duration_ms: 95.0279
+  type: 'test'
+  ...
+# Subtest: receipt pending approval distinguishes receipt from acceptance (PICKUP)
+ok 14 - receipt pending approval distinguishes receipt from acceptance (PICKUP)
+  ---
+  duration_ms: 24.1842
+  type: 'test'
+  ...
+# Subtest: receipt pending approval distinguishes receipt from acceptance (DELIVERY)
+ok 15 - receipt pending approval distinguishes receipt from acceptance (DELIVERY)
+  ---
+  duration_ms: 14.6165
+  type: 'test'
+  ...
+# Subtest: receipt pending approval distinguishes receipt from acceptance (null)
+ok 16 - receipt pending approval distinguishes receipt from acceptance (null)
+  ---
+  duration_ms: 18.0478
+  type: 'test'
+  ...
+# Subtest: pending online payment keeps approval in the future
+ok 17 - pending online payment keeps approval in the future
+  ---
+  duration_ms: 12.8704
+  type: 'test'
+  ...
+# Subtest: scheduling does not imply restaurant acceptance
+ok 18 - scheduling does not imply restaurant acceptance
+  ---
+  duration_ms: 22.6894
+  type: 'test'
+  ...
+# Subtest: server acceptance is the first state that claims confirmed approval
+ok 19 - server acceptance is the first state that claims confirmed approval
+  ---
+  duration_ms: 25.1245
+  type: 'test'
+  ...
+# Subtest: a terminal refusal never shows progress toward approval (RECUSADO)
+ok 20 - a terminal refusal never shows progress toward approval (RECUSADO)
+  ---
+  duration_ms: 13.7157
+  type: 'test'
+  ...
+# Subtest: a terminal refusal never shows progress toward approval (EXPIRADO)
+ok 21 - a terminal refusal never shows progress toward approval (EXPIRADO)
+  ---
+  duration_ms: 15.8384
+  type: 'test'
+  ...
+# Subtest: a terminal refusal never shows progress toward approval (CANCELADO)
+ok 22 - a terminal refusal never shows progress toward approval (CANCELADO)
+  ---
+  duration_ms: 14.5617
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2254.0336

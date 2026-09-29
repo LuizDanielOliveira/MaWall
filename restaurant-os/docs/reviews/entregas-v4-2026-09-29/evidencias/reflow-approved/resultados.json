@@ -1,0 +1,4930 @@
+{
+  "environment": {
+    "capturedAt": "2026-09-29T10:08:17.715Z",
+    "gitSha": "2dd625e229a45c5e386bb45917c6cc474c16c5ed",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "buildTime": "2026-09-29T10:06:47.951Z",
+  "apiPrefix": "/api/public/v1",
+  "results": [
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "01-ajustes-v4-claro-320.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1808,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "02-ajustes-v4-claro-320-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3047,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "03-ajustes-v4-claro-320-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 8036,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "04-ajustes-v4-escuro-320.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1808,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "05-ajustes-v4-escuro-320-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3047,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "06-ajustes-v4-escuro-320-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 8036,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "07-ajustes-v4-claro-430.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1532,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "08-ajustes-v4-claro-430-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2286,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "09-ajustes-v4-claro-430-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 5443,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "10-ajustes-v4-escuro-430.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1532,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "11-ajustes-v4-escuro-430-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2286,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "12-ajustes-v4-escuro-430-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 5443,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "13-ajustes-v4-claro-844.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1302,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "14-ajustes-v4-claro-844-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1709,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "15-ajustes-v4-claro-844-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3034,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "16-ajustes-v4-escuro-844.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1302,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "17-ajustes-v4-escuro-844-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1709,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "18-ajustes-v4-escuro-844-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3034,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "19-codigo-v4-claro-320.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1831,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 289,
+          "navigate": 406,
+          "action": 839,
+          "deliver": 942,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "20-codigo-v4-claro-320-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2709,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 459,
+          "navigate": 612,
+          "action": 1231,
+          "deliver": 1396,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "21-codigo-v4-claro-320-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 6906,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 1099,
+          "navigate": 1425,
+          "action": 2925,
+          "deliver": 3269,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "22-codigo-v4-escuro-320.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1831,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 289,
+          "navigate": 406,
+          "action": 839,
+          "deliver": 942,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "23-codigo-v4-escuro-320-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2709,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 459,
+          "navigate": 612,
+          "action": 1231,
+          "deliver": 1396,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "24-codigo-v4-escuro-320-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 6906,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 1099,
+          "navigate": 1425,
+          "action": 2925,
+          "deliver": 3269,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "25-codigo-v4-claro-430.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1666,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 238,
+          "navigate": 355,
+          "action": 679,
+          "deliver": 782,
+          "nameFontPx": 15,
+          "addressFontPx": 24.3
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "26-codigo-v4-claro-430-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2363,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 379,
+          "navigate": 532,
+          "action": 1065,
+          "deliver": 1200,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "27-codigo-v4-claro-430-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 4888,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 837,
+          "navigate": 1070,
+          "action": 2157,
+          "deliver": 2409,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "28-codigo-v4-escuro-430.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1666,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 238,
+          "navigate": 355,
+          "action": 679,
+          "deliver": 782,
+          "nameFontPx": 15,
+          "addressFontPx": 24.3
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "29-codigo-v4-escuro-430-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2363,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 379,
+          "navigate": 532,
+          "action": 1065,
+          "deliver": 1200,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "30-codigo-v4-escuro-430-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 4888,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 837,
+          "navigate": 1070,
+          "action": 2157,
+          "deliver": 2409,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "31-codigo-v4-claro-844.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1636,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 243,
+          "navigate": 359,
+          "action": 688,
+          "deliver": 767,
+          "nameFontPx": 15,
+          "addressFontPx": 28
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "32-codigo-v4-claro-844-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2136,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 316,
+          "navigate": 469,
+          "action": 896,
+          "deliver": 1000,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 34.69
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "33-codigo-v4-claro-844-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3277,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 475,
+          "navigate": 708,
+          "action": 1348,
+          "deliver": 1553,
+          "nameFontPx": 30,
+          "addressFontPx": 48.44
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "34-codigo-v4-escuro-844.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1636,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 243,
+          "navigate": 359,
+          "action": 688,
+          "deliver": 767,
+          "nameFontPx": 15,
+          "addressFontPx": 28
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "35-codigo-v4-escuro-844-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2136,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 316,
+          "navigate": 469,
+          "action": 896,
+          "deliver": 1000,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 34.69
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "codigo-v4",
+      "title": "Código e declaração na mesma tarefa: R$70, nota de R$100 e R$30 de troco",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "36-codigo-v4-escuro-844-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay",
+          "pay"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042Na porta desde 19:58Rua Harmonia, 312 · apto 42Rafael GuimarãesVila MadalenaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCopiarSaldo atual a receberCombinado: Dinheiro R$ 70,00troco para R$ 100,00Cheguei às 19:58Alterar recebimentoNota recebida · combinada no pedido",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3277,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 475,
+          "navigate": 708,
+          "action": 1348,
+          "deliver": 1553,
+          "nameFontPx": 30,
+          "addressFontPx": 48.44
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 4,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, Na porta desde 19:58'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "Na porta desde 19:58",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Saldo atual a receber",
+            "Combinado: Dinheiro",
+            "R$ 70,00",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "37-primeira-dobra-v3-claro-320.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1637,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 289,
+          "navigate": 406,
+          "action": 692,
+          "deliver": 692,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "38-primeira-dobra-v3-claro-320-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2373,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 459,
+          "navigate": 612,
+          "action": 986,
+          "deliver": 986,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "39-primeira-dobra-v3-claro-320-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 6050,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 1060,
+          "navigate": 1386,
+          "action": 2302,
+          "deliver": 2302,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "40-primeira-dobra-v3-escuro-320.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1637,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 289,
+          "navigate": 406,
+          "action": 692,
+          "deliver": 692,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "41-primeira-dobra-v3-escuro-320-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2373,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 459,
+          "navigate": 612,
+          "action": 986,
+          "deliver": 986,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "42-primeira-dobra-v3-escuro-320-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 6050,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 1060,
+          "navigate": 1386,
+          "action": 2302,
+          "deliver": 2302,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "43-primeira-dobra-v3-claro-430.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1496,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 238,
+          "navigate": 355,
+          "action": 556,
+          "deliver": 556,
+          "nameFontPx": 15,
+          "addressFontPx": 24.3
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "44-primeira-dobra-v3-claro-430-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2144,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 379,
+          "navigate": 532,
+          "action": 907,
+          "deliver": 907,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "45-primeira-dobra-v3-claro-430-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 4402,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 837,
+          "navigate": 1070,
+          "action": 1811,
+          "deliver": 1811,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "46-primeira-dobra-v3-escuro-430.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1496,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 238,
+          "navigate": 355,
+          "action": 556,
+          "deliver": 556,
+          "nameFontPx": 15,
+          "addressFontPx": 24.3
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "47-primeira-dobra-v3-escuro-430-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2144,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 379,
+          "navigate": 532,
+          "action": 907,
+          "deliver": 907,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "48-primeira-dobra-v3-escuro-430-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 4402,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 837,
+          "navigate": 1070,
+          "action": 1811,
+          "deliver": 1811,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "49-primeira-dobra-v3-claro-844.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1490,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 243,
+          "navigate": 359,
+          "action": 565,
+          "deliver": 565,
+          "nameFontPx": 15,
+          "addressFontPx": 28
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "50-primeira-dobra-v3-claro-844-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1947,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 316,
+          "navigate": 469,
+          "action": 737,
+          "deliver": 737,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 34.69
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "51-primeira-dobra-v3-claro-844-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2944,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 475,
+          "navigate": 708,
+          "action": 1108,
+          "deliver": 1108,
+          "nameFontPx": 30,
+          "addressFontPx": 48.44
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "52-primeira-dobra-v3-escuro-844.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1490,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 243,
+          "navigate": 359,
+          "action": 565,
+          "deliver": 565,
+          "nameFontPx": 15,
+          "addressFontPx": 28
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "53-primeira-dobra-v3-escuro-844-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1947,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 316,
+          "navigate": 469,
+          "action": 737,
+          "deliver": 737,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 34.69
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "primeira-dobra-v3",
+      "title": "V3-UX01: a primeira dobra com a API de hoje (4.5+: porta v2 e 'Tive um problema'), parada a caminho",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "54-primeira-dobra-v3-escuro-844-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "inc",
+          "inc",
+          "inc",
+          "inc",
+          "inc"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2944,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 475,
+          "navigate": 708,
+          "action": 1108,
+          "deliver": 1108,
+          "nameFontPx": 30,
+          "addressFontPx": 48.44
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Harmonia, 312 · apto 42'",
+            "Rafael Guimarães",
+            "Vila Madalena",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro",
+            "R$ 84,90",
+            "troco para R$ 100,00"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "55-textos-longos-claro-320.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1792,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 439,
+          "navigate": 579,
+          "action": 961,
+          "deliver": 961,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "56-textos-longos-claro-320-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2870,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 814,
+          "navigate": 1058,
+          "action": 1647,
+          "deliver": 1647,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "57-textos-longos-claro-320-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 7723,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 2080,
+          "navigate": 2592,
+          "action": 4299,
+          "deliver": 4299,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "58-textos-longos-escuro-320.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1792,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 439,
+          "navigate": 579,
+          "action": 961,
+          "deliver": 961,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "59-textos-longos-escuro-320-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2870,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 814,
+          "navigate": 1058,
+          "action": 1647,
+          "deliver": 1647,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "60-textos-longos-escuro-320-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 7723,
+        "errors": 0,
+        "fold": {
+          "viewport": 640,
+          "address": 2080,
+          "navigate": 2592,
+          "action": 4299,
+          "deliver": 4299,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "61-textos-longos-claro-430.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1622,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 360,
+          "navigate": 499,
+          "action": 797,
+          "deliver": 797,
+          "nameFontPx": 15,
+          "addressFontPx": 24.3
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "62-textos-longos-claro-430-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2348,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 576,
+          "navigate": 759,
+          "action": 1261,
+          "deliver": 1261,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "63-textos-longos-claro-430-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 5318,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 1437,
+          "navigate": 1809,
+          "action": 2973,
+          "deliver": 2973,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "64-textos-longos-escuro-430.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1622,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 360,
+          "navigate": 499,
+          "action": 797,
+          "deliver": 797,
+          "nameFontPx": 15,
+          "addressFontPx": 24.3
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "65-textos-longos-escuro-430-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 2348,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 576,
+          "navigate": 759,
+          "action": 1261,
+          "deliver": 1261,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 31.5
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 430,
+        "height": 932,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "66-textos-longos-escuro-430-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 5318,
+        "errors": 0,
+        "fold": {
+          "viewport": 932,
+          "address": 1437,
+          "navigate": 1809,
+          "action": 2973,
+          "deliver": 2973,
+          "nameFontPx": 30,
+          "addressFontPx": 48
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "67-textos-longos-claro-844.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1532,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 348,
+          "navigate": 464,
+          "action": 743,
+          "deliver": 743,
+          "nameFontPx": 15,
+          "addressFontPx": 28
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "68-textos-longos-claro-844-texto130.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1952,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 402,
+          "navigate": 555,
+          "action": 920,
+          "deliver": 920,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 34.69
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "light",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "69-textos-longos-claro-844-texto200.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3199,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 717,
+          "navigate": 997,
+          "action": 1589,
+          "deliver": 1589,
+          "nameFontPx": 30,
+          "addressFontPx": 48.44
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "70-textos-longos-escuro-844.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1532,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 348,
+          "navigate": 464,
+          "action": 743,
+          "deliver": 743,
+          "nameFontPx": 15,
+          "addressFontPx": 28
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 1.3,
+      "file": "71-textos-longos-escuro-844-texto130.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1952,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 402,
+          "navigate": 555,
+          "action": 920,
+          "deliver": 920,
+          "nameFontPx": 19.6875,
+          "addressFontPx": 34.69
+        },
+        "rootFontPx": 21,
+        "minFontPx": 18.375,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    },
+    {
+      "id": "textos-longos",
+      "title": "V3-UX02: nome, endereco, bairro e recado longos na parada atual; nome longo na relatada",
+      "theme": "dark",
+      "viewport": {
+        "width": 844,
+        "height": 390,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "72-textos-longos-escuro-844-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "copy-address",
+          "deliver",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "2 de 3·#D-1042A caminhoRua Doutor Oswaldo Cruz de Albuquerque Maranhão, 1234 · Bloco C, apartamento 1502, Condomínio Residencial Jardim das PalmeirasRafael Guimarães de Albuquerque Cavalcanti MonteiroJardim Paulista Alto da Boa VistaNavegarEscolha o aplicativo. Vamos lembrar para a próxima parada.Google MapsWazeLigarCo",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 3199,
+        "errors": 0,
+        "fold": {
+          "viewport": 390,
+          "address": 717,
+          "navigate": 997,
+          "action": 1589,
+          "deliver": 1589,
+          "nameFontPx": 30,
+          "addressFontPx": 48.44
+        },
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 2, A caminho'",
+            "2 de 3",
+            "·",
+            "#D-1042",
+            "A caminho",
+            "heading 'Rua Doutor Oswaldo Cruz de Albuq'",
+            "Rafael Guimarães de Albuquerque ",
+            "Jardim Paulista Alto da Boa Vist",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Rafael Guimarães de A'",
+            "button 'Copiar endereço'",
+            "Recado para esta entrega",
+            "Portão azul ao lado da padaria. ",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Dinheiro"
+          ]
+        }
+      }
+    }
+  ]
+}

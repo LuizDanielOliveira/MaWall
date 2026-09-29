@@ -1,0 +1,20 @@
+{
+  "startedAt": "2026-09-29T16:41:47.196Z",
+  "args": [
+    ".tmp/bench-delivery-scenarios.comandos.mjs",
+    "--scenarios=comandos",
+    "--runs=1",
+    "--warmup=0",
+    "--latencies=0",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-before-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-antes/windows-gpu-final/comandos-canonicos-smoke"
+  ],
+  "method": "Functional smoke only: same canonical IDs, native full-code search, exact hit target/body/count. Stationary and moving at zero synthetic latency. No budget approval from smoke.",
+  "harnessSha256": "eb18f41ed83e510ab0de543bd405eeff2a0e2eec5e957bfbe88d9d9c7e867f64",
+  "indexSha256": "f2f9b14add1ee6154e18bfeab24c7bf31c311f7ba5169f952c3170f1552d934b",
+  "endedAt": "2026-09-29T16:42:09.990Z",
+  "exitCode": 0,
+  "indexUnchanged": true
+}

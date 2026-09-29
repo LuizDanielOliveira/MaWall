@@ -1,0 +1,800 @@
+{
+  "method": "Existing five measured captures per mode, no new browser execution. Integral costs describe measured work, not approval of p95 budgets. Full and lite use identical fixture and gesture counts; windows keep exact duration and counts. Trace union avoids nested double counting, while rAF callbacks are integral whole-call costs. Do not infer benefit from configuration alone.",
+  "modes": [
+    {
+      "mode": "full",
+      "runs": [
+        {
+          "index": 1,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.431,
+              "mainThread": {
+                "layouts": 2,
+                "styleRecalcs": 601,
+                "layoutMs": 5.178000000000016,
+                "styleMs": 118.48699999999998,
+                "scriptMs": 80.642,
+                "busyMs": 634.0019999999998,
+                "ownPerFrameMs": 0.34051166666666666
+              },
+              "traceDrawWorkUnionMs": 218.8110000000001,
+              "traceAppFunctionUnionMs": 28.391000000000005,
+              "callbackTotals": {
+                "calls": 1235,
+                "applicationMs": 38.100000500679016,
+                "wholeCallbacksMs": 42.900000512599945
+              },
+              "drawP95Ms": 19.984099999999998,
+              "ownUpperP95Ms": 0.85105
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6365.91,
+              "mainThread": {
+                "layouts": 114,
+                "styleRecalcs": 454,
+                "layoutMs": 105.14499999999998,
+                "styleMs": 241.392,
+                "scriptMs": 279.286,
+                "busyMs": 1606.9540000000002,
+                "ownPerFrameMs": 1.6823198924731182
+              },
+              "traceDrawWorkUnionMs": 747.8640000000005,
+              "traceAppFunctionUnionMs": 296.3770000000002,
+              "callbackTotals": {
+                "calls": 774,
+                "applicationMs": 50.699999928474426,
+                "wholeCallbacksMs": 56.10000026226044
+              },
+              "drawP95Ms": 26.057,
+              "ownUpperP95Ms": 9.483799999999999
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.155,
+              "mainThread": {
+                "layouts": 2,
+                "styleRecalcs": 601,
+                "layoutMs": 5.567000000000003,
+                "styleMs": 132.23000000000002,
+                "scriptMs": 87.20100000000002,
+                "busyMs": 683.9169999999999,
+                "ownPerFrameMs": 0.37499666666666676
+              },
+              "traceDrawWorkUnionMs": 239.614,
+              "traceAppFunctionUnionMs": 29.659000000000002,
+              "callbackTotals": {
+                "calls": 1235,
+                "applicationMs": 44.19999980926514,
+                "wholeCallbacksMs": 49.89999979734421
+              },
+              "drawP95Ms": 20.102649999999997,
+              "ownUpperP95Ms": 0.9073499999999997
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6347.697,
+              "mainThread": {
+                "layouts": 109,
+                "styleRecalcs": 450,
+                "layoutMs": 102.34199999999998,
+                "styleMs": 244.63999999999996,
+                "scriptMs": 275.035,
+                "busyMs": 1583.432,
+                "ownPerFrameMs": 1.6543005319148933
+              },
+              "traceDrawWorkUnionMs": 735.7770000000002,
+              "traceAppFunctionUnionMs": 282.78299999999996,
+              "callbackTotals": {
+                "calls": 781,
+                "applicationMs": 51.699999928474426,
+                "wholeCallbacksMs": 56.59999990463257
+              },
+              "drawP95Ms": 25.513599999999993,
+              "ownUpperP95Ms": 9.930199999999997
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10009.736,
+              "mainThread": {
+                "layouts": 2,
+                "styleRecalcs": 601,
+                "layoutMs": 5.029000000000005,
+                "styleMs": 131.66,
+                "scriptMs": 84.07399999999998,
+                "busyMs": 665.6220000000001,
+                "ownPerFrameMs": 0.3679383333333333
+              },
+              "traceDrawWorkUnionMs": 234.2939999999999,
+              "traceAppFunctionUnionMs": 28.744999999999997,
+              "callbackTotals": {
+                "calls": 1235,
+                "applicationMs": 39.39999979734421,
+                "wholeCallbacksMs": 43.70000010728836
+              },
+              "drawP95Ms": 20.06175,
+              "ownUpperP95Ms": 0.8861999999999999
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6376.469,
+              "mainThread": {
+                "layouts": 111,
+                "styleRecalcs": 451,
+                "layoutMs": 108.291,
+                "styleMs": 251.24699999999999,
+                "scriptMs": 287.80899999999997,
+                "busyMs": 1654.38,
+                "ownPerFrameMs": 1.7262586666666666
+              },
+              "traceDrawWorkUnionMs": 761.4529999999995,
+              "traceAppFunctionUnionMs": 297.02700000000016,
+              "callbackTotals": {
+                "calls": 780,
+                "applicationMs": 55.000000059604645,
+                "wholeCallbacksMs": 61.500000298023224
+              },
+              "drawP95Ms": 25.36619999999999,
+              "ownUpperP95Ms": 9.6468
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.144,
+              "mainThread": {
+                "layouts": 2,
+                "styleRecalcs": 601,
+                "layoutMs": 5.508000000000013,
+                "styleMs": 126.09000000000003,
+                "scriptMs": 85.046,
+                "busyMs": 657.859,
+                "ownPerFrameMs": 0.3610733333333334
+              },
+              "traceDrawWorkUnionMs": 229.85099999999977,
+              "traceAppFunctionUnionMs": 28.586000000000002,
+              "callbackTotals": {
+                "calls": 1235,
+                "applicationMs": 43.19999933242798,
+                "wholeCallbacksMs": 47.699999153614044
+              },
+              "drawP95Ms": 20.087799999999998,
+              "ownUpperP95Ms": 0.9512999999999997
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6333.37,
+              "mainThread": {
+                "layouts": 108,
+                "styleRecalcs": 447,
+                "layoutMs": 111.843,
+                "styleMs": 250.10399999999993,
+                "scriptMs": 286.57000000000005,
+                "busyMs": 1649.5690000000002,
+                "ownPerFrameMs": 1.7386514745308312
+              },
+              "traceDrawWorkUnionMs": 761.5170000000002,
+              "traceAppFunctionUnionMs": 297.3720000000002,
+              "callbackTotals": {
+                "calls": 775,
+                "applicationMs": 53.39999985694885,
+                "wholeCallbacksMs": 58.5
+              },
+              "drawP95Ms": 24.134999999999998,
+              "ownUpperP95Ms": 9.41675
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.502,
+              "mainThread": {
+                "layouts": 2,
+                "styleRecalcs": 601,
+                "layoutMs": 6.817000000000018,
+                "styleMs": 129.549,
+                "scriptMs": 83.59099999999997,
+                "busyMs": 652.213,
+                "ownPerFrameMs": 0.366595
+              },
+              "traceDrawWorkUnionMs": 233.52400000000006,
+              "traceAppFunctionUnionMs": 29.873999999999995,
+              "callbackTotals": {
+                "calls": 1234,
+                "applicationMs": 39.59999978542328,
+                "wholeCallbacksMs": 43.499999701976776
+              },
+              "drawP95Ms": 20.162849999999995,
+              "ownUpperP95Ms": 0.9119999999999991
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6348.797,
+              "mainThread": {
+                "layouts": 108,
+                "styleRecalcs": 449,
+                "layoutMs": 108.74699999999999,
+                "styleMs": 243.89199999999994,
+                "scriptMs": 277.64000000000004,
+                "busyMs": 1621.922,
+                "ownPerFrameMs": 1.6762739361702128
+              },
+              "traceDrawWorkUnionMs": 744.0949999999996,
+              "traceAppFunctionUnionMs": 286.046,
+              "callbackTotals": {
+                "calls": 777,
+                "applicationMs": 51.699999272823334,
+                "wholeCallbacksMs": 56.399999380111694
+              },
+              "drawP95Ms": 25.441,
+              "ownUpperP95Ms": 9.8788
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "lite",
+      "runs": [
+        {
+          "index": 1,
+          "applied": "lite",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10010.779,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.809999999999979,
+                "styleMs": 102.68599999999999,
+                "scriptMs": 72.78000000000002,
+                "busyMs": 518.4659999999999,
+                "ownPerFrameMs": 0.29712666666666665
+              },
+              "traceDrawWorkUnionMs": 190.40200000000007,
+              "traceAppFunctionUnionMs": 25.445999999999994,
+              "callbackTotals": {
+                "calls": 1221,
+                "applicationMs": 30.900000154972076,
+                "wholeCallbacksMs": 36.000000178813934
+              },
+              "drawP95Ms": 19.937,
+              "ownUpperP95Ms": 0.9827999999999992
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6361.885,
+              "mainThread": {
+                "layouts": 110,
+                "styleRecalcs": 454,
+                "layoutMs": 99.89200000000001,
+                "styleMs": 222.71799999999996,
+                "scriptMs": 259.38300000000004,
+                "busyMs": 1467.9959999999999,
+                "ownPerFrameMs": 1.547853723404255
+              },
+              "traceDrawWorkUnionMs": 701.8999999999999,
+              "traceAppFunctionUnionMs": 284.89099999999985,
+              "callbackTotals": {
+                "calls": 773,
+                "applicationMs": 42.90000003576279,
+                "wholeCallbacksMs": 46.299999952316284
+              },
+              "drawP95Ms": 26.81865,
+              "ownUpperP95Ms": 9.600150000000006
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "applied": "lite",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.165,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.5219999999999967,
+                "styleMs": 115.45999999999998,
+                "scriptMs": 76.48700000000002,
+                "busyMs": 560.548,
+                "ownPerFrameMs": 0.324115
+              },
+              "traceDrawWorkUnionMs": 206.38199999999986,
+              "traceAppFunctionUnionMs": 27.84800000000001,
+              "callbackTotals": {
+                "calls": 1221,
+                "applicationMs": 32.80000019073486,
+                "wholeCallbacksMs": 36.20000010728836
+              },
+              "drawP95Ms": 19.745699999999996,
+              "ownUpperP95Ms": 0.9161999999999999
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6341.435,
+              "mainThread": {
+                "layouts": 109,
+                "styleRecalcs": 448,
+                "layoutMs": 105.79299999999999,
+                "styleMs": 237.40000000000006,
+                "scriptMs": 264.08600000000007,
+                "busyMs": 1529.6009999999999,
+                "ownPerFrameMs": 1.6237406417112303
+              },
+              "traceDrawWorkUnionMs": 718.4150000000002,
+              "traceAppFunctionUnionMs": 277.60799999999995,
+              "callbackTotals": {
+                "calls": 769,
+                "applicationMs": 47.29999977350235,
+                "wholeCallbacksMs": 50.89999967813492
+              },
+              "drawP95Ms": 24.515500000000003,
+              "ownUpperP95Ms": 9.237000000000002
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "applied": "lite",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10008.171,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.6639999999999997,
+                "styleMs": 114.68900000000001,
+                "scriptMs": 75.928,
+                "busyMs": 561.277,
+                "ownPerFrameMs": 0.322135
+              },
+              "traceDrawWorkUnionMs": 206.07,
+              "traceAppFunctionUnionMs": 26.540999999999997,
+              "callbackTotals": {
+                "calls": 1221,
+                "applicationMs": 34.70000076293945,
+                "wholeCallbacksMs": 38.60000079870224
+              },
+              "drawP95Ms": 20.00225,
+              "ownUpperP95Ms": 0.9399499999999991
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6441.074,
+              "mainThread": {
+                "layouts": 113,
+                "styleRecalcs": 459,
+                "layoutMs": 105.101,
+                "styleMs": 239.06399999999994,
+                "scriptMs": 283.40600000000006,
+                "busyMs": 1561.8439999999998,
+                "ownPerFrameMs": 1.6515026315789474
+              },
+              "traceDrawWorkUnionMs": 740.2669999999996,
+              "traceAppFunctionUnionMs": 298.1109999999999,
+              "callbackTotals": {
+                "calls": 786,
+                "applicationMs": 46.39999943971634,
+                "wholeCallbacksMs": 51.399999380111694
+              },
+              "drawP95Ms": 26.4146,
+              "ownUpperP95Ms": 9.323450000000001
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "applied": "lite",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10010.803,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 3.282000000000007,
+                "styleMs": 114.63499999999999,
+                "scriptMs": 78.40999999999998,
+                "busyMs": 564.456,
+                "ownPerFrameMs": 0.3272116666666667
+              },
+              "traceDrawWorkUnionMs": 209.12500000000009,
+              "traceAppFunctionUnionMs": 28.299000000000007,
+              "callbackTotals": {
+                "calls": 1220,
+                "applicationMs": 34.50000035762787,
+                "wholeCallbacksMs": 38.20000010728836
+              },
+              "drawP95Ms": 19.805199999999996,
+              "ownUpperP95Ms": 1.0114999999999994
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6314.895,
+              "mainThread": {
+                "layouts": 111,
+                "styleRecalcs": 449,
+                "layoutMs": 106.828,
+                "styleMs": 234.34999999999994,
+                "scriptMs": 273.95900000000006,
+                "busyMs": 1539.906,
+                "ownPerFrameMs": 1.6447513368983955
+              },
+              "traceDrawWorkUnionMs": 726.1250000000001,
+              "traceAppFunctionUnionMs": 290.593,
+              "callbackTotals": {
+                "calls": 765,
+                "applicationMs": 46.30000042915344,
+                "wholeCallbacksMs": 51.50000035762787
+              },
+              "drawP95Ms": 26.707899999999974,
+              "ownUpperP95Ms": 10.3956
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "applied": "lite",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10007.276,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.612000000000003,
+                "styleMs": 121.99200000000002,
+                "scriptMs": 79.01399999999997,
+                "busyMs": 581.8420000000001,
+                "ownPerFrameMs": 0.33936333333333335
+              },
+              "traceDrawWorkUnionMs": 217.24900000000005,
+              "traceAppFunctionUnionMs": 28.72400000000001,
+              "callbackTotals": {
+                "calls": 1220,
+                "applicationMs": 36.99999922513962,
+                "wholeCallbacksMs": 39.79999923706055
+              },
+              "drawP95Ms": 19.941149999999997,
+              "ownUpperP95Ms": 0.9612999999999997
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6404.72,
+              "mainThread": {
+                "layouts": 111,
+                "styleRecalcs": 450,
+                "layoutMs": 107.683,
+                "styleMs": 267.911,
+                "scriptMs": 297.131,
+                "busyMs": 1681.0749999999998,
+                "ownPerFrameMs": 1.798729946524064
+              },
+              "traceDrawWorkUnionMs": 790.2880000000001,
+              "traceAppFunctionUnionMs": 306.04900000000004,
+              "callbackTotals": {
+                "calls": 766,
+                "applicationMs": 59.800000846385956,
+                "wholeCallbacksMs": 65.6000006198883
+              },
+              "drawP95Ms": 27.01279999999999,
+              "ownUpperP95Ms": 9.917199999999998
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "auto",
+      "runs": [
+        {
+          "index": 1,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.112,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.5180000000000202,
+                "styleMs": 129.73,
+                "scriptMs": 82.926,
+                "busyMs": 658.045,
+                "ownPerFrameMs": 0.35862333333333335
+              },
+              "traceDrawWorkUnionMs": 230.42999999999998,
+              "traceAppFunctionUnionMs": 28.740999999999985,
+              "callbackTotals": {
+                "calls": 1233,
+                "applicationMs": 41.000000059604645,
+                "wholeCallbacksMs": 44.799999952316284
+              },
+              "drawP95Ms": 20.19155,
+              "ownUpperP95Ms": 0.917049999999999
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6366.673,
+              "mainThread": {
+                "layouts": 112,
+                "styleRecalcs": 456,
+                "layoutMs": 109.455,
+                "styleMs": 241.28900000000004,
+                "scriptMs": 286.513,
+                "busyMs": 1626.9270000000001,
+                "ownPerFrameMs": 1.6993520000000002
+              },
+              "traceDrawWorkUnionMs": 752.355,
+              "traceAppFunctionUnionMs": 303.214,
+              "callbackTotals": {
+                "calls": 778,
+                "applicationMs": 51.300000071525574,
+                "wholeCallbacksMs": 56.10000014305115
+              },
+              "drawP95Ms": 24.148999999999997,
+              "ownUpperP95Ms": 9.181199999999995
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.353,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 600,
+                "layoutMs": 2.5290000000000035,
+                "styleMs": 122.60900000000002,
+                "scriptMs": 82.889,
+                "busyMs": 636.1030000000001,
+                "ownPerFrameMs": 0.3472904841402338
+              },
+              "traceDrawWorkUnionMs": 222.3599999999998,
+              "traceAppFunctionUnionMs": 29.12,
+              "callbackTotals": {
+                "calls": 1230,
+                "applicationMs": 36.79999941587448,
+                "wholeCallbacksMs": 40.599999606609344
+              },
+              "drawP95Ms": 20.0633,
+              "ownUpperP95Ms": 0.9077000000000002
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6377.372,
+              "mainThread": {
+                "layouts": 109,
+                "styleRecalcs": 449,
+                "layoutMs": 109.85300000000001,
+                "styleMs": 239.60099999999994,
+                "scriptMs": 289.38000000000005,
+                "busyMs": 1621.2229999999997,
+                "ownPerFrameMs": 1.712691689008043
+              },
+              "traceDrawWorkUnionMs": 755.297,
+              "traceAppFunctionUnionMs": 303.085,
+              "callbackTotals": {
+                "calls": 771,
+                "applicationMs": 51.799999833106995,
+                "wholeCallbacksMs": 56.99999964237213
+              },
+              "drawP95Ms": 24.412299999999995,
+              "ownUpperP95Ms": 9.301599999999992
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10007.368,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.488999999999991,
+                "styleMs": 126.306,
+                "scriptMs": 82.61800000000002,
+                "busyMs": 645.2760000000001,
+                "ownPerFrameMs": 0.35235500000000003
+              },
+              "traceDrawWorkUnionMs": 226.1099999999997,
+              "traceAppFunctionUnionMs": 28.875999999999998,
+              "callbackTotals": {
+                "calls": 1234,
+                "applicationMs": 36.90000003576279,
+                "wholeCallbacksMs": 40.200000286102295
+              },
+              "drawP95Ms": 20.0769,
+              "ownUpperP95Ms": 0.8683499999999996
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6442.726,
+              "mainThread": {
+                "layouts": 109,
+                "styleRecalcs": 455,
+                "layoutMs": 106.77600000000001,
+                "styleMs": 240.27700000000002,
+                "scriptMs": 281.604,
+                "busyMs": 1604.1419999999998,
+                "ownPerFrameMs": 1.6631137566137568
+              },
+              "traceDrawWorkUnionMs": 760.419,
+              "traceAppFunctionUnionMs": 304.04999999999995,
+              "callbackTotals": {
+                "calls": 785,
+                "applicationMs": 51.19999986886978,
+                "wholeCallbacksMs": 56.300000071525574
+              },
+              "drawP95Ms": 24.475,
+              "ownUpperP95Ms": 9.58
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10011.026,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 3.3700000000000117,
+                "styleMs": 132.609,
+                "scriptMs": 83.66300000000004,
+                "busyMs": 640.401,
+                "ownPerFrameMs": 0.36607000000000006
+              },
+              "traceDrawWorkUnionMs": 233.52300000000002,
+              "traceAppFunctionUnionMs": 28.3,
+              "callbackTotals": {
+                "calls": 1233,
+                "applicationMs": 40.80000030994415,
+                "wholeCallbacksMs": 46.1000000834465
+              },
+              "drawP95Ms": 20.116249999999997,
+              "ownUpperP95Ms": 0.9432499999999997
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6338.293,
+              "mainThread": {
+                "layouts": 111,
+                "styleRecalcs": 451,
+                "layoutMs": 104.22799999999998,
+                "styleMs": 243.25499999999994,
+                "scriptMs": 286.448,
+                "busyMs": 1632.5759999999998,
+                "ownPerFrameMs": 1.6904826666666661
+              },
+              "traceDrawWorkUnionMs": 745.7200000000004,
+              "traceAppFunctionUnionMs": 299.12199999999996,
+              "callbackTotals": {
+                "calls": 777,
+                "applicationMs": 49.399999499320984,
+                "wholeCallbacksMs": 54.49999928474426
+              },
+              "drawP95Ms": 25.104400000000005,
+              "ownUpperP95Ms": 9.523100000000001
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "applied": "full",
+          "setDataCalls": 199,
+          "sourceGeometryRebuilds": 238,
+          "windows": [
+            {
+              "name": "idle",
+              "durationMs": 10012.956,
+              "mainThread": {
+                "layouts": 1,
+                "styleRecalcs": 601,
+                "layoutMs": 2.6110000000000024,
+                "styleMs": 122.69599999999997,
+                "scriptMs": 82.64300000000003,
+                "busyMs": 628.9090000000001,
+                "ownPerFrameMs": 0.34716193656093486
+              },
+              "traceDrawWorkUnionMs": 223.287,
+              "traceAppFunctionUnionMs": 28.739000000000004,
+              "callbackTotals": {
+                "calls": 1231,
+                "applicationMs": 38.99999910593033,
+                "wholeCallbacksMs": 43.69999945163727
+              },
+              "drawP95Ms": 20.065250000000002,
+              "ownUpperP95Ms": 0.9192499999999989
+            },
+            {
+              "name": "gestures",
+              "durationMs": 6342.827,
+              "mainThread": {
+                "layouts": 109,
+                "styleRecalcs": 449,
+                "layoutMs": 112.052,
+                "styleMs": 242.77100000000002,
+                "scriptMs": 277.7339999999999,
+                "busyMs": 1601.688,
+                "ownPerFrameMs": 1.6868186666666667
+              },
+              "traceDrawWorkUnionMs": 746.4710000000003,
+              "traceAppFunctionUnionMs": 292.4990000000001,
+              "callbackTotals": {
+                "calls": 773,
+                "applicationMs": 50.09999996423721,
+                "wholeCallbacksMs": 55.90000009536743
+              },
+              "drawP95Ms": 23.9654,
+              "ownUpperP95Ms": 9.430399999999992
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

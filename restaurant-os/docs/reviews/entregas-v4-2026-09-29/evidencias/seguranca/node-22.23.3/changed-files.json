@@ -1,0 +1,36 @@
+{
+  "files": [
+    "package.json",
+    "restaurant-os/package.json",
+    ".github/workflows/ci.yml",
+    ".github/workflows/security.yml",
+    ".github/workflows/go-promotion.yml",
+    ".github/workflows/watchdog-release-tag.yml",
+    "restaurant-os/deploy/railway/db-backup-watchdog/Dockerfile",
+    "restaurant-os/deploy/railway/db-backup/Dockerfile",
+    "restaurant-os/deploy/railway/synthetic-monitor/Dockerfile",
+    "restaurant-os/scripts/Dockerfile.browser-gate",
+    "restaurant-os/scripts/check-deploy-contract.mjs",
+    "restaurant-os/scripts/gate-local.mjs",
+    "restaurant-os/scripts/tests/go-promotion-workflow.test.mjs",
+    "restaurant-os/scripts/tests/release-candidate.test.mjs",
+    "restaurant-os/scripts/tests/release-preflight.test.mjs",
+    "restaurant-os/scripts/tests/release-rehearsal.test.mjs",
+    "restaurant-os/services/db-backup/test/deployment-contract.test.mjs",
+    "restaurant-os/services/api/src/config/homologation-deploy-preflight.spec.ts",
+    "restaurant-os/apps/desktop/README.md",
+    "restaurant-os/deploy/railway/api-homologacao/README.md",
+    "restaurant-os/docs/deploy-railway.md",
+    "restaurant-os/docs/runbooks/backup-r2.md",
+    "restaurant-os/docs/runbooks/railway-inventory.md",
+    "restaurant-os/docs/runbooks/rel-00-release-verification.md",
+    "restaurant-os/docs/runbooks/rel-01-field-01.md",
+    "restaurant-os/docs/testing-and-ci.md",
+    "restaurant-os/scripts/lib/go-promotion-git.mjs",
+    "restaurant-os/docs/runbooks/go-promotion.md"
+  ],
+  "hashes": {
+    "ci": "sha256:03a2892e1586e52770f90d455342d6cdfd7306f65a4b75adef7fdd9a09c7abb1",
+    "security": "sha256:5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d"
+  }
+}

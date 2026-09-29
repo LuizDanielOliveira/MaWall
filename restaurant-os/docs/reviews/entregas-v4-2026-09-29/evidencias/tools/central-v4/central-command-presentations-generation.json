@@ -1,0 +1,20 @@
+{
+  "preparedAt": "2026-09-29T17:28:29.980Z",
+  "base": {
+    "path": ".tmp/bench-delivery-scenarios.comandos.mjs",
+    "sha256": "eb18f41ed83e510ab0de543bd405eeff2a0e2eec5e957bfbe88d9d9c7e867f64"
+  },
+  "source": {
+    "path": ".tmp/central-command-presentations-source.mjs",
+    "sha256": "b7091379d733c4d4fad5f9c013c7025a6aac59ca3bcb0c77b57a357b379807cd"
+  },
+  "trace": {
+    "path": ".tmp/central-gesture-interaction-trace.mjs",
+    "sha256": "f2f652002882627c95272d09bffa78758c41f48dd501a9de3d767d2ef28b76f5"
+  },
+  "generated": {
+    "path": ".tmp/bench-delivery-scenarios.comandos-presentations.mjs",
+    "sha256": "c3b5236707ec54792dd52ad94c529f9d048269a80f9a5a5c9e8d1383a6f52537"
+  },
+  "method": "New canonical instrument, not modification of executed eb18. Same explicit targets/search/hit-test/request/body/effect guards on both artifacts. Three gestures per page: planner-open, dispatch-confirm, collect. New visible feedback/terminal conditions false before each gesture; native trusted down/up/click and exact f2f652 frame/track/ID payload-to-presentation joins; bounded MutationObserver+rAF with sampler cost retained. Moving cells preserve original fling and additionally send one native wheel(deltaY120) after trace startup; command pointerdown MUST have camera reason plus Leaflet zoom-animation class, map wheel identity and revalidated target. No extra down/up/click prep. Legacy EventTiming is diagnostic. All retained samples remain; presentation absent => unknown, never retry-selected. 1+5 per latency/motion cell, nearest-rank p95 only with5/5 exact visual proofs. Fake dispatch terminal is planner closed after exact POST200 plus visible canonical row, not persisted dispatch. Raw traces in unique .tmp directory with hashes in each proof. No overlapping --trace allowed. Smoke both immutable artifacts before formal; no execution performed by preparation."
+}

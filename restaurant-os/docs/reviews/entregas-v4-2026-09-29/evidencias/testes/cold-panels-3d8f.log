@@ -1,0 +1,4 @@
+[cold-panels] pt-BR inspector: localized fallback, cancel, late asset, reopen PASS
+Error: Search input not reachable
+    at Object.scenarioColdPanels [as paineis] (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/bench-central-cold-panels.mjs:2213:71)
+    at async main (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/bench-central-cold-panels.mjs:2411:22)

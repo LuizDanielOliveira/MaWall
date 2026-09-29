@@ -1,0 +1,21 @@
+[36/53] build do front: START
+[36/53] build do front: PASSED (55.8s)
+[37/53] contratos do front: START
+[37/53] contratos do front: PASSED (113.6s)
+[38/53] salao 3D fora do caminho critico do bundle: START
+[38/53] salao 3D fora do caminho critico do bundle: PASSED (0.2s)
+[39/53] motores 3D inicializam em processo isolado: START
+[39/53] motores 3D inicializam em processo isolado: PASSED (2.4s)
+[40/53] salao 3D no navegador (WebGL real, console e troca de tema): START
+[40/53] salao 3D no navegador (WebGL real, console e troca de tema): PASSED (43.4s)
+[41/53] adocao de i18n: START
+[41/53] adocao de i18n: PASSED (0.4s)
+[42/53] adocao de tokens: START
+[42/53] adocao de tokens: PASSED (0.4s)
+[43/53] contrato de design: START
+[43/53] contrato de design: PASSED (0.1s)
+[44/53] contrato de acessibilidade: START
+[44/53] contrato de acessibilidade: PASSED (0.1s)
+[45/53] seguranca do front: START
+[45/53] seguranca do front: PASSED (0.1s)
+[remaining] remaining-stages-passed; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-courier-catalog-confirmation/manifest.json. Original invocation remains failed.

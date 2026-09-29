@@ -1,0 +1,55 @@
+[50/53] orcamento do bundle do painel
+Frontend gzip budgets (binary KiB):
+PASS entry JS                 163.24 KiB / 165.00 KiB  index-BRbpFW6z.js (+25 chunks estaticos)
+PASS global CSS               64.11 KiB / 70.00 KiB  index-BtiTFdLw.css
+PASS largest lazy route       54.96 KiB / 70.00 KiB  studio-scene-FloorStudioBridge-SalonStudio-BIROjsNe.js
+PASS platform 3D route        5.45 KiB / 270.00 KiB  PlatformUniverse-DCJVOnEL.js
+PASS dashboard initial path   258.39 KiB / 300.00 KiB  index-BRbpFW6z.js (+25 chunks estaticos) + index-BtiTFdLw.css + OperationalDashboard-DM8Lrwli.js
+
+Script transferido por rota do painel (teto 400.00 KiB, brotli q9 + 300 B de cabecalho por resposta):
+PASS delivery                 399.97 KiB / 400.00 KiB  111 respostas  RoutesDeliveries-BmOGogwp.js + LeafletDeliveryMap-D30cjdCO.js
+PASS settings                 394.23 KiB / 400.00 KiB  126 respostas  SettingsCenter-PFsauHld.js
+PASS orders                   368.35 KiB / 400.00 KiB  118 respostas  OrdersCenter-7ecNqBoF.js
+PASS kitchen                  360.41 KiB / 400.00 KiB  109 respostas  KdsSection-VabjrVas.js
+PASS bar                      360.41 KiB / 400.00 KiB  109 respostas  KdsSection-VabjrVas.js
+PASS reports                  359.45 KiB / 400.00 KiB  120 respostas  ReportsCenter-B2es0xth.js
+PASS cash                     355.51 KiB / 400.00 KiB  113 respostas  CashCenter-BUBt4mUu.js
+PASS floor                    354.20 KiB / 400.00 KiB  109 respostas  FloorSection-Cw8Nf9Rr.js
+PASS ai                       352.79 KiB / 400.00 KiB  114 respostas  BrainCenter-DTIC3SYP.js
+PASS integrations             346.90 KiB / 400.00 KiB  106 respostas  IntegrationCenter-DIiHosCO.js
+PASS menu                     346.21 KiB / 400.00 KiB  115 respostas  MenuCenter-BZvpJvj3.js
+PASS billing                  342.81 KiB / 400.00 KiB  111 respostas  BillingCenter-CZJ7FPyv.js
+PASS inventory                332.15 KiB / 400.00 KiB  106 respostas  InventoryCenter-CAM_aIbB.js
+PASS help                     329.66 KiB / 400.00 KiB  88 respostas  HelpCenter-DyCkNqRq.js
+PASS sell                     315.92 KiB / 400.00 KiB  100 respostas  SellCenter-De7LF-6T.js
+PASS overview                 314.77 KiB / 400.00 KiB  96 respostas  OverviewSection-Bz1tDz0X.js
+PASS reservations             314.73 KiB / 400.00 KiB  98 respostas  ReservationsCenter-Dxxwt8XK.js
+PASS customers                312.22 KiB / 400.00 KiB  99 respostas  CustomersCenter-CamlOJ95.js
+PASS alerts                   311.34 KiB / 400.00 KiB  94 respostas  AlertsCenter-PS7RWQ_A.js
+PASS onboarding               306.01 KiB / 400.00 KiB  94 respostas  OnboardingChecklist-BI-zVrRg.js
+PASS tables                   305.04 KiB / 400.00 KiB  93 respostas  TablesSection-BbaarlDE.js
+
+Fora do fecho estatico da secao (so sob demanda):
+PASS delivery                 DispatchPresenceConfirm-*
+PASS delivery                 RouteSimulationPanel-*
+PASS delivery                 pt-BR.deliveryOnDemand-*
+PASS delivery                 RunReplanPanel-*
+PASS delivery                 RunCard-*
+PASS delivery                 pt-BR.deliveryRun-*
+PASS delivery                 run-collect-view-*
+PASS delivery                 RunInspector-*
+PASS delivery                 DeliveryIncidentPanel-*
+PASS delivery                 delivery-incident-*
+PASS delivery                 pt-BR.deliveryIncident-*
+PASS delivery                 DeliveryDestinationForm-*
+PASS delivery                 incident-api-*
+PASS delivery                 SinapseDispatchDialog-*
+PASS delivery                 pt-BR.sinapseDispatch-*
+PASS delivery                 RunReceiptView-*
+PASS delivery                 RunHistoryList-*
+PASS delivery                 CashDeliveryRuns-*
+PASS settings                 SinapseOutcomeSection-*
+PASS settings                 pt-BR.sinapseOutcome-*
+PASS cash                     RunReceiptView-*
+PASS cash                     RunHistoryList-*
+PASS cash                     CashDeliveryRuns-*

@@ -1,0 +1,91 @@
+{
+  "mode": "passive-diagnostic-not-original-gate",
+  "pid": 59372,
+  "node": "v22.23.2",
+  "timezone": "UTC",
+  "startedAt": "2026-09-29T12:44:37.032Z",
+  "complete": true,
+  "suites": [
+    {
+      "path": "src/delivery/door-payment-commands.integration.spec.ts",
+      "startedAt": "2026-09-29T12:44:37.115Z",
+      "completedAt": "2026-09-29T12:45:34.417Z",
+      "elapsedMs": 57301.7984,
+      "jestRuntimeMs": 57018,
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "pending": 0,
+      "memory": {
+        "rss": 335720448,
+        "heapTotal": 235061248,
+        "heapUsed": 195792048,
+        "external": 47637088,
+        "arrayBuffers": 15257676
+      },
+      "gc": {
+        "count": 105,
+        "durationMs": 194.9566999077797
+      },
+      "cpu": {
+        "user": 8968000,
+        "system": 4265000
+      }
+    },
+    {
+      "path": "src/delivery/courier-portal-revision.integration.spec.ts",
+      "startedAt": "2026-09-29T12:45:34.420Z",
+      "completedAt": "2026-09-29T12:45:47.009Z",
+      "elapsedMs": 12589.054899999996,
+      "jestRuntimeMs": 12575,
+      "status": "passed",
+      "passed": 13,
+      "failed": 0,
+      "pending": 0,
+      "memory": {
+        "rss": 409096192,
+        "heapTotal": 301887488,
+        "heapUsed": 272546144,
+        "external": 58018168,
+        "arrayBuffers": 18831710
+      },
+      "gc": {
+        "count": 128,
+        "durationMs": 268.1575996875763
+      },
+      "cpu": {
+        "user": 12093000,
+        "system": 5312000
+      }
+    }
+  ],
+  "updatedAt": "2026-09-29T12:45:47.018Z",
+  "memory": {
+    "rss": 409108480,
+    "heapTotal": 301887488,
+    "heapUsed": 273239464,
+    "external": 58018168,
+    "arrayBuffers": 18831710
+  },
+  "freePhysicalMemory": 2297671680,
+  "totalPhysicalMemory": 16525840384,
+  "cpu": {
+    "user": 12093000,
+    "system": 5312000
+  },
+  "gc": {
+    "count": 128,
+    "durationMs": 268.1575996875763
+  },
+  "activeStartedAt": "2026-09-29T12:45:34.420Z",
+  "summary": {
+    "totalSuites": 2,
+    "passedSuites": 2,
+    "failedSuites": 0,
+    "totalTests": 24,
+    "passedTests": 24,
+    "failedTests": 0,
+    "pendingTests": 0
+  },
+  "finishedAt": "2026-09-29T12:45:47.018Z"
+}

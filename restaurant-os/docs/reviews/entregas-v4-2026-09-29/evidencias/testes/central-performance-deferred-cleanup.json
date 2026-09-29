@@ -1,0 +1,18 @@
+{
+  "checkedAtUtc": "2026-09-29T18:10:01.7893484Z",
+  "reason": "User explicitly deferred performance and requested a resumption document; no new benchmark, patch or test will be started.",
+  "ownedProcesses": [],
+  "observedOwnedProcessCount": 0,
+  "completedExecSessions": [
+    72018,
+    73588,
+    56447,
+    72179
+  ],
+  "completedSupervisorPids": [
+    51860,
+    33680,
+    24536
+  ],
+  "action": "Read-only process census; nothing was terminated or deleted."
+}

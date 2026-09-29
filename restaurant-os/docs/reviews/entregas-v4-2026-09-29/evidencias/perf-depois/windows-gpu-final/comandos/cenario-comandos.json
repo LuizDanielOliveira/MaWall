@@ -1,0 +1,2201 @@
+{
+  "bench": "delivery-scenarios",
+  "version": 1,
+  "scenario": "comandos",
+  "startedAt": "2026-09-29T16:28:14.969Z",
+  "finishedAt": "2026-09-29T16:31:19.966Z",
+  "settings": {
+    "runs": 5,
+    "warmup": 1,
+    "seed": 7,
+    "hiddenMin": 5,
+    "soakMin": 30,
+    "soakProfile": "operacao",
+    "heapEvery": 5,
+    "heapDumpDir": null,
+    "idleMs": 10000,
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "gpu": "hardware",
+    "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-v4-3d8f30f6-dist",
+    "trace": null,
+    "commandQuality": null,
+    "route": "/app/delivery",
+    "headless": true
+  },
+  "environment": {
+    "capturedAt": "2026-09-29T16:28:12.485Z",
+    "gitSha": "3d8f30f6dbf6788fe1e0ac3aa01471fc6e207453",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384,
+    "gpu": {
+      "devices": [
+        {
+          "vendorId": 4318,
+          "deviceId": 8711,
+          "subSysId": 664342653,
+          "revision": 161,
+          "vendorString": "",
+          "deviceString": "NVIDIA GeForce RTX 3070 Ti",
+          "driverVendor": "NVIDIA",
+          "driverVersion": "32.0.16.1692"
+        },
+        {
+          "vendorId": 5140,
+          "deviceId": 140,
+          "subSysId": 0,
+          "revision": 0,
+          "vendorString": "",
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVendor": "",
+          "driverVersion": "10.0.26100.9278"
+        }
+      ],
+      "auxiliary": {
+        "amdSwitchable": false,
+        "bgra8OverlaySupport": "SCALING",
+        "canSupportThreadedTextureMailbox": false,
+        "directComposition": true,
+        "directMLFeatureLevel": "Not supported",
+        "directRenderingVersion": "",
+        "displayType": "ANGLE_D3D11",
+        "dx12FeatureLevel": "Not supported",
+        "glExtensions": "GL_AMD_performance_monitor GL_ANGLE_base_vertex_base_instance_shader_builtin GL_ANGLE_blob_cache GL_ANGLE_client_arrays GL_ANGLE_clip_cull_distance GL_ANGLE_copy_texture_3d GL_ANGLE_depth_texture GL_ANGLE_framebuffer_blit GL_ANGLE_framebuffer_multisample GL_ANGLE_get_serialized_context_string GL_ANGLE_get_tex_level_parameter GL_ANGLE_instanced_arrays GL_ANGLE_memory_size GL_ANGLE_multiview_multisample GL_ANGLE_pack_reverse_row_order GL_ANGLE_polygon_mode GL_ANGLE_program_binary_readiness_query GL_ANGLE_program_cache_control GL_ANGLE_provoking_vertex GL_ANGLE_renderability_validation GL_ANGLE_request_extension GL_ANGLE_robust_client_memory GL_ANGLE_shader_pixel_local_storage GL_ANGLE_shader_pixel_local_storage_coherent GL_ANGLE_stencil_texturing GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ANGLE_texture_multisample GL_ANGLE_texture_usage GL_ANGLE_translated_shader_source GL_APPLE_clip_distance GL_ARM_rgba8 GL_CHROMIUM_bind_generates_resource GL_CHROMIUM_bind_uniform_location GL_CHROMIUM_copy_compressed_texture GL_CHROMIUM_copy_texture GL_CHROMIUM_lose_context GL_EXT_EGL_image_external_wrap_modes GL_EXT_base_instance GL_EXT_blend_func_extended GL_EXT_blend_minmax GL_EXT_clip_control GL_EXT_clip_cull_distance GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_conservative_depth GL_EXT_debug_label GL_EXT_debug_marker GL_EXT_depth_clamp GL_EXT_discard_framebuffer GL_EXT_disjoint_timer_query GL_EXT_draw_buffers GL_EXT_draw_buffers_indexed GL_EXT_draw_elements_base_vertex GL_EXT_float_blend GL_EXT_frag_depth GL_EXT_instanced_arrays GL_EXT_map_buffer_range GL_EXT_occlusion_query_boolean GL_EXT_polygon_offset_clamp GL_EXT_read_format_bgra GL_EXT_render_snorm GL_EXT_robustness GL_EXT_sRGB GL_EXT_shader_texture_lod GL_EXT_texture_border_clamp GL_EXT_texture_compression_bptc GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_compression_s3tc_srgb GL_EXT_texture_filter_anisotropic GL_EXT_texture_format_BGRA8888 GL_EXT_texture_mirror_clamp_to_edge GL_EXT_texture_norm16 GL_EXT_texture_rg GL_EXT_texture_storage GL_EXT_texture_type_2_10_10_10_REV GL_EXT_unpack_subimage GL_KHR_debug GL_KHR_parallel_shader_compile GL_KHR_robustness GL_NV_EGL_stream_consumer_external GL_NV_fence GL_NV_framebuffer_blit GL_NV_pack_subimage GL_NV_pixel_buffer_object GL_NV_shader_noperspective_interpolation GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_EGL_image_external_essl3 GL_OES_depth24 GL_OES_depth32 GL_OES_draw_buffers_indexed GL_OES_draw_elements_base_vertex GL_OES_element_index_uint GL_OES_fbo_render_mipmap GL_OES_get_program_binary GL_OES_mapbuffer GL_OES_packed_depth_stencil GL_OES_required_internalformat GL_OES_rgb8_rgba8 GL_OES_sample_variables GL_OES_shader_multisample_interpolation GL_OES_standard_derivatives GL_OES_surfaceless_context GL_OES_texture_border_clamp GL_OES_texture_float GL_OES_texture_float_linear GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_texture_npot GL_OES_texture_stencil8 GL_OES_texture_storage_multisample_2d_array GL_OES_vertex_array_object GL_OVR_multiview GL_OVR_multiview2 ",
+        "glImplementationParts": "(gl=egl-angle,angle=d3d11)",
+        "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002207) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1692)",
+        "glResetNotificationStrategy": 33362,
+        "glVendor": "Google Inc. (NVIDIA)",
+        "glVersion": "OpenGL ES 3.0 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "glWsExtensions": "EGL_EXT_create_context_robustness EGL_ANGLE_d3d_share_handle_client_buffer EGL_ANGLE_d3d_texture_client_buffer EGL_ANGLE_surface_d3d_texture_2d_share_handle EGL_ANGLE_query_surface_pointer EGL_ANGLE_window_fixed_size EGL_ANGLE_keyed_mutex EGL_ANGLE_surface_orientation EGL_ANGLE_direct_composition EGL_NV_post_sub_buffer EGL_KHR_create_context EGL_KHR_image EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_gl_renderbuffer_image EGL_KHR_get_all_proc_addresses EGL_KHR_stream EGL_KHR_stream_consumer_gltexture EGL_NV_stream_consumer_gltexture_yuv EGL_ANGLE_stream_producer_d3d_texture EGL_ANGLE_create_context_webgl_compatibility EGL_CHROMIUM_create_context_bind_generates_resource EGL_CHROMIUM_sync_control EGL_EXT_pixel_format_float EGL_KHR_surfaceless_context EGL_ANGLE_display_texture_share_group EGL_ANGLE_display_semaphore_share_group EGL_ANGLE_create_context_client_arrays EGL_ANGLE_program_cache_control EGL_ANGLE_robust_resource_initialization EGL_ANGLE_create_context_extensions_enabled EGL_ANDROID_blob_cache EGL_ANDROID_recordable EGL_ANGLE_image_d3d11_texture EGL_ANGLE_create_context_backwards_compatible EGL_KHR_no_config_context EGL_KHR_create_context_no_error EGL_KHR_reusable_sync EGL_ANGLE_memory_usage_report ",
+        "glWsVendor": "Google Inc. (NVIDIA)",
+        "glWsVersion": "1.5 (ANGLE 2.1.28731 git hash: 1ff8799c596d)",
+        "inProcessGpu": false,
+        "initializationTime": 0.47735,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "maxMsaaSamples": "8",
+        "nv12OverlaySupport": "SCALING",
+        "optimus": false,
+        "p010OverlaySupport": "SCALING",
+        "passthroughCmdDecoder": true,
+        "pixelShaderVersion": "5.0",
+        "processCrashCount": 0,
+        "rgb10a2OverlaySupport": "SCALING",
+        "sandboxed": false,
+        "skiaBackendType": "GaneshGL",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsOverlays": true,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "vertexShaderVersion": "5.0",
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported",
+        "yuy2OverlaySupport": "SCALING"
+      },
+      "features": {
+        "2d_canvas": "enabled",
+        "direct_rendering_display_compositor": "disabled_off_ok",
+        "gpu_compositing": "enabled",
+        "multiple_raster_threads": "enabled_on",
+        "opengl": "enabled_on",
+        "rasterization": "enabled",
+        "raw_draw": "disabled_off_ok",
+        "skia_graphite": "disabled_off",
+        "trees_in_viz": "disabled_off",
+        "video_decode": "enabled",
+        "video_encode": "enabled",
+        "webgl": "enabled",
+        "webgpu": "enabled",
+        "webnn": "disabled_off"
+      },
+      "workarounds": [
+        "disable_d3d11_vp9_ksvc_decoding",
+        "enable_webgl_timer_query_extensions",
+        "exit_on_context_lost",
+        "unpack_overlapping_rows_separately_unpack_buffer",
+        "disabled_extension_GL_KHR_blend_equation_advanced",
+        "disabled_extension_GL_KHR_blend_equation_advanced_coherent"
+      ]
+    },
+    "chromium": "Chrome/154.0.8037.58",
+    "chromiumExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "distMtime": "2026-09-29T15:28:28.093Z"
+  },
+  "result": {
+    "profile": "pico",
+    "quality": "auto",
+    "snapshot": {
+      "deliveries": 250,
+      "couriers": 60,
+      "runs": 73,
+      "legacyRuns": 14,
+      "byStatus": {
+        "DELIVERED": 144,
+        "DISPATCHED": 48,
+        "PENDING": 38,
+        "ASSIGNED": 20
+      },
+      "byPhase": {
+        "AT_STORE": 33,
+        "RETURNING": 15,
+        "ON_ROUTE": 25
+      },
+      "onRoad": 192,
+      "returned": 0,
+      "unsettledDelivered": 77,
+      "freshPositions": 30,
+      "vertices": 65948,
+      "bytes": 2053917
+    },
+    "latencies": [
+      0,
+      800,
+      3000
+    ],
+    "cells": [
+      {
+        "latencyMs": 0,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.999999976158051,
+                "afterPaintMs": 32,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3131.399999976158,
+                  "duration": 32,
+                  "inputDelay": 3.800000011920929,
+                  "processing": 2.199999988079071,
+                  "interactionId": 1924,
+                  "target": null
+                }
+              },
+              "busyMs": 15.299999952316284,
+              "doneMs": 45.59999996423721,
+              "window": {
+                "durationMs": 105.19999998807907,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 105.19999998807907
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 13,
+                  "p50": 5.599999999999909,
+                  "p95": 16.60000000000009,
+                  "max": 16.600000000000364
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3159.699999988079
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 4.100000035762605,
+                "afterPaintMs": 31.600000023841858,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3057.899999976158,
+                  "duration": 32,
+                  "inputDelay": 4.400000035762787,
+                  "processing": 2.199999988079071,
+                  "interactionId": 6900,
+                  "target": null
+                }
+              },
+              "busyMs": 15.5,
+              "doneMs": 49.10000002384186,
+              "window": {
+                "durationMs": 108.69999998807907,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 108.69999998807907
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 12,
+                  "p50": 5.599999999999909,
+                  "p95": 19.175000000000267,
+                  "max": 22.200000000000273
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3086.5
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.800000047683625,
+                "afterPaintMs": 39.90000003576279,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3107.899999976158,
+                  "duration": 40,
+                  "inputDelay": 4.300000011920929,
+                  "processing": 2.399999976158142,
+                  "interactionId": 5075,
+                  "target": null
+                }
+              },
+              "busyMs": 16.200000047683716,
+              "doneMs": 56.10000002384186,
+              "window": {
+                "durationMs": 124.60000002384186,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 124.60000002384186
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 16,
+                  "p50": 5.599999999999909,
+                  "p95": 18.00000000000034,
+                  "max": 22.200000000000273
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3145.2999999523163
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.600000011921111,
+                "afterPaintMs": 42,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3039.899999976158,
+                  "duration": 40,
+                  "inputDelay": 5.699999988079071,
+                  "processing": 2.800000011920929,
+                  "interactionId": 4094,
+                  "target": null
+                }
+              },
+              "busyMs": 18.80000001192093,
+              "doneMs": 60.30000001192093,
+              "window": {
+                "durationMs": 128.5999999642372,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 128.5999999642372
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 14,
+                  "p50": 5.600000000000136,
+                  "p95": 18.624999999999815,
+                  "max": 22.199999999999818
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3077.899999976158
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.800000000000182,
+                "afterPaintMs": 30.5,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3037.399999976158,
+                  "duration": 32,
+                  "inputDelay": 4.100000023841858,
+                  "processing": 2.100000023841858,
+                  "interactionId": 6955,
+                  "target": null
+                }
+              },
+              "busyMs": 14.199999988079071,
+              "doneMs": 43.80000001192093,
+              "window": {
+                "durationMs": 101.80000001192093,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 101.80000001192093
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 13,
+                  "p50": 5.599999999999909,
+                  "p95": 13.440000000000047,
+                  "max": 16.799999999999727
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3065.199999988079
+              }
+            ],
+            "traceFile": null
+          }
+        ],
+        "warmups": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.199999976158324,
+                "afterPaintMs": 45.69999998807907,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3255.400000035763,
+                  "duration": 40,
+                  "inputDelay": 5.5,
+                  "processing": 3.399999976158142,
+                  "interactionId": 6952,
+                  "target": null
+                }
+              },
+              "busyMs": 20.69999998807907,
+              "doneMs": 60.69999998807907,
+              "window": {
+                "durationMs": 131.80000001192093,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 131.80000001192093
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 15,
+                  "p50": 5.599999999999909,
+                  "p95": 18.389999999999777,
+                  "max": 22.09999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3296
+              }
+            ],
+            "traceFile": null
+          }
+        ]
+      },
+      {
+        "latencyMs": 0,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.899999988078889,
+                "afterPaintMs": 37.19999998807907,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3252.400000035763,
+                  "duration": 32,
+                  "inputDelay": 4.399999976158142,
+                  "processing": 2.399999976158142,
+                  "interactionId": 7915,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 16.100000023841858,
+              "doneMs": 58,
+              "window": {
+                "durationMs": 384.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 384.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 47,
+                  "p50": 5.599999999999909,
+                  "p95": 22.199999999999818,
+                  "max": 22.200000000000273
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3286
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 1.700000023841767,
+                "afterPaintMs": 37.90000003576279,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 3301.399999976158,
+                  "duration": 32,
+                  "inputDelay": 5.300000011920929,
+                  "processing": 6.800000011920929,
+                  "interactionId": 5682,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 22.900000035762787,
+              "doneMs": 55.80000001192093,
+              "window": {
+                "durationMs": 419.80000001192093,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 419.80000001192093
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 39,
+                  "p50": 5.599999999999909,
+                  "p95": 27.800000000000182,
+                  "max": 38.79999999999973
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3343.600000023842
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 5.200000023841767,
+                "afterPaintMs": 43,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3363.399999976158,
+                  "duration": 40,
+                  "inputDelay": 5.399999976158142,
+                  "processing": 3.300000011920929,
+                  "interactionId": 3531,
+                  "target": null
+                }
+              },
+              "busyMs": 24.19999998807907,
+              "doneMs": 70.69999998807907,
+              "window": {
+                "durationMs": 476.69999998807907,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 476.69999998807907
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 42,
+                  "p50": 5.599999999999909,
+                  "p95": 22.30000000000016,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3405
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.899999976158142,
+                "afterPaintMs": 32.89999997615814,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3403.300000011921,
+                  "duration": 32,
+                  "inputDelay": 4.399999976158142,
+                  "processing": 2.199999988079071,
+                  "interactionId": 6466,
+                  "target": null
+                }
+              },
+              "busyMs": 19.099999964237213,
+              "doneMs": 52.89999997615814,
+              "window": {
+                "durationMs": 468.80000001192093,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 468.80000001192093
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 46,
+                  "p50": 5.599999999999909,
+                  "p95": 27.77500000000009,
+                  "max": 33.40000000000009
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3429.699999988079
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 9.700000035762969,
+                "afterPaintMs": 43.10000002384186,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 3235.599999964237,
+                  "duration": 32,
+                  "inputDelay": 11.5,
+                  "processing": 4.800000011920929,
+                  "interactionId": 2222,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 27,
+              "doneMs": 57.200000047683716,
+              "window": {
+                "durationMs": 378.30000001192093,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 378.30000001192093
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 44,
+                  "p50": 5.599999999999909,
+                  "p95": 21.37500000000028,
+                  "max": 27.799999999999727
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3283.300000011921
+              }
+            ],
+            "traceFile": null
+          }
+        ],
+        "warmups": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 23.39999998807889,
+                "afterPaintMs": 44.299999952316284,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 3280.300000011921,
+                  "duration": 48,
+                  "inputDelay": 3.799999952316284,
+                  "processing": 7.100000023841858,
+                  "interactionId": 4215,
+                  "target": null
+                }
+              },
+              "busyMs": 18.099999964237213,
+              "doneMs": 68.09999996423721,
+              "window": {
+                "durationMs": 425.19999998807907,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 425.19999998807907
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 38,
+                  "p50": 5.599999999999909,
+                  "p95": 28.70999999999971,
+                  "max": 33.40000000000009
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3324.199999988079
+              }
+            ],
+            "traceFile": null
+          }
+        ]
+      },
+      {
+        "latencyMs": 800,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.900000011920838,
+                "afterPaintMs": 32,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3031.900000035763,
+                  "duration": 32,
+                  "inputDelay": 4.199999988079071,
+                  "processing": 2.300000011920929,
+                  "interactionId": 9004,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 15.600000023841858,
+              "doneMs": 847.7000000476837,
+              "window": {
+                "durationMs": 895.3999999761581,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 895.3999999761581
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 155,
+                  "p50": 5.599999999999909,
+                  "p95": 5.700000000000273,
+                  "max": 22.09999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3867.199999988079
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.999999988079253,
+                "afterPaintMs": 31.399999976158142,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3041.699999988079,
+                  "duration": 32,
+                  "inputDelay": 4.100000023841858,
+                  "processing": 2.300000011920929,
+                  "interactionId": 162,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 15.300000011920929,
+              "doneMs": 841.8000000119209,
+              "window": {
+                "durationMs": 898.0999999642372,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 898.0999999642372
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 155,
+                  "p50": 5.599999999999909,
+                  "p95": 5.699999999999818,
+                  "max": 22.299999999999727
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3870.5
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.899999988078889,
+                "afterPaintMs": 32.30000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3030.900000035763,
+                  "duration": 32,
+                  "inputDelay": 3.599999964237213,
+                  "processing": 2.300000011920929,
+                  "interactionId": 1370,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 14.199999988079071,
+              "doneMs": 845.6000000238419,
+              "window": {
+                "durationMs": 899.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 899.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 155,
+                  "p50": 5.599999999999909,
+                  "p95": 5.600000000000364,
+                  "max": 16.700000000000273
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3860.800000011921
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.899999988078889,
+                "afterPaintMs": 32.30000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3055,
+                  "duration": 40,
+                  "inputDelay": 3.800000011920929,
+                  "processing": 2.5,
+                  "interactionId": 3846,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 14.099999964237213,
+              "doneMs": 841.6999999880791,
+              "window": {
+                "durationMs": 903.3000000119209,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 903.3000000119209
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 158,
+                  "p50": 5.599999999999909,
+                  "p95": 5.6999999999998865,
+                  "max": 16.800000000000182
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3885.5
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.70000001192102,
+                "afterPaintMs": 35.30000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3024.800000011921,
+                  "duration": 32,
+                  "inputDelay": 4.600000023841858,
+                  "processing": 2.599999964237213,
+                  "interactionId": 655,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 16.400000035762787,
+              "doneMs": 847.5,
+              "window": {
+                "durationMs": 899.1999999880791,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 899.1999999880791
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 155,
+                  "p50": 5.599999999999909,
+                  "p95": 5.699999999999955,
+                  "max": 22.199999999999818
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3856.100000023842
+              }
+            ],
+            "traceFile": null
+          }
+        ],
+        "warmups": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.999999976158051,
+                "afterPaintMs": 32.19999998807907,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3043.900000035763,
+                  "duration": 32,
+                  "inputDelay": 4.199999988079071,
+                  "processing": 2.300000011920929,
+                  "interactionId": 370,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 15.399999976158142,
+              "doneMs": 842.3000000119209,
+              "window": {
+                "durationMs": 910.6000000238419,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 910.6000000238419
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 158,
+                  "p50": 5.599999999999909,
+                  "p95": 5.699999999999818,
+                  "max": 16.700000000000273
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 3872.7000000476837
+              }
+            ],
+            "traceFile": null
+          }
+        ]
+      },
+      {
+        "latencyMs": 800,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.999999988079253,
+                "afterPaintMs": 32.69999998807907,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3264.800000011921,
+                  "duration": 32,
+                  "inputDelay": 4.399999976158142,
+                  "processing": 2.199999988079071,
+                  "interactionId": 7577,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 16.30000001192093,
+              "doneMs": 869.8999999761581,
+              "window": {
+                "durationMs": 1177,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1177
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 166,
+                  "p50": 5.599999999999909,
+                  "p95": 16.574999999999932,
+                  "max": 61.100000000000364
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 4119.600000023842
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 5.300000000000182,
+                "afterPaintMs": 41.90000003576279,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3332.600000023842,
+                  "duration": 32,
+                  "inputDelay": 4.800000011920929,
+                  "processing": 2.5,
+                  "interactionId": 545,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 24.900000035762787,
+              "doneMs": 854.1000000238419,
+              "window": {
+                "durationMs": 1204.3999999761581,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 61,
+                  "totalMs": 61
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1204.3999999761581
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 157,
+                  "p50": 5.599999999999909,
+                  "p95": 17.800000000000118,
+                  "max": 61.09999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 4163.400000035763
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 9.499999976158051,
+                "afterPaintMs": 42.80000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3288.199999988079,
+                  "duration": 40,
+                  "inputDelay": 5.200000047683716,
+                  "processing": 2.199999988079071,
+                  "interactionId": 8896,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 25.099999964237213,
+              "doneMs": 853,
+              "window": {
+                "durationMs": 1152.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1152.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 158,
+                  "p50": 5.599999999999909,
+                  "p95": 16.700000000000273,
+                  "max": 50
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 4118.800000011921
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 4.000000035762696,
+                "afterPaintMs": 31.400000035762787,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3281.399999976158,
+                  "duration": 32,
+                  "inputDelay": 4.5,
+                  "processing": 2.300000011920929,
+                  "interactionId": 9490,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 15.700000047683716,
+              "doneMs": 840.5,
+              "window": {
+                "durationMs": 1130.300000011921,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1130.300000011921
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 155,
+                  "p50": 5.599999999999909,
+                  "p95": 16.62999999999988,
+                  "max": 60.30000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 4109.399999976158
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 2.200000023841767,
+                "afterPaintMs": 46.30000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3459.2999999523163,
+                  "duration": 48,
+                  "inputDelay": 6,
+                  "processing": 2.900000035762787,
+                  "interactionId": 4721,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 23.100000023841858,
+              "doneMs": 857.1999999880791,
+              "window": {
+                "durationMs": 1282.5,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 64,
+                  "totalMs": 64
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1282.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 159,
+                  "p50": 5.599999999999909,
+                  "p95": 22.749999999999833,
+                  "max": 77.80000000000018
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 4297.799999952316
+              }
+            ],
+            "traceFile": null
+          }
+        ],
+        "warmups": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.999999976158051,
+                "afterPaintMs": 41,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3363.400000035763,
+                  "duration": 40,
+                  "inputDelay": 5.199999988079071,
+                  "processing": 3.199999988079071,
+                  "interactionId": 8189,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 21.80000001192093,
+              "doneMs": 858.8000000119209,
+              "window": {
+                "durationMs": 1241.3999999761581,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 51,
+                  "totalMs": 51
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 1241.3999999761581
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 165,
+                  "p50": 5.599999999999909,
+                  "p95": 16.699999999999818,
+                  "max": 61.09999999999991
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 4206.300000011921
+              }
+            ],
+            "traceFile": null
+          }
+        ]
+      },
+      {
+        "latencyMs": 3000,
+        "moving": false,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.900000000000091,
+                "afterPaintMs": 41.39999997615814,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3077.800000011921,
+                  "duration": 40,
+                  "inputDelay": 5,
+                  "processing": 2.699999988079071,
+                  "interactionId": 1542,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 17.599999964237213,
+              "doneMs": 3053.599999964237,
+              "window": {
+                "durationMs": 3113.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3113.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 549,
+                  "p50": 5.599999999999454,
+                  "p95": 5.600000000000364,
+                  "max": 22.299999999999727
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6116.099999964237
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 2.800000011920929,
+                "afterPaintMs": 42,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3110.400000035763,
+                  "duration": 40,
+                  "inputDelay": 6.899999976158142,
+                  "processing": 2.899999976158142,
+                  "interactionId": 7831,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 23.700000047683716,
+              "doneMs": 3057.2000000476837,
+              "window": {
+                "durationMs": 3144.2999999523163,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3144.2999999523163
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 556,
+                  "p50": 5.599999999999454,
+                  "p95": 5.625000000000227,
+                  "max": 22.300000000000182
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6149.199999988079
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.800000035762878,
+                "afterPaintMs": 35,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3025.899999976158,
+                  "duration": 32,
+                  "inputDelay": 3.899999976158142,
+                  "processing": 2.200000047683716,
+                  "interactionId": 4931,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 13.900000035762787,
+              "doneMs": 3047.900000035763,
+              "window": {
+                "durationMs": 3098.800000011921,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3098.800000011921
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 550,
+                  "p50": 5.599999999999454,
+                  "p95": 5.600000000000364,
+                  "max": 16.699999999999818
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6058.199999988079
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.800000011920929,
+                "afterPaintMs": 34.30000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3052.699999988079,
+                  "duration": 32,
+                  "inputDelay": 4.100000023841858,
+                  "processing": 2.5,
+                  "interactionId": 2657,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 14.600000023841858,
+              "doneMs": 3043.100000023842,
+              "window": {
+                "durationMs": 3117.099999964237,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3117.099999964237
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 553,
+                  "p50": 5.599999999999454,
+                  "p95": 5.600000000000364,
+                  "max": 16.800000000000182
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6084.400000035763
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.600000011921111,
+                "afterPaintMs": 30.80000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3042.099999964237,
+                  "duration": 32,
+                  "inputDelay": 3.900000035762787,
+                  "processing": 2.5,
+                  "interactionId": 5835,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 14.899999976158142,
+              "doneMs": 3041.399999976158,
+              "window": {
+                "durationMs": 3092.100000023842,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3092.100000023842
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 550,
+                  "p50": 5.599999999999454,
+                  "p95": 5.600000000000364,
+                  "max": 22.199999999999818
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6070
+              }
+            ],
+            "traceFile": null
+          }
+        ],
+        "warmups": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.799999976158233,
+                "afterPaintMs": 41.80000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3093.600000023842,
+                  "duration": 40,
+                  "inputDelay": 7.100000023841858,
+                  "processing": 2.399999976158142,
+                  "interactionId": 7862,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 19.30000001192093,
+              "doneMs": 3053.100000023842,
+              "window": {
+                "durationMs": 3109.199999988079,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3109.199999988079
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 551,
+                  "p50": 5.599999999999454,
+                  "p95": 5.600000000000364,
+                  "max": 22.300000000000182
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6132.100000023842
+              }
+            ],
+            "traceFile": null
+          }
+        ]
+      },
+      {
+        "latencyMs": 3000,
+        "moving": true,
+        "runs": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 1.299999976158233,
+                "afterPaintMs": 34.09999996423721,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3359.300000011921,
+                  "duration": 32,
+                  "inputDelay": 4.100000023841858,
+                  "processing": 2.199999988079071,
+                  "interactionId": 5986,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 18.80000001192093,
+              "doneMs": 3044.599999964237,
+              "window": {
+                "durationMs": 3411.800000011921,
+                "longtasks": {
+                  "count": 1,
+                  "maxMs": 54,
+                  "totalMs": 54
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3411.800000011921
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 553,
+                  "p50": 5.599999999999454,
+                  "p95": 5.7,
+                  "max": 55.5
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6387.5
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 9.500000035762696,
+                "afterPaintMs": 43.10000002384186,
+                "eventTiming": {
+                  "name": "pointerdown",
+                  "startTime": 3284.099999964237,
+                  "duration": 32,
+                  "inputDelay": 10.700000047683716,
+                  "processing": 5.699999988079071,
+                  "interactionId": 474,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 27,
+              "doneMs": 3053,
+              "window": {
+                "durationMs": 3357.600000023842,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3357.600000023842
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 553,
+                  "p50": 5.599999999999454,
+                  "p95": 5.700000000000728,
+                  "max": 38.600000000000364
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6332
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 3.900000011920838,
+                "afterPaintMs": 33,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3356.900000035763,
+                  "duration": 32,
+                  "inputDelay": 4.199999988079071,
+                  "processing": 2.099999964237213,
+                  "interactionId": 8617,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 18.30000001192093,
+              "doneMs": 3041.400000035763,
+              "window": {
+                "durationMs": 3450.5,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3450.5
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 559,
+                  "p50": 5.599999999999454,
+                  "p95": 5.699999999999818,
+                  "max": 61.100000000000364
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6384
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 4.199999999999818,
+                "afterPaintMs": 38.5,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3256.099999964237,
+                  "duration": 40,
+                  "inputDelay": 4.800000011920929,
+                  "processing": 2.300000011920929,
+                  "interactionId": 855,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 17.399999976158142,
+              "doneMs": 3048.099999964237,
+              "window": {
+                "durationMs": 3349.699999988079,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3349.699999988079
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 556,
+                  "p50": 5.599999999999454,
+                  "p95": 5.699999999999818,
+                  "max": 55.5
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6289.899999976158
+              }
+            ],
+            "traceFile": null
+          },
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 6.200000035762969,
+                "afterPaintMs": 36.40000003576279,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3351.099999964237,
+                  "duration": 32,
+                  "inputDelay": 4,
+                  "processing": 2.600000023841858,
+                  "interactionId": 5757,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 21,
+              "doneMs": 3044.5,
+              "window": {
+                "durationMs": 3390,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3390
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 556,
+                  "p50": 5.599999999999454,
+                  "p95": 5.700000000000728,
+                  "max": 39
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6378.599999964237
+              }
+            ],
+            "traceFile": null
+          }
+        ],
+        "warmups": [
+          {
+            "dispatch": {
+              "ok": false,
+              "reason": "nenhuma linha com Despachar"
+            },
+            "collect": {
+              "ok": true,
+              "runId": "run-00068",
+              "interaction": {
+                "nextFrameMs": 6.900000035762787,
+                "afterPaintMs": 32.80000001192093,
+                "eventTiming": {
+                  "name": "pointerup",
+                  "startTime": 3380.399999976158,
+                  "duration": 32,
+                  "inputDelay": 4.100000023841858,
+                  "processing": 2.300000011920929,
+                  "interactionId": 548,
+                  "target": "button.rd-btn.rd-btn-primary.rd-collect-cta"
+                }
+              },
+              "busyMs": 18.200000047683716,
+              "doneMs": 3044.5,
+              "window": {
+                "durationMs": 3414.600000023842,
+                "longtasks": {
+                  "count": 0,
+                  "maxMs": null,
+                  "totalMs": 0
+                },
+                "mapQuality": {
+                  "atStart": "full",
+                  "atEnd": "full",
+                  "fullMs": 3414.600000023842
+                },
+                "longtaskError": null,
+                "raf": {
+                  "frames": 557,
+                  "p50": 5.599999999999454,
+                  "p95": 5.700000000000728,
+                  "max": 66.60000000000036
+                },
+                "mainThread": null
+              }
+            },
+            "errors": [],
+            "commands": [
+              {
+                "kind": "collect",
+                "id": "run-00068",
+                "respondedAt": 6406.800000011921
+              }
+            ],
+            "traceFile": null
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+[52/53] corrected UTC and writer path suites focused (not full gate52): START
+[52/53] corrected UTC and writer path suites focused (not full gate52): PASSED (106.7s)
+[remaining] remaining-stages-passed; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-corrected-specs-utc/manifest.json. Original invocation remains failed.

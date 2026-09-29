@@ -1,0 +1,13 @@
+{
+  "generatedAt": "2026-09-29T16:43:29.532Z",
+  "originalSha256": "7d7d97ce2d0ca1953e46c5194fa29a55c61dbfc7c0e8f88360f2ac14a9b526ce",
+  "generatedSha256": "b2072d2b0f201578ef0e2ffcae1b0ed52f33973bea8ede45716a53a34518bb49",
+  "differences": [
+    "Only benchmark code: imports rebased from .tmp",
+    "No CPU sampling or invalidation stack traces",
+    "Trace starts before idle and has explicit marks for idle/gestures",
+    "Explicit full/lite/auto preference, captured in metadata",
+    "Command availability count added"
+  ],
+  "productChanged": false
+}

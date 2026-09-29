@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-09-29T18:16:28.1435490Z",
+  "head": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+  "branch": "codex/portal-v4-20260929",
+  "files": [
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "93c7a2eb7954ba1b19c3c696d84d56b3e5cec4158f7b462c3ca101c0681881eb"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "1a09c29aa6a49d65bc7e88c7843cb7a7d40f624ee138d60a888d33bd7d8c1733"
+    }
+  ],
+  "scope": "Only multer2.4.0 and undici7.29.1 overrides; no product or performance source changes"
+}

@@ -1,0 +1,20 @@
+{
+  "preparedAt": "2026-09-29T17:09:25.299Z",
+  "artifact": ".tmp/central-v4-3d8f30f6-dist",
+  "source": "b2072d2b0f201578ef0e2ffcae1b0ed52f33973bea8ede45716a53a34518bb49",
+  "cells": [
+    {
+      "mode": "baseline",
+      "path": ".tmp/bench-delivery-dock.transition-baseline.mjs",
+      "sha256": "ac40850d1e35b1ea21fb07087cea028aa13b510e6a2e58bea3579c3b7ce4e648"
+    },
+    {
+      "mode": "native-opacity",
+      "path": ".tmp/bench-delivery-dock.transition-native-opacity.mjs",
+      "sha256": "655da9842b9bc5d77cf5ab02ec85180f30e509e55a6a05a6cda8ea4f31b15934"
+    }
+  ],
+  "runs": "One discarded warm-up then one measured diagnostic per cell, baseline first. Fixed seed7 pico, full mode, identical frame probe/trace/histogram.",
+  "control": "Remove only app opacity160ms CSS transition on Leaflet tile; Leaflet native rAF opacity fade, filter180ms, zoom transform and all map contents preserved. No event propagation suppression.",
+  "limits": "Diagnostic causal pair, not five-run acceptance. Histogram listener attached in native map bubble, bounded256 keys; overhead included and exported."
+}

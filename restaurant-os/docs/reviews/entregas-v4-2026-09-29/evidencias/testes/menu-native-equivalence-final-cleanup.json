@@ -1,0 +1,11 @@
+{
+  "source": "CIM owned profile pattern, chrome/node only",
+  "runnerStatus": "FAILED",
+  "checkedAt": "2026-09-29T14:10:24.9179289Z",
+  "runnerCleanup": {
+    "status": "PASS",
+    "failures": []
+  },
+  "remaining": [],
+  "remainingCount": 0
+}

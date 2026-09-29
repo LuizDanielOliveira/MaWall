@@ -1,0 +1,13 @@
+import {spawn} from 'node:child_process';
+import {readFileSync,writeFileSync,openSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const config=JSON.parse(readFileSync(process.argv[2],'utf8'));
+if(!config.args?.every(x=>typeof x==='string')||!config.out||!config.phase)throw Error('Invalid config');
+const dir=resolve(config.out);mkdirSync(dir,{recursive:true});
+const log=openSync(`${dir}/runner.log`,'a');
+const child=spawn(process.execPath,config.args,{cwd:resolve('.'),env:process.env,windowsHide:true,stdio:['ignore',log,log]});
+const state={status:'running',phase:config.phase,startedAt:new Date().toISOString(),supervisorPid:process.pid,pid:child.pid,args:config.args,artifact:config.artifact,concurrency:config.concurrency};
+const save=()=>{state.heartbeatAt=new Date().toISOString();writeFileSync(`${dir}/supervisor.json`,JSON.stringify(state,null,2)+'\n')};
+const timer=setInterval(save,30000);save();
+child.on('error',error=>{state.error=String(error);state.status='failed';clearInterval(timer);save()});
+child.on('close',code=>{state.exitCode=code;state.status=code===0?'complete':'failed';state.endedAt=new Date().toISOString();clearInterval(timer);save();process.exitCode=code??1});

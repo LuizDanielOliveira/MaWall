@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 46564,
+  "startedAt": "2026-09-29T12:07:09.310Z",
+  "command": "node .tmp/run-gate-frontend.mjs --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-frontend-final-34-51",
+  "status": "failed",
+  "runnerPid": 18324,
+  "lastHeartbeat": "2026-09-29T12:13:40.197Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T12:13:44.739Z"
+}

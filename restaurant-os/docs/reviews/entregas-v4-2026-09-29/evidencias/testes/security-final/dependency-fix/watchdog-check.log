@@ -1,0 +1,1206 @@
+$ node --check ./src/entrypoint.mjs && pnpm run check:config && pnpm test
+$ node ./scripts/check-config.mjs
+
+ ⛅️ wrangler 4.131.1
+────────────────────
+Total Upload: 168.54 KiB / gzip: 41.41 KiB
+Your Worker has access to the following bindings:
+Binding                                                                             Resource                     
+env.SYNTHETIC_HEARTBEAT_AUTHORITY (SyntheticHeartbeatAuthority)                     Durable Object               
+env.WATCHDOG_STATE (71b844ca77a84ff59e50ea7ca49c4310)                               KV Namespace                 
+env.CF_VERSION_METADATA                                                             Worker Version Metadata      
+env.WATCHDOG_ENVIRONMENT ("production")                                             Environment Variable         
+env.API_BASE_URL ("https://intelligent-charm-production-...")                       Environment Variable         
+env.API_PATH_PREFIX ("/api")                                                        Environment Variable         
+env.ADMIN_BASE_URL ("https://restaurant-os.up.railway.app")                         Environment Variable         
+env.MENU_BASE_URL ("https://storefront-production-aa20.up...")                      Environment Variable         
+env.BACKUP_PREFIX ("mawall-production/daily/")                                      Environment Variable         
+
+--dry-run: exiting now.
+$ pnpm run test:unit && pnpm run test:runtime
+$ node ./scripts/run-unit-tests.mjs
+TAP version 13
+# Subtest: OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)
+    # Subtest: CONTRACT: buildAlert fecha o envelope do alerta (severidade, codigo, check, ambiente, sha curto, runbook) e o congela
+    ok 1 - CONTRACT: buildAlert fecha o envelope do alerta (severidade, codigo, check, ambiente, sha curto, runbook) e o congela
+      ---
+      duration_ms: 6.8921
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: um 'esperado' fora do formato e descartado, nunca impresso cru para o dono
+    ok 2 - CONTRACT: um 'esperado' fora do formato e descartado, nunca impresso cru para o dono
+      ---
+      duration_ms: 76.178
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: observacao fora do contrato e recusada com erro tipado antes de tocar KV ou o canal
+    ok 3 - CONTRACT: observacao fora do contrato e recusada com erro tipado antes de tocar KV ou o canal
+      ---
+      duration_ms: 1.801
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o sink recebe POST JSON {content} com redirect manual e timeout, e devolve o veredito tipado
+    ok 4 - CONTRACT: o sink recebe POST JSON {content} com redirect manual e timeout, e devolve o veredito tipado
+      ---
+      duration_ms: 2.0644
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: nem o texto do alerta, nem o estado em KV, nem o erro, nem o log carregam a URL do webhook ou o token
+    ok 5 - CONTRACT: nem o texto do alerta, nem o estado em KV, nem o erro, nem o log carregam a URL do webhook ou o token
+      ---
+      duration_ms: 3.8753
+      type: 'test'
+      ...
+    # Subtest: FAKE_ADAPTER: a corrente fala so com o fetcher injetado — o fake registra cada chamada e nada escapa para o fetch global
+    ok 6 - FAKE_ADAPTER: a corrente fala so com o fetcher injetado — o fake registra cada chamada e nada escapa para o fetch global
+      ---
+      duration_ms: 1.8453
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: Discord 429 nao queima a deduplicacao — o estado fica em 'failing', a falha e registrada e o proximo tick reenvia
+    ok 7 - FAULT_INJECTION: Discord 429 nao queima a deduplicacao — o estado fica em 'failing', a falha e registrada e o proximo tick reenvia
+      ---
+      duration_ms: 3.665
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: 5xx, timeout, erro de rede e resposta malformada viram vereditos tipados distintos — e nenhum promove o estado
+    ok 8 - FAULT_INJECTION: 5xx, timeout, erro de rede e resposta malformada viram vereditos tipados distintos — e nenhum promove o estado
+      ---
+      duration_ms: 16.5496
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: o prazo do config corta a entrega travada — o sinal aborta de verdade e o veredito sai RECEIVER_TIMEOUT
+    ok 9 - FAULT_INJECTION: o prazo do config corta a entrega travada — o sinal aborta de verdade e o veredito sai RECEIVER_TIMEOUT
+      ---
+      duration_ms: 33.8821
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: falha no meio da operacao (entregue, KV recusa gravar) nao perde o alerta — o estado anterior fica e o tick seguinte reenvia
+    ok 10 - FAULT_INJECTION: falha no meio da operacao (entregue, KV recusa gravar) nao perde o alerta — o estado anterior fica e o tick seguinte reenvia
+      ---
+      duration_ms: 12.9463
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: KV indisponivel nao derruba o tick — as sondas seguem, cada resultado sai carimbado e o cron avisa em vez de morrer
+    ok 11 - FAULT_INJECTION: KV indisponivel nao derruba o tick — as sondas seguem, cada resultado sai carimbado e o cron avisa em vez de morrer
+      ---
+      duration_ms: 82.4254
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: a mesma falha observada N vezes gera exatamente 1 envio, e o estado 'alerting' identico nao regrava KV
+    ok 12 - REPLAY_IDEMPOTENCY: a mesma falha observada N vezes gera exatamente 1 envio, e o estado 'alerting' identico nao regrava KV
+      ---
+      duration_ms: 7.1003
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: modo de falha que MELHORA dentro da hora regrava o estado sem reenviar — so a recuperacao abre um novo envio
+    ok 13 - REPLAY_IDEMPOTENCY: modo de falha que MELHORA dentro da hora regrava o estado sem reenviar — so a recuperacao abre um novo envio
+      ---
+      duration_ms: 2.8922
+      type: 'test'
+      ...
+    # Subtest: REL-GRACE-001: divergencia de UM tick (a reetiquetagem chegou antes da segunda observacao) nao acorda ninguem e nao deixa rastro de incidente
+    ok 14 - REL-GRACE-001: divergencia de UM tick (a reetiquetagem chegou antes da segunda observacao) nao acorda ninguem e nao deixa rastro de incidente
+      ---
+      duration_ms: 2.9544
+      type: 'test'
+      ...
+    # Subtest: REL-GRACE-001: a mistura que PERSISTE avisa na segunda observacao seguida, SEV2, com os dois SHAs e a duracao desde a primeira
+    ok 15 - REL-GRACE-001: a mistura que PERSISTE avisa na segunda observacao seguida, SEV2, com os dois SHAs e a duracao desde a primeira
+      ---
+      duration_ms: 3.2643
+      type: 'test'
+      ...
+    # Subtest: ESCALATION: check estacionado em SEV2 nao engole o SEV1 que chega depois — a gravidade que piora entrega na hora
+    ok 16 - ESCALATION: check estacionado em SEV2 nao engole o SEV1 que chega depois — a gravidade que piora entrega na hora
+      ---
+      duration_ms: 2.1157
+      type: 'test'
+      ...
+    # Subtest: ESCALATION: modo de falha diferente com a MESMA gravidade espera a janela de uma hora, e a janela conta a partir do ultimo AVISO
+    ok 17 - ESCALATION: modo de falha diferente com a MESMA gravidade espera a janela de uma hora, e a janela conta a partir do ultimo AVISO
+      ---
+      duration_ms: 1.9756
+      type: 'test'
+      ...
+    # Subtest: ESCALATION: o mesmo problema aberto por dez horas continua rendendo UM aviso so — a deduplicacao nao foi trocada por um despertador
+    ok 18 - ESCALATION: o mesmo problema aberto por dez horas continua rendendo UM aviso so — a deduplicacao nao foi trocada por um despertador
+      ---
+      duration_ms: 2.2126
+      type: 'test'
+      ...
+    # Subtest: ESCALATION: estado gravado por um build ANTERIOR (sem a gravidade avisada) ainda escala — a gravidade sai do codigo guardado
+    ok 19 - ESCALATION: estado gravado por um build ANTERIOR (sem a gravidade avisada) ainda escala — a gravidade sai do codigo guardado
+      ---
+      duration_ms: 0.9895
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: re-tick saudavel com estado identico nao regrava KV nem reenvia, e a recuperacao sai uma vez so
+    ok 20 - REPLAY_IDEMPOTENCY: re-tick saudavel com estado identico nao regrava KV nem reenvia, e a recuperacao sai uma vez so
+      ---
+      duration_ms: 2.8151
+      type: 'test'
+      ...
+    # Subtest: CONCURRENCY: dois POST /alerts simultaneos no mesmo check entregam UM alerta so — a corrida do ler-decidir-gravar nao passa
+    ok 21 - CONCURRENCY: dois POST /alerts simultaneos no mesmo check entregam UM alerta so — a corrida do ler-decidir-gravar nao passa
+      ---
+      duration_ms: 95.8724
+      type: 'test'
+      ...
+    # Subtest: CONCURRENCY: recuperacao concorrente nao apaga a promocao — o dono recebe o alerta E o 'normalizado', nesta ordem
+    ok 22 - CONCURRENCY: recuperacao concorrente nao apaga a promocao — o dono recebe o alerta E o 'normalizado', nesta ordem
+      ---
+      duration_ms: 81.3381
+      type: 'test'
+      ...
+    # Subtest: NEGATIVE_AUTH: POST /alerts sem o token do vigia e 401 — nada entra em KV e nada sai para o canal do dono
+    ok 23 - NEGATIVE_AUTH: POST /alerts sem o token do vigia e 401 — nada entra em KV e nada sai para o canal do dono
+      ---
+      duration_ms: 17.2517
+      type: 'test'
+      ...
+    1..23
+ok 1 - OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)
+  ---
+  duration_ms: 466.2897
+  type: 'suite'
+  ...
+# Subtest: missing activation is inert before bindings, secrets or network are read
+ok 2 - missing activation is inert before bindings, secrets or network are read
+  ---
+  duration_ms: 48.5213
+  type: 'test'
+  ...
+# Subtest: activation, origins, private status URL, bindings and one receiver fail closed
+ok 3 - activation, origins, private status URL, bindings and one receiver fail closed
+  ---
+  duration_ms: 8.1344
+  type: 'test'
+  ...
+# Subtest: wrangler is pinned, schema-backed, required by the root gate and contains no secrets
+ok 4 - wrangler is pinned, schema-backed, required by the root gate and contains no secrets
+  ---
+  duration_ms: 76.0919
+  type: 'test'
+  ...
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=WATCHDOG_SCHEDULED_FAILED name=Error reason=namespace de estado indisponível
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=BACKUP_PREFIX_INVALID name=WatchdogConfigError reason=BACKUP_PREFIX_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# WATCHDOG_SCHEDULED_ALERT_FAILED channel=discord code=RECEIVER_HTTP_ERROR status=503 reason=status=503
+# WATCHDOG_SCHEDULED_FAILED code=WATCHDOG_STATE_BINDING_REQUIRED name=WatchdogConfigError reason=[redigido]
+# WATCHDOG_SCHEDULED_FAILED code=MENU_STATUS_URL_INVALID name=WatchdogConfigError reason=MENU_STATUS_URL_INVALID
+# Subtest: erro de configuracao no cron vira estado, log e alerta — nunca silencio
+ok 5 - erro de configuracao no cron vira estado, log e alerta — nunca silencio
+  ---
+  duration_ms: 108.93
+  type: 'test'
+  ...
+# Subtest: uma quebra que NAO e configuracao chega sem culpar a configuracao
+ok 6 - uma quebra que NAO e configuracao chega sem culpar a configuracao
+  ---
+  duration_ms: 4.1088
+  type: 'test'
+  ...
+# Subtest: o mesmo erro de configuracao nao vira 288 mensagens por dia
+ok 7 - o mesmo erro de configuracao nao vira 288 mensagens por dia
+  ---
+  duration_ms: 2.9403
+  type: 'test'
+  ...
+# Subtest: um erro de configuracao DIFERENTE avisa na hora, sem esperar a janela
+ok 8 - um erro de configuracao DIFERENTE avisa na hora, sem esperar a janela
+  ---
+  duration_ms: 1.7596
+  type: 'test'
+  ...
+# Subtest: canal quebrado nao derruba o registro do erro de configuracao
+ok 9 - canal quebrado nao derruba o registro do erro de configuracao
+  ---
+  duration_ms: 0.6926
+  type: 'test'
+  ...
+# Subtest: receiver fora do ar nao apaga o registro nem trava o cron
+ok 10 - receiver fora do ar nao apaga o registro nem trava o cron
+  ---
+  duration_ms: 1.7395
+  type: 'test'
+  ...
+# Subtest: KV indisponivel nao impede o alerta de configuracao
+ok 11 - KV indisponivel nao impede o alerta de configuracao
+  ---
+  duration_ms: 2.8188
+  type: 'test'
+  ...
+# Subtest: o handler de Cron do Worker nunca deixa a excecao morrer no waitUntil
+ok 12 - o handler de Cron do Worker nunca deixa a excecao morrer no waitUntil
+  ---
+  duration_ms: 2.2448
+  type: 'test'
+  ...
+# Subtest: um Worker recem-criado, ainda inerte, nao alerta nada
+ok 13 - um Worker recem-criado, ainda inerte, nao alerta nada
+  ---
+  duration_ms: 0.6984
+  type: 'test'
+  ...
+# Subtest: com a configuracao correta o cron segue completando normalmente
+ok 14 - com a configuracao correta o cron segue completando normalmente
+  ---
+  duration_ms: 96.9366
+  type: 'test'
+  ...
+# Subtest: nenhuma requisicao usa um modo de redirect que o runtime de Workers recusa
+ok 15 - nenhuma requisicao usa um modo de redirect que o runtime de Workers recusa
+  ---
+  duration_ms: 213.695
+  type: 'test'
+  ...
+# Subtest: nenhum arquivo do Worker reintroduz o modo de redirect proibido
+ok 16 - nenhum arquivo do Worker reintroduz o modo de redirect proibido
+  ---
+  duration_ms: 8.4719
+  type: 'test'
+  ...
+# Subtest: o runtime recusando a requisicao nao se disfarca de erro de rede
+ok 17 - o runtime recusando a requisicao nao se disfarca de erro de rede
+  ---
+  duration_ms: 1.79
+  type: 'test'
+  ...
+# Subtest: a entrega distingue tempo esgotado, redirecionamento e recusa do receiver
+ok 18 - a entrega distingue tempo esgotado, redirecionamento e recusa do receiver
+  ---
+  duration_ms: 1.632
+  type: 'test'
+  ...
+# Subtest: o veredito de entrega gravado em KV nunca carrega a URL do webhook
+ok 19 - o veredito de entrega gravado em KV nunca carrega a URL do webhook
+  ---
+  duration_ms: 2.305
+  type: 'test'
+  ...
+# Subtest: o texto do erro e limpo antes de virar log
+ok 20 - o texto do erro e limpo antes de virar log
+  ---
+  duration_ms: 0.8265
+  type: 'test'
+  ...
+# Subtest: o canal do Telegram entrega o mesmo texto humano
+ok 21 - o canal do Telegram entrega o mesmo texto humano
+  ---
+  duration_ms: 1.5027
+  type: 'test'
+  ...
+# WATCHDOG_DELIVERY_FAILED channel=discord code=RECEIVER_REQUEST_REJECTED name=TypeError reason=fetch failed for [url]
+# Subtest: uma flag de release chamada PUBLIC_ADDRESS_MAP nao e vazamento de dados
+ok 22 - uma flag de release chamada PUBLIC_ADDRESS_MAP nao e vazamento de dados
+  ---
+  duration_ms: 148.7268
+  type: 'test'
+  ...
+# Subtest: um campo com nome de dado pessoal E valor de verdade continua gritando
+ok 23 - um campo com nome de dado pessoal E valor de verdade continua gritando
+  ---
+  duration_ms: 64.0215
+  type: 'test'
+  ...
+# Subtest: so booleano escapa do scanner — string, numero, objeto e lista nao
+ok 24 - so booleano escapa do scanner — string, numero, objeto e lista nao
+  ---
+  duration_ms: 49.5539
+  type: 'test'
+  ...
+# Subtest: um erro de ler a versao nunca chega ao dono vestido de vazamento
+ok 25 - um erro de ler a versao nunca chega ao dono vestido de vazamento
+  ---
+  duration_ms: 1.6108
+  type: 'test'
+  ...
+# Subtest: os vizinhos da mesma familia: responder diferente nao e ter saido do ar
+ok 26 - os vizinhos da mesma familia: responder diferente nao e ter saido do ar
+  ---
+  duration_ms: 1.9065
+  type: 'test'
+  ...
+# Subtest: as sondas autorizadas consultam as rotas que a API realmente serve
+ok 27 - as sondas autorizadas consultam as rotas que a API realmente serve
+  ---
+  duration_ms: 2.9455
+  type: 'test'
+  ...
+# Subtest: 404 numa rota fechada por token acusa credencial, nao endereco errado
+ok 28 - 404 numa rota fechada por token acusa credencial, nao endereco errado
+  ---
+  duration_ms: 18.8978
+  type: 'test'
+  ...
+# Subtest: a credencial perdida nao manda o dono fechar o restaurante
+ok 29 - a credencial perdida nao manda o dono fechar o restaurante
+  ---
+  duration_ms: 2.7952
+  type: 'test'
+  ...
+# Subtest: a readiness diz QUAL peca caiu, e a fila parada nao para a venda
+ok 30 - a readiness diz QUAL peca caiu, e a fila parada nao para a venda
+  ---
+  duration_ms: 11.1846
+  type: 'test'
+  ...
+# Subtest: banco fora continua mandando parar de vender — a deteccao nao amoleceu
+ok 31 - banco fora continua mandando parar de vender — a deteccao nao amoleceu
+  ---
+  duration_ms: 24.9016
+  type: 'test'
+  ...
+# Subtest: uma frota inteira presente nao vira 'peca com defeito' pela fila
+ok 32 - uma frota inteira presente nao vira 'peca com defeito' pela fila
+  ---
+  duration_ms: 20.1752
+  type: 'test'
+  ...
+# Subtest: sem corpo legivel a readiness volta ao generico, sem inventar causa
+ok 33 - sem corpo legivel a readiness volta ao generico, sem inventar causa
+  ---
+  duration_ms: 17.3698
+  type: 'test'
+  ...
+# Subtest: a gravidade nunca contradiz o texto que ela carimba
+ok 34 - a gravidade nunca contradiz o texto que ela carimba
+  ---
+  duration_ms: 6.8431
+  type: 'test'
+  ...
+# Subtest: o estado escrito pelo vigia cego nao sustenta um 'desde quando'
+ok 35 - o estado escrito pelo vigia cego nao sustenta um 'desde quando'
+  ---
+  duration_ms: 0.6933
+  type: 'test'
+  ...
+# Subtest: trocar o que a sonda mede zera o placar, mas nunca a deteccao
+ok 36 - trocar o que a sonda mede zera o placar, mas nunca a deteccao
+  ---
+  duration_ms: 1.2968
+  type: 'test'
+  ...
+# Subtest: o 'resolvido' de uma pergunta trocada nao inventa duracao
+ok 37 - o 'resolvido' de uma pergunta trocada nao inventa duracao
+  ---
+  duration_ms: 0.9869
+  type: 'test'
+  ...
+# Subtest: a impressao digital da sonda nao carrega segredo nenhum
+ok 38 - a impressao digital da sonda nao carrega segredo nenhum
+  ---
+  duration_ms: 0.7776
+  type: 'test'
+  ...
+# Subtest: nomear a peca nao antecipa, nao agrava e nao multiplica o aviso
+ok 39 - nomear a peca nao antecipa, nao agrava e nao multiplica o aviso
+  ---
+  duration_ms: 24.7819
+  type: 'test'
+  ...
+# Subtest: a fila sozinha continua amarela e sem coluna nova
+ok 40 - a fila sozinha continua amarela e sem coluna nova
+  ---
+  duration_ms: 22.3392
+  type: 'test'
+  ...
+# Subtest: frota saudavel continua muda — nenhum nome inventado
+ok 41 - frota saudavel continua muda — nenhum nome inventado
+  ---
+  duration_ms: 25.559
+  type: 'test'
+  ...
+# Subtest: registro fora do ar nao acusa a propria API de estar morta
+ok 42 - registro fora do ar nao acusa a propria API de estar morta
+  ---
+  duration_ms: 1.5886
+  type: 'test'
+  ...
+# Subtest: authority RPC results reject extra fields instead of widening the contract
+ok 43 - authority RPC results reject extra fields instead of widening the contract
+  ---
+  duration_ms: 5.4147
+  type: 'test'
+  ...
+# Subtest: authority fails closed before the durable sequence exceeds safe integers
+ok 44 - authority fails closed before the durable sequence exceeds safe integers
+  ---
+  duration_ms: 2.3327
+  type: 'test'
+  ...
+# Subtest: authority client rejects noncanonical calendar input before Durable Object lookup
+ok 45 - authority client rejects noncanonical calendar input before Durable Object lookup
+  ---
+  duration_ms: 0.8786
+  type: 'test'
+  ...
+# {"event":"WATCHDOG_HEARTBEAT_AUTHORITY_FAILED","code":"HEARTBEAT_AUTHORITY_UNAVAILABLE","errorName":"Error"}
+# {"event":"WATCHDOG_HEARTBEAT_AUTHORITY_FAILED","code":"HEARTBEAT_AUTHORITY_UNAVAILABLE","errorName":"Error"}
+# WATCHDOG_DELIVERY_FAILED channel=discord code=RECEIVER_HTTP_ERROR status=503 reason=status=503
+# {"event":"WATCHDOG_HEARTBEAT_BOOKKEEPING_FAILED","code":"HEARTBEAT_BOOKKEEPING_FAILED","detail":"RECEIVER_DELIVERY_FAILED"}
+# {"event":"WATCHDOG_HEARTBEAT_RELEASE_DRIFT","source":"synthetic-monitor","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","withinReleaseTransition":false}
+# {"event":"WATCHDOG_HEARTBEAT_RELEASE_DRIFT","source":"synthetic-monitor","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","withinReleaseTransition":true}
+# {"event":"WATCHDOG_HEARTBEAT_RELEASE_DRIFT","source":"synthetic-monitor","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","withinReleaseTransition":false}
+# WATCHDOG_DELIVERY_FAILED channel=discord code=RECEIVER_HTTP_ERROR status=503 reason=status=503
+# WATCHDOG_DELIVERY_FAILED channel=discord code=RECEIVER_NETWORK_ERROR name=Error reason=network detail must not escape
+# Subtest: heartbeat requires Bearer, exact allowlist and bounded body
+ok 46 - heartbeat requires Bearer, exact allowlist and bounded body
+  ---
+  duration_ms: 79.6551
+  type: 'test'
+  ...
+# Subtest: synthetic heartbeat rejects an impossible calendar instant before Durable Object routing
+ok 47 - synthetic heartbeat rejects an impossible calendar instant before Durable Object routing
+  ---
+  duration_ms: 5.3685
+  type: 'test'
+  ...
+# Subtest: failed synthetic heartbeat alerts immediately, stores only enum stage, deduplicates and resolves
+ok 48 - failed synthetic heartbeat alerts immediately, stores only enum stage, deduplicates and resolves
+  ---
+  duration_ms: 56.5111
+  type: 'test'
+  ...
+# Subtest: legacy Alertmanager heartbeat remains on its explicit KV contract
+ok 49 - legacy Alertmanager heartbeat remains on its explicit KV contract
+  ---
+  duration_ms: 8.2395
+  type: 'test'
+  ...
+# Subtest: synthetic heartbeat uses the serialized authority for regression and conflict guards
+ok 50 - synthetic heartbeat uses the serialized authority for regression and conflict guards
+  ---
+  duration_ms: 6.5856
+  type: 'test'
+  ...
+# Subtest: synthetic heartbeat fails closed when the serialized authority is unavailable or malformed
+ok 51 - synthetic heartbeat fails closed when the serialized authority is unavailable or malformed
+  ---
+  duration_ms: 7.3224
+  type: 'test'
+  ...
+# Subtest: accepted synthetic state survives receiver failure and the identical retry repairs delivery
+ok 52 - accepted synthetic state survives receiver failure and the identical retry repairs delivery
+  ---
+  duration_ms: 6.726
+  type: 'test'
+  ...
+# Subtest: synthetic heartbeat reports release divergence while keeping arrival deadman healthy
+ok 53 - synthetic heartbeat reports release divergence while keeping arrival deadman healthy
+  ---
+  duration_ms: 18.7468
+  type: 'test'
+  ...
+# Subtest: a versao divergente do robo continua VISIVEL no log, mesmo sem virar alerta
+ok 54 - a versao divergente do robo continua VISIVEL no log, mesmo sem virar alerta
+  ---
+  duration_ms: 4.484
+  type: 'test'
+  ...
+# Subtest: synthetic heartbeat na JANELA de publicacao com a versao anterior segue saudavel, e depois dela vira divergencia
+ok 55 - synthetic heartbeat na JANELA de publicacao com a versao anterior segue saudavel, e depois dela vira divergencia
+  ---
+  duration_ms: 6.8455
+  type: 'test'
+  ...
+# Subtest: CONTRATO: superficie do roster continua reprovando versao divergente
+ok 56 - CONTRATO: superficie do roster continua reprovando versao divergente
+  ---
+  duration_ms: 2.4117
+  type: 'test'
+  ...
+# Subtest: Alertmanager receiver discards annotations and unknown labels before forwarding
+ok 57 - Alertmanager receiver discards annotations and unknown labels before forwarding
+  ---
+  duration_ms: 9.0003
+  type: 'test'
+  ...
+# Subtest: Alertmanager maps the repository severity labels to the watchdog contract
+ok 58 - Alertmanager maps the repository severity labels to the watchdog contract
+  ---
+  duration_ms: 2.6936
+  type: 'test'
+  ...
+# Subtest: Alertmanager accepts only the versioned logical receiver allowlist
+ok 59 - Alertmanager accepts only the versioned logical receiver allowlist
+  ---
+  duration_ms: 10.3394
+  type: 'test'
+  ...
+# Subtest: the always-firing Watchdog renews the deadman without paging a human
+ok 60 - the always-firing Watchdog renews the deadman without paging a human
+  ---
+  duration_ms: 5.2027
+  type: 'test'
+  ...
+# Subtest: Alertmanager rejects sensitive label keys and records receiver delivery failure
+ok 61 - Alertmanager rejects sensitive label keys and records receiver delivery failure
+  ---
+  duration_ms: 7.233
+  type: 'test'
+  ...
+# Subtest: o alerta chega em portugues, na ordem que o dono precisa ler
+ok 62 - o alerta chega em portugues, na ordem que o dono precisa ler
+  ---
+  duration_ms: 47.7679
+  type: 'test'
+  ...
+# Subtest: o marcador de gravidade acompanha o risco
+ok 63 - o marcador de gravidade acompanha o risco
+  ---
+  duration_ms: 2.0067
+  type: 'test'
+  ...
+# Subtest: cada verificacao fala da consequencia real para o restaurante
+ok 64 - cada verificacao fala da consequencia real para o restaurante
+  ---
+  duration_ms: 3.0132
+  type: 'test'
+  ...
+# Subtest: o backup fala de perda de dado, e o vazamento fala mais alto ainda
+ok 65 - o backup fala de perda de dado, e o vazamento fala mais alto ainda
+  ---
+  duration_ms: 1.1619
+  type: 'test'
+  ...
+# Subtest: uma verificacao desconhecida ainda produz uma mensagem util
+ok 66 - uma verificacao desconhecida ainda produz uma mensagem util
+  ---
+  duration_ms: 0.4881
+  type: 'test'
+  ...
+# Subtest: a mensagem cabe no limite do Discord mesmo no pior caso
+ok 67 - a mensagem cabe no limite do Discord mesmo no pior caso
+  ---
+  duration_ms: 0.5361
+  type: 'test'
+  ...
+# Subtest: horario invalido nao apaga o alerta
+ok 68 - horario invalido nao apaga o alerta
+  ---
+  duration_ms: 0.5204
+  type: 'test'
+  ...
+# Subtest: o vigia parado avisa que o silencio a partir dali nao e boa noticia
+ok 69 - o vigia parado avisa que o silencio a partir dali nao e boa noticia
+  ---
+  duration_ms: 0.6084
+  type: 'test'
+  ...
+# Subtest: o vigia quebrado sem causa conhecida nao inventa uma configuracao errada
+ok 70 - o vigia quebrado sem causa conhecida nao inventa uma configuracao errada
+  ---
+  duration_ms: 0.9283
+  type: 'test'
+  ...
+# Subtest: divergencia de release publica os DOIS SHAs, com o mesmo corte
+ok 71 - divergencia de release publica os DOIS SHAs, com o mesmo corte
+  ---
+  duration_ms: 1.4821
+  type: 'test'
+  ...
+# Subtest: a acao da divergencia nao escolhe culpado e manda comparar
+ok 72 - a acao da divergencia nao escolhe culpado e manda comparar
+  ---
+  duration_ms: 0.7029
+  type: 'test'
+  ...
+# Subtest: o motivo entra no detalhe tecnico quando a rota soube explicar
+ok 73 - o motivo entra no detalhe tecnico quando a rota soube explicar
+  ---
+  duration_ms: 0.5534
+  type: 'test'
+  ...
+# Subtest: nenhum outro alerta ganhou coluna nova no detalhe tecnico
+ok 74 - nenhum outro alerta ganhou coluna nova no detalhe tecnico
+  ---
+  duration_ms: 0.7691
+  type: 'test'
+  ...
+# Subtest: sem SHA esperado a mensagem continua saindo inteira
+ok 75 - sem SHA esperado a mensagem continua saindo inteira
+  ---
+  duration_ms: 1.1076
+  type: 'test'
+  ...
+# Subtest: o arquivo de mensagens continua em UTF-8 — acento quebrado e defeito
+ok 76 - o arquivo de mensagens continua em UTF-8 — acento quebrado e defeito
+  ---
+  duration_ms: 2.7293
+  type: 'test'
+  ...
+# Subtest: cada peca do elenco chega ao dono pelo nome, no titulo e na frase
+ok 77 - cada peca do elenco chega ao dono pelo nome, no titulo e na frase
+  ---
+  duration_ms: 4.6557
+  type: 'test'
+  ...
+# Subtest: o texto exato de uma peca caida — o antes e o depois da tarefa 138
+ok 78 - o texto exato de uma peca caida — o antes e o depois da tarefa 138
+  ---
+  duration_ms: 0.8268
+  type: 'test'
+  ...
+# Subtest: cada estado da API tem texto proprio e honesto
+ok 79 - cada estado da API tem texto proprio e honesto
+  ---
+  duration_ms: 8.1441
+  type: 'test'
+  ...
+# Subtest: todo componente da lista fechada tem rotulo; so `unknown` e nao identificado
+ok 80 - todo componente da lista fechada tem rotulo; so `unknown` e nao identificado
+  ---
+  duration_ms: 2.5936
+  type: 'test'
+  ...
+# Subtest: varias pecas: todas listadas ate cinco, o resto resumido em 'e mais N'
+ok 81 - varias pecas: todas listadas ate cinco, o resto resumido em 'e mais N'
+  ---
+  duration_ms: 2.4445
+  type: 'test'
+  ...
+# Subtest: problema que nao e de uma maquina nao ganha nome de maquina no titulo
+ok 82 - problema que nao e de uma maquina nao ganha nome de maquina no titulo
+  ---
+  duration_ms: 1.0752
+  type: 'test'
+  ...
+# Subtest: sem lista de pecas, o alerta diz que nao sabe qual
+ok 83 - sem lista de pecas, o alerta diz que nao sabe qual
+  ---
+  duration_ms: 2.8994
+  type: 'test'
+  ...
+# Subtest: nome remoto nunca chega a mensagem, nem entregue direto ao renderizador
+ok 84 - nome remoto nunca chega a mensagem, nem entregue direto ao renderizador
+  ---
+  duration_ms: 0.5965
+  type: 'test'
+  ...
+# Subtest: a lista da readiness antiga tambem diz qual peca, ou diz que nao sabe
+ok 85 - a lista da readiness antiga tambem diz qual peca, ou diz que nao sabe
+  ---
+  duration_ms: 0.9366
+  type: 'test'
+  ...
+# Subtest: a fila sozinha continua com o texto e a linha tecnica de sempre
+ok 86 - a fila sozinha continua com o texto e a linha tecnica de sempre
+  ---
+  duration_ms: 0.5059
+  type: 'test'
+  ...
+# Subtest: a pior lista possivel ainda cabe no Discord
+ok 87 - a pior lista possivel ainda cabe no Discord
+  ---
+  duration_ms: 2.9003
+  type: 'test'
+  ...
+# Subtest: metrics requires Bearer and exports only bounded status/age series
+ok 88 - metrics requires Bearer and exports only bounded status/age series
+  ---
+  duration_ms: 157.4349
+  type: 'test'
+  ...
+# Subtest: OPS-BACKUP-001 leitor R2 read-only do watchdog
+    # Subtest: CONTRACT: o adapter expoe somente list/get/head, assina apenas GET e HEAD e recusa escrita antes da rede
+    ok 1 - CONTRACT: o adapter expoe somente list/get/head, assina apenas GET e HEAD e recusa escrita antes da rede
+      ---
+      duration_ms: 105.9607
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: toda falha do R2 vira ReadOnlyR2Error com codigo tipado, sem endpoint, bucket, credencial ou corpo no texto
+    ok 2 - CONTRACT: toda falha do R2 vira ReadOnlyR2Error com codigo tipado, sem endpoint, bucket, credencial ou corpo no texto
+      ---
+      duration_ms: 87.1358
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o manifesto publicado pelo backup e exatamente o que este leitor aceita, com releaseSha igual ao gitSha do release
+    ok 3 - CONTRACT: o manifesto publicado pelo backup e exatamente o que este leitor aceita, com releaseSha igual ao gitSha do release
+      ---
+      duration_ms: 31.093
+      type: 'test'
+      ...
+    # Subtest: FAKE_ADAPTER: a sonda de backup so fala list/get/head, no fake in-memory E atravessando o cliente R2 de producao
+    ok 4 - FAKE_ADAPTER: a sonda de backup so fala list/get/head, no fake in-memory E atravessando o cliente R2 de producao
+      ---
+      duration_ms: 54.3499
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: R2 indisponivel (rede morta ou 5xx) vira check vermelho tipado e o tick do watchdog nao derruba
+    ok 5 - FAULT_INJECTION: R2 indisponivel (rede morta ou 5xx) vira check vermelho tipado e o tick do watchdog nao derruba
+      ---
+      duration_ms: 36.6474
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: resposta malformada do R2 nao vira backup saudavel e nao apaga o estado anterior
+    ok 6 - FAULT_INJECTION: resposta malformada do R2 nao vira backup saudavel e nao apaga o estado anterior
+      ---
+      duration_ms: 54.7628
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: ticks repetidos sobre o mesmo backup dao o mesmo veredito e gravam a metrica uma unica vez
+    ok 7 - REPLAY_IDEMPOTENCY: ticks repetidos sobre o mesmo backup dao o mesmo veredito e gravam a metrica uma unica vez
+      ---
+      duration_ms: 21.3221
+      type: 'test'
+      ...
+    1..7
+ok 89 - OPS-BACKUP-001 leitor R2 read-only do watchdog
+  ---
+  duration_ms: 394.2261
+  type: 'suite'
+  ...
+# Subtest: a sonda de API respeita o prefixo global que a API real aplica
+ok 90 - a sonda de API respeita o prefixo global que a API real aplica
+  ---
+  duration_ms: 121.8758
+  type: 'test'
+  ...
+# Subtest: agenda por grade dispensa estado e saudavel identico nao regrava KV
+ok 91 - agenda por grade dispensa estado e saudavel identico nao regrava KV
+  ---
+  duration_ms: 21.2112
+  type: 'test'
+  ...
+# Subtest: sem o prefixo configurado a sonda continua consultando a raiz
+ok 92 - sem o prefixo configurado a sonda continua consultando a raiz
+  ---
+  duration_ms: 11.9578
+  type: 'test'
+  ...
+# Subtest: um prefixo fora do formato reprova a configuracao inteira
+ok 93 - um prefixo fora do formato reprova a configuracao inteira
+  ---
+  duration_ms: 4.6043
+  type: 'test'
+  ...
+# Subtest: 404 em rota de saude acusa endereco errado, nao restaurante parado
+ok 94 - 404 em rota de saude acusa endereco errado, nao restaurante parado
+  ---
+  duration_ms: 44.2942
+  type: 'test'
+  ...
+# Subtest: o jitter do Cron nao pode transformar 5 minutos em 10
+ok 95 - o jitter do Cron nao pode transformar 5 minutos em 10
+  ---
+  duration_ms: 14.3276
+  type: 'test'
+  ...
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":false}
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":false}
+# Subtest: every identity-bearing signal fails closed against the Worker candidate tag
+ok 96 - every identity-bearing signal fails closed against the Worker candidate tag
+  ---
+  duration_ms: 41.7309
+  type: 'test'
+  ...
+# Subtest: a backup carrying another release SHA is never mixed versions: the deploy contract excludes the job, and the drift goes to the log
+ok 97 - a backup carrying another release SHA is never mixed versions: the deploy contract excludes the job, and the drift goes to the log
+  ---
+  duration_ms: 20.806
+  type: 'test'
+  ...
+# Subtest: a backup on the expected release writes no drift log
+ok 98 - a backup on the expected release writes no drift log
+  ---
+  duration_ms: 15.3929
+  type: 'test'
+  ...
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":true}
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":false}
+# Subtest: during the release transition window the previous release is still accepted
+ok 99 - during the release transition window the previous release is still accepted
+  ---
+  duration_ms: 11.7626
+  type: 'test'
+  ...
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":true}
+# Subtest: a release sha that is neither expected nor previous diverges even inside the window
+ok 100 - a release sha that is neither expected nor previous diverges even inside the window
+  ---
+  duration_ms: 11.7597
+  type: 'test'
+  ...
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":false}
+# {"event":"WATCHDOG_BACKUP_RELEASE_DRIFT","check":"backup-r2","releaseSha":"0123456789abcdef0123456789abcdef01234567","expectedReleaseSha":"ffffffffffffffffffffffffffffffffffffffff","backupFinishedAt":"2026-08-12T06:00:00.000Z","withinReleaseTransition":false}
+# Subtest: first-seen is written once per release and reused on later ticks
+ok 101 - first-seen is written once per release and reused on later ticks
+  ---
+  duration_ms: 16.5344
+  type: 'test'
+  ...
+# Subtest: an identity-bearing probe cannot become green without a release SHA
+ok 102 - an identity-bearing probe cannot become green without a release SHA
+  ---
+  duration_ms: 0.7108
+  type: 'test'
+  ...
+# Subtest: backup listing must reach a terminal page and cannot repeat cursors
+ok 103 - backup listing must reach a terminal page and cannot repeat cursors
+  ---
+  duration_ms: 9.0876
+  type: 'test'
+  ...
+# Subtest: backup listing accepts multiple pages only after an explicit terminal page
+ok 104 - backup listing accepts multiple pages only after an explicit terminal page
+  ---
+  duration_ms: 5.1655
+  type: 'test'
+  ...
+# Subtest: cada peca do elenco que some chega ao dono pelo nome
+ok 105 - cada peca do elenco que some chega ao dono pelo nome
+  ---
+  duration_ms: 54.244
+  type: 'test'
+  ...
+# Subtest: cada estado que a API publica vira o texto dele
+ok 106 - cada estado que a API publica vira o texto dele
+  ---
+  duration_ms: 63.4728
+  type: 'test'
+  ...
+# Subtest: varias pecas caidas: o dono le todas, na ordem do dano
+ok 107 - varias pecas caidas: o dono le todas, na ordem do dano
+  ---
+  duration_ms: 12.7758
+  type: 'test'
+  ...
+# Subtest: nome de peca desconhecido nunca e repassado ao Discord
+ok 108 - nome de peca desconhecido nunca e repassado ao Discord
+  ---
+  duration_ms: 16.9137
+  type: 'test'
+  ...
+# Subtest: payload malformado: o vigia diz o que sabe e so isso
+ok 109 - payload malformado: o vigia diz o que sabe e so isso
+  ---
+  duration_ms: 58.1127
+  type: 'test'
+  ...
+# Subtest: registro ilegivel nao vira 'todas as pecas cairam'
+ok 110 - registro ilegivel nao vira 'todas as pecas cairam'
+  ---
+  duration_ms: 14.2886
+  type: 'test'
+  ...
+# Subtest: um 200 fora do contrato com problemas tambem diz qual peca
+ok 111 - um 200 fora do contrato com problemas tambem diz qual peca
+  ---
+  duration_ms: 11.7965
+  type: 'test'
+  ...
+# Subtest: S3 read-only adapter signs and exposes only bounded list/get/head
+ok 112 - S3 read-only adapter signs and exposes only bounded list/get/head
+  ---
+  duration_ms: 115.0145
+  type: 'test'
+  ...
+# Subtest: adapter refuses widened prefixes, unsafe keys and write-shaped methods before fetch
+ok 113 - adapter refuses widened prefixes, unsafe keys and write-shaped methods before fetch
+  ---
+  duration_ms: 2.8347
+  type: 'test'
+  ...
+# Subtest: adapter rejects redirects, authorization failures and oversized bodies without echoing them
+ok 114 - adapter rejects redirects, authorization failures and oversized bodies without echoing them
+  ---
+  duration_ms: 65.9844
+  type: 'test'
+  ...
+# Subtest: list parser is fatal for invalid UTF-8, XXE, impossible dates and duplicate keys
+ok 115 - list parser is fatal for invalid UTF-8, XXE, impossible dates and duplicate keys
+  ---
+  duration_ms: 94.9534
+  type: 'test'
+  ...
+# Subtest: temporary prefix-scoped credentials larger than 512 bytes are signed as a session
+ok 116 - temporary prefix-scoped credentials larger than 512 bytes are signed as a session
+  ---
+  duration_ms: 10.4953
+  type: 'test'
+  ...
+# Subtest: fetch and response-body stalls share one bounded deadline
+ok 117 - fetch and response-body stalls share one bounded deadline
+  ---
+  duration_ms: 75.6585
+  type: 'test'
+  ...
+# Subtest: all header and HEAD-body refusals cancel the unread response stream
+ok 118 - all header and HEAD-body refusals cancel the unread response stream
+  ---
+  duration_ms: 10.5938
+  type: 'test'
+  ...
+# Subtest: default, EU and FedRAMP R2 endpoints remain pinned to Cloudflare
+ok 119 - default, EU and FedRAMP R2 endpoints remain pinned to Cloudflare
+  ---
+  duration_ms: 13.195
+  type: 'test'
+  ...
+# Subtest: endpoint, bucket and credential validation is strict and sanitized
+ok 120 - endpoint, bucket and credential validation is strict and sanitized
+  ---
+  duration_ms: 1.4184
+  type: 'test'
+  ...
+# Subtest: REL-SHA-001 janela de publicacao no vigia externo
+    # Subtest: CONTRACT: as superficies portadoras de identidade so passam servindo o releaseSha esperado
+    ok 1 - CONTRACT: as superficies portadoras de identidade so passam servindo o releaseSha esperado
+      ---
+      duration_ms: 103.9051
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: superficie servindo outra versao fora da janela vira RELEASE_IDENTITY_DIVERGED (avisado na segunda observacao), nunca OK
+    ok 2 - CONTRACT: superficie servindo outra versao fora da janela vira RELEASE_IDENTITY_DIVERGED (avisado na segunda observacao), nunca OK
+      ---
+      duration_ms: 17.009
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: mistura DENTRO da janela de publicacao e aceita e FORA dela reprova
+    ok 3 - CONTRACT: mistura DENTRO da janela de publicacao e aceita e FORA dela reprova
+      ---
+      duration_ms: 28.9212
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: a janela tolera SO a versao anterior — uma terceira versao reprova mesmo dentro dela
+    ok 4 - CONTRACT: a janela tolera SO a versao anterior — uma terceira versao reprova mesmo dentro dela
+      ---
+      duration_ms: 14.4757
+      type: 'test'
+      ...
+    # Subtest: FAKE_ADAPTER: cliente HTTP falso registra uma leitura por superficie e o KV falso guarda uma unica chave de janela
+    ok 5 - FAKE_ADAPTER: cliente HTTP falso registra uma leitura por superficie e o KV falso guarda uma unica chave de janela
+      ---
+      duration_ms: 14.8312
+      type: 'test'
+      ...
+# WATCHDOG_PROBE_FETCH_FAILED name=TypeError detail=fetch failed
+# WATCHDOG_PROBE_FETCH_FAILED name=TypeError detail=fetch failed
+    # Subtest: FAULT_INJECTION: 503, rede caida e version.json malformado viram codigo tipado, nunca OK
+    ok 6 - FAULT_INJECTION: 503, rede caida e version.json malformado viram codigo tipado, nunca OK
+      ---
+      duration_ms: 29.2414
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: identidade ausente ou ilegivel numa rota obrigatoria nunca e tratada como versao esperada
+    ok 7 - FAULT_INJECTION: identidade ausente ou ilegivel numa rota obrigatoria nunca e tratada como versao esperada
+      ---
+      duration_ms: 1.0908
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: dois ticks identicos sob a mesma tag dao o mesmo veredito e uma unica escrita de janela
+    ok 8 - REPLAY_IDEMPOTENCY: dois ticks identicos sob a mesma tag dao o mesmo veredito e uma unica escrita de janela
+      ---
+      duration_ms: 13.981
+      type: 'test'
+      ...
+    1..8
+ok 121 - REL-SHA-001 janela de publicacao no vigia externo
+  ---
+  duration_ms: 227.9782
+  type: 'suite'
+  ...
+# Subtest: REL-SHA-002 expectativa de release por servico
+    # Subtest: REGRESSAO: sem roster, a vitrine que nao precisou subir vira SEV2 — o defeito medido em producao
+    ok 1 - REGRESSAO: sem roster, a vitrine que nao precisou subir vira SEV2 — o defeito medido em producao
+      ---
+      duration_ms: 126.4162
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: com o roster do release, quem legitimamente nao subiu fica VERDE
+    ok 2 - CONTRACT: com o roster do release, quem legitimamente nao subiu fica VERDE
+      ---
+      duration_ms: 10.6408
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o roster nao afrouxa — servico que NAO serve a propria entrada continua reprovando
+    ok 3 - CONTRACT: o roster nao afrouxa — servico que NAO serve a propria entrada continua reprovando
+      ---
+      duration_ms: 16.9692
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: entradas MUDARAM e o servico nao subiu — o atraso de 08/08 continua tocando a sirene
+    ok 4 - CONTRACT: entradas MUDARAM e o servico nao subiu — o atraso de 08/08 continua tocando a sirene
+      ---
+      duration_ms: 6.9218
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o erro compara contra a entrada DO SERVICO, nao contra a tag global
+    ok 5 - CONTRACT: o erro compara contra a entrada DO SERVICO, nao contra a tag global
+      ---
+      duration_ms: 1.0762
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: roster de um deploy ANTERIOR e ignorado — `keep_vars` nao vira afrouxamento
+    ok 6 - CONTRACT: roster de um deploy ANTERIOR e ignorado — `keep_vars` nao vira afrouxamento
+      ---
+      duration_ms: 9.949
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: roster ilegivel nunca derruba o Worker e nunca absolve ninguem
+    ok 7 - CONTRACT: roster ilegivel nunca derruba o Worker e nunca absolve ninguem
+      ---
+      duration_ms: 2.7945
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: a janela de publicacao passa a valer POR SERVICO
+    ok 8 - CONTRACT: a janela de publicacao passa a valer POR SERVICO
+      ---
+      duration_ms: 18.5095
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o roster do release corrente e gravado uma vez, para a janela do PROXIMO existir
+    ok 9 - CONTRACT: o roster do release corrente e gravado uma vez, para a janela do PROXIMO existir
+      ---
+      duration_ms: 2.4478
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: a impressao digital da sonda muda quando a expectativa DELA muda
+    ok 10 - CONTRACT: a impressao digital da sonda muda quando a expectativa DELA muda
+      ---
+      duration_ms: 1.5611
+      type: 'test'
+      ...
+    1..10
+ok 122 - REL-SHA-002 expectativa de release por servico
+  ---
+  duration_ms: 200.5518
+  type: 'suite'
+  ...
+# Subtest: REL-SHA-002 o produtor e o leitor falam a mesma lingua
+    # Subtest: CONTRACT: a linha que o CI emite e exatamente a que o Worker entende
+    ok 1 - CONTRACT: a linha que o CI emite e exatamente a que o Worker entende
+      ---
+      duration_ms: 0.5474
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: as duas listas de servicos sao a mesma lista
+    ok 2 - CONTRACT: as duas listas de servicos sao a mesma lista
+      ---
+      duration_ms: 0.1978
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: cada servico do roster tem manifesto com watchPatterns utilizaveis
+    ok 3 - CONTRACT: cada servico do roster tem manifesto com watchPatterns utilizaveis
+      ---
+      duration_ms: 2.5182
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o commit esperado e o que foi PUSHADO em main, nao o de dentro do branch
+    ok 4 - CONTRACT: o commit esperado e o que foi PUSHADO em main, nao o de dentro do branch
+      ---
+      duration_ms: 1823.6011
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: o produtor recusa o que o leitor recusaria
+    ok 5 - CONTRACT: o produtor recusa o que o leitor recusaria
+      ---
+      duration_ms: 0.5492
+      type: 'test'
+      ...
+    1..5
+ok 123 - REL-SHA-002 o produtor e o leitor falam a mesma lingua
+  ---
+  duration_ms: 1827.8665
+  type: 'suite'
+  ...
+# Subtest: cron checks API/admin/menu/site/status/R2 read-only and honors 5/15/60 minute due times
+ok 124 - cron checks API/admin/menu/site/status/R2 read-only and honors 5/15/60 minute due times
+  ---
+  duration_ms: 122.3979
+  type: 'test'
+  ...
+# Subtest: frontend release identity rejects the obsolete fingerprint shape
+ok 125 - frontend release identity rejects the obsolete fingerprint shape
+  ---
+  duration_ms: 15.1561
+  type: 'test'
+  ...
+# Subtest: cached storefront status fails closed after staleAfter
+ok 126 - cached storefront status fails closed after staleAfter
+  ---
+  duration_ms: 7.4025
+  type: 'test'
+  ...
+# Subtest: site probe requires a complete public document behind exactly one GET
+ok 127 - site probe requires a complete public document behind exactly one GET
+  ---
+  duration_ms: 41.7389
+  type: 'test'
+  ...
+# Subtest: without SITE_ORIGIN the site probe never fetches and is explicitly not configured
+ok 128 - without SITE_ORIGIN the site probe never fetches and is explicitly not configured
+  ---
+  duration_ms: 6.3957
+  type: 'test'
+  ...
+# Subtest: ordinary outage alerts on the second failure, deduplicates, then recovers
+ok 129 - ordinary outage alerts on the second failure, deduplicates, then recovers
+  ---
+  duration_ms: 24.3169
+  type: 'test'
+  ...
+# Subtest: manifest leak or missing ciphertext alerts immediately with no raw value
+ok 130 - manifest leak or missing ciphertext alerts immediately with no raw value
+  ---
+  duration_ms: 12.1107
+  type: 'test'
+  ...
+# WATCHDOG_DELIVERY_FAILED channel=discord code=RECEIVER_HTTP_ERROR status=503 reason=status=503
+# Subtest: financial evidence checksum mismatch is immediate backup corruption
+ok 131 - financial evidence checksum mismatch is immediate backup corruption
+  ---
+  duration_ms: 9.4011
+  type: 'test'
+  ...
+# Subtest: a fonte que nunca foi instalada nunca dispara alarme falso na estreia
+ok 132 - a fonte que nunca foi instalada nunca dispara alarme falso na estreia
+  ---
+  duration_ms: 2.6585
+  type: 'test'
+  ...
+# Subtest: a fonte que ja bateu ponto e depois calou continua cobrada
+ok 133 - a fonte que ja bateu ponto e depois calou continua cobrada
+  ---
+  duration_ms: 3.8344
+  type: 'test'
+  ...
+# Subtest: a fonte declarada e cobrada mesmo sem nunca ter batido ponto
+ok 134 - a fonte declarada e cobrada mesmo sem nunca ter batido ponto
+  ---
+  duration_ms: 1.7307
+  type: 'test'
+  ...
+# Subtest: receiver outage during deadman never prevents the health probes
+ok 135 - receiver outage during deadman never prevents the health probes
+  ---
+  duration_ms: 6.4074
+  type: 'test'
+  ...
+1..135
+# tests 183
+# suites 5
+# pass 183
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2826.1157
+$ vitest run --config ./vitest.config.mjs
+
+ RUN  v4.1.11 C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/external-watchdog
+
+
+ Test Files  2 passed (2)
+      Tests  4 passed (4)
+   Start at  15:23:14
+   Duration  3.61s (transform 260ms, setup 0ms, import 537ms, tests 459ms, environment 0ms)
+

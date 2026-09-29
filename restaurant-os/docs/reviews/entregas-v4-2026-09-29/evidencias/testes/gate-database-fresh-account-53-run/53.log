@@ -1,0 +1,18 @@
+[53/53] conta nova ponta a ponta (Postgres + Redis reais)
+$ pnpm --filter api --fail-if-no-match test:fresh-account:process
+$ pnpm --filter @restaurant-os/money-core build && node ./test/fresh-account-process-proof.mjs
+$ tsc -p tsconfig.json
+[fresh-account-gate] disposable database mawall_test_newacct_626a8cfe9da04c51b0b6 created.
+[fresh-account-gate] production migrations applied.
+[fresh-account-gate] demo seed materialised as the reference kit.
+[fresh-account-gate] API process is live on http://127.0.0.1:63981/api.
+[fresh-account-gate] platform super-admin holds a recent second factor.
+[fresh-account-gate] tenant 04cb0dc6-dd2c-40b5-89d5-a58300e6d6ca provisioned through the real route.
+[fresh-account-gate] starter kit matches the seeded reference.
+[fresh-account-gate] owner activated the invite and signed in.
+[fresh-account-gate] every read of the empty account is honest JSON.
+[fresh-account-gate] every principal mutation answered through HTTP.
+
+[fresh-account-gate] OK - 40 invariant(s) held over 40 HTTP call(s).
+[fresh-account-gate] tenant 04cb0dc6-dd2c-40b5-89d5-a58300e6d6ca was born complete and operable.
+[fresh-account-gate] removed 13 namespaced Redis key(s).

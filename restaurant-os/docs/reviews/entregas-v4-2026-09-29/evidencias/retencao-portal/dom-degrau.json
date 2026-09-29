@@ -1,0 +1,64 @@
+{
+  "capturedAt": "2026-09-29T11:05:22.983Z",
+  "contexts": [
+    {
+      "id": 2,
+      "isDefault": true,
+      "type": "default",
+      "extensionNamed": false,
+      "originKind": "local-fixture"
+    }
+  ],
+  "page": {
+    "connectedNodes": 462,
+    "elements": 315,
+    "crunRoots": 1,
+    "phase": "ready",
+    "hash": "#agora",
+    "frames": 0,
+    "dialogs": 0,
+    "scriptCount": 1,
+    "scripts": [
+      {
+        "type": "module",
+        "srcKind": "same-origin",
+        "sourceLength": 0
+      }
+    ],
+    "resourceEntries": 250,
+    "bench": {
+      "timings": 0,
+      "longTasks": 4,
+      "lifecycle": 1,
+      "changesActive": 1,
+      "changesPeak": 1
+    },
+    "otherElementTags": {
+      "HTML": 1,
+      "HEAD": 1,
+      "META": 11,
+      "TITLE": 1,
+      "LINK": 3,
+      "SCRIPT": 1,
+      "BODY": 1,
+      "DIV": 1
+    }
+  },
+  "animationState": {
+    "visibility": "visible",
+    "focus": true,
+    "animations": []
+  },
+  "heap": {
+    "usedSize": 1922148,
+    "totalSize": 2621440,
+    "embedderHeapUsedSize": 3790936,
+    "backingStorageSize": 379398
+  },
+  "dom": {
+    "documents": 1,
+    "nodes": 5747,
+    "jsEventListeners": 47
+  },
+  "limits": "Diagnostic inspection may allocate browser wrappers; raw content, source and URLs are not recorded."
+}

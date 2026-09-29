@@ -1,0 +1,25 @@
+{
+  "status": "complete",
+  "phase": "3935 diagnostic desktop hardware frame capture: same frozen complete frame instrument, one excluded warm-up plus one retained run; not five-run acceptance or a 60-Hz equivalence claim",
+  "startedAt": "2026-09-29T17:54:03.292Z",
+  "supervisorPid": 24536,
+  "pid": 3328,
+  "args": [
+    ".tmp/bench-delivery-dock.frames.mjs",
+    "--profiles=pico",
+    "--runs=1",
+    "--warmup=1",
+    "--seed=7",
+    "--idle-ms=10000",
+    "--quality=full",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3935f6a9-dist",
+    "--trace=.tmp/central-3935-windows-frame-diagnostic.json",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/frame-diagnostic"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3935f6a9-dist/artifact.json",
+  "concurrency": "Exclusive shared host. No other browsers, tests, builds, Docker or trace parsing. Captured overhead retained, no subtraction. Windows physical monitor previously observed at 179 Hz; report actual native DrawFrame cadence and exact GPU information.",
+  "heartbeatAt": "2026-09-29T17:55:08.861Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T17:55:08.861Z"
+}

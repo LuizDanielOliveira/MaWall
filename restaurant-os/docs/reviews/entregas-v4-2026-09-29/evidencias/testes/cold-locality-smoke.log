@@ -1,0 +1,8 @@
+[superficies] 0ms medida 1: Historico 435.1ms; Recibo 37.8ms; ready 346.1ms
+[localidade] medida 1: mapa preservado; tema, hover, selecao e dinheiro sem mutacao/rota externa
+
+relatorios:
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\cold-locality-smoke\cenario-superficies.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\cold-locality-smoke\cenario-superficies.md
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\cold-locality-smoke\cenario-localidade.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\cold-locality-smoke\cenario-localidade.md

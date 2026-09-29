@@ -1,0 +1,148 @@
+{
+  "requestedFrozenMinutes": 5,
+  "frozenElapsedMs": 300004,
+  "readsWhileFrozen": 0,
+  "before": {
+    "usedHeapBytes": 1188336,
+    "documents": 1,
+    "nodes": 540,
+    "jsEventListeners": 39,
+    "errors": 0,
+    "changesPeak": 1,
+    "changesActive": 1,
+    "changesCalls": 1,
+    "renderedRows": 0,
+    "lifecycle": [
+      {
+        "name": "pageshow",
+        "persisted": false,
+        "at": 216.69999998807907,
+        "visibility": "visible"
+      }
+    ]
+  },
+  "resumed": {
+    "usedHeapBytes": 1460252,
+    "documents": 1,
+    "nodes": 1257,
+    "jsEventListeners": 39,
+    "errors": 0,
+    "changesPeak": 1,
+    "changesActive": 1,
+    "changesCalls": 2,
+    "renderedRows": 0,
+    "lifecycle": [
+      {
+        "name": "pageshow",
+        "persisted": false,
+        "at": 216.69999998807907,
+        "visibility": "visible"
+      },
+      {
+        "name": "visibilitychange",
+        "persisted": false,
+        "at": 498.10000002384186,
+        "visibility": "hidden"
+      },
+      {
+        "name": "freeze",
+        "persisted": false,
+        "at": 500.19999998807907,
+        "visibility": "hidden"
+      },
+      {
+        "name": "resume",
+        "persisted": false,
+        "at": 300501.3000000119,
+        "visibility": "hidden"
+      },
+      {
+        "name": "visibilitychange",
+        "persisted": false,
+        "at": 300551.1999999881,
+        "visibility": "visible"
+      }
+    ]
+  },
+  "returned": {
+    "usedHeapBytes": 1872256,
+    "documents": 1,
+    "nodes": 1260,
+    "jsEventListeners": 51,
+    "errors": 0,
+    "changesPeak": 1,
+    "changesActive": 1,
+    "changesCalls": 3,
+    "renderedRows": 0,
+    "lifecycle": [
+      {
+        "name": "pageshow",
+        "persisted": false,
+        "at": 216.69999998807907,
+        "visibility": "visible"
+      },
+      {
+        "name": "visibilitychange",
+        "persisted": false,
+        "at": 498.10000002384186,
+        "visibility": "hidden"
+      },
+      {
+        "name": "freeze",
+        "persisted": false,
+        "at": 500.19999998807907,
+        "visibility": "hidden"
+      },
+      {
+        "name": "resume",
+        "persisted": false,
+        "at": 300501.3000000119,
+        "visibility": "hidden"
+      },
+      {
+        "name": "visibilitychange",
+        "persisted": false,
+        "at": 300551.1999999881,
+        "visibility": "visible"
+      },
+      {
+        "name": "pagehide",
+        "persisted": true,
+        "at": 300816.90000003576,
+        "visibility": "visible"
+      },
+      {
+        "name": "visibilitychange",
+        "persisted": false,
+        "at": 300817.8000000119,
+        "visibility": "hidden"
+      },
+      {
+        "name": "freeze",
+        "persisted": false,
+        "at": 300818.10000002384,
+        "visibility": "hidden"
+      },
+      {
+        "name": "resume",
+        "persisted": false,
+        "at": 300844.10000002384,
+        "visibility": "hidden"
+      },
+      {
+        "name": "visibilitychange",
+        "persisted": false,
+        "at": 300844.1999999881,
+        "visibility": "visible"
+      },
+      {
+        "name": "pageshow",
+        "persisted": true,
+        "at": 300847.5,
+        "visibility": "visible"
+      }
+    ]
+  },
+  "restoredFromBfcache": true,
+  "limits": "Actual Chromium CDP freeze/resume and real browser history navigation; bfcache counts only if persisted pageshow was observed. Resume focus was dispatched explicitly. No physical OS app switch, GPS replay, external Maps/Waze or Safari proof."
+}

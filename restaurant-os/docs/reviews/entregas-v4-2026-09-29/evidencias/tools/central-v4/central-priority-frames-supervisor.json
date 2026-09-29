@@ -1,0 +1,10 @@
+{
+  "args": [
+    ".tmp/run-central-batch.mjs",
+    ".tmp/central-priority-frames-jobs.json"
+  ],
+  "out": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/linux-controlado-final/supervision-priority-frames",
+  "phase": "Sequential Linux software quality control then complete frame callback/trace evidence, 1+5 per mode",
+  "concurrency": "Exclusive temporal window on shared Windows/Docker host. No other browser, build, tests or soak. Diagnostic traces follow uninstrumented quality, never overlap.",
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json"
+}

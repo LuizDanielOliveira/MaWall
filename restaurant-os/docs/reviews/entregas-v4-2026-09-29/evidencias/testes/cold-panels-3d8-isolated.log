@@ -1,0 +1,10 @@
+[cold-panels] pt-BR inspector: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] pt-BR simulation: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] pt-BR courier: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] en-US inspector: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] en-US simulation: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] en-US courier: localized fallback, cancel, late asset, reopen PASS
+
+relatorios:
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\cold-panels-3d8-isolated\cenario-paineis.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\cold-panels-3d8-isolated\cenario-paineis.md

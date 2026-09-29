@@ -1,0 +1,29 @@
+{
+  "recordedAt": "2026-09-29T18:20:04.8311223Z",
+  "overrides": {
+    "multer": "2.4.0",
+    "undici@7": "7.29.1"
+  },
+  "unchangedPatchedMajor6": "undici@6.28.1",
+  "removedUnusedTransitives": [
+    "concat-stream@2.0.0",
+    "typedarray@0.0.6"
+  ],
+  "supplyChainPolicy": "minimumReleaseAge1440 and minimumReleaseAgeStrict=true unchanged; no new exclusions",
+  "files": [
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "58c4a33b31e27fe42d34d0a550eaac0d235e78e98489c3b987f38a48503540f0"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "d5dd02119c6d624cf0f6287998e5bfd4905d6bf3716010f07c4f0200a258fbfd"
+    }
+  ],
+  "audit": "dependency-audit-after.json",
+  "consumerValidation": "PASS under Node 22.23.3: API build; 6 suites / 66 tests; runtime preflight / 25 tests; Watchdog config + 183 unit + 4 runtime tests",
+  "advisories": [
+    "https://github.com/advisories/GHSA-3wwx-pv8p-q78v",
+    "https://github.com/advisories/GHSA-3pph-fpjx-jg34"
+  ]
+}

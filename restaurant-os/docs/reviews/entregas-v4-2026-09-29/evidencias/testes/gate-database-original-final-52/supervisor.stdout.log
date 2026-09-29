@@ -1,0 +1,3 @@
+[52/53] integracao (Postgres real): START
+[52/53] integracao (Postgres real): PASSED (756.0s)
+[remaining] remaining-stages-passed; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-original-final-52/manifest.json. Original invocation remains failed.

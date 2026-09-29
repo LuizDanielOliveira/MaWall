@@ -1,0 +1,8 @@
+[cold-panels] pt-BR inspector: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] pt-BR simulation: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] pt-BR courier: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] en-US inspector: localized fallback, cancel, late asset, reopen PASS
+[cold-panels] en-US simulation: localized fallback, cancel, late asset, reopen PASS
+Error: Invalid cold state courier: {"placeholder":{"lang":"en-US","status":"Loading…","focusInside":true,"busyStatus":false,"id":""},"pending":0}
+    at Object.scenarioColdPanels [as paineis] (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/bench-central-cold-panels.mjs:2226:85)
+    at async main (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/bench-central-cold-panels.mjs:2411:22)

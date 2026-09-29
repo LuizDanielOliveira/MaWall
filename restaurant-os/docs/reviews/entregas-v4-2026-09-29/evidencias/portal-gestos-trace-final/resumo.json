@@ -1,0 +1,5841 @@
+{
+  "status": "complete-gesture-measurements",
+  "source": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resultados.json",
+  "startedAt": "2026-09-29T15:43:04.818Z",
+  "finishedAt": "2026-09-29T15:48:59.702Z",
+  "coverage": {
+    "retained": 210,
+    "presentationConfirmed": 134,
+    "valueChangePresented": 120,
+    "notAllEndpointsPresented": 76,
+    "gestureMeasurementComplete": 210,
+    "allGesturesMeasured": true,
+    "allRetainedPresented": false
+  },
+  "definition": "All endpoints presented is distinct from value-change presentation with an explicitly nonpainting keyup. Maximum endpoint includes all events. Missing values remain null.",
+  "percentile": "Nearest-rank, n=5 => p95=max; no warmup in statistics.",
+  "rows": [
+    {
+      "journey": "task",
+      "latency": 0,
+      "label": "open-agora",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 15.584,
+        "median": 16.269,
+        "p95": 31.132,
+        "max": 31.132
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 15.584,
+        "median": 16.269,
+        "p95": 31.132,
+        "max": 31.132
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.20999999999997954,
+            "median": 0.22800000000000864,
+            "p95": 0.23999999999995225,
+            "max": 0.23999999999995225
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.12599999999997635,
+            "median": 0.1400000000000432,
+            "p95": 0.14699999999999136,
+            "max": 0.14699999999999136
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 15.584,
+            "median": 16.269,
+            "p95": 31.132,
+            "max": 31.132
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.10199999999997544,
+            "median": 0.11000000000001364,
+            "p95": 0.11899999999997135,
+            "max": 0.11899999999997135
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.05500000000000682,
+            "median": 0.05800000000004957,
+            "p95": 0.07500000000004547,
+            "max": 0.07500000000004547
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.555,
+            "median": 15.334,
+            "p95": 30.143,
+            "max": 30.143
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17000000000001592,
+            "median": 0.17600000000004457,
+            "p95": 0.20400000000000773,
+            "max": 0.20400000000000773
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.22800000000000864,
+            "median": 0.23399999999998045,
+            "p95": 0.2599999999999909,
+            "max": 0.2599999999999909
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.555,
+            "median": 15.334,
+            "p95": 30.143,
+            "max": 30.143
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "label": "code-digit-1",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 3,
+        "nulls": 2,
+        "min": 14.526,
+        "median": 14.749,
+        "p95": 15.519,
+        "max": 15.519
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.526,
+        "median": 15.174,
+        "p95": 24.563,
+        "max": 24.563
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.526,
+        "median": 15.174,
+        "p95": 24.563,
+        "max": 24.563
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.16499999999999204,
+            "median": 0.16800000000000637,
+            "p95": 0.3089999999999975,
+            "max": 0.3089999999999975
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.074000000000012,
+            "median": 6.234999999999985,
+            "p95": 9.293000000000006,
+            "max": 9.293000000000006
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.526,
+            "median": 15.174,
+            "p95": 24.563,
+            "max": 24.563
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.277000000000015,
+            "median": 6.406999999999982,
+            "p95": 9.61099999999999,
+            "max": 9.61099999999999
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.9960000000000093,
+            "median": 1.1200000000000045,
+            "p95": 1.7419999999999902,
+            "max": 1.7419999999999902
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.526,
+            "median": 15.174,
+            "p95": 24.563,
+            "max": 24.563
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.4029999999999916,
+            "median": 0.7040000000000077,
+            "p95": 1.9480000000000075,
+            "max": 1.9480000000000075
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09500000000002728,
+            "median": 0.12899999999999068,
+            "p95": 0.2150000000000034,
+            "max": 0.2150000000000034
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.59,
+            "median": 6.788,
+            "p95": 7.537,
+            "max": 7.537
+          },
+          "presented": 3,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "label": "code-digit-2",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.704,
+        "median": 14.534,
+        "p95": 20.845,
+        "max": 20.845
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.704,
+        "median": 14.534,
+        "p95": 20.845,
+        "max": 20.845
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.704,
+        "median": 14.534,
+        "p95": 20.845,
+        "max": 20.845
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18099999999998317,
+            "median": 0.18999999999999773,
+            "p95": 0.2829999999999586,
+            "max": 0.2829999999999586
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.16900000000003956,
+            "median": 0.18299999999999272,
+            "p95": 0.19300000000004047,
+            "max": 0.19300000000004047
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.704,
+            "median": 14.534,
+            "p95": 20.845,
+            "max": 20.845
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.36000000000001364,
+            "median": 0.37299999999999045,
+            "p95": 0.47999999999996135,
+            "max": 0.47999999999996135
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6340000000000146,
+            "median": 0.6800000000000068,
+            "p95": 0.8249999999999886,
+            "max": 0.8249999999999886
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.704,
+            "median": 14.534,
+            "p95": 20.845,
+            "max": 20.845
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.08500000000003638,
+            "median": 0.10700000000002774,
+            "p95": 0.11299999999999955,
+            "max": 0.11299999999999955
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04299999999994952,
+            "median": 0.05299999999999727,
+            "p95": 0.060000000000002274,
+            "max": 0.060000000000002274
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.25,
+            "median": 12.748,
+            "p95": 19.311,
+            "max": 19.311
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "label": "code-digit-3",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 4.947,
+        "median": 14.607,
+        "p95": 35.208,
+        "max": 35.208
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 4.947,
+        "median": 14.607,
+        "p95": 35.208,
+        "max": 35.208
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 4.947,
+        "median": 14.607,
+        "p95": 35.208,
+        "max": 35.208
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18500000000005912,
+            "median": 0.21900000000005093,
+            "p95": 0.25699999999994816,
+            "max": 0.25699999999994816
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.16099999999994452,
+            "median": 0.18600000000003547,
+            "p95": 0.26100000000008095,
+            "max": 0.26100000000008095
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.947,
+            "median": 14.607,
+            "p95": 35.208,
+            "max": 35.208
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.35800000000006094,
+            "median": 0.3930000000000291,
+            "p95": 0.5219999999999345,
+            "max": 0.5219999999999345
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5069999999999482,
+            "median": 0.5609999999999218,
+            "p95": 0.6809999999999263,
+            "max": 0.6809999999999263
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.947,
+            "median": 14.607,
+            "p95": 35.208,
+            "max": 35.208
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09700000000009368,
+            "median": 0.10400000000004184,
+            "p95": 0.18999999999994088,
+            "max": 0.18999999999994088
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03499999999996817,
+            "median": 0.03899999999998727,
+            "p95": 0.10800000000006094,
+            "max": 0.10800000000006094
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.626,
+            "median": 13.074,
+            "p95": 33.386,
+            "max": 33.386
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "label": "code-digit-4",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.397,
+        "median": 2.689,
+        "p95": 3.602,
+        "max": 3.602
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.397,
+        "median": 2.689,
+        "p95": 3.602,
+        "max": 3.602
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18500000000005912,
+            "median": 0.24700000000007094,
+            "p95": 0.27100000000007185,
+            "max": 0.27100000000007185
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1269999999999527,
+            "median": 0.13800000000003365,
+            "p95": 0.20299999999997453,
+            "max": 0.20299999999997453
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.397,
+            "median": 2.689,
+            "p95": 3.602,
+            "max": 3.602
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.31500000000005457,
+            "median": 0.40300000000002,
+            "p95": 0.4550000000000409,
+            "max": 0.4550000000000409
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5749999999999318,
+            "median": 0.6310000000000855,
+            "p95": 0.8079999999999927,
+            "max": 0.8079999999999927
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.397,
+            "median": 2.689,
+            "p95": 3.602,
+            "max": 3.602
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.4329999999999927,
+            "median": 0.5099999999999909,
+            "p95": 0.6369999999999436,
+            "max": 0.6369999999999436
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03599999999994452,
+            "median": 0.04600000000004911,
+            "p95": 0.12800000000004275,
+            "max": 0.12800000000004275
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.504,
+            "median": 0.586,
+            "p95": 0.815,
+            "max": 0.815
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "label": "code-digit-5",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.416,
+        "median": 2.538,
+        "p95": 3.02,
+        "max": 3.02
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.416,
+        "median": 2.538,
+        "p95": 3.02,
+        "max": 3.02
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18699999999989814,
+            "median": 0.19000000000005457,
+            "p95": 0.22100000000000364,
+            "max": 0.22100000000000364
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11200000000008004,
+            "median": 0.12599999999997635,
+            "p95": 0.4339999999999691,
+            "max": 0.4339999999999691
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.416,
+            "median": 2.538,
+            "p95": 3.02,
+            "max": 3.02
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.30199999999990723,
+            "median": 0.32900000000017826,
+            "p95": 0.6580000000001291,
+            "max": 0.6580000000001291
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5640000000000782,
+            "median": 0.5960000000000036,
+            "p95": 0.7010000000000218,
+            "max": 0.7010000000000218
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.416,
+            "median": 2.538,
+            "p95": 3.02,
+            "max": 3.02
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3710000000000946,
+            "median": 0.42699999999990723,
+            "p95": 0.5600000000001728,
+            "max": 0.5600000000001728
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.035000000000081855,
+            "median": 0.03899999999998727,
+            "p95": 0.5259999999998399,
+            "max": 0.5259999999998399
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.425,
+            "median": 0.496,
+            "p95": 1.121,
+            "max": 1.121
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "label": "code-digit-6",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.369,
+        "median": 2.568,
+        "p95": 3.319,
+        "max": 3.319
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.369,
+        "median": 2.568,
+        "p95": 3.319,
+        "max": 3.319
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17699999999990723,
+            "median": 0.19000000000005457,
+            "p95": 0.22299999999995634,
+            "max": 0.22299999999995634
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11900000000014188,
+            "median": 0.13200000000006185,
+            "p95": 0.16800000000012005,
+            "max": 0.16800000000012005
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.369,
+            "median": 2.568,
+            "p95": 3.319,
+            "max": 3.319
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.29899999999997817,
+            "median": 0.32999999999992724,
+            "p95": 0.39599999999995816,
+            "max": 0.39599999999995816
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.571999999999889,
+            "median": 0.6109999999998763,
+            "p95": 0.8050000000000637,
+            "max": 0.8050000000000637
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.369,
+            "median": 2.568,
+            "p95": 3.319,
+            "max": 3.319
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.42800000000011096,
+            "median": 0.47199999999998,
+            "p95": 0.52800000000002,
+            "max": 0.52800000000002
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03600000000005821,
+            "median": 0.04099999999993997,
+            "p95": 0.08300000000008367,
+            "max": 0.08300000000008367
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.497,
+            "median": 0.538,
+            "p95": 0.651,
+            "max": 0.651
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "method",
+      "latency": 0,
+      "label": "change-method",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 19.021,
+        "median": 19.85,
+        "p95": 22.269,
+        "max": 22.269
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 19.021,
+        "median": 19.85,
+        "p95": 22.269,
+        "max": 22.269
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6430000000000007,
+            "median": 0.6779999999999973,
+            "p95": 1.1510000000000105,
+            "max": 1.1510000000000105
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14300000000000068,
+            "median": 0.1810000000000116,
+            "p95": 0.2109999999999843,
+            "max": 0.2109999999999843
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 19.021,
+            "median": 19.85,
+            "p95": 22.269,
+            "max": 22.269
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1599999999999966,
+            "median": 0.1980000000000075,
+            "p95": 0.24600000000000932,
+            "max": 0.24600000000000932
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.10600000000002296,
+            "median": 0.11699999999999022,
+            "p95": 0.1740000000000066,
+            "max": 0.1740000000000066
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 15.945,
+            "median": 18.09,
+            "p95": 20.13,
+            "max": 20.13
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2950000000000159,
+            "median": 0.33199999999999363,
+            "p95": 0.4480000000000075,
+            "max": 0.4480000000000075
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.085000000000008,
+            "median": 7.281000000000006,
+            "p95": 8.365000000000009,
+            "max": 8.365000000000009
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 15.945,
+            "median": 18.09,
+            "p95": 20.13,
+            "max": 20.13
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 0,
+      "label": "select-split",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 20.921,
+        "median": 21.248,
+        "p95": 21.572,
+        "max": 21.572
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 20.921,
+        "median": 21.248,
+        "p95": 21.572,
+        "max": 21.572
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.37999999999999545,
+            "median": 0.6680000000000064,
+            "p95": 0.8240000000000123,
+            "max": 0.8240000000000123
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.132000000000005,
+            "median": 0.14800000000002456,
+            "p95": 0.16300000000001091,
+            "max": 0.16300000000001091
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 20.921,
+            "median": 21.248,
+            "p95": 21.572,
+            "max": 21.572
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1599999999999966,
+            "median": 0.20600000000001728,
+            "p95": 0.22999999999998977,
+            "max": 0.22999999999998977
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09299999999998931,
+            "median": 0.1220000000000141,
+            "p95": 0.15000000000000568,
+            "max": 0.15000000000000568
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.872,
+            "median": 19.172,
+            "p95": 19.665,
+            "max": 19.665
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2779999999999916,
+            "median": 0.3710000000000093,
+            "p95": 0.4200000000000159,
+            "max": 0.4200000000000159
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.789999999999992,
+            "median": 7.114999999999981,
+            "p95": 8.198999999999984,
+            "max": 8.198999999999984
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.872,
+            "median": 19.172,
+            "p95": 19.665,
+            "max": 19.665
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 0,
+      "label": "split-digit-1",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 17.088,
+        "median": 17.833,
+        "p95": 19.649,
+        "max": 19.649
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.302,
+        "median": 17.013,
+        "p95": 19.649,
+        "max": 19.649
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 17.088,
+        "median": 17.833,
+        "p95": 19.649,
+        "max": 19.649
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14599999999995816,
+            "median": 0.1560000000000059,
+            "p95": 0.18200000000001637,
+            "max": 0.18200000000001637
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.2239999999999895,
+            "median": 4.348000000000013,
+            "p95": 4.562000000000012,
+            "max": 4.562000000000012
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.302,
+            "median": 17.013,
+            "p95": 19.649,
+            "max": 19.649
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.382999999999981,
+            "median": 4.5090000000000146,
+            "p95": 4.75,
+            "max": 4.75
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.605000000000018,
+            "median": 6.90300000000002,
+            "p95": 9.34899999999999,
+            "max": 9.34899999999999
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.302,
+            "median": 17.013,
+            "p95": 19.649,
+            "max": 19.649
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5160000000000196,
+            "median": 0.5779999999999745,
+            "p95": 1.4119999999999777,
+            "max": 1.4119999999999777
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.06299999999998818,
+            "median": 0.07299999999997908,
+            "p95": 0.2949999999999591,
+            "max": 0.2949999999999591
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 15.188,
+            "median": 17.323,
+            "p95": 18.643,
+            "max": 18.643
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 0,
+      "label": "split-digit-2",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 2,
+        "nulls": 3,
+        "min": 13.079,
+        "median": 13.079,
+        "p95": 18.672,
+        "max": 18.672
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.004,
+        "median": 8.053,
+        "p95": 18.672,
+        "max": 18.672
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.004,
+        "median": 8.053,
+        "p95": 18.672,
+        "max": 18.672
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17899999999997362,
+            "median": 0.23599999999999,
+            "p95": 0.28099999999994907,
+            "max": 0.28099999999994907
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13900000000001,
+            "median": 0.1490000000000009,
+            "p95": 0.17899999999997362,
+            "max": 0.17899999999997362
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.004,
+            "median": 8.053,
+            "p95": 18.672,
+            "max": 18.672
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.32399999999995543,
+            "median": 0.40199999999992997,
+            "p95": 0.45699999999999363,
+            "max": 0.45699999999999363
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.16700000000003,
+            "median": 4.48599999999999,
+            "p95": 4.810000000000059,
+            "max": 4.810000000000059
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.004,
+            "median": 8.053,
+            "p95": 18.672,
+            "max": 18.672
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.125,
+            "median": 0.4009999999999536,
+            "p95": 0.5629999999999882,
+            "max": 0.5629999999999882
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04800000000000182,
+            "median": 0.057999999999992724,
+            "p95": 0.08299999999996999,
+            "max": 0.08299999999996999
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.483,
+            "median": 0.631,
+            "p95": 13.024,
+            "max": 13.024
+          },
+          "presented": 2,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "return",
+      "latency": 0,
+      "label": "report-return",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.211,
+        "median": 19.262,
+        "p95": 32.934,
+        "max": 32.934
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.211,
+        "median": 19.262,
+        "p95": 32.934,
+        "max": 32.934
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2980000000000018,
+            "median": 0.42799999999999727,
+            "p95": 0.5180000000000007,
+            "max": 0.5180000000000007
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3529999999999802,
+            "median": 0.375,
+            "p95": 0.4170000000000016,
+            "max": 0.4170000000000016
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.211,
+            "median": 19.262,
+            "p95": 32.934,
+            "max": 32.934
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13999999999998636,
+            "median": 0.16900000000001114,
+            "p95": 0.606000000000023,
+            "max": 0.606000000000023
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.10499999999998977,
+            "median": 0.10800000000000409,
+            "p95": 0.23399999999998045,
+            "max": 0.23399999999998045
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.022,
+            "median": 17.435,
+            "p95": 31.502,
+            "max": 31.502
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.26499999999998636,
+            "median": 0.3050000000000068,
+            "p95": 0.8730000000000189,
+            "max": 0.8730000000000189
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.503999999999991,
+            "median": 4.777999999999992,
+            "p95": 5.4410000000000025,
+            "max": 5.4410000000000025
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.022,
+            "median": 17.435,
+            "p95": 31.502,
+            "max": 31.502
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "receipt",
+      "latency": 0,
+      "label": "open-run-receipt",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.591,
+        "median": 18.982,
+        "p95": 19.31,
+        "max": 19.31
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.591,
+        "median": 18.982,
+        "p95": 19.31,
+        "max": 19.31
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17900000000003047,
+            "median": 0.30000000000001137,
+            "p95": 0.3509999999999991,
+            "max": 0.3509999999999991
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1139999999999759,
+            "median": 0.18000000000000682,
+            "p95": 0.25200000000000955,
+            "max": 0.25200000000000955
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.591,
+            "median": 18.982,
+            "p95": 19.31,
+            "max": 19.31
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1139999999999759,
+            "median": 0.14299999999997226,
+            "p95": 0.18700000000001182,
+            "max": 0.18700000000001182
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.05500000000000682,
+            "median": 0.06400000000002137,
+            "p95": 0.08899999999999864,
+            "max": 0.08899999999999864
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 15.205,
+            "median": 17.66,
+            "p95": 18.054,
+            "max": 18.054
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17799999999999727,
+            "median": 0.21699999999998454,
+            "p95": 0.28600000000000136,
+            "max": 0.28600000000000136
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.1299999999999955,
+            "median": 4.557999999999993,
+            "p95": 5.358000000000004,
+            "max": 5.358000000000004
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 15.205,
+            "median": 17.66,
+            "p95": 18.054,
+            "max": 18.054
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "navigate",
+      "latency": 0,
+      "label": "open-navigate",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.361,
+        "median": 19.589,
+        "p95": 20.503,
+        "max": 20.503
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.361,
+        "median": 19.589,
+        "p95": 20.503,
+        "max": 20.503
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2580000000000098,
+            "median": 0.3100000000000023,
+            "p95": 0.3160000000000025,
+            "max": 0.3160000000000025
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2990000000000066,
+            "median": 0.37000000000000455,
+            "p95": 0.42199999999999704,
+            "max": 0.42199999999999704
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.361,
+            "median": 19.589,
+            "p95": 20.503,
+            "max": 20.503
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14399999999997704,
+            "median": 0.15800000000001546,
+            "p95": 0.18199999999998795,
+            "max": 0.18199999999998795
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.10300000000000864,
+            "median": 0.11899999999999977,
+            "p95": 0.1279999999999859,
+            "max": 0.1279999999999859
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.732,
+            "median": 17.749,
+            "p95": 18.75,
+            "max": 18.75
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.26200000000000045,
+            "median": 0.29400000000001114,
+            "p95": 0.31699999999997885,
+            "max": 0.31699999999997885
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3599999999999852,
+            "median": 0.3739999999999952,
+            "p95": 0.41200000000000614,
+            "max": 0.41200000000000614
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.732,
+            "median": 17.749,
+            "p95": 18.75,
+            "max": 18.75
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "task",
+      "latency": 800,
+      "label": "open-agora",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 34.81,
+        "median": 35.65,
+        "p95": 36.642,
+        "max": 36.642
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 34.81,
+        "median": 35.65,
+        "p95": 36.642,
+        "max": 36.642
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17699999999990723,
+            "median": 0.19200000000000728,
+            "p95": 0.19499999999993634,
+            "max": 0.19499999999993634
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11200000000008004,
+            "median": 0.1169999999999618,
+            "p95": 0.1269999999999527,
+            "max": 0.1269999999999527
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 34.81,
+            "median": 35.65,
+            "p95": 36.642,
+            "max": 36.642
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09300000000007458,
+            "median": 0.10300000000006548,
+            "p95": 0.11300000000005639,
+            "max": 0.11300000000005639
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04299999999989268,
+            "median": 0.04399999999986903,
+            "p95": 0.055000000000063665,
+            "max": 0.055000000000063665
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 33.96,
+            "median": 34.829,
+            "p95": 35.804,
+            "max": 35.804
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1449999999999818,
+            "median": 0.15399999999999636,
+            "p95": 0.17399999999997817,
+            "max": 0.17399999999997817
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.23299999999994725,
+            "median": 0.23700000000008004,
+            "p95": 0.24299999999993815,
+            "max": 0.24299999999993815
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 33.96,
+            "median": 34.829,
+            "p95": 35.804,
+            "max": 35.804
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "label": "code-digit-1",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.618,
+        "median": 15.975,
+        "p95": 16.666,
+        "max": 16.666
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.618,
+        "median": 15.975,
+        "p95": 16.666,
+        "max": 16.666
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.618,
+        "median": 15.975,
+        "p95": 16.666,
+        "max": 16.666
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14800000000002456,
+            "median": 0.16299999999989723,
+            "p95": 0.3410000000000082,
+            "max": 0.3410000000000082
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.0049999999999955,
+            "median": 6.039000000000101,
+            "p95": 6.282000000000039,
+            "max": 6.282000000000039
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.618,
+            "median": 15.975,
+            "p95": 16.666,
+            "max": 16.666
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.171999999999912,
+            "median": 6.2450000000000045,
+            "p95": 6.5750000000000455,
+            "max": 6.5750000000000455
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.9669999999999845,
+            "median": 1.0059999999999718,
+            "p95": 1.0149999999999864,
+            "max": 1.0149999999999864
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.618,
+            "median": 15.975,
+            "p95": 16.666,
+            "max": 16.666
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.7200000000000273,
+            "median": 0.7250000000000227,
+            "p95": 0.7540000000000191,
+            "max": 0.7540000000000191
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.08999999999991815,
+            "median": 0.09199999999998454,
+            "p95": 0.09500000000002728,
+            "max": 0.09500000000002728
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.926,
+            "median": 8.178,
+            "p95": 8.751,
+            "max": 8.751
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "label": "code-digit-2",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 3.285,
+        "median": 3.506,
+        "p95": 3.683,
+        "max": 3.683
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 3.285,
+        "median": 3.506,
+        "p95": 3.683,
+        "max": 3.683
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.22800000000006548,
+            "median": 0.2480000000000473,
+            "p95": 0.4049999999999727,
+            "max": 0.4049999999999727
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1369999999999436,
+            "median": 0.14200000000005275,
+            "p95": 0.14899999999988722,
+            "max": 0.14899999999988722
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.285,
+            "median": 3.506,
+            "p95": 3.683,
+            "max": 3.683
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.375,
+            "median": 0.40000000000009095,
+            "p95": 0.5450000000000728,
+            "max": 0.5450000000000728
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.63799999999992,
+            "median": 0.6679999999998927,
+            "p95": 0.7050000000001546,
+            "max": 0.7050000000001546
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.285,
+            "median": 3.506,
+            "p95": 3.683,
+            "max": 3.683
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.44000000000005457,
+            "median": 0.47100000000000364,
+            "p95": 0.5440000000000964,
+            "max": 0.5440000000000964
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04099999999993997,
+            "median": 0.04800000000000182,
+            "p95": 0.05700000000001637,
+            "max": 0.05700000000001637
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.507,
+            "median": 0.536,
+            "p95": 0.615,
+            "max": 0.615
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "label": "code-digit-3",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.314,
+        "median": 2.562,
+        "p95": 2.786,
+        "max": 2.786
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.314,
+        "median": 2.562,
+        "p95": 2.786,
+        "max": 2.786
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1750000000001819,
+            "median": 0.18400000000019645,
+            "p95": 0.20100000000002183,
+            "max": 0.20100000000002183
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.15199999999981628,
+            "median": 0.15599999999994907,
+            "p95": 0.18200000000001637,
+            "max": 0.18200000000001637
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.314,
+            "median": 2.562,
+            "p95": 2.786,
+            "max": 2.786
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3300000000001546,
+            "median": 0.3410000000001219,
+            "p95": 0.38200000000006185,
+            "max": 0.38200000000006185
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.4900000000000091,
+            "median": 0.5029999999999291,
+            "p95": 0.7459999999998672,
+            "max": 0.7459999999998672
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.314,
+            "median": 2.562,
+            "p95": 2.786,
+            "max": 2.786
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2580000000000382,
+            "median": 0.4700000000000273,
+            "p95": 0.59699999999998,
+            "max": 0.59699999999998
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.035000000000081855,
+            "median": 0.03899999999998727,
+            "p95": 0.055000000000063665,
+            "max": 0.055000000000063665
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.315,
+            "median": 0.533,
+            "p95": 0.651,
+            "max": 0.651
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "label": "code-digit-4",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.607,
+        "median": 2.689,
+        "p95": 2.754,
+        "max": 2.754
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.607,
+        "median": 2.689,
+        "p95": 2.754,
+        "max": 2.754
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.20100000000002183,
+            "median": 0.2480000000000473,
+            "p95": 0.27099999999995816,
+            "max": 0.27099999999995816
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13200000000006185,
+            "median": 0.1349999999999909,
+            "p95": 0.14000000000010004,
+            "max": 0.14000000000010004
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.607,
+            "median": 2.689,
+            "p95": 2.754,
+            "max": 2.754
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3389999999999418,
+            "median": 0.3830000000000382,
+            "p95": 0.4130000000000109,
+            "max": 0.4130000000000109
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5830000000000837,
+            "median": 0.6230000000000473,
+            "p95": 0.6270000000001801,
+            "max": 0.6270000000001801
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.607,
+            "median": 2.689,
+            "p95": 2.754,
+            "max": 2.754
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3650000000000091,
+            "median": 0.46299999999996544,
+            "p95": 0.6820000000000164,
+            "max": 0.6820000000000164
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04299999999989268,
+            "median": 0.04399999999986903,
+            "p95": 0.04500000000007276,
+            "max": 0.04500000000007276
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.432,
+            "median": 0.538,
+            "p95": 0.747,
+            "max": 0.747
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "label": "code-digit-5",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.48,
+        "median": 2.556,
+        "p95": 2.68,
+        "max": 2.68
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.48,
+        "median": 2.556,
+        "p95": 2.68,
+        "max": 2.68
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18399999999996908,
+            "median": 0.19200000000000728,
+            "p95": 0.19600000000014006,
+            "max": 0.19600000000014006
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1690000000000964,
+            "median": 0.1799999999998363,
+            "p95": 0.19899999999984175,
+            "max": 0.19899999999984175
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.48,
+            "median": 2.556,
+            "p95": 2.68,
+            "max": 2.68
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3609999999998763,
+            "median": 0.37800000000015643,
+            "p95": 0.3949999999999818,
+            "max": 0.3949999999999818
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.58199999999988,
+            "median": 0.6080000000001746,
+            "p95": 0.6319999999998345,
+            "max": 0.6319999999998345
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.48,
+            "median": 2.556,
+            "p95": 2.68,
+            "max": 2.68
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.4290000000000873,
+            "median": 0.46100000000001273,
+            "p95": 0.6220000000000709,
+            "max": 0.6220000000000709
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.035000000000081855,
+            "median": 0.03600000000005821,
+            "p95": 0.05899999999996908,
+            "max": 0.05899999999996908
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.501,
+            "median": 0.519,
+            "p95": 0.69,
+            "max": 0.69
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 800,
+      "label": "code-digit-6",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.448,
+        "median": 2.542,
+        "p95": 2.757,
+        "max": 2.757
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.448,
+        "median": 2.542,
+        "p95": 2.757,
+        "max": 2.757
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18100000000004002,
+            "median": 0.1959999999999127,
+            "p95": 0.41400000000021464,
+            "max": 0.41400000000021464
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09999999999990905,
+            "median": 0.14400000000000546,
+            "p95": 0.1470000000001619,
+            "max": 0.1470000000001619
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.448,
+            "median": 2.542,
+            "p95": 2.757,
+            "max": 2.757
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3309999999999036,
+            "median": 0.3430000000000746,
+            "p95": 0.5169999999998254,
+            "max": 0.5169999999998254
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.571999999999889,
+            "median": 0.6000000000003638,
+            "p95": 0.6580000000001291,
+            "max": 0.6580000000001291
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.448,
+            "median": 2.542,
+            "p95": 2.757,
+            "max": 2.757
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.4859999999998763,
+            "median": 0.5160000000000764,
+            "p95": 0.5329999999999018,
+            "max": 0.5329999999999018
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.033999999999650754,
+            "median": 0.03900000000021464,
+            "p95": 0.049999999999954525,
+            "max": 0.049999999999954525
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.544,
+            "median": 0.577,
+            "p95": 0.609,
+            "max": 0.609
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "method",
+      "latency": 800,
+      "label": "change-method",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.615,
+        "median": 20.47,
+        "p95": 21.06,
+        "max": 21.06
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.615,
+        "median": 20.47,
+        "p95": 21.06,
+        "max": 21.06
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6369999999999436,
+            "median": 0.7129999999999654,
+            "p95": 1.0870000000001028,
+            "max": 1.0870000000001028
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11600000000009913,
+            "median": 0.15800000000001546,
+            "p95": 0.20899999999994634,
+            "max": 0.20899999999994634
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.615,
+            "median": 20.47,
+            "p95": 21.06,
+            "max": 21.06
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17600000000004457,
+            "median": 0.20899999999994634,
+            "p95": 0.30299999999999727,
+            "max": 0.30299999999999727
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.10099999999999909,
+            "median": 0.1150000000000091,
+            "p95": 0.17200000000002547,
+            "max": 0.17200000000002547
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.83,
+            "median": 18.369,
+            "p95": 19.238,
+            "max": 19.238
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3079999999999927,
+            "median": 0.34699999999998,
+            "p95": 0.5030000000000427,
+            "max": 0.5030000000000427
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.850000000000023,
+            "median": 7.6049999999999045,
+            "p95": 8.495000000000005,
+            "max": 8.495000000000005
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.83,
+            "median": 18.369,
+            "p95": 19.238,
+            "max": 19.238
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 800,
+      "label": "select-split",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 20.715,
+        "median": 21.356,
+        "p95": 21.741,
+        "max": 21.741
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 20.715,
+        "median": 21.356,
+        "p95": 21.741,
+        "max": 21.741
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6890000000000782,
+            "median": 0.7369999999999663,
+            "p95": 0.8590000000000373,
+            "max": 0.8590000000000373
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.26400000000001,
+            "median": 0.30100000000004457,
+            "p95": 0.3509999999999991,
+            "max": 0.3509999999999991
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 20.715,
+            "median": 21.356,
+            "p95": 21.741,
+            "max": 21.741
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14999999999997726,
+            "median": 0.16300000000001091,
+            "p95": 0.3300000000000409,
+            "max": 0.3300000000000409
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09299999999996089,
+            "median": 0.09699999999997999,
+            "p95": 0.11099999999999,
+            "max": 0.11099999999999
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.577,
+            "median": 19.348,
+            "p95": 19.749,
+            "max": 19.749
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2720000000000482,
+            "median": 0.29300000000000637,
+            "p95": 0.47100000000000364,
+            "max": 0.47100000000000364
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.559999999999945,
+            "median": 6.743000000000052,
+            "p95": 7.230000000000018,
+            "max": 7.230000000000018
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.577,
+            "median": 19.348,
+            "p95": 19.749,
+            "max": 19.749
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 800,
+      "label": "split-digit-1",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 17.168,
+        "median": 17.681,
+        "p95": 17.827,
+        "max": 17.827
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.668,
+        "median": 17.681,
+        "p95": 17.827,
+        "max": 17.827
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 17.168,
+        "median": 17.681,
+        "p95": 17.827,
+        "max": 17.827
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14400000000000546,
+            "median": 0.16000000000008185,
+            "p95": 0.1999999999998181,
+            "max": 0.1999999999998181
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.3559999999999945,
+            "median": 4.606999999999971,
+            "p95": 5.398999999999887,
+            "max": 5.398999999999887
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.668,
+            "median": 17.681,
+            "p95": 17.827,
+            "max": 17.827
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.536000000000058,
+            "median": 4.757000000000062,
+            "p95": 5.567999999999984,
+            "max": 5.567999999999984
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.374000000000024,
+            "median": 6.726999999999862,
+            "p95": 6.781999999999925,
+            "max": 6.781999999999925
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.668,
+            "median": 17.681,
+            "p95": 17.827,
+            "max": 17.827
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18200000000001637,
+            "median": 1.2980000000000018,
+            "p95": 1.5080000000000382,
+            "max": 1.5080000000000382
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.05400000000008731,
+            "median": 0.06400000000007822,
+            "p95": 0.06700000000000728,
+            "max": 0.06700000000000728
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 5.343,
+            "median": 13.274,
+            "p95": 17.354,
+            "max": 17.354
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 800,
+      "label": "split-digit-2",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 2,
+        "nulls": 3,
+        "min": 16.428,
+        "median": 16.428,
+        "p95": 17.947,
+        "max": 17.947
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.015,
+        "median": 7.471,
+        "p95": 17.947,
+        "max": 17.947
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 7.015,
+        "median": 7.471,
+        "p95": 17.947,
+        "max": 17.947
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17399999999997817,
+            "median": 0.2039999999999509,
+            "p95": 0.2139999999999418,
+            "max": 0.2139999999999418
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.12000000000011823,
+            "median": 0.12800000000015643,
+            "p95": 0.15200000000004366,
+            "max": 0.15200000000004366
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.015,
+            "median": 7.471,
+            "p95": 17.947,
+            "max": 17.947
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2960000000000491,
+            "median": 0.334999999999809,
+            "p95": 0.3689999999999145,
+            "max": 0.3689999999999145
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.953999999999951,
+            "median": 4.399000000000115,
+            "p95": 4.836000000000013,
+            "max": 4.836000000000013
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.015,
+            "median": 7.471,
+            "p95": 17.947,
+            "max": 17.947
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11199999999985266,
+            "median": 0.4190000000000964,
+            "p95": 0.4600000000000364,
+            "max": 0.4600000000000364
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03999999999996362,
+            "median": 0.044000000000096406,
+            "p95": 0.06700000000000728,
+            "max": 0.06700000000000728
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.483,
+            "median": 0.527,
+            "p95": 13.221,
+            "max": 13.221
+          },
+          "presented": 2,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "return",
+      "latency": 800,
+      "label": "report-return",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.876,
+        "median": 19.86,
+        "p95": 21.323,
+        "max": 21.323
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.876,
+        "median": 19.86,
+        "p95": 21.323,
+        "max": 21.323
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.25900000000001455,
+            "median": 0.3079999999999927,
+            "p95": 0.3369999999999891,
+            "max": 0.3369999999999891
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3129999999999882,
+            "median": 0.32599999999990814,
+            "p95": 0.3590000000000373,
+            "max": 0.3590000000000373
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.876,
+            "median": 19.86,
+            "p95": 21.323,
+            "max": 21.323
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1330000000000382,
+            "median": 0.13599999999996726,
+            "p95": 0.19200000000000728,
+            "max": 0.19200000000000728
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.08199999999999363,
+            "median": 0.09000000000003183,
+            "p95": 0.2239999999999327,
+            "max": 0.2239999999999327
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.285,
+            "median": 18.567,
+            "p95": 19.76,
+            "max": 19.76
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2340000000000373,
+            "median": 0.24500000000000455,
+            "p95": 0.43100000000004,
+            "max": 0.43100000000004
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.8950000000000955,
+            "median": 7.51400000000001,
+            "p95": 7.763000000000034,
+            "max": 7.763000000000034
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.285,
+            "median": 18.567,
+            "p95": 19.76,
+            "max": 19.76
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "receipt",
+      "latency": 800,
+      "label": "open-run-receipt",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.311,
+        "median": 18.864,
+        "p95": 19.721,
+        "max": 19.721
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.311,
+        "median": 18.864,
+        "p95": 19.721,
+        "max": 19.721
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18699999999989814,
+            "median": 0.23299999999994725,
+            "p95": 0.2580000000000382,
+            "max": 0.2580000000000382
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13000000000010914,
+            "median": 0.1430000000000291,
+            "p95": 0.15599999999994907,
+            "max": 0.15599999999994907
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.311,
+            "median": 18.864,
+            "p95": 19.721,
+            "max": 19.721
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11100000000010368,
+            "median": 0.12400000000002365,
+            "p95": 0.13400000000001455,
+            "max": 0.13400000000001455
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04899999999997817,
+            "median": 0.0500000000001819,
+            "p95": 0.06199999999989814,
+            "max": 0.06199999999989814
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.293,
+            "median": 18.002,
+            "p95": 18.725,
+            "max": 18.725
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1690000000000964,
+            "median": 0.1850000000001728,
+            "p95": 0.21000000000003638,
+            "max": 0.21000000000003638
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.132999999999811,
+            "median": 4.332000000000107,
+            "p95": 4.626999999999953,
+            "max": 4.626999999999953
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.293,
+            "median": 18.002,
+            "p95": 18.725,
+            "max": 18.725
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "navigate",
+      "latency": 800,
+      "label": "open-navigate",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 19.555,
+        "median": 20.702,
+        "p95": 21.442,
+        "max": 21.442
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 19.555,
+        "median": 20.702,
+        "p95": 21.442,
+        "max": 21.442
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.27699999999992997,
+            "median": 0.29099999999994,
+            "p95": 0.33199999999999363,
+            "max": 0.33199999999999363
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.33600000000001273,
+            "median": 0.35399999999992815,
+            "p95": 0.3790000000000191,
+            "max": 0.3790000000000191
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 19.555,
+            "median": 20.702,
+            "p95": 21.442,
+            "max": 21.442
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13800000000003365,
+            "median": 0.18499999999994543,
+            "p95": 0.22500000000002274,
+            "max": 0.22500000000002274
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09799999999995634,
+            "median": 0.11800000000005184,
+            "p95": 0.15499999999997272,
+            "max": 0.15499999999997272
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.937,
+            "median": 19.063,
+            "p95": 19.525,
+            "max": 19.525
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2540000000000191,
+            "median": 0.3210000000000264,
+            "p95": 0.4049999999999727,
+            "max": 0.4049999999999727
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.36799999999993815,
+            "median": 0.39200000000005275,
+            "p95": 0.5,
+            "max": 0.5
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.937,
+            "median": 19.063,
+            "p95": 19.525,
+            "max": 19.525
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "task",
+      "latency": 3000,
+      "label": "open-agora",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.376,
+        "median": 36.19,
+        "p95": 39.313,
+        "max": 39.313
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.376,
+        "median": 36.19,
+        "p95": 39.313,
+        "max": 39.313
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.20299999999997453,
+            "median": 0.2270000000003165,
+            "p95": 0.40099999999983993,
+            "max": 0.40099999999983993
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1269999999999527,
+            "median": 0.1410000000000764,
+            "p95": 0.2460000000000946,
+            "max": 0.2460000000000946
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.376,
+            "median": 36.19,
+            "p95": 39.313,
+            "max": 39.313
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09899999999970532,
+            "median": 0.11200000000008004,
+            "p95": 0.15399999999999636,
+            "max": 0.15399999999999636
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04500000000007276,
+            "median": 0.05999999999994543,
+            "p95": 0.08399999999983265,
+            "max": 0.08399999999983265
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 13.473,
+            "median": 34.863,
+            "p95": 38.172,
+            "max": 38.172
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.15299999999979264,
+            "median": 0.1790000000000873,
+            "p95": 0.2480000000000473,
+            "max": 0.2480000000000473
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2460000000000946,
+            "median": 0.26499999999987267,
+            "p95": 0.3389999999999418,
+            "max": 0.3389999999999418
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 13.473,
+            "median": 34.863,
+            "p95": 38.172,
+            "max": 38.172
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "label": "code-digit-1",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.917,
+        "median": 16.273,
+        "p95": 16.538,
+        "max": 16.538
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.917,
+        "median": 16.273,
+        "p95": 16.538,
+        "max": 16.538
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 14.917,
+        "median": 16.273,
+        "p95": 16.538,
+        "max": 16.538
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1430000000000291,
+            "median": 0.14800000000013824,
+            "p95": 0.18299999999999272,
+            "max": 0.18299999999999272
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 5.363000000000284,
+            "median": 5.523999999999887,
+            "p95": 5.947000000000116,
+            "max": 5.947000000000116
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.917,
+            "median": 16.273,
+            "p95": 16.538,
+            "max": 16.538
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 5.519000000000233,
+            "median": 5.6729999999997744,
+            "p95": 6.135999999999967,
+            "max": 6.135999999999967
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.8979999999996835,
+            "median": 0.9360000000001492,
+            "p95": 1.2099999999995816,
+            "max": 1.2099999999995816
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 14.917,
+            "median": 16.273,
+            "p95": 16.538,
+            "max": 16.538
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11500000000023647,
+            "median": 0.749000000000251,
+            "p95": 0.9140000000002146,
+            "max": 0.9140000000002146
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.08199999999987995,
+            "median": 0.0909999999998945,
+            "p95": 0.125,
+            "max": 0.125
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 7.2,
+            "median": 9.145,
+            "p95": 9.764,
+            "max": 9.764
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "label": "code-digit-2",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 3.188,
+        "median": 3.326,
+        "p95": 3.431,
+        "max": 3.431
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 3.188,
+        "median": 3.326,
+        "p95": 3.431,
+        "max": 3.431
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.19399999999995998,
+            "median": 0.23800000000028376,
+            "p95": 0.25999999999976353,
+            "max": 0.25999999999976353
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13100000000031287,
+            "median": 0.13499999999976353,
+            "p95": 0.13999999999987267,
+            "max": 0.13999999999987267
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.188,
+            "median": 3.326,
+            "p95": 3.431,
+            "max": 3.431
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.32799999999997453,
+            "median": 0.3809999999998581,
+            "p95": 0.3969999999999345,
+            "max": 0.3969999999999345
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6179999999999382,
+            "median": 0.6330000000002656,
+            "p95": 0.8079999999999927,
+            "max": 0.8079999999999927
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.188,
+            "median": 3.326,
+            "p95": 3.431,
+            "max": 3.431
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.43400000000019645,
+            "median": 0.4760000000001128,
+            "p95": 0.49099999999998545,
+            "max": 0.49099999999998545
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03999999999996362,
+            "median": 0.041999999999916326,
+            "p95": 0.04899999999997817,
+            "max": 0.04899999999997817
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.496,
+            "median": 0.545,
+            "p95": 0.549,
+            "max": 0.549
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "label": "code-digit-3",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.356,
+        "median": 2.434,
+        "p95": 2.995,
+        "max": 2.995
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.356,
+        "median": 2.434,
+        "p95": 2.995,
+        "max": 2.995
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.17599999999993088,
+            "median": 0.18600000000014916,
+            "p95": 0.2670000000002801,
+            "max": 0.2670000000002801
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13999999999987267,
+            "median": 0.15399999999999636,
+            "p95": 0.19299999999975626,
+            "max": 0.19299999999975626
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.356,
+            "median": 2.434,
+            "p95": 2.995,
+            "max": 2.995
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3269999999997708,
+            "median": 0.34500000000025466,
+            "p95": 0.4630000000001928,
+            "max": 0.4630000000001928
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.48500000000012733,
+            "median": 0.5450000000000728,
+            "p95": 0.6230000000000473,
+            "max": 0.6230000000000473
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.356,
+            "median": 2.434,
+            "p95": 2.995,
+            "max": 2.995
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.36100000000033106,
+            "median": 0.4739999999997053,
+            "p95": 0.5090000000000146,
+            "max": 0.5090000000000146
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03499999999985448,
+            "median": 0.03999999999996362,
+            "p95": 0.06999999999970896,
+            "max": 0.06999999999970896
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.45,
+            "median": 0.53,
+            "p95": 0.565,
+            "max": 0.565
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "label": "code-digit-4",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.449,
+        "median": 2.629,
+        "p95": 3.056,
+        "max": 3.056
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.449,
+        "median": 2.629,
+        "p95": 3.056,
+        "max": 3.056
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18100000000004002,
+            "median": 0.193000000000211,
+            "p95": 0.2510000000002037,
+            "max": 0.2510000000002037
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.13099999999985812,
+            "median": 0.14199999999982538,
+            "p95": 0.24899999999979627,
+            "max": 0.24899999999979627
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.449,
+            "median": 2.629,
+            "p95": 3.056,
+            "max": 3.056
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.32600000000002183,
+            "median": 0.3449999999997999,
+            "p95": 0.5040000000003602,
+            "max": 0.5040000000003602
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5860000000002401,
+            "median": 0.6179999999999382,
+            "p95": 0.6340000000000146,
+            "max": 0.6340000000000146
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.449,
+            "median": 2.629,
+            "p95": 3.056,
+            "max": 3.056
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.45400000000017826,
+            "median": 0.4839999999999236,
+            "p95": 0.49699999999984357,
+            "max": 0.49699999999984357
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03500000000030923,
+            "median": 0.03600000000005821,
+            "p95": 0.04300000000012005,
+            "max": 0.04300000000012005
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.511,
+            "median": 0.545,
+            "p95": 0.57,
+            "max": 0.57
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "label": "code-digit-5",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.38,
+        "median": 2.504,
+        "p95": 2.551,
+        "max": 2.551
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.38,
+        "median": 2.504,
+        "p95": 2.551,
+        "max": 2.551
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1790000000000873,
+            "median": 0.20999999999958163,
+            "p95": 0.2369999999996253,
+            "max": 0.2369999999996253
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.12700000000040745,
+            "median": 0.13999999999987267,
+            "p95": 0.14600000000018554,
+            "max": 0.14600000000018554
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.38,
+            "median": 2.504,
+            "p95": 2.551,
+            "max": 2.551
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3220000000001164,
+            "median": 0.34799999999995634,
+            "p95": 0.3669999999997344,
+            "max": 0.3669999999997344
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5740000000000691,
+            "median": 0.5960000000000036,
+            "p95": 0.5990000000001601,
+            "max": 0.5990000000001601
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.38,
+            "median": 2.504,
+            "p95": 2.551,
+            "max": 2.551
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.32799999999997453,
+            "median": 0.46099999999978536,
+            "p95": 0.5169999999998254,
+            "max": 0.5169999999998254
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.0340000000001055,
+            "median": 0.03699999999980719,
+            "p95": 0.04300000000012005,
+            "max": 0.04300000000012005
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.382,
+            "median": 0.52,
+            "p95": 0.578,
+            "max": 0.578
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "code",
+      "latency": 3000,
+      "label": "code-digit-6",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.4,
+        "median": 2.529,
+        "p95": 2.799,
+        "max": 2.799
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 2.4,
+        "median": 2.529,
+        "p95": 2.799,
+        "max": 2.799
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18000000000029104,
+            "median": 0.19899999999961437,
+            "p95": 0.27999999999974534,
+            "max": 0.27999999999974534
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.12200000000029831,
+            "median": 0.12799999999970169,
+            "p95": 0.27400000000034197,
+            "max": 0.27400000000034197
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.4,
+            "median": 2.529,
+            "p95": 2.799,
+            "max": 2.799
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.31200000000080763,
+            "median": 0.35899999999946886,
+            "p95": 0.47599999999965803,
+            "max": 0.47599999999965803
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.5969999999997526,
+            "median": 0.6079999999992651,
+            "p95": 0.7319999999999709,
+            "max": 0.7319999999999709
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 2.4,
+            "median": 2.529,
+            "p95": 2.799,
+            "max": 2.799
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.4989999999997963,
+            "median": 0.51299999999992,
+            "p95": 0.7200000000002547,
+            "max": 0.7200000000002547
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.03499999999985448,
+            "median": 0.03600000000005821,
+            "p95": 0.04199999999946158,
+            "max": 0.04199999999946158
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.558,
+            "median": 0.573,
+            "p95": 0.789,
+            "max": 0.789
+          },
+          "presented": 0,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "method",
+      "latency": 3000,
+      "label": "change-method",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 20.006,
+        "median": 20.568,
+        "p95": 21.755,
+        "max": 21.755
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 20.006,
+        "median": 20.568,
+        "p95": 21.755,
+        "max": 21.755
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6920000000000073,
+            "median": 0.8130000000001019,
+            "p95": 0.9670000000000982,
+            "max": 0.9670000000000982
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11099999999987631,
+            "median": 0.11400000000003274,
+            "p95": 0.1380000000003747,
+            "max": 0.1380000000003747
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 20.006,
+            "median": 20.568,
+            "p95": 21.755,
+            "max": 21.755
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1430000000000291,
+            "median": 0.1519999999995889,
+            "p95": 0.1710000000002765,
+            "max": 0.1710000000002765
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.07699999999977081,
+            "median": 0.07800000000042928,
+            "p95": 0.08500000000003638,
+            "max": 0.08500000000003638
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.125,
+            "median": 18.674,
+            "p95": 19.842,
+            "max": 19.842
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.24199999999973443,
+            "median": 0.25,
+            "p95": 0.27899999999999636,
+            "max": 0.27899999999999636
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.2979999999997744,
+            "median": 6.342000000000098,
+            "p95": 6.5900000000001455,
+            "max": 6.5900000000001455
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.125,
+            "median": 18.674,
+            "p95": 19.842,
+            "max": 19.842
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 3000,
+      "label": "select-split",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 19.512,
+        "median": 21.498,
+        "p95": 21.526,
+        "max": 21.526
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 19.512,
+        "median": 21.498,
+        "p95": 21.526,
+        "max": 21.526
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.6850000000004002,
+            "median": 0.7510000000002037,
+            "p95": 0.9360000000001492,
+            "max": 0.9360000000001492
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1069999999999709,
+            "median": 0.12400000000025102,
+            "p95": 0.17200000000002547,
+            "max": 0.17200000000002547
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 19.512,
+            "median": 21.498,
+            "p95": 21.526,
+            "max": 21.526
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1390000000001237,
+            "median": 0.1570000000001528,
+            "p95": 0.17399999999997817,
+            "max": 0.17399999999997817
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.07600000000002183,
+            "median": 0.08199999999987995,
+            "p95": 0.11499999999978172,
+            "max": 0.11499999999978172
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.663,
+            "median": 19.64,
+            "p95": 19.663,
+            "max": 19.663
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2339999999999236,
+            "median": 0.26299999999991996,
+            "p95": 0.3049999999998363,
+            "max": 0.3049999999998363
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.324999999999818,
+            "median": 6.601999999999862,
+            "p95": 6.756999999999607,
+            "max": 6.756999999999607
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.663,
+            "median": 19.64,
+            "p95": 19.663,
+            "max": 19.663
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 3000,
+      "label": "split-digit-1",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.699,
+        "median": 17.525,
+        "p95": 17.577,
+        "max": 17.577
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.671,
+        "median": 16.825,
+        "p95": 17.577,
+        "max": 17.577
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 16.699,
+        "median": 17.525,
+        "p95": 17.577,
+        "max": 17.577
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1570000000001528,
+            "median": 0.15999999999985448,
+            "p95": 0.1999999999998181,
+            "max": 0.1999999999998181
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.356999999999971,
+            "median": 4.442000000000007,
+            "p95": 4.492999999999938,
+            "max": 4.492999999999938
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.671,
+            "median": 16.825,
+            "p95": 17.577,
+            "max": 17.577
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.52599999999984,
+            "median": 4.606999999999971,
+            "p95": 4.6590000000001055,
+            "max": 4.6590000000001055
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.402000000000044,
+            "median": 6.576000000000022,
+            "p95": 7.211999999999989,
+            "max": 7.211999999999989
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.671,
+            "median": 16.825,
+            "p95": 17.577,
+            "max": 17.577
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.15599999999994907,
+            "median": 0.6230000000000473,
+            "p95": 1.425000000000182,
+            "max": 1.425000000000182
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.05600000000004002,
+            "median": 0.06099999999969441,
+            "p95": 0.08100000000013097,
+            "max": 0.08100000000013097
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 5.171,
+            "median": 15.568,
+            "p95": 17.525,
+            "max": 17.525
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "split",
+      "latency": 3000,
+      "label": "split-digit-2",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 2,
+        "nulls": 3,
+        "min": 9.375,
+        "median": 9.375,
+        "p95": 12.887,
+        "max": 12.887
+      },
+      "valueChangePresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 6.72,
+        "median": 8.457,
+        "p95": 12.887,
+        "max": 12.887
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 6.72,
+        "median": 8.457,
+        "p95": 12.887,
+        "max": 12.887
+      },
+      "endpoints": [
+        {
+          "type": "keydown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.18000000000029104,
+            "median": 0.24900000000025102,
+            "p95": 0.34999999999990905,
+            "max": 0.34999999999990905
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.125,
+            "median": 0.13599999999996726,
+            "p95": 0.16000000000030923,
+            "max": 0.16000000000030923
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.72,
+            "median": 8.457,
+            "p95": 12.887,
+            "max": 12.887
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keypress",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.3079999999999927,
+            "median": 0.38799999999991996,
+            "p95": 0.5140000000001237,
+            "max": 0.5140000000001237
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 3.881000000000313,
+            "median": 4.5779999999999745,
+            "p95": 4.927000000000135,
+            "max": 4.927000000000135
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.72,
+            "median": 8.457,
+            "p95": 12.887,
+            "max": 12.887
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "keyup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.11099999999987631,
+            "median": 0.4699999999997999,
+            "p95": 0.9800000000000182,
+            "max": 0.9800000000000182
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.038000000000010914,
+            "median": 0.05900000000019645,
+            "p95": 0.09499999999979991,
+            "max": 0.09499999999979991
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.528,
+            "median": 1.061,
+            "p95": 7.326,
+            "max": 7.326
+          },
+          "presented": 2,
+          "fallbacks": [
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint",
+            "DoesNotNeedNextPaint"
+          ]
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "return",
+      "latency": 3000,
+      "label": "report-return",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.739,
+        "median": 19.256,
+        "p95": 19.922,
+        "max": 19.922
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.739,
+        "median": 19.256,
+        "p95": 19.922,
+        "max": 19.922
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.33100000000013097,
+            "median": 0.43800000000010186,
+            "p95": 0.49299999999993815,
+            "max": 0.49299999999993815
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2780000000002474,
+            "median": 0.33100000000013097,
+            "p95": 0.36000000000012733,
+            "max": 0.36000000000012733
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.739,
+            "median": 19.256,
+            "p95": 19.922,
+            "max": 19.922
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.1289999999999054,
+            "median": 0.13099999999985812,
+            "p95": 0.1390000000001237,
+            "max": 0.1390000000001237
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.08699999999998909,
+            "median": 0.09000000000014552,
+            "p95": 0.09499999999979991,
+            "max": 0.09499999999979991
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.265,
+            "median": 17.775,
+            "p95": 18.472,
+            "max": 18.472
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.23500000000012733,
+            "median": 0.2359999999998763,
+            "p95": 0.24900000000025102,
+            "max": 0.24900000000025102
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 6.6460000000001855,
+            "median": 6.95699999999988,
+            "p95": 7.030999999999949,
+            "max": 7.030999999999949
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.265,
+            "median": 17.775,
+            "p95": 18.472,
+            "max": 18.472
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "receipt",
+      "latency": 3000,
+      "label": "open-run-receipt",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.518,
+        "median": 18.694,
+        "p95": 19.966,
+        "max": 19.966
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.518,
+        "median": 18.694,
+        "p95": 19.966,
+        "max": 19.966
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.19499999999970896,
+            "median": 0.2139999999999418,
+            "p95": 0.21699999999964348,
+            "max": 0.21699999999964348
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.12300000000050204,
+            "median": 0.13700000000062573,
+            "p95": 0.1459999999997308,
+            "max": 0.1459999999997308
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.518,
+            "median": 18.694,
+            "p95": 19.966,
+            "max": 19.966
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09799999999995634,
+            "median": 0.1069999999999709,
+            "p95": 0.11200000000008004,
+            "max": 0.11200000000008004
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.04100000000016735,
+            "median": 0.04399999999986903,
+            "p95": 0.05500000000029104,
+            "max": 0.05500000000029104
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.648,
+            "median": 17.841,
+            "p95": 19.087,
+            "max": 19.087
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.14800000000013824,
+            "median": 0.16499999999996362,
+            "p95": 0.17199999999957072,
+            "max": 0.17199999999957072
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 4.054000000000087,
+            "median": 4.063000000000102,
+            "p95": 4.220999999999549,
+            "max": 4.220999999999549
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 17.648,
+            "median": 17.841,
+            "p95": 19.087,
+            "max": 19.087
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    },
+    {
+      "journey": "navigate",
+      "latency": 3000,
+      "label": "open-navigate",
+      "n": 5,
+      "complete": 5,
+      "wholeInteractionPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.208,
+        "median": 19.783,
+        "p95": 20.735,
+        "max": 20.735
+      },
+      "valueChangePresentationMs": {
+        "n": 0,
+        "nulls": 5,
+        "min": null,
+        "median": null,
+        "p95": null,
+        "max": null
+      },
+      "maximumEventEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "min": 18.208,
+        "median": 19.783,
+        "p95": 20.735,
+        "max": 20.735
+      },
+      "endpoints": [
+        {
+          "type": "pointerdown",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2270000000003165,
+            "median": 0.2699999999999818,
+            "p95": 0.2739999999998872,
+            "max": 0.2739999999998872
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.262000000000171,
+            "median": 0.29500000000007276,
+            "p95": 0.3200000000001637,
+            "max": 0.3200000000001637
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 18.208,
+            "median": 19.783,
+            "p95": 20.735,
+            "max": 20.735
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "pointerup",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.12599999999974898,
+            "median": 0.13799999999991996,
+            "p95": 0.14600000000018554,
+            "max": 0.14600000000018554
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.09499999999979991,
+            "median": 0.09899999999970532,
+            "p95": 0.11099999999987631,
+            "max": 0.11099999999987631
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.76,
+            "median": 18.266,
+            "p95": 19.184,
+            "max": 19.184
+          },
+          "presented": 5,
+          "fallbacks": []
+        },
+        {
+          "type": "click",
+          "inputDelayMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.2359999999998763,
+            "median": 0.25500000000010914,
+            "p95": 0.27300000000013824,
+            "max": 0.27300000000013824
+          },
+          "processingMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 0.34600000000000364,
+            "median": 0.35199999999986176,
+            "p95": 0.45299999999997453,
+            "max": 0.45299999999997453
+          },
+          "exactEndpointMs": {
+            "n": 5,
+            "nulls": 0,
+            "min": 16.76,
+            "median": 18.266,
+            "p95": 19.184,
+            "max": 19.184
+          },
+          "presented": 5,
+          "fallbacks": []
+        }
+      ],
+      "missingProofs": []
+    }
+  ],
+  "rawTraces": [
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-0-0.json",
+      "sha256": "997e7bd5229fef581408f13c1129f0da8b0584fc59aa8e4cd5ffcbf65c917cfa",
+      "bytes": 2224600
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-0-1.json",
+      "sha256": "74b925043eb1886a0c71323933ce227af03da194806c65c49f8f312335fb0b39",
+      "bytes": 2241337
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-0-2.json",
+      "sha256": "14eb4c97197f9af3a532493454889e625ebddc8b2dca433c2be9472223761bd9",
+      "bytes": 2252883
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-0-3.json",
+      "sha256": "7a816ddef9ae2aab38b615e4ae8ba646f1bdeccbc62e9eb9ef5b113e3342983f",
+      "bytes": 2382597
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-0-4.json",
+      "sha256": "75ed63135091eccc013bda4bacb933c82b911519cfa5daba10a00a6c597a6b65",
+      "bytes": 2178122
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-0-5.json",
+      "sha256": "866be3cd9d9d2d910beb59bd35c2400f51ecbc19d8830df9bc750c201484ef31",
+      "bytes": 2204710
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-0-0.json",
+      "sha256": "c192aabe5b08ce6f7c54e5ceb970ff39f3bdd6bf46683931f9e8e3d031411730",
+      "bytes": 2259089
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-0-1.json",
+      "sha256": "30774b9e80775561f8a1a1eded32a39485313cedc263b2d76727f698574711ff",
+      "bytes": 2182515
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-0-2.json",
+      "sha256": "b438bdd9576211317aecbbc0261204d5c5cac37ee6138bc6940c03b849d6fe4d",
+      "bytes": 2179988
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-0-3.json",
+      "sha256": "300b09d2170adf8e98baae3ad138e22eca60c554ef34d3ec3bd774a90c5e8271",
+      "bytes": 2235333
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-0-4.json",
+      "sha256": "d7fe2a93630851281926bacbaa0f658bdc059e2b41741c0f35c3694201425875",
+      "bytes": 2163203
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-0-5.json",
+      "sha256": "3d95581e7786570631f7b38de1b182c6875813c2f2f51b084b3e8f113b2f7f98",
+      "bytes": 2120250
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-0-0.json",
+      "sha256": "e0c40080224123596874603ac0e2672c5593347b154325eb09cdf5b4ca378f84",
+      "bytes": 1552875
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-0-1.json",
+      "sha256": "c83b8bdd7bd73a59e0fc213805993b69314e0a9df0ce7687da81bde0ce49cbc1",
+      "bytes": 1579454
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-0-2.json",
+      "sha256": "6fea65fdeb44877cd31eeaaaf36e988a2f537d88dd10a59d4a10b0578448fc1b",
+      "bytes": 1579987
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-0-3.json",
+      "sha256": "c78a2dae2490bdcc1176098790541c5019652047d9da54dbca98c55f230ea130",
+      "bytes": 1514292
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-0-4.json",
+      "sha256": "5d0f1a3a65e27da40a3515828dd4010b7e3ff17b11bd7a5113ee304ec2f5f868",
+      "bytes": 1502909
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-0-5.json",
+      "sha256": "0a920f5a1c4f118df82f87671b55dfc5e850bdb390e83ee953354ee60de0a73e",
+      "bytes": 1516942
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-0-0.json",
+      "sha256": "1de775e207ef248658d755fe36ee87413dbeeda85ec8d6fbac9400973e0e991f",
+      "bytes": 2834281
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-0-1.json",
+      "sha256": "1354457b05534644731fea58bc28943d84020023169722e9d6609876b0f2b1f6",
+      "bytes": 2817843
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-0-2.json",
+      "sha256": "951fa2c56246f414f55017a218bed4b830885a82c681f61a30ae19c62b0de046",
+      "bytes": 2835679
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-0-3.json",
+      "sha256": "2ef575cbe10726d9e8d7fb2797f98d5d2b8ee61360bd77bfce403378d16c2788",
+      "bytes": 2706962
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-0-4.json",
+      "sha256": "c06bf5d0820470916cfdde48614da4696cfcc93eb761b62d7ff97cb7cd1de80b",
+      "bytes": 2786686
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-0-5.json",
+      "sha256": "1987921b95147a7daa1b9eb43f45840453494fb3c9f1c7cfe4d45b8174aaef06",
+      "bytes": 2825885
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-0-0.json",
+      "sha256": "49bd211b4b8b164870c208d690a51eca4e392eb2a5b26b7d1d95447756f37eb4",
+      "bytes": 1233607
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-0-1.json",
+      "sha256": "d6f61981d7bbc8e026930014d89e989e4994d35a22d3c2eafc0d4cfe768f752c",
+      "bytes": 1228459
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-0-2.json",
+      "sha256": "1e4f5362ffcc69c7e384807d83f2e88b205eebf2b7e9ae2866f442ba4dc8e840",
+      "bytes": 1133000
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-0-3.json",
+      "sha256": "77b6c09e9ec7d8ac5546481270bf73a42113bc65caf40b019d646fdefd6dd6f1",
+      "bytes": 1198629
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-0-4.json",
+      "sha256": "b715532b91f3c45760dc76f6c0ad24dbbeab6532d202e11266f099172474b3ba",
+      "bytes": 1257947
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-0-5.json",
+      "sha256": "4934d6eeb74973cf58d1c250b5978349021a24fd56c4236058a7eb9b0a3fe3ba",
+      "bytes": 1156944
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-0-0.json",
+      "sha256": "e0e21f460f15c34fa6594e391e167d8d0d59a629b8c7c394796f9522346f3209",
+      "bytes": 1860246
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-0-1.json",
+      "sha256": "71f5b544bbce85f4a310ff07f46477f6fd698a587dd8e3d7e08fbef4fa24b257",
+      "bytes": 1856502
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-0-2.json",
+      "sha256": "3c9a961163ec1ea70d3a71f6fbab2f28605768f9757151e5186ae0d9daaf26a2",
+      "bytes": 1952447
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-0-3.json",
+      "sha256": "d8bddc2f572757cfeaf7471ba03ad745aa3f1f73204d027d57e096f25cea8016",
+      "bytes": 1888736
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-0-4.json",
+      "sha256": "3113aa14a4b6a910cccaa9b6a8df890db1b733c58de66c0bfe44f4e348179d42",
+      "bytes": 1947594
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-0-5.json",
+      "sha256": "e5a81ebc474c3a5a36c2124aad1b0cd275efaf26518bce04bfcb75e34aec765f",
+      "bytes": 1846325
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-0-0.json",
+      "sha256": "75370bd7c21bd6c5aae948cd8e0959ab7fb8610f4b46cb36aad437ba25b4603b",
+      "bytes": 1248398
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-0-1.json",
+      "sha256": "4a41b52a3f3c8b21a6118603d177c0c3c246b88d0362204c73f0a5bd33511e88",
+      "bytes": 1265515
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-0-2.json",
+      "sha256": "5feddae7c8cfd091725e526afd75fd6cebeb3c8df75ae168ca1398af5bdd1494",
+      "bytes": 1270877
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-0-3.json",
+      "sha256": "87d062cbad4d2b518077bb9abac7d3a3b5d5e59a96424e46b9fb743176bc1ce5",
+      "bytes": 1226286
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-0-4.json",
+      "sha256": "ec165a6a8f974c82b4f5c92fae4edd8ea84985a24f5b61ea8a18722eabb173a5",
+      "bytes": 1271096
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-0-5.json",
+      "sha256": "3255ee734731dee037dc9e162138d00cf0111810b63b5a65ef1d2a71c1ae7893",
+      "bytes": 1239380
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-800-0.json",
+      "sha256": "d7e3828337a064e7b5165fca058bdc4fb8cb8fa2227cd24988c80075354e0696",
+      "bytes": 1143792
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-800-1.json",
+      "sha256": "caef6983ad5a001d68e3a4b01cb0fe4892d6e2b9825c114be37b98706b4984a7",
+      "bytes": 1126875
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-800-2.json",
+      "sha256": "c2a8842b1da55dc13ea40f47f4b7d79a2335b32d6b0665c14834db38d71d688a",
+      "bytes": 1140683
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-800-3.json",
+      "sha256": "7ab7bc745a39983cd30cb01b94b6be427410ea4a27fbd39d3b01c59a590b76c2",
+      "bytes": 1152483
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-800-4.json",
+      "sha256": "2797ab31713e83cf3863fe0d77e38d7a9715a7dc670ddd7489112606ff0a7d50",
+      "bytes": 1166896
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-800-5.json",
+      "sha256": "e4b405f20872225c7b3fb3dcecaebaa5b12008dd2ea1f26865db92e001bddb54",
+      "bytes": 1159469
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-800-0.json",
+      "sha256": "70542845e864ad0bb37603fbbb2f7829508288f554a9bb9faabebfe2107d7bfb",
+      "bytes": 1082239
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-800-1.json",
+      "sha256": "1bdb4403588e65e37a3fb5d475ebe0948fa2b436cf69420a8c7909c4b2ca8c03",
+      "bytes": 1092239
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-800-2.json",
+      "sha256": "85db1962b3535318eb0dae9b95970904450ed9c4f4ec3f160dae851fdd969216",
+      "bytes": 1099790
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-800-3.json",
+      "sha256": "f358d6853fc118e266451b8ccbe5d95435165107c22dfec316309cf9529c7aea",
+      "bytes": 1095110
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-800-4.json",
+      "sha256": "845e9ce90c9d9cef46e84ed0658fe4d430bfc62499b7ba25e3b71b8e22b1f470",
+      "bytes": 1067291
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-800-5.json",
+      "sha256": "caefe29fd247a449619b9358be9be12e2c7ec7dd02a128c07a210b9958439502",
+      "bytes": 1085416
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-800-0.json",
+      "sha256": "3c7efbf492173a4a9177f776871898e321fdfcd62604c8a256bf1a0747b8a311",
+      "bytes": 960225
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-800-1.json",
+      "sha256": "5f3bde07253411f3e3b0acfdaa097cf5694b29654cda6a561c3119af5f25ccdf",
+      "bytes": 960372
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-800-2.json",
+      "sha256": "a961248b8168ad3fb7037ed487376b90b344579c645f9f0a13c8d94ec8ba5043",
+      "bytes": 960370
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-800-3.json",
+      "sha256": "5fa940a9e9c0df4bee0b0583bc87c862fc7aaa0f52793fb31301e9feb5d9452c",
+      "bytes": 979646
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-800-4.json",
+      "sha256": "8128d8aac713293694f56b6ea9376ea39f8cb2dafe9be3f6e396216b8f879e7c",
+      "bytes": 966854
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-800-5.json",
+      "sha256": "af33ee244b3b06e4cc17d1feffba314926b7631a7cabd38b2b9ce2e7d778db56",
+      "bytes": 973539
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-800-0.json",
+      "sha256": "b88c7ac269b8414ac310b380924590582283ebf8e6781b3689f45da871251a7d",
+      "bytes": 2149825
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-800-1.json",
+      "sha256": "f85673dccaef5907cc44a4527878c52c1f29b1c93380b280f18a4817842d5c3b",
+      "bytes": 2150083
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-800-2.json",
+      "sha256": "6aec34c0bf74166a8765fcc709c0cbe31a6b9abe54ec472346efd7c2a75e8eaf",
+      "bytes": 2163858
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-800-3.json",
+      "sha256": "5cf824dc7c149e2506ccb7871b3ef23e489c58cbbec09b4ead634aae953d3fac",
+      "bytes": 2104247
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-800-4.json",
+      "sha256": "70a72f298cc3257b808cf311dd00cbb318d1e7e31238647560c15681b55b980c",
+      "bytes": 2131110
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-800-5.json",
+      "sha256": "ddf9a6ff75541d2c209092f62efc3a1de12f9760c57c738daed0180895b9eca2",
+      "bytes": 2150258
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-800-0.json",
+      "sha256": "b9f8585c92a835cc55d27d22bea04be836b8b84b52c1796676b12c5b248da923",
+      "bytes": 1257916
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-800-1.json",
+      "sha256": "4e0f7216cc3838efd7851232598c24db89c047a2c8674503a82ba3b5743c8c1e",
+      "bytes": 1245040
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-800-2.json",
+      "sha256": "182a2dba6732a905ed7243db903668a36ba49d5696e9955c30fe3d032bbf55d4",
+      "bytes": 1246735
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-800-3.json",
+      "sha256": "51c2b7e917c98ce072e6ee4fb959bc36f248dcb7cd9957c260b01868c66e3af1",
+      "bytes": 1232050
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-800-4.json",
+      "sha256": "394e385c6ee933066412a6c93c97f511682ac3bc8fa51b2c21038ab53216e6d2",
+      "bytes": 1246466
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-800-5.json",
+      "sha256": "ddd79d0b978f6a0b96b4da8d1be0eee43f6065216776aa058ed239187b60520a",
+      "bytes": 1248894
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-800-0.json",
+      "sha256": "c97c51811bc936af69da83f5f985e80e39327ee79662ea65f1fdcbbb9e7e0e72",
+      "bytes": 2002357
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-800-1.json",
+      "sha256": "092950590c584569ba8b64842d14fa4dfed43e1fa933d0ee3db63ec7b84601d3",
+      "bytes": 1892289
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-800-2.json",
+      "sha256": "e557877f2b1103ca57f1794f034d4a0d2cb88b79f0a9b665fffb19fc506740f2",
+      "bytes": 2046171
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-800-3.json",
+      "sha256": "7a50c4fedc209ca0fd4b445cd038ef53c2a0d77df230334175423c512a2aaa37",
+      "bytes": 2015503
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-800-4.json",
+      "sha256": "7f6a036d24446baa59f498ef34ff80ddf875ccd69af0f2588efd796d832fee8b",
+      "bytes": 2012003
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-800-5.json",
+      "sha256": "046d663f9fd58ada2d8ec5e15c6004470c11441e743430679990b50114c7f770",
+      "bytes": 1984498
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-800-0.json",
+      "sha256": "0dc75b685c4e2445dbaf1aa32cdfe12402a5dd50f45bc4008a2886eb0e1d2070",
+      "bytes": 680078
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-800-1.json",
+      "sha256": "d47ff15e5b8a32b815532447d3ed56bdb350d9ef07acb1eef5a942fc977dae46",
+      "bytes": 686123
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-800-2.json",
+      "sha256": "ba1ef0fdf8dfc0931a8311937e6341dee7bc89b6c0cf0bb96214af51fae1f34c",
+      "bytes": 684838
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-800-3.json",
+      "sha256": "c8834d61b83844373cf32a14156bca5d42d57976cf7ad101400820b0b1b012c6",
+      "bytes": 683443
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-800-4.json",
+      "sha256": "6c9b90d103b6d480f1f6c89587718fb00cddeb1cf8defe28a999accd29b9e824",
+      "bytes": 677142
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-800-5.json",
+      "sha256": "165a274c1a453001c593da069388e0b14a9ae84b075b3ff1f8c27721128745c4",
+      "bytes": 684476
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-3000-0.json",
+      "sha256": "aeb1035becfe292f03b0135e26d43d571a50ecb526f6dc456b5cfebbd6136f2e",
+      "bytes": 1197628
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-3000-1.json",
+      "sha256": "ffa88185bf2d030bdfd0f7b6f5d12e77ae00c942669e4f7ef41e0c57d208355b",
+      "bytes": 1175732
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-3000-2.json",
+      "sha256": "ecf6e8e5d358acecb4a0ea3b543f9d09bd289ebddce22610caea292ee8886b95",
+      "bytes": 1189510
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-3000-3.json",
+      "sha256": "4d7fa4fe43a8a5a13cfb38968609ae2cf208a0e7b52327eb9bad6b4aa519c8ae",
+      "bytes": 1114436
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-3000-4.json",
+      "sha256": "40c361887385cadaca2b6eae141ef76d28a21ea94244a57ec901a9775e364565",
+      "bytes": 1165697
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\task-3000-5.json",
+      "sha256": "30735b6c86a891efc572350aeb8afb334a96e99830a82bdf5618da35d9417d31",
+      "bytes": 1190798
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-3000-0.json",
+      "sha256": "756bf608cecb13b46866e0bc7d1598c712dc17be6416ce9ffedec9d0f7c09d4a",
+      "bytes": 1075339
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-3000-1.json",
+      "sha256": "a3281a501b70df3a0201899bb577560cfc76ac8a06a7bfaf5da775b4e8792096",
+      "bytes": 1069891
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-3000-2.json",
+      "sha256": "9429bbcf036f4e5d1d7f2f42bc8b3bdf8ab83e72a10ee88e064858e52904f8db",
+      "bytes": 1054837
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-3000-3.json",
+      "sha256": "47daae9ad08c23150c2f36a8386fe6164a3ca348981c5e476cbfdfc689d57f2c",
+      "bytes": 1042641
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-3000-4.json",
+      "sha256": "d97a14f7d825f427858441ae69e9fba84da7280f789508b13424743c6986ae68",
+      "bytes": 1063586
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\code-3000-5.json",
+      "sha256": "ca7f5197897c93d5b223142a1c7ffd57d3e47eb693a183f5405abb9ec365f3c0",
+      "bytes": 1059025
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-3000-0.json",
+      "sha256": "74ab27316b276baea9b50c0badb5364804f431cb39fc8beb617d2e87dcc4eccb",
+      "bytes": 964862
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-3000-1.json",
+      "sha256": "d2e95f829e92c6f4edd1890bda9ef56126eba68b9be17ae1259c3bc066f43c2e",
+      "bytes": 956670
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-3000-2.json",
+      "sha256": "a7720e58822ad9ecc295e3397157b65f6124ae2c2dd5c2b70ccd69056a1aa8a4",
+      "bytes": 960015
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-3000-3.json",
+      "sha256": "0a7777b2f64dd5e84a229186375c64723f801f04636c44b5d801409006c823f4",
+      "bytes": 967655
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-3000-4.json",
+      "sha256": "e199da28d8f39b0d281dbc6fc0eca65a4934a36376627380cf3ed73f820ef6f5",
+      "bytes": 965097
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\method-3000-5.json",
+      "sha256": "590171c47baa5e79b032d5ee9d43eb74b246ef63ae4bd2bfef2b07ce89abe717",
+      "bytes": 962120
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-3000-0.json",
+      "sha256": "789993cc3e10936f76d31a88c6ff9c061bc0d49045a73c70c7fa8a2fba30c467",
+      "bytes": 2147741
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-3000-1.json",
+      "sha256": "53bb2f4f6c5778a90ffa66bfb90037a39a087e6a673d57b4ca2af08fc6e3ab9b",
+      "bytes": 2183047
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-3000-2.json",
+      "sha256": "49b0d9800c51ed6ced93075f76234baedfb453dfbac7277c193f755b95009a69",
+      "bytes": 2089341
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-3000-3.json",
+      "sha256": "33c7ffafb579c72e69c013cc9b0a786dd5cfc90bdeaaea2f43fc9a30ba1beeb3",
+      "bytes": 2131556
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-3000-4.json",
+      "sha256": "ee7318d1ca8305563f9639464789e22f3a0e5906d5f7fbb06dfb81aa1afff97e",
+      "bytes": 2157216
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\split-3000-5.json",
+      "sha256": "63fa3cfcc3846141dacd22c0dc6edf0e5c4880380337c141040bdf3840ed760f",
+      "bytes": 2106325
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-3000-0.json",
+      "sha256": "4ba4048f3a0e82f5e914fddf91c0296e64393bdeda833a9d26f088962ec627f1",
+      "bytes": 3451636
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-3000-1.json",
+      "sha256": "d9573741441ce600e8d91a1970350ff23c3e3079b778c7c00d7fd4b1b734c43d",
+      "bytes": 3464344
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-3000-2.json",
+      "sha256": "b3ee9c54653b042df26b127a84d87b34d11ceeccf7c2ccecca26b9b30bfe5d50",
+      "bytes": 3448154
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-3000-3.json",
+      "sha256": "5f390f45399f4f3d3ddba7e87b2fdd06305412b46151bac658a3eb8be596e7ba",
+      "bytes": 3429224
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-3000-4.json",
+      "sha256": "1081733d5bdc4db6a0732e218b67606df26e9970004e55d9dd6d99cf8624a394",
+      "bytes": 3442809
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\return-3000-5.json",
+      "sha256": "f5f945509e1bb7432967e5639253f93561897cf8932ae0b8602ad81f7b04dad3",
+      "bytes": 3420727
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-3000-0.json",
+      "sha256": "34b966b7c18b812af164d0a36ab4647ee4a48599ef4725d73b24893b42b8b02b",
+      "bytes": 4206812
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-3000-1.json",
+      "sha256": "29d07bc73e6f7b831114804362071f594221760e4b95a67d3e9183fbdba2bf5c",
+      "bytes": 4061071
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-3000-2.json",
+      "sha256": "8a389ece149bf507a017669c1ff62bc88ce091b93d939373a5df8aaf3499a3af",
+      "bytes": 4197182
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-3000-3.json",
+      "sha256": "1c0b32fa79e4982d3d90f58d50373957da150ab71525120c1ef09c85996010b2",
+      "bytes": 4140905
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-3000-4.json",
+      "sha256": "9e7ef0283241021dd63d6ecd76ceffeed6e7d9b975a446bf87ac0da997831d3e",
+      "bytes": 4185869
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\receipt-3000-5.json",
+      "sha256": "29f00ca793e8b82646e5e101e17a48f7013c259cee79a045aa3064d50930cdea",
+      "bytes": 4155292
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-3000-0.json",
+      "sha256": "fceecae129ba409549ed5a37ed791cacaaca462b04cf4933242c714b752e3eb7",
+      "bytes": 685571
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-3000-1.json",
+      "sha256": "cffa74429bbe1c287730fb56b53fc4cda285314c799c892e51825debf62626be",
+      "bytes": 689448
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-3000-2.json",
+      "sha256": "49e43b12d499d0ec1118a4204449db04c27c448100d0e2c98e6d277a526ded06",
+      "bytes": 688023
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-3000-3.json",
+      "sha256": "05a6f211b78c385fcb9f5332892ca63c1b5178aeff3c74508502a53bab33b97f",
+      "bytes": 683414
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-3000-4.json",
+      "sha256": "0e90ca01459ce2ab50bfe3c0091eef21b664b957042400500ec1409e8468d196",
+      "bytes": 680763
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-gestures-traces-final\\navigate-3000-5.json",
+      "sha256": "0e3cc66f3ee149461b0082c10b3face0133ef55b15a02d8c3eba73516ca3e5d4",
+      "bytes": 682633
+    }
+  ],
+  "rawBytes": 216053744,
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture-server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ]
+}

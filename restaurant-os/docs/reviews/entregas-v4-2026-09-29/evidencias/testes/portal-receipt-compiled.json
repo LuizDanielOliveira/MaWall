@@ -1,0 +1,184 @@
+{
+  "sourceSha": "25f41527ba9a0ba8a1a3ff7544d500f3c130bdc6",
+  "startedAt": "2026-09-29T14:19:59.514Z",
+  "status": "failed",
+  "scope": "Functional compiled Chromium proof: 20 real open/close cycles and one out-of-order read. Synthetic local canonical receipt. Not latency, memory soak, physical screen reader or production certification.",
+  "cycles": [
+    {
+      "index": 1,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 2,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 3,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 4,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 5,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 6,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 7,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 8,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 9,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 10,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 11,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 12,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 13,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 14,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 15,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 16,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 17,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 18,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 19,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    },
+    {
+      "index": 20,
+      "loadingVisible": true,
+      "closed": true,
+      "canonicalReceipt": true
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ],
+  "failures": [
+    "Error: Timed out: both response bodies consumed\n    at waitUntil (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/check-portal-receipt-compiled.mjs:25:9)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/check-portal-receipt-compiled.mjs:98:3"
+  ],
+  "artifact": {
+    "version": {
+      "service": "restaurant-os-menu",
+      "commit": "25f41527ba9a0ba8a1a3ff7544d500f3c130bdc6",
+      "builtAt": "2026-09-29T14:16:08.740Z",
+      "configFingerprint": "sha256:05763f816a1492da"
+    },
+    "files": {
+      "3ds.html": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487",
+      "3ds.js": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d",
+      "assets/AddressStep-23eG1yZt.js": "a41eb027727552f95ecbcd29d9e8af707ce886fa385deb7f3129dc68aca5d24e",
+      "assets/CardPaymentForm-DJQDrZvj.js": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6",
+      "assets/CheckoutScreen-DnEPlnQ4.js": "3767c796700bfa95265cf22e82d5f76bbf12920a941bb2eb8aee44408bb22de0",
+      "assets/courier-CRRp40SR.css": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551",
+      "assets/courier-DYFEb0EQ.js": "2186529131ec03ad7f9f90b2b8375a0e0f8e5f0b832d7fa9f9a091ca4c9a86f5",
+      "assets/DoneScreen-BUKJU7Ld.js": "c02e39c3fa808f19461197bc66b051c3f2c8fc4a535209f89e2b9016e8873dd7",
+      "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24",
+      "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5",
+      "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a",
+      "assets/index-B5ViI8jP.css": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066",
+      "assets/index-CW8VY06E.js": "39cf46a0c64558f5ce466753f5bbc17938c8d4a870c235f30ba2298ce53705cb",
+      "assets/jsx-runtime-CbxdSO5t.js": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75",
+      "assets/schedule-C0i16kj7.js": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f",
+      "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166",
+      "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d",
+      "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71",
+      "courier.html": "483e5b13b531d6b31742e2ec34fab96035c85e9957cf568e470b02a680c800b3",
+      "index.html": "916a49795984e8e95e2ef8614ea5d983944c0074a9071f04160584973833acea",
+      "version.json": "b52f949cebce07db45caacb8cac36b770f9f204bb18a98fa10e3deb708e99cf5"
+    }
+  },
+  "fixtureSha256": "e1d1de12582d9f6d57fff7bdd87a0d39b6e0caefab021ddbb6122cba37bea0fd",
+  "runtime": {
+    "browserPid": 29768,
+    "port": 60683,
+    "debuggingPort": 60684
+  },
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T14:20:07.680Z"
+}

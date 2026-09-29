@@ -1,0 +1,29 @@
+[34/53] typecheck do front: START
+[34/53] typecheck do front: PASSED (58.0s)
+[35/53] orcamento de lint do front: START
+[35/53] orcamento de lint do front: PASSED (32.6s)
+[36/53] build do front: START
+[36/53] build do front: PASSED (76.5s)
+[37/53] contratos do front: START
+[37/53] contratos do front: PASSED (167.1s)
+[38/53] salao 3D fora do caminho critico do bundle: START
+[38/53] salao 3D fora do caminho critico do bundle: PASSED (0.4s)
+[39/53] motores 3D inicializam em processo isolado: START
+[39/53] motores 3D inicializam em processo isolado: PASSED (3.4s)
+[40/53] salao 3D no navegador (WebGL real, console e troca de tema): START
+[40/53] salao 3D no navegador (WebGL real, console e troca de tema): PASSED (50.1s)
+[41/53] adocao de i18n: START
+[41/53] adocao de i18n: PASSED (0.5s)
+[42/53] adocao de tokens: START
+[42/53] adocao de tokens: PASSED (0.6s)
+[43/53] contrato de design: START
+[43/53] contrato de design: PASSED (0.1s)
+[44/53] contrato de acessibilidade: START
+[44/53] contrato de acessibilidade: PASSED (0.2s)
+[45/53] seguranca do front: START
+[45/53] seguranca do front: PASSED (0.2s)
+[46/53] build da vitrine publica: START
+[46/53] build da vitrine publica: PASSED (34.1s)
+[47/53] contratos da vitrine publica: START
+[47/53] contratos da vitrine publica: FAILED (41.0s)
+[remaining] remaining-stages-incomplete; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-frontend-corrected-34-51/manifest.json. Original invocation remains failed.

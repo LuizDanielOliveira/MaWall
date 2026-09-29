@@ -1,0 +1,18 @@
+{
+  "sourceHead": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+  "method": "TypeScript AST; static objects and strings only; six rejection controls",
+  "results": [
+    {
+      "locale": "pt-BR",
+      "leaves": 499,
+      "allValuesPreserved": true,
+      "noDuplicateLeaves": true
+    },
+    {
+      "locale": "en-US",
+      "leaves": 499,
+      "allValuesPreserved": true,
+      "noDuplicateLeaves": true
+    }
+  ]
+}

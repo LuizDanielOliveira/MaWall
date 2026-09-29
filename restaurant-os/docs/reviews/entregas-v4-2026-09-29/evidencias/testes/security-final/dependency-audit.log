@@ -1,0 +1,72 @@
+{
+  "advisories": {
+    "1239933": {
+      "findings": [
+        {
+          "version": "7.29.0",
+          "paths": [
+            "apps__desktop>electron>@electron/get>undici",
+            "services__api>openai>undici",
+            "services__external-watchdog>@cloudflare/vitest-pool-workers>miniflare>undici",
+            "services__external-watchdog>@cloudflare/vitest-pool-workers>wrangler>miniflare>undici",
+            "services__external-watchdog>wrangler>miniflare>undici"
+          ],
+          "dev": false,
+          "optional": false,
+          "bundled": false
+        }
+      ],
+      "id": 1239933,
+      "title": "undici vulnerable to Denial of Service via unhandled error in WebSocket permessage-deflate decompression",
+      "module_name": "undici",
+      "vulnerable_versions": ">=7.28.0 <7.29.1",
+      "patched_versions": ">=7.29.1",
+      "severity": "moderate",
+      "cwe": "CWE-248",
+      "github_advisory_id": "GHSA-3wwx-pv8p-q78v",
+      "url": "https://github.com/advisories/GHSA-3wwx-pv8p-q78v"
+    },
+    "1239935": {
+      "findings": [
+        {
+          "version": "2.3.0",
+          "paths": [
+            "services__api>@nestjs/core>@nestjs/platform-express>multer",
+            "services__api>@nestjs/platform-express>multer",
+            "services__api>@nestjs/platform-socket.io>@nestjs/websockets>@nestjs/core>@nestjs/platform-express>multer",
+            "services__api>@nestjs/swagger>@nestjs/core>@nestjs/platform-express>multer",
+            "services__api>@nestjs/throttler>@nestjs/core>@nestjs/platform-express>multer",
+            "services__api>@nestjs/websockets>@nestjs/core>@nestjs/platform-express>multer",
+            "services__api>@nestjs/testing>@nestjs/core>@nestjs/platform-express>multer",
+            "services__api>@nestjs/testing>@nestjs/platform-express>multer"
+          ],
+          "dev": false,
+          "optional": false,
+          "bundled": false
+        }
+      ],
+      "id": 1239935,
+      "title": "multer vulnerable to Denial of Service via orphaned disk writes on aborted uploads",
+      "module_name": "multer",
+      "vulnerable_versions": ">=2.2.0 <2.4.0",
+      "patched_versions": ">=2.4.0",
+      "severity": "moderate",
+      "cwe": "CWE-400, CWE-459",
+      "github_advisory_id": "GHSA-3pph-fpjx-jg34",
+      "url": "https://github.com/advisories/GHSA-3pph-fpjx-jg34"
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 2,
+      "high": 0,
+      "critical": 0
+    },
+    "dependencies": 570,
+    "devDependencies": 1137,
+    "optionalDependencies": 188,
+    "totalDependencies": 1717
+  }
+}

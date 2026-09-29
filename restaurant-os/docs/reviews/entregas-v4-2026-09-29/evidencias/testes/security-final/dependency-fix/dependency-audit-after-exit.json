@@ -1,0 +1,7 @@
+{
+  "command": "node22.23.2 pnpm11.26.0 audit --json",
+  "startedAt": "2026-09-29T18:19:08.5677756Z",
+  "finishedAt": "2026-09-29T18:19:11.2340571Z",
+  "exitCode": 0,
+  "scope": "npm dependency graph only; Node bundled Undici is tracked separately and is not certified by this audit"
+}

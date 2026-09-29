@@ -1,0 +1,9 @@
+[49/53] qualidade do console de plataforma
+arquivo                                                    dialogos  cores   aria   faltando
+apps/web/src/pages/PlatformAccountsPage.tsx                0/0       0/0     27/18  -
+apps/web/src/components/platform/PlatformTenantPanels.tsx  0/0       0/0     24/15  -
+apps/web/src/components/platform/BackgroundJobsDeadLetterPanel.tsx 0/0       0/0     2/2    -
+apps/web/src/features/platform/platform-v2.css             0/-       2/2     0/-    -
+apps/web/src/pages/platform-accounts.css                   0/-       0/0     0/-    -
+
+[platform-console] OK — nenhuma regressao de conformidade.

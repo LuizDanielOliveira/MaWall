@@ -1,0 +1,3 @@
+# Evidence and source documents retain the exact bytes bound by their manifests.
+evidencias/** -text
+referencias/** -text

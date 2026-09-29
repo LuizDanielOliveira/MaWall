@@ -1,0 +1,614 @@
+{
+  "sourceSha": "25f41527ba9a0ba8a1a3ff7544d500f3c130bdc6",
+  "capturedAt": "2026-09-29T14:20:21.106Z",
+  "node": "v22.23.2",
+  "scope": "Portal courier only; same auditJourney, surfaceProbe and auditRatchet as existing menu gate. No storefront/PUB03 certification. Existing dist copied; no build and no baseline write.",
+  "results": [
+    {
+      "journey": "courier-portal",
+      "viewport": "mobile",
+      "notes": "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. A ultima parada exige o codigo da porta, e o percurso digita o errado antes do certo. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
+      "measurement": {
+        "steps": 10,
+        "typedFields": 2,
+        "interactions": [
+          {
+            "order": 1,
+            "kind": "tap",
+            "label": "Cheguei (parada ativa)",
+            "selector": ".crun-stop[data-state=\"active\"] [data-action=\"arrive\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn",
+              "text": "Cheguei"
+            }
+          },
+          {
+            "order": 2,
+            "kind": "tap",
+            "label": "Concluir entrega (parada ativa)",
+            "selector": ".crun-stop[data-state=\"arrived\"] [data-action=\"deliver\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary",
+              "text": "Concluir entrega"
+            }
+          },
+          {
+            "order": 3,
+            "kind": "type",
+            "label": "Codigo errado",
+            "selector": ".crun-stop[data-state=\"active\"] .crun-code__field",
+            "target": {
+              "tag": "input",
+              "class": "crun-code__field",
+              "text": ""
+            },
+            "characters": 6
+          },
+          {
+            "order": 4,
+            "kind": "tap",
+            "label": "Concluir entrega (codigo errado)",
+            "selector": ".crun-stop[data-state=\"active\"] [data-action=\"code-go\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary crun-code__go",
+              "text": "Concluir entrega"
+            }
+          },
+          {
+            "order": 5,
+            "kind": "type",
+            "label": "Codigo certo",
+            "selector": ".crun-stop[data-state=\"active\"] .crun-code__field",
+            "target": {
+              "tag": "input",
+              "class": "crun-code__field",
+              "text": ""
+            },
+            "characters": 6
+          },
+          {
+            "order": 6,
+            "kind": "tap",
+            "label": "Concluir entrega (codigo certo, um envio humano)",
+            "selector": ".crun-stop[data-state=\"active\"] [data-action=\"code-go\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary crun-code__go",
+              "text": "Concluir entrega"
+            }
+          },
+          {
+            "order": 7,
+            "kind": "tap",
+            "label": "Cheguei à loja",
+            "selector": "[data-action=\"return\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary",
+              "text": "Cheguei à loja"
+            }
+          },
+          {
+            "order": 8,
+            "kind": "tap",
+            "label": "Aba Corridas",
+            "selector": ".crun-nav [data-tab=\"hoje\"]",
+            "target": {
+              "tag": "a",
+              "class": null,
+              "text": "Corridas"
+            }
+          },
+          {
+            "order": 9,
+            "kind": "tap",
+            "label": "Periodo: 7 dias",
+            "selector": "[data-period=\"days7\"]",
+            "target": {
+              "tag": "button",
+              "class": null,
+              "text": "7 dias"
+            }
+          },
+          {
+            "order": 10,
+            "kind": "tap",
+            "label": "Aba Ajustes",
+            "selector": ".crun-nav [data-tab=\"posicao\"]",
+            "target": {
+              "tag": "a",
+              "class": null,
+              "text": "Ajustes"
+            }
+          }
+        ],
+        "derived": {},
+        "network": {
+          "courierRun": 9
+        },
+        "quoteCalls": 0,
+        "confirmation": null,
+        "shadowAccepted": false,
+        "pinAdjust": null,
+        "foldChecks": [],
+        "reachChecks": [],
+        "neutralizedLongTimers": [
+          {
+            "kind": "interval",
+            "delayMs": 60000,
+            "origin": "at jr (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:122155)"
+          },
+          {
+            "kind": "interval",
+            "delayMs": 1000,
+            "origin": "at jr (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:122241)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 12000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 12000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 12000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          }
+        ],
+        "clockOffsetMs": 0,
+        "courierIdempotencyKeys": [
+          {
+            "action": "arrived",
+            "key": "courier.arrived.del-1042"
+          },
+          {
+            "action": "delivered",
+            "key": "courier.delivered.del-1042"
+          },
+          {
+            "action": "code",
+            "key": "courier.code.022ae5ab54a98192bcb4de296dbf20c3"
+          },
+          {
+            "action": "code",
+            "key": "courier.code.28275f690354119094c54df9996f2a83"
+          },
+          {
+            "action": "delivered",
+            "key": "courier.delivered.del-1045"
+          },
+          {
+            "action": "return",
+            "key": "courier.return.del-1045"
+          }
+        ],
+        "runtimeErrors": [],
+        "cspViolations": [],
+        "provider": {
+          "sdkLoaded": false,
+          "constructed": null,
+          "preflight": null,
+          "fieldsMounted": [],
+          "fieldsReady": [],
+          "fieldsFocused": [],
+          "keys": {},
+          "typed": {},
+          "bins": [],
+          "lastBin": null,
+          "paymentMethodQueries": 0,
+          "tokenRequests": 0,
+          "deviceProfile": null,
+          "chargedCard": null,
+          "servedByDouble": []
+        },
+        "abandonment": {
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "ctaBelowFold": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        "hardFailures": []
+      },
+      "hardFailures": []
+    },
+    {
+      "journey": "courier-portal-dark",
+      "viewport": "mobile",
+      "notes": "O mesmo percurso de `courier-portal` com `prefers-color-scheme: dark`: o portal segue o aparelho (`data-theme=\"auto\"`), e os tons suaves de estado (ambar na porta, perigo no atraso) tem par proprio no escuro. O contraste e medido aqui, e nao estimado.",
+      "measurement": {
+        "steps": 10,
+        "typedFields": 2,
+        "interactions": [
+          {
+            "order": 1,
+            "kind": "tap",
+            "label": "Cheguei (parada ativa)",
+            "selector": ".crun-stop[data-state=\"active\"] [data-action=\"arrive\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn",
+              "text": "Cheguei"
+            }
+          },
+          {
+            "order": 2,
+            "kind": "tap",
+            "label": "Concluir entrega (parada ativa)",
+            "selector": ".crun-stop[data-state=\"arrived\"] [data-action=\"deliver\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary",
+              "text": "Concluir entrega"
+            }
+          },
+          {
+            "order": 3,
+            "kind": "type",
+            "label": "Codigo errado",
+            "selector": ".crun-stop[data-state=\"active\"] .crun-code__field",
+            "target": {
+              "tag": "input",
+              "class": "crun-code__field",
+              "text": ""
+            },
+            "characters": 6
+          },
+          {
+            "order": 4,
+            "kind": "tap",
+            "label": "Concluir entrega (codigo errado)",
+            "selector": ".crun-stop[data-state=\"active\"] [data-action=\"code-go\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary crun-code__go",
+              "text": "Concluir entrega"
+            }
+          },
+          {
+            "order": 5,
+            "kind": "type",
+            "label": "Codigo certo",
+            "selector": ".crun-stop[data-state=\"active\"] .crun-code__field",
+            "target": {
+              "tag": "input",
+              "class": "crun-code__field",
+              "text": ""
+            },
+            "characters": 6
+          },
+          {
+            "order": 6,
+            "kind": "tap",
+            "label": "Concluir entrega (codigo certo, um envio humano)",
+            "selector": ".crun-stop[data-state=\"active\"] [data-action=\"code-go\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary crun-code__go",
+              "text": "Concluir entrega"
+            }
+          },
+          {
+            "order": 7,
+            "kind": "tap",
+            "label": "Cheguei à loja",
+            "selector": "[data-action=\"return\"]",
+            "target": {
+              "tag": "button",
+              "class": "crun-btn crun-btn--primary",
+              "text": "Cheguei à loja"
+            }
+          },
+          {
+            "order": 8,
+            "kind": "tap",
+            "label": "Aba Corridas",
+            "selector": ".crun-nav [data-tab=\"hoje\"]",
+            "target": {
+              "tag": "a",
+              "class": null,
+              "text": "Corridas"
+            }
+          },
+          {
+            "order": 9,
+            "kind": "tap",
+            "label": "Periodo: 7 dias",
+            "selector": "[data-period=\"days7\"]",
+            "target": {
+              "tag": "button",
+              "class": null,
+              "text": "7 dias"
+            }
+          },
+          {
+            "order": 10,
+            "kind": "tap",
+            "label": "Aba Ajustes",
+            "selector": ".crun-nav [data-tab=\"posicao\"]",
+            "target": {
+              "tag": "a",
+              "class": null,
+              "text": "Ajustes"
+            }
+          }
+        ],
+        "derived": {},
+        "network": {
+          "courierRun": 9
+        },
+        "quoteCalls": 0,
+        "confirmation": null,
+        "shadowAccepted": false,
+        "pinAdjust": null,
+        "foldChecks": [],
+        "reachChecks": [],
+        "neutralizedLongTimers": [
+          {
+            "kind": "interval",
+            "delayMs": 60000,
+            "origin": "at jr (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:122155)"
+          },
+          {
+            "kind": "interval",
+            "delayMs": 1000,
+            "origin": "at jr (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:122241)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 12000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 12000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 12000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          },
+          {
+            "kind": "timeout",
+            "delayMs": 25000,
+            "origin": "at c (http://127.0.0.1:54791/assets/courier-DYFEb0EQ.js:1:1537)"
+          }
+        ],
+        "clockOffsetMs": 0,
+        "courierIdempotencyKeys": [
+          {
+            "action": "arrived",
+            "key": "courier.arrived.del-1042"
+          },
+          {
+            "action": "delivered",
+            "key": "courier.delivered.del-1042"
+          },
+          {
+            "action": "code",
+            "key": "courier.code.e922fdad5e30c0c036021c9ed61b0481"
+          },
+          {
+            "action": "code",
+            "key": "courier.code.374b03fecb6d929a3738954e440b7457"
+          },
+          {
+            "action": "delivered",
+            "key": "courier.delivered.del-1045"
+          },
+          {
+            "action": "return",
+            "key": "courier.return.del-1045"
+          }
+        ],
+        "runtimeErrors": [],
+        "cspViolations": [],
+        "provider": {
+          "sdkLoaded": false,
+          "constructed": null,
+          "preflight": null,
+          "fieldsMounted": [],
+          "fieldsReady": [],
+          "fieldsFocused": [],
+          "keys": {},
+          "typed": {},
+          "bins": [],
+          "lastBin": null,
+          "paymentMethodQueries": 0,
+          "tokenRequests": 0,
+          "deviceProfile": null,
+          "chargedCard": null,
+          "servedByDouble": []
+        },
+        "abandonment": {
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "ctaBelowFold": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        "hardFailures": []
+      },
+      "hardFailures": []
+    }
+  ],
+  "artifact": {
+    "sha256": "e20eaa6cada8821315a79d53fa08c58a0afa4dab3438ebff314a2999597777bd",
+    "files": 21,
+    "courierBuiltAt": "2026-09-29T14:16:26.827Z"
+  },
+  "browser": "Chrome/154.0.8037.58",
+  "ratchet": {
+    "failures": [],
+    "improvements": [
+      "mobile:courier-portal: steps caiu de 11 para 10 — congele com pnpm check:menu:browser:update",
+      "mobile:courier-portal-dark: steps caiu de 11 para 10 — congele com pnpm check:menu:browser:update"
+    ],
+    "summary": {
+      "mode": "compared-scoped",
+      "path": "scripts/baselines/menu-browser-quality.json",
+      "entries": 2
+    }
+  },
+  "navigationMotion": {
+    "closed": [
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      }
+    ],
+    "opened": [
+      {
+        "open": true,
+        "name": "crun-reveal",
+        "duration": "0.18s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      }
+    ],
+    "closedAgain": [
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      }
+    ],
+    "reducedOpened": [
+      {
+        "open": true,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      }
+    ],
+    "reducedClosed": [
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      },
+      {
+        "open": false,
+        "name": "none",
+        "duration": "0s"
+      }
+    ],
+    "activeAfterDuration": 0,
+    "failures": [],
+    "limits": "Compiled CSS motion behavior in Chromium; not a long-duration memory acceptance."
+  },
+  "failures": [],
+  "status": "passed",
+  "cleanup": {
+    "status": "passed",
+    "failures": []
+  }
+}

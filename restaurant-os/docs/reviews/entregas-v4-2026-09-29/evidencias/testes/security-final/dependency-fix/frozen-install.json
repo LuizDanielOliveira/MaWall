@@ -1,0 +1,6 @@
+{
+  "command": "node22.23.2 pnpm11.26.0 install --frozen-lockfile --prefer-offline",
+  "startedAt": "2026-09-29T18:17:57.6918514Z",
+  "finishedAt": "2026-09-29T18:18:09.7963860Z",
+  "exitCode": 0
+}

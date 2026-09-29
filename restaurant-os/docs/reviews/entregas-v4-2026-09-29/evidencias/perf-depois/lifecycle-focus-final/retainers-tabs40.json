@@ -1,0 +1,318 @@
+{
+  "capturedAt": "2026-09-29T14:39:43.070Z",
+  "inputSha256": "ec9d7cfa42e709a42af0659fc45027c2eab127f3ed71ea85801ad8e2fb7b7c8c",
+  "nodes": 405247,
+  "reachable": 405168,
+  "detached": 12,
+  "classes": [
+    [
+      "SVGSVGElement",
+      6
+    ],
+    [
+      "<div>",
+      6
+    ]
+  ],
+  "paths": [
+    {
+      "count": 6,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Global",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "(internal)"
+        },
+        {
+          "node": "Window",
+          "edge": "global_object"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(property)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "element"
+        }
+      ]
+    },
+    {
+      "count": 6,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Global",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "(internal)"
+        },
+        {
+          "node": "Window",
+          "edge": "global_object"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(property)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<div>",
+          "edge": "root"
+        }
+      ]
+    }
+  ],
+  "method": "Shortest strong path from V8 synthetic root, weak edges excluded and shortcut edges only from root. Content strings are suppressed; only constructor/tag/property labels emitted. These paths describe retainers, not necessarily leaks; compare equivalent post-GC checkpoints.",
+  "listenerOwnership": {
+    "allNodes": 705,
+    "stronglyReachable": 705,
+    "groups": [
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapVectorBacking:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        108
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/Object:_zoomBoundLayers/t:[index]/Object:_tiles/Object:(property)/<img>:el/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        108
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapHashTableBacking:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        107
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapHashTableBacking:[index]/<body>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        107
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapHashTableBacking:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        32
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapHashTableBacking:[index]/<body>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        32
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_proxy_object/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        31
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        24
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        17
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/StyleEngine:[index]/StyleSheetCollection:[index]/blink::HeapHashTableBacking:[index]/<link>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        16
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        13
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/<div>:_container/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        12
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_proxy_object/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        12
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/<div>:_container/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        10
+      ],
+      [
+        "(GC:[index]/C++:[index]/Pending:(internal)/blink::HeapVectorBacking:[index]/MediaQueryList:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        9
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        8
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<canvas>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        6
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:attributionControl/<div>:_container/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        5
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        5
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomInButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomInButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomOutButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/t:zoomControl/<a>:_zoomOutButton/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/Object:_zoomBoundLayers/t:[index]/<div>:_container/<div>:[index]/<img>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        4
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<span>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        3
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/C++:[index]/blink::cssvalue::CSSLinearGradientValue:(internal)/blink::HeapHashTableBacking:[index]/blink::LayoutFlexibleBox:[index]/<div>:[index]/<div>:[index]/<div>:[index]/<div>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::SVGDocumentExtensions:[index]/blink::HeapHashTableBacking:[index]/SVGSVGElement:[index]/<canvas>:[index]/blink::EventTargetData:[index]/blink::HeapVectorBacking:[index]/blink::BasicHeapVector:[index]/blink::HeapVectorBacking:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapVectorBacking:[index]/<button>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/<button>:[index]/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapVectorBacking:[index]/<button>:[index]/<details>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        2
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/Object:_leaflet_events/a:resize5_2/system:context/t:r/<div>:_proxy/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/Pending:(internal)/blink::HeapVectorBacking:[index]/MessagePort:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapVectorBacking:[index]/<button>:[index]/<nav>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapVectorBacking:[index]/<button>:[index]/<a>:[index]/<a>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapVectorBacking:[index]/<input>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/<button>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/C++:[index]/Pending:(internal)/blink::HeapVectorBacking:[index]/BroadcastChannel:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ],
+      [
+        "(GC:[index]/(Global:[index]/system:(internal)/Window:global_object/HTMLDocument:(property)/blink::HeapHashTableBacking:[index]/<main>:[index]/blink::EventTargetData:[index]/blink::BasicHeapVector:[index]/blink::RegisteredEventListener:[index]",
+        1
+      ]
+    ]
+  },
+  "detachedOwnership": [
+    [
+      "animation callback",
+      12
+    ]
+  ]
+}

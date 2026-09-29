@@ -1,0 +1,19 @@
+{
+  "startedAt": "2026-09-29T09:42:04.526Z",
+  "environment": {
+    "capturedAt": "2026-09-29T09:42:04.700Z",
+    "gitSha": "80a1660b717f7d611231b312ea6d11943582553b",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "artifactHashes": {
+    "courier.html": "fc7321ade8dffc5e2d958ec76606211db8b7eb9032768f7907d8465650bfa3cf",
+    "assets/courier-DIq1bmrn.js": "b4d72360823be2a914aab50bcf58ee9bd95c637912d921e74037eb3eabfe8caa",
+    "assets/courier-_maEJNdw.css": "0b67416fba0c6fd0c168b24aa9c4e4ae623825d4f7261a090f73ad942f9ffd8c"
+  },
+  "distPinned": true
+}

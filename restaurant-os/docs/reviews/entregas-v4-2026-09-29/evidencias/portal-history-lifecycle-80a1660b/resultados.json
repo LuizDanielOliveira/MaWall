@@ -1,0 +1,252 @@
+{
+  "startedAt": "2026-09-29T09:42:04.526Z",
+  "environment": {
+    "capturedAt": "2026-09-29T09:42:04.700Z",
+    "gitSha": "80a1660b717f7d611231b312ea6d11943582553b",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "artifactHashes": {
+    "courier.html": "fc7321ade8dffc5e2d958ec76606211db8b7eb9032768f7907d8465650bfa3cf",
+    "assets/courier-DIq1bmrn.js": "b4d72360823be2a914aab50bcf58ee9bd95c637912d921e74037eb3eabfe8caa",
+    "assets/courier-_maEJNdw.css": "0b67416fba0c6fd0c168b24aa9c4e4ae623825d4f7261a090f73ad942f9ffd8c"
+  },
+  "distPinned": true,
+  "browser": "Chrome/154.0.8037.58",
+  "artifactHtmlSha256": "fc7321ade8dffc5e2d958ec76606211db8b7eb9032768f7907d8465650bfa3cf",
+  "runs": 0,
+  "latencies": [
+    0,
+    800,
+    3000
+  ],
+  "soakMinutes": 0,
+  "historySize": 10000,
+  "lifecycleMinutes": 5,
+  "results": [],
+  "samples": [],
+  "history": {
+    "fixtureRows": 10000,
+    "pageSize": 50,
+    "pagesRequested": [
+      {
+        "offset": 0,
+        "rows": 50
+      },
+      {
+        "offset": 50,
+        "rows": 50
+      },
+      {
+        "offset": 100,
+        "rows": 50
+      }
+    ],
+    "loadedRows": 150,
+    "cycles": 20,
+    "receiptRequests": 20,
+    "before": {
+      "usedHeapBytes": 1492800,
+      "documents": 1,
+      "nodes": 1781,
+      "jsEventListeners": 39,
+      "errors": 0,
+      "changesPeak": 1,
+      "changesActive": 1,
+      "changesCalls": 1,
+      "renderedRows": 150,
+      "lifecycle": [
+        {
+          "name": "pageshow",
+          "persisted": false,
+          "at": 138.80000001192093,
+          "visibility": "visible"
+        }
+      ]
+    },
+    "after": {
+      "usedHeapBytes": 1741568,
+      "documents": 1,
+      "nodes": 1320,
+      "jsEventListeners": 39,
+      "errors": 0,
+      "changesPeak": 1,
+      "changesActive": 1,
+      "changesCalls": 19,
+      "renderedRows": 150,
+      "lifecycle": [
+        {
+          "name": "pageshow",
+          "persisted": false,
+          "at": 138.80000001192093,
+          "visibility": "visible"
+        }
+      ]
+    },
+    "heapDeltaBytes": 248768,
+    "limits": "Real portal DOM, synthetic cursor API with 10,000 rows; only the first three pages requested, not 10,000 rendered nodes. No claim of backend query performance."
+  },
+  "lifecycle": {
+    "requestedFrozenMinutes": 5,
+    "frozenElapsedMs": 300004,
+    "readsWhileFrozen": 0,
+    "before": {
+      "usedHeapBytes": 1188336,
+      "documents": 1,
+      "nodes": 540,
+      "jsEventListeners": 39,
+      "errors": 0,
+      "changesPeak": 1,
+      "changesActive": 1,
+      "changesCalls": 1,
+      "renderedRows": 0,
+      "lifecycle": [
+        {
+          "name": "pageshow",
+          "persisted": false,
+          "at": 216.69999998807907,
+          "visibility": "visible"
+        }
+      ]
+    },
+    "resumed": {
+      "usedHeapBytes": 1460252,
+      "documents": 1,
+      "nodes": 1257,
+      "jsEventListeners": 39,
+      "errors": 0,
+      "changesPeak": 1,
+      "changesActive": 1,
+      "changesCalls": 2,
+      "renderedRows": 0,
+      "lifecycle": [
+        {
+          "name": "pageshow",
+          "persisted": false,
+          "at": 216.69999998807907,
+          "visibility": "visible"
+        },
+        {
+          "name": "visibilitychange",
+          "persisted": false,
+          "at": 498.10000002384186,
+          "visibility": "hidden"
+        },
+        {
+          "name": "freeze",
+          "persisted": false,
+          "at": 500.19999998807907,
+          "visibility": "hidden"
+        },
+        {
+          "name": "resume",
+          "persisted": false,
+          "at": 300501.3000000119,
+          "visibility": "hidden"
+        },
+        {
+          "name": "visibilitychange",
+          "persisted": false,
+          "at": 300551.1999999881,
+          "visibility": "visible"
+        }
+      ]
+    },
+    "returned": {
+      "usedHeapBytes": 1872256,
+      "documents": 1,
+      "nodes": 1260,
+      "jsEventListeners": 51,
+      "errors": 0,
+      "changesPeak": 1,
+      "changesActive": 1,
+      "changesCalls": 3,
+      "renderedRows": 0,
+      "lifecycle": [
+        {
+          "name": "pageshow",
+          "persisted": false,
+          "at": 216.69999998807907,
+          "visibility": "visible"
+        },
+        {
+          "name": "visibilitychange",
+          "persisted": false,
+          "at": 498.10000002384186,
+          "visibility": "hidden"
+        },
+        {
+          "name": "freeze",
+          "persisted": false,
+          "at": 500.19999998807907,
+          "visibility": "hidden"
+        },
+        {
+          "name": "resume",
+          "persisted": false,
+          "at": 300501.3000000119,
+          "visibility": "hidden"
+        },
+        {
+          "name": "visibilitychange",
+          "persisted": false,
+          "at": 300551.1999999881,
+          "visibility": "visible"
+        },
+        {
+          "name": "pagehide",
+          "persisted": true,
+          "at": 300816.90000003576,
+          "visibility": "visible"
+        },
+        {
+          "name": "visibilitychange",
+          "persisted": false,
+          "at": 300817.8000000119,
+          "visibility": "hidden"
+        },
+        {
+          "name": "freeze",
+          "persisted": false,
+          "at": 300818.10000002384,
+          "visibility": "hidden"
+        },
+        {
+          "name": "resume",
+          "persisted": false,
+          "at": 300844.10000002384,
+          "visibility": "hidden"
+        },
+        {
+          "name": "visibilitychange",
+          "persisted": false,
+          "at": 300844.1999999881,
+          "visibility": "visible"
+        },
+        {
+          "name": "pageshow",
+          "persisted": true,
+          "at": 300847.5,
+          "visibility": "visible"
+        }
+      ]
+    },
+    "restoredFromBfcache": true,
+    "limits": "Actual Chromium CDP freeze/resume and real browser history navigation; bfcache counts only if persisted pageshow was observed. Resume focus was dispatched explicitly. No physical OS app switch, GPS replay, external Maps/Waze or Safari proof."
+  },
+  "counts": {
+    "reads": 6,
+    "code": 0,
+    "delivery": 0,
+    "other": 0
+  },
+  "limits": [
+    "Synthetic same-origin API; no real server effects, device, GPU, Mapbox or external navigation.",
+    "DOM feedback is not paint. Presentation-inclusive Event Timing is reported only when emitted (16ms threshold).",
+    "Soak covers task/history/settings cycles and periodic snapshot refresh, not physical GPS or all external lifecycle scenarios."
+  ]
+}

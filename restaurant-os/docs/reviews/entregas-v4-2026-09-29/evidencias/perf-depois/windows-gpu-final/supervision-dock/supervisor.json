@@ -1,0 +1,17 @@
+{
+  "status": "complete",
+  "phase": "Windows GPU: before peak/stress and after peak, frozen LoAF harness, one warmup and five measurements per cell",
+  "startedAt": "2026-09-29T16:01:32.531Z",
+  "supervisorPid": 51872,
+  "pid": 37792,
+  "args": [
+    ".tmp/central-windows-v4.mjs",
+    "dock",
+    "central-v4-3d8f30f6-dist"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "concurrency": "Exclusive benchmark window after portal runners ended; no builds, tests, audit browsers, soaks or traces. Ordinary host processes remain included. Hardware renderer must be confirmed by report.",
+  "heartbeatAt": "2026-09-29T16:09:35.184Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:09:35.184Z"
+}

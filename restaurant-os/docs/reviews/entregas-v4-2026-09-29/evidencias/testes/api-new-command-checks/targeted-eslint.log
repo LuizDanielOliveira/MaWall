@@ -1,0 +1,11 @@
+Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 5d ago)
+
+Done in 2.2s using pnpm v11.26.0
+
+C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\services\api\src\delivery\courier-portal-commands.integration.spec.ts
+  600:50  error  This assertion is unnecessary since it does not change the type of the expression  @typescript-eslint/no-unnecessary-type-assertion
+
+✖ 1 problem (1 error, 0 warnings)
+  1 error and 0 warnings potentially fixable with the `--fix` option.
+

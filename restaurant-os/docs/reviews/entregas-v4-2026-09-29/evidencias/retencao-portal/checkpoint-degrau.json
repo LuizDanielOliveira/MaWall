@@ -1,0 +1,44 @@
+{
+  "label": "checkpoint-degrau",
+  "startedAt": "2026-09-29T10:56:18.110Z",
+  "elapsedMinutes": 42.033116666666665,
+  "durationMs": 396.9912,
+  "artifactBuild": {
+    "commit": "45eb428e7059fa58bef8bd0a46b62d7eb8f09303",
+    "builtAt": "2026-09-29T10:14:08.395Z"
+  },
+  "artifactHtmlSha256": "6cfb4bb087622b160e0f4b330f1e416a9e6be4dcc8b8644bb8f827ae8110ca2a",
+  "state": {
+    "build": "45eb428e7059fa58bef8bd0a46b62d7eb8f09303",
+    "hash": "#agora",
+    "phase": "ready",
+    "bench": {
+      "timings": 0,
+      "longTasks": 4,
+      "lifecycle": 1,
+      "changesActive": 1,
+      "changesPeak": 1,
+      "changesCalls": 2474
+    }
+  },
+  "heapBefore": {
+    "usedSize": 1845720,
+    "totalSize": 2359296,
+    "embedderHeapUsedSize": 2022568,
+    "backingStorageSize": 379391
+  },
+  "heapAfter": {
+    "usedSize": 1848092,
+    "totalSize": 2621440,
+    "embedderHeapUsedSize": 2230688,
+    "backingStorageSize": 379441
+  },
+  "dom": {
+    "documents": 1,
+    "nodes": 1562,
+    "jsEventListeners": 47
+  },
+  "chunks": 6,
+  "diagnosticPause": true,
+  "limits": "Heap snapshot pauses V8 briefly; exclude this window from latency samples. Raw snapshot retained only in .tmp; metadata contains no target URL or credential."
+}

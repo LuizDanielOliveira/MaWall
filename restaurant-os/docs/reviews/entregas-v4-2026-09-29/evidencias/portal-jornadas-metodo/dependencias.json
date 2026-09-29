@@ -1,0 +1,91 @@
+{
+  "archivedAt": "2026-09-29T15:15:43.169Z",
+  "checkoutHead": "371f6272dc04bdaef274946fce5e9ba772fb0f35",
+  "scope": "Static relative module dependencies and explicit fixture; Node builtins and installed Chromium recorded by runtime manifests.",
+  "files": [
+    {
+      "source": "apps/menu/src/courier/fixtures/run.json",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/apps/menu/src/courier/fixtures/run.json",
+      "bytes": 5984,
+      "sha256": "9d3c080ca793f9d04f86c20742388bfa6c753e4c89c655226978de4673ebd4b5"
+    },
+    {
+      "source": "apps/web/src/lib/testing/delivery-fixtures.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/apps/web/src/lib/testing/delivery-fixtures.mjs",
+      "bytes": 61770,
+      "sha256": "60fa9a6c12408cbaebdd66bc4471a6bcdd9d71cc25fdbc789ca69bab719eb40d"
+    },
+    {
+      "source": "apps/web/src/lib/testing/server-runs.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/apps/web/src/lib/testing/server-runs.mjs",
+      "bytes": 6692,
+      "sha256": "a178e0fbc7c5f8b1450e070d3ecb35f4935e98d7d7901aeed7728a525e351250"
+    },
+    {
+      "source": "scripts/bench-delivery-dock.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/bench-delivery-dock.mjs",
+      "bytes": 75903,
+      "sha256": "7d7d97ce2d0ca1953e46c5194fa29a55c61dbfc7c0e8f88360f2ac14a9b526ce"
+    },
+    {
+      "source": "scripts/capture-courier-portal.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/capture-courier-portal.mjs",
+      "bytes": 56813,
+      "sha256": "50f59e7165a4f643a9128908db52914cad22dc78725c494dea3623c63d58865c"
+    },
+    {
+      "source": "scripts/check-web-browser-quality.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/check-web-browser-quality.mjs",
+      "bytes": 355230,
+      "sha256": "7a6b689b64c240d033a02b6e19a35b8ed02d20a08afeb5918e2644b3a038ad5c"
+    },
+    {
+      "source": "scripts/lib/bench-report.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/bench-report.mjs",
+      "bytes": 7508,
+      "sha256": "b59021e2e550feb92673ecdd8c680030a4c417231b66233c3e94b6c82ce305de"
+    },
+    {
+      "source": "scripts/lib/browser-color-tools.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/browser-color-tools.mjs",
+      "bytes": 1893,
+      "sha256": "77b2148a5a5b4e5a70e6bbe835765c271ecd38c4171e32f8e877b27e2a822b6d"
+    },
+    {
+      "source": "scripts/lib/headless-browser.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/headless-browser.mjs",
+      "bytes": 3665,
+      "sha256": "10d2db34ec4e3e7f6974f872da5d8aa14c414de85a3c4e63547a473ea1ce7270"
+    },
+    {
+      "source": "scripts/lib/kds-visual-identity.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/kds-visual-identity.mjs",
+      "bytes": 4769,
+      "sha256": "88e4ce5bb0c10a277bd188a71c9bc4b835f6d56d54c0f230a13aa672f6874bf5"
+    },
+    {
+      "source": "scripts/lib/layout-shift-diagnostics.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/layout-shift-diagnostics.mjs",
+      "bytes": 2535,
+      "sha256": "b7cca0e90754561c8452a16cc34c82c90afd2afd0f4d193b2bf06c6f54683a0d"
+    },
+    {
+      "source": "scripts/lib/read-contract-source.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/read-contract-source.mjs",
+      "bytes": 739,
+      "sha256": "a2671a5d9bee64b28e59bcaf988baccf138ec9a1aafbb8083aef5385331dae41"
+    },
+    {
+      "source": "scripts/lib/structural-visual-contract.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/structural-visual-contract.mjs",
+      "bytes": 6398,
+      "sha256": "8299366a2ce05e6d185fae7e2f55333ec5cde77a0e4919e9b101e71e2ae7280b"
+    },
+    {
+      "source": "scripts/lib/web-browser-quality-evidence.mjs",
+      "copy": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-metodo/dependencias/scripts/lib/web-browser-quality-evidence.mjs",
+      "bytes": 26381,
+      "sha256": "5b114e89cb9dfa8498cb0387886c197b135279f944dd597030cbf51af572d1d5"
+    }
+  ]
+}

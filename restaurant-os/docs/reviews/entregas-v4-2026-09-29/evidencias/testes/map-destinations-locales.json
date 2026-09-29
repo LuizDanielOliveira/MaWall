@@ -1,0 +1,31 @@
+{
+  "base": "7419b301",
+  "results": [
+    {
+      "locale": "pt-BR",
+      "beforeLeaves": 499,
+      "afterLeaves": 499,
+      "changed": [
+        {
+          "key": "delivery.map.lightPinsList",
+          "before": "Paradas fora do foco do mapa",
+          "after": "Outras paradas"
+        }
+      ],
+      "unchangedAllOtherValues": true
+    },
+    {
+      "locale": "en-US",
+      "beforeLeaves": 499,
+      "afterLeaves": 499,
+      "changed": [
+        {
+          "key": "delivery.map.lightPinsList",
+          "before": "Stops outside the map focus",
+          "after": "Other stops"
+        }
+      ],
+      "unchangedAllOtherValues": true
+    }
+  ]
+}

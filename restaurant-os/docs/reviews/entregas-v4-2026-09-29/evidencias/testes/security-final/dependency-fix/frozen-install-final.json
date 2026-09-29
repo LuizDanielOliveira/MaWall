@@ -1,0 +1,7 @@
+{
+  "command": "node22.23.3 pnpm11.26.0 install --frozen-lockfile --prefer-offline",
+  "startedAt": "2026-09-29T18:25:36.9264332Z",
+  "finishedAt": "2026-09-29T18:25:39.3127085Z",
+  "exitCode": 0,
+  "scope": "After active Node pins were changed to22.23.3; engine warning absent"
+}

@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: V4: refetch removes the focused result, skips excluded runs and preserves an outside interaction
+ok 1 - V4: refetch removes the focused result, skips excluded runs and preserves an outside interaction
+  ---
+  duration_ms: 1096.2151
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4827.513

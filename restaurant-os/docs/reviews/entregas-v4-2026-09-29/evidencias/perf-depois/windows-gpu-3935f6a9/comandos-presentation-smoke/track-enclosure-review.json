@@ -1,0 +1,232 @@
+{
+  "scope": "Offline diagnostic excerpt; no measurement accepted and no helper changed",
+  "source": ".tmp/central-command-presentations-1790704650370-50380/gesture-1.json",
+  "sourceSHA256": "0780477076d8c42d2faba94609ea7c2141c94935b430415e9508c30650e97a00",
+  "track": {
+    "tid": 13836,
+    "pid": 45440,
+    "id2": {
+      "local": "0x20"
+    }
+  },
+  "eventTimingBegins": [
+    {
+      "args": {
+        "data": {
+          "cancelable": true,
+          "commitFinishTime": 4585.957,
+          "duration": 30.783,
+          "enqueuedToMainThreadTime": 4585.592,
+          "frame": "6E84BA95DE2891E89A4E03F20766950F",
+          "interactionId": 9586,
+          "interactionOffset": 15,
+          "nodeId": 1043,
+          "processingEnd": 4588.192,
+          "processingStart": 4586.323,
+          "timeStamp": 4585.281,
+          "type": "pointerdown"
+        }
+      },
+      "cat": "devtools.timeline",
+      "id": "0x22",
+      "name": "EventTiming",
+      "ph": "b",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425706762
+    },
+    {
+      "args": {
+        "data": {
+          "cancelable": true,
+          "commitFinishTime": 4585.957,
+          "duration": 30.783,
+          "enqueuedToMainThreadTime": 4585.592,
+          "frame": "6E84BA95DE2891E89A4E03F20766950F",
+          "interactionId": 0,
+          "interactionOffset": 0,
+          "nodeId": 1043,
+          "processingEnd": 4588.334,
+          "processingStart": 4588.201,
+          "timeStamp": 4585.281,
+          "type": "mousedown"
+        }
+      },
+      "cat": "devtools.timeline",
+      "id": "0x23",
+      "name": "EventTiming",
+      "ph": "b",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425706762
+    }
+  ],
+  "allEventsOnTrack": [
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "FirstEventCreation",
+      "ph": "n",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425706762
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventCreation",
+      "ph": "n",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425706762
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventEnqueuedToMainThread",
+      "ph": "n",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425707073
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventsInAnimationFrame",
+      "ph": "b",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425707804
+    },
+    {
+      "args": {
+        "event_timing": {
+          "cancelable": true,
+          "frame": "6E84BA95DE2891E89A4E03F20766950F",
+          "interaction_id": 9586,
+          "interaction_offset": 15,
+          "node_id": 1043,
+          "pointer_id": 1,
+          "type": "POINTER_DOWN_EVENT"
+        },
+        "fallback_reason": "None",
+        "fallback_time": 0
+      },
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventProcessing",
+      "ph": "b",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425707804
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventProcessing",
+      "ph": "e",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425709673
+    },
+    {
+      "args": {
+        "event_timing": {
+          "cancelable": true,
+          "frame": "6E84BA95DE2891E89A4E03F20766950F",
+          "interaction_id": 0,
+          "interaction_offset": 0,
+          "node_id": 1043,
+          "type": "MOUSE_DOWN_EVENT"
+        },
+        "fallback_reason": "None",
+        "fallback_time": 0
+      },
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventProcessing",
+      "ph": "b",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425709682
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventProcessing",
+      "ph": "e",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425709815
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventEndTime",
+      "ph": "n",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425737545
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventPresentation",
+      "ph": "n",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425737545
+    },
+    {
+      "args": {},
+      "cat": "latency",
+      "id2": {
+        "local": "0x20"
+      },
+      "name": "EventTimingMeasurementComplete",
+      "ph": "n",
+      "pid": 45440,
+      "tid": 13836,
+      "ts": 333425777627
+    }
+  ],
+  "completeFrameEnds": 0,
+  "findings": [
+    "Exact pointerdown EventProcessing and same-track EventEndTime/EventPresentation exist with fallback None/0.",
+    "No EventsInAnimationFrame e exists on this track; frozen f2f enclosure contract correctly returns unknown.",
+    "pointerdown and mousedown commitFinishTime4585.957ms precedes processing start4586.323ms; source selects last commit time for frame end. Export omission mechanism remains unproved.",
+    "Loading first visible at4662.8ms occurs after click presentation at4627.161ms; click presentation is not proof of visible feedback."
+  ],
+  "sourceReferences": [
+    "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/timing/window_performance.cc",
+    "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/frame/animation_frame_timing_monitor.cc"
+  ]
+}

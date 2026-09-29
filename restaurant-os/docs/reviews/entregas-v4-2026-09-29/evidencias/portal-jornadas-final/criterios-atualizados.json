@@ -1,0 +1,176 @@
+{
+  "reviewedCriteria": 144,
+  "statusTransitions": 0,
+  "changes": [
+    {
+      "key": "redesign-performance:V4-UX05",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-artifact-return-fixed/artifact.json"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-UX08",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-UX09",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-UX11",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-UX11",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-retorno-feedback-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-UX13",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-retorno-feedback-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-UX12",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-UX15",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-NAV01",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-artifact-return-fixed/artifact.json"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-NAV08",
+      "before": "blocked",
+      "after": "blocked",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-SYNC06",
+      "before": "blocked",
+      "after": "blocked",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-CMD07",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-artifact-return-fixed/artifact.json"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-PER15",
+      "before": "pending",
+      "after": "pending",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-retorno-feedback-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "redesign-performance:V4-PER16",
+      "before": "pending",
+      "after": "pending",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-artifact-return-fixed/artifact.json"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-PER02",
+      "before": "pending",
+      "after": "pending",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md"
+      ]
+    },
+    {
+      "key": "ux-fluidez:V4-PER11",
+      "before": "passed",
+      "after": "passed",
+      "addedEvidence": [
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-gestos-trace-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-retorno-feedback-final/resumo.json",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final/leitura.md",
+        "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-artifact-return-fixed/artifact.json"
+      ]
+    }
+  ],
+  "byStatus": {
+    "passed": 123,
+    "pending": 7,
+    "failed": 3,
+    "blocked": 11
+  },
+  "limits": [
+    "Only evidence/notes updated; all original statuses preserved.",
+    "Mixed central and physical/external requirements not promoted.",
+    "No checker, browser or test executed during the central measurement window."
+  ]
+}

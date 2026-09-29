@@ -1,0 +1,22 @@
+{
+  "status": "supplementary-earlier-artifact",
+  "loadedSourceCommit": "80a1660b717f7d611231b312ea6d11943582553b",
+  "loadedHtmlSha256": "fc7321ade8dffc5e2d958ec76606211db8b7eb9032768f7907d8465650bfa3cf",
+  "sourcesEvidence": "build-inicial.json",
+  "htmlEvidence": "html-inicial-sha256.json",
+  "rawReportPreserved": "resultados.json",
+  "rawReportFieldsReadAtEndNotAtLoad": [
+    "environment.gitSha",
+    "environment.capturedAt",
+    "artifactHtmlSha256"
+  ],
+  "note": "This early harness read workspace metadata and the mutable dist HTML when writing its final report. Those fields describe the end of the run, not the already-loaded page. The startup source manifest and HTML hash above were saved before subsequent builds. Keep the original output, but do not present its end-of-run hash/HEAD as the tested artifact.",
+  "elapsedMsAtFinalSample": 3600271,
+  "initialUsedHeapBytes": 1531552,
+  "finalUsedHeapBytes": 1872232,
+  "domNodesInitialAndFinal": 617,
+  "listenersInitialAndFinal": 38,
+  "runtimeErrors": 0,
+  "snapshotReads": 61,
+  "limits": "Earlier compiled portal; no changes channel in this fixture. The final artifact uses a separate immutable 60-minute run with private-channel instrumentation and heap snapshots. These samples do not certify that final artifact or explain the entire heap delta."
+}

@@ -1,0 +1,6 @@
+{
+  "command": "node22.23.3 pnpm11.26.0 --filter api exec jest --config ./test/jest-unit.json --runInBand --runTestsByPath src/app.controller.spec.ts src/core-ai/providers/openai/openai-responses.adapter.spec.ts src/media/media.controller.spec.ts src/media/media.service.spec.ts src/media/media-storage.spec.ts src/media/media-content.spec.ts",
+  "startedAt": "2026-09-29T18:25:59.2188658Z",
+  "finishedAt": "2026-09-29T18:26:11.2995452Z",
+  "exitCode": 0
+}

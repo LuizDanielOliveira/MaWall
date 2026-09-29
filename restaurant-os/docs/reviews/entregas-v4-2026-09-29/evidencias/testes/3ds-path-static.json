@@ -1,0 +1,13 @@
+{
+  "kind": "static-source-route-and-production-server-resolution-no-browser",
+  "sourceSha256": "44ea349b8204566d5272de623505bccc3641d1283ad1c7c56bd1d1ecc25b9ef1",
+  "canonicalDoneRoute": "/pedir/quality-storefront/p/synthetic-tracking-token",
+  "emittedTemplate": "./3ds.html#k=${chave}",
+  "resolvedPathname": "/pedir/quality-storefront/p/3ds.html",
+  "mappedAssetExists": false,
+  "actualChallengeAssetExists": true,
+  "noBaseElement": true,
+  "deployment": "corepack enable && pnpm --filter @restaurant-os/menu start",
+  "packageStart": "node ./serve.mjs",
+  "note": "serve.mjs refuses nonexistent paths with an extension (404); this is static attribution, not browser observation."
+}

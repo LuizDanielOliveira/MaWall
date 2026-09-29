@@ -1,0 +1,203 @@
+{
+  "checkedAt": "2026-09-29T14:04:56.236Z",
+  "head": "033b90db5339b1075b65c54fa58e30bd5f61bb11",
+  "originMain": "ccd7f6d10762b8fa447a485fa88ac2891c94b6f4",
+  "identicalSources": [
+    {
+      "path": "apps/menu/src/screens/AddressStep.tsx",
+      "scope": "complete file",
+      "sha256NormalizedLf": "e032d2b55fe71c1b96764c7992d68c14ab3945768074d2111e9a932ac92d60eb"
+    },
+    {
+      "path": "scripts/baselines/menu-browser-quality.json",
+      "scope": "complete file",
+      "sha256NormalizedLf": "e245b5af41bc9f77ee0bcb6ab7015d95174e2f461e9379f90f650a187aad9496"
+    },
+    {
+      "path": "scripts/check-menu-browser-quality.mjs",
+      "scope": "driveDeliveryToCheckout and adjacent explanation",
+      "sha256NormalizedLf": "82c42bbb7f7bde67fde29e643dc53ee8807276a37c9e944317b5a8c50271d0c1"
+    }
+  ],
+  "baselineDecision": {
+    "id": "approximate-address-acknowledgement-2026-09-24",
+    "entries": [
+      "desktop:voucher-on-delivery",
+      "mobile:voucher-on-delivery"
+    ],
+    "metric": "steps",
+    "delta": 1,
+    "interaction": "tap: Conferi a rua e o numero (posicao aproximada)",
+    "rationale": "Desde ff60d025 (22/09/2026, na main) a loja exige que o cliente confirme rua e numero quando o mapa so achou uma posicao aproximada; sem o aceite, 'Usar este endereco' apenas rola ate a caixa. O percurso do vale (condicional, --include-conditional-public-link) nao era re-medido desde entao e parava no endereco. Re-medido em 24/09/2026 com o toque contado como passo; quoteCalls caiu de 3 para 2 na mesma medicao. delivery-simple e delivery-pin-adjust passam pelo mesmo caminho, mas exigem artefato com VITE_MAPBOX_PUBLIC_TOKEN e nao foram re-medidos: continuam congelados sem o toque. pub03Performance nao foi alterado."
+  },
+  "deliveryResults": [
+    {
+      "viewport": "mobile",
+      "expectedSteps": 12,
+      "actualSteps": 13,
+      "approximateAcknowledgement": [
+        {
+          "order": 7,
+          "kind": "tap",
+          "label": "Conferi a rua e o numero (posicao aproximada)",
+          "selector": ".shop-check:not(.shop-address__without-number)",
+          "target": {
+            "tag": "label",
+            "class": "shop-check",
+            "text": "Conferi a rua e o número. Entendo que a "
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "order": 1,
+          "kind": "tap",
+          "label": "Adicionar item ao pedido (+ do card)"
+        },
+        {
+          "order": 2,
+          "kind": "tap",
+          "label": "Ver pedido (barra do celular)"
+        },
+        {
+          "order": 3,
+          "kind": "tap",
+          "label": "Continuar"
+        },
+        {
+          "order": 4,
+          "kind": "tap",
+          "label": "Entrega no endereco"
+        },
+        {
+          "order": 5,
+          "kind": "type",
+          "label": "CEP"
+        },
+        {
+          "order": 6,
+          "kind": "type",
+          "label": "Numero"
+        },
+        {
+          "order": 7,
+          "kind": "tap",
+          "label": "Conferi a rua e o numero (posicao aproximada)"
+        },
+        {
+          "order": 8,
+          "kind": "tap",
+          "label": "Usar este endereco"
+        },
+        {
+          "order": 9,
+          "kind": "type",
+          "label": "Telefone com DDD"
+        },
+        {
+          "order": 10,
+          "kind": "type",
+          "label": "Nome"
+        },
+        {
+          "order": 11,
+          "kind": "tap",
+          "label": "Levo o valor exato (decisao explicita de troco)"
+        },
+        {
+          "order": 12,
+          "kind": "tap",
+          "label": "Aceitar o aviso de privacidade"
+        },
+        {
+          "order": 13,
+          "kind": "tap",
+          "label": "Enviar pedido"
+        }
+      ],
+      "hardFailures": []
+    },
+    {
+      "viewport": "desktop",
+      "expectedSteps": 11,
+      "actualSteps": 12,
+      "approximateAcknowledgement": [
+        {
+          "order": 6,
+          "kind": "tap",
+          "label": "Conferi a rua e o numero (posicao aproximada)",
+          "selector": ".shop-check:not(.shop-address__without-number)",
+          "target": {
+            "tag": "label",
+            "class": "shop-check",
+            "text": "Conferi a rua e o número. Entendo que a "
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "order": 1,
+          "kind": "tap",
+          "label": "Adicionar item ao pedido (+ do card)"
+        },
+        {
+          "order": 2,
+          "kind": "tap",
+          "label": "Continuar"
+        },
+        {
+          "order": 3,
+          "kind": "tap",
+          "label": "Entrega no endereco"
+        },
+        {
+          "order": 4,
+          "kind": "type",
+          "label": "CEP"
+        },
+        {
+          "order": 5,
+          "kind": "type",
+          "label": "Numero"
+        },
+        {
+          "order": 6,
+          "kind": "tap",
+          "label": "Conferi a rua e o numero (posicao aproximada)"
+        },
+        {
+          "order": 7,
+          "kind": "tap",
+          "label": "Usar este endereco"
+        },
+        {
+          "order": 8,
+          "kind": "type",
+          "label": "Telefone com DDD"
+        },
+        {
+          "order": 9,
+          "kind": "type",
+          "label": "Nome"
+        },
+        {
+          "order": 10,
+          "kind": "tap",
+          "label": "Levo o valor exato (decisao explicita de troco)"
+        },
+        {
+          "order": 11,
+          "kind": "tap",
+          "label": "Aceitar o aviso de privacidade"
+        },
+        {
+          "order": 12,
+          "kind": "tap",
+          "label": "Enviar pedido"
+        }
+      ],
+      "hardFailures": []
+    }
+  ],
+  "conclusion": "The recorded +1 is the required approximate-address acknowledgement already present on origin/main and explicitly excluded from the frozen delivery-simple baseline. No baseline or product change; raw ratchet result remains FAILED."
+}

@@ -1,0 +1,37 @@
+{
+  "traceSha256": "da57d08fc57fe15c80646bd04eddff397df2d681de45f4ee9dd135cede4e8e50",
+  "traceBytes": 5984045,
+  "pid": 171,
+  "layer": 2,
+  "method": "Actual DrawFrame timestamps from the dominant BeginFrame layer; frame-only diagnostic instrument. No inference about script, own-work, event presentation or absent tasks. Same native draws parser as complete trace; no cost subtraction.",
+  "windows": [
+    {
+      "name": "idle",
+      "start": 296712531028,
+      "end": 296722551565,
+      "draws": 601,
+      "drawIntervalMs": {
+        "n": 600,
+        "min": 4.985,
+        "p50": 16.6295,
+        "p95": 20.73365,
+        "max": 28.285,
+        "mean": 16.664941666666678
+      }
+    },
+    {
+      "name": "gestures",
+      "start": 296722552807,
+      "end": 296729244644,
+      "draws": 394,
+      "drawIntervalMs": {
+        "n": 393,
+        "min": 1.62,
+        "p50": 16.673,
+        "p95": 28.42999999999997,
+        "max": 55.498,
+        "mean": 17.00498982188296
+      }
+    }
+  ]
+}

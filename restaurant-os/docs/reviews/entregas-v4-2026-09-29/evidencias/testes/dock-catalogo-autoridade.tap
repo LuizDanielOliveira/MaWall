@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 parada · Na loja', 'loja e 1 parada'
+ok 1 - U02b: singular do catalogo — '1/1 parada', 'Corrida de Carla · 1 de 1 parada · Na loja', 'loja e 1 parada'
+  ---
+  duration_ms: 728.4866
+  type: 'test'
+  ...
+# Subtest: D04/P31: o painel isola a doca por tenant, filial, sessao e autorizacao
+ok 2 - D04/P31: o painel isola a doca por tenant, filial, sessao e autorizacao
+  ---
+  duration_ms: 15.1814
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3368.4175

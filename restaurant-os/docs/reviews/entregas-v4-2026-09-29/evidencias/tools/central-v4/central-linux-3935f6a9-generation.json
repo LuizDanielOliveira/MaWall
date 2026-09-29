@@ -1,0 +1,25 @@
+{
+  "preparedAt": "2026-09-29T17:40:51.843Z",
+  "artifact": "central-v4-3935f6a9-dist",
+  "rows": [
+    {
+      "input": ".tmp/central-linux-v4.mjs",
+      "inputSha256": "dd7e26302196dd2fda468ad2b789b3452d550e78a77dfbfcfe410e736c0fd571",
+      "output": ".tmp/central-linux-3935f6a9.mjs",
+      "outputSha256": "e17ca0017ea165dc9172b1cc5fd4c4472659f66b1850923603bf772f319ef623"
+    },
+    {
+      "input": ".tmp/central-linux-frames-v4.mjs",
+      "inputSha256": "418c2ecdad5d0adf16f80db3d9258b39eea978ed31f8f119ac9567d522664303",
+      "output": ".tmp/central-linux-frames-3935f6a9.mjs",
+      "outputSha256": "b56e07489922b999164c98c2755e456ec9cac52a4bb32d4b228a856ead958014"
+    },
+    {
+      "input": ".tmp/analyze-central-final-frames.mjs",
+      "inputSha256": "dfc5f0fb7e23ee1f3313fc59b8bd66ba929636b7c13f87ef95377533026ca60d",
+      "output": ".tmp/analyze-central-3935f6a9-frames.mjs",
+      "outputSha256": "c8fe86905bb4abcd013e3c68b2cc8c923183c5a77cb26b00b9897847ac8c69c9"
+    }
+  ],
+  "method": "Only versioned output/raw-trace directory paths differ from frozen earlier drivers. Profiles/fixtures/sample sizes/instrumentation/limits/algorithms unchanged. Existing 3d results remain intact. Execute dock and quality stages explicitly; frame captures are separate from primary timing."
+}

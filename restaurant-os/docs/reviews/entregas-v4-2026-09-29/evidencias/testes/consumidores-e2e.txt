@@ -1,0 +1,11 @@
+All migrations have been successfully applied.
+(node:49840) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:49840) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+
+Test Suites: 2 passed, 2 total
+Tests:       7 passed, 7 total
+Snapshots:   0 total
+Time:        66.451 s
+Ran all test suites within paths "test/delivery-v3-consumers.e2e-spec.ts", "test/delivery-v3-rollout.e2e-spec.ts".
+[db-test] Dropped disposable database mawall_test_20260929092541145_8f5d81b02e7f.

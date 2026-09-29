@@ -1,0 +1,298 @@
+TAP version 13
+# Subtest: a fixture do desenho satisfaz o contrato inteiro
+ok 1 - a fixture do desenho satisfaz o contrato inteiro
+  ---
+  duration_ms: 3.1063
+  type: 'test'
+  ...
+# Subtest: o total do periodo chega discriminado: 'nada' nao tem campo de centavos
+ok 2 - o total do periodo chega discriminado: 'nada' nao tem campo de centavos
+  ---
+  duration_ms: 0.2489
+  type: 'test'
+  ...
+# Subtest: 'parcial' traz centsCalculados e NAO traz cents; 'completo' e o contrario
+ok 3 - 'parcial' traz centsCalculados e NAO traz cents; 'completo' e o contrario
+  ---
+  duration_ms: 0.4335
+  type: 'test'
+  ...
+# Subtest: estado desconhecido derruba a view, em vez de escolher um campo de dinheiro no escuro
+ok 4 - estado desconhecido derruba a view, em vez de escolher um campo de dinheiro no escuro
+  ---
+  duration_ms: 0.5538
+  type: 'test'
+  ...
+# Subtest: o token so viaja no caminho: nunca em query, cabecalho ou corpo
+ok 5 - o token so viaja no caminho: nunca em query, cabecalho ou corpo
+  ---
+  duration_ms: 25.8364
+  type: 'test'
+  ...
+# Subtest: toda chamada e no-store, sem credencial e pede JSON
+ok 6 - toda chamada e no-store, sem credencial e pede JSON
+  ---
+  duration_ms: 2.7436
+  type: 'test'
+  ...
+# Subtest: as seis rotas: metodo, sufixo e corpo exatos
+ok 7 - as seis rotas: metodo, sufixo e corpo exatos
+  ---
+  duration_ms: 5.6328
+  type: 'test'
+  ...
+# Subtest: os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda
+ok 8 - os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda
+  ---
+  duration_ms: 2.166
+  type: 'test'
+  ...
+# Subtest: a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita
+ok 9 - a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita
+  ---
+  duration_ms: 1.9734
+  type: 'test'
+  ...
+# Subtest: a chave distingue acao e alvo — e NUNCA carrega o token
+ok 10 - a chave distingue acao e alvo — e NUNCA carrega o token
+  ---
+  duration_ms: 0.4785
+  type: 'test'
+  ...
+# Subtest: a chave cabe no formato mesmo com id estranho ou enorme, e recusa alvo vazio
+ok 11 - a chave cabe no formato mesmo com id estranho ou enorme, e recusa alvo vazio
+  ---
+  duration_ms: 0.8328
+  type: 'test'
+  ...
+# Subtest: 409 COURIER_RUN_STOPS_PENDING no Voltei vira conflito COM o codigo
+ok 12 - 409 COURIER_RUN_STOPS_PENDING no Voltei vira conflito COM o codigo
+  ---
+  duration_ms: 0.6862
+  type: 'test'
+  ...
+# Subtest: 400 COURIER_POSITION_UNUSABLE e descarte, nao falha de rede
+ok 13 - 400 COURIER_POSITION_UNUSABLE e descarte, nao falha de rede
+  ---
+  duration_ms: 0.5957
+  type: 'test'
+  ...
+# Subtest: um `code` fora do formato do servidor e ignorado, nunca adotado
+ok 14 - um `code` fora do formato do servidor e ignorado, nunca adotado
+  ---
+  duration_ms: 0.2949
+  type: 'test'
+  ...
+# Subtest: toda POST devolve a view, e e ela que a tela renderiza
+ok 15 - toda POST devolve a view, e e ela que a tela renderiza
+  ---
+  duration_ms: 0.3931
+  type: 'test'
+  ...
+# Subtest: 404 e um so desfecho: gone — inexistente, vencido ou revogado
+ok 16 - 404 e um so desfecho: gone — inexistente, vencido ou revogado
+  ---
+  duration_ms: 0.3136
+  type: 'test'
+  ...
+# Subtest: 429 vira rate, com o Retry-After quando o servidor o manda
+ok 17 - 429 vira rate, com o Retry-After quando o servidor o manda
+  ---
+  duration_ms: 0.2837
+  type: 'test'
+  ...
+# Subtest: falha de rede e 5xx tem nomes proprios, e o corpo torto e malformed
+ok 18 - falha de rede e 5xx tem nomes proprios, e o corpo torto e malformed
+  ---
+  duration_ms: 1.7113
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: o canal de mudancas — GET com a revisao na query, token so no caminho, sem cache, corpo so revisao e relogio
+ok 19 - Entregas V3 3.6: o canal de mudancas — GET com a revisao na query, token so no caminho, sem cache, corpo so revisao e relogio
+  ---
+  duration_ms: 0.7086
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: os desfechos do canal — 404 e gone, 503 traz o Retry-After, corpo torto e malformed
+ok 20 - Entregas V3 3.6: os desfechos do canal — 404 e gone, 503 traz o Retry-After, corpo torto e malformed
+  ---
+  duration_ms: 1.3596
+  type: 'test'
+  ...
+# Subtest: campo obrigatorio ausente ou de outro tipo derruba a view inteira
+ok 21 - campo obrigatorio ausente ou de outro tipo derruba a view inteira
+  ---
+  duration_ms: 0.2064
+  type: 'test'
+  ...
+# Subtest: payment ausente (API mais antiga) vira null, nunca erro
+ok 22 - payment ausente (API mais antiga) vira null, nunca erro
+  ---
+  duration_ms: 0.1452
+  type: 'test'
+  ...
+# Subtest: dispatchedAt nulo no historico e contrato, nao resposta torta
+ok 23 - dispatchedAt nulo no historico e contrato, nao resposta torta
+  ---
+  duration_ms: 0.1322
+  type: 'test'
+  ...
+# Subtest: campos a mais sao ignorados: o contrato pode crescer sem quebrar a tela
+ok 24 - campos a mais sao ignorados: o contrato pode crescer sem quebrar a tela
+  ---
+  duration_ms: 0.129
+  type: 'test'
+  ...
+# Subtest: a posicao aceita a view inteira e tambem a confirmacao barata
+ok 25 - a posicao aceita a view inteira e tambem a confirmacao barata
+  ---
+  duration_ms: 0.8991
+  type: 'test'
+  ...
+# Subtest: o corpo torto da posicao nao e erro; o dos relatos continua sendo
+ok 26 - o corpo torto da posicao nao e erro; o dos relatos continua sendo
+  ---
+  duration_ms: 0.6544
+  type: 'test'
+  ...
+# Subtest: runPath codifica o token e o token tem o formato da rota
+ok 27 - runPath codifica o token e o token tem o formato da rota
+  ---
+  duration_ms: 0.1657
+  type: 'test'
+  ...
+# Subtest: CONTRATO: portal e loja usam o mesmo resolvedor leve da origem da API
+ok 28 - CONTRATO: portal e loja usam o mesmo resolvedor leve da origem da API
+  ---
+  duration_ms: 1.0371
+  type: 'test'
+  ...
+# Subtest: o codigo vai em rota propria, com o corpo {code} e chave NOVA a cada envio
+ok 29 - o codigo vai em rota propria, com o corpo {code} e chave NOVA a cada envio
+  ---
+  duration_ms: 0.7874
+  type: 'test'
+  ...
+# Subtest: a chave do codigo nao e previsivel a partir da entrega
+ok 30 - a chave do codigo nao e previsivel a partir da entrega
+  ---
+  duration_ms: 0.6587
+  type: 'test'
+  ...
+# Subtest: 400 DELIVERY_CODE_WRONG traz o codigo do servidor E as tentativas restantes
+ok 31 - 400 DELIVERY_CODE_WRONG traz o codigo do servidor E as tentativas restantes
+  ---
+  duration_ms: 0.3896
+  type: 'test'
+  ...
+# Subtest: 409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'
+ok 32 - 409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'
+  ---
+  duration_ms: 0.5935
+  type: 'test'
+  ...
+# Subtest: o 'Entreguei' com declaracao leva o corpo exato — e sem declaracao continua SEM corpo
+ok 33 - o 'Entreguei' com declaracao leva o corpo exato — e sem declaracao continua SEM corpo
+  ---
+  duration_ms: 1.806
+  type: 'test'
+  ...
+# Subtest: a declaracao acompanha a RETENTATIVA da mesma chave: mesma chave, mesmo corpo
+ok 34 - a declaracao acompanha a RETENTATIVA da mesma chave: mesma chave, mesmo corpo
+  ---
+  duration_ms: 0.8294
+  type: 'test'
+  ...
+# Subtest: payment.declared e needsDeclaration: a fixture os traz; a API anterior nao — null e false
+ok 35 - payment.declared e needsDeclaration: a fixture os traz; a API anterior nao — null e false
+  ---
+  duration_ms: 0.4654
+  type: 'test'
+  ...
+# Subtest: requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma
+ok 36 - requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma
+  ---
+  duration_ms: 0.1617
+  type: 'test'
+  ...
+# Subtest: Entregas V3: os campos novos sao opcionais — a view de hoje le igual, com null no lugar
+ok 37 - Entregas V3: os campos novos sao opcionais — a view de hoje le igual, com null no lugar
+  ---
+  duration_ms: 0.6361
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.4: a reserva da proxima saida e opcional; presente, vem conferida e so com codigo, bairro e itens
+ok 38 - Entregas V3 3.4: a reserva da proxima saida e opcional; presente, vem conferida e so com codigo, bairro e itens
+  ---
+  duration_ms: 0.3698
+  type: 'test'
+  ...
+# Subtest: Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta
+ok 39 - Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta
+  ---
+  duration_ms: 0.6831
+  type: 'test'
+  ...
+# Subtest: o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamada
+ok 40 - o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamada
+  ---
+  duration_ms: 1.9036
+  type: 'test'
+  ...
+# Subtest: envelope v2: a chave e da intencao (tipo, corrida, entrega, tentativa, gesto) e cabe no alfabeto do kernel
+ok 41 - envelope v2: a chave e da intencao (tipo, corrida, entrega, tentativa, gesto) e cabe no alfabeto do kernel
+  ---
+  duration_ms: 0.3291
+  type: 'test'
+  ...
+# Subtest: envelope v2: o corpo leva a tentativa junto do toque; o legado e o de antes; o corpo do envelope e o que viaja
+ok 42 - envelope v2: o corpo leva a tentativa junto do toque; o legado e o de antes; o corpo do envelope e o que viaja
+  ---
+  duration_ms: 0.7822
+  type: 'test'
+  ...
+# Subtest: occurrence textarea keeps identity, caret and draft while focused, then adopts canonical clear
+ok 43 - occurrence textarea keeps identity, caret and draft while focused, then adopts canonical clear
+  ---
+  duration_ms: 71.6182
+  type: 'test'
+  ...
+# Subtest: consent checkbox follows canonical state even after its live property was changed
+ok 44 - consent checkbox follows canonical state even after its live property was changed
+  ---
+  duration_ms: 10.5971
+  type: 'test'
+  ...
+# Subtest: payment select preserves a focused choice and updates dirty live selection after blur
+ok 45 - payment select preserves a focused choice and updates dirty live selection after blur
+  ---
+  duration_ms: 16.7682
+  type: 'test'
+  ...
+# Subtest: a removed selected option cannot survive a new authorized set
+ok 46 - a removed selected option cannot survive a new authorized set
+  ---
+  duration_ms: 6.9704
+  type: 'test'
+  ...
+# Subtest: empty hermetic configuration keeps public requests behind /api
+ok 47 - empty hermetic configuration keeps public requests behind /api
+  ---
+  duration_ms: 0.9835
+  type: 'test'
+  ...
+# Subtest: configured API origin and path survive normalization
+ok 48 - configured API origin and path survive normalization
+  ---
+  duration_ms: 0.1544
+  type: 'test'
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 48
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1645.6241

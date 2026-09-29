@@ -1,0 +1,20 @@
+{
+  "startedAt": "2026-09-29T18:04:19.381Z",
+  "args": [
+    ".tmp/bench-central-presentations.mjs",
+    "--scenarios=superficies",
+    "--runs=1",
+    "--warmup=1",
+    "--latencies=0",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3935f6a9-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/cold-probe-control/original"
+  ],
+  "method": "Predeclared paired diagnostic of observer overhead, same immutable3935 hardwareGPU pico cold30rows/context/cache bypass. Order original then rAF16ms; one excluded warmup+one retained each. Original evidence preserved, no old duration adjustment; missing exact presentation stays unknown. Does not approve budgets from one sample.",
+  "harnessSha256": "7e009012eecac8586ecb8db223db2c2d0dbfa7089e1b29cf4041d1edc157c186",
+  "indexSha256": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+  "endedAt": "2026-09-29T18:04:36.625Z",
+  "exitCode": 0,
+  "indexUnchanged": true
+}

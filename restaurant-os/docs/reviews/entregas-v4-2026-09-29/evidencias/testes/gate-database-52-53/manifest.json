@@ -1,0 +1,56 @@
+{
+  "mode": "required-database-stages-52-53-only",
+  "originalInvocationStatus": "failed-at-stage-37",
+  "gateSourceSha256": "d42067f836132a43c6d39e5415e377d507b390c4ca376a2f994276d856b59213",
+  "gateStageCount": 53,
+  "selectedStages": [
+    {
+      "nome": "integracao (Postgres real)",
+      "comando": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "test:integration"
+      ],
+      "exige": [
+        "TEST_DATABASE_URL"
+      ],
+      "index": 52
+    },
+    {
+      "nome": "conta nova ponta a ponta (Postgres + Redis reais)",
+      "comando": "pnpm",
+      "args": [
+        "test:fresh-account:gate"
+      ],
+      "exige": [
+        "TEST_DATABASE_URL",
+        "REDIS_URL"
+      ],
+      "index": 53
+    }
+  ],
+  "stepTimeoutMs": 900000,
+  "databaseIsolation": "Original stage52/53 runners create and drop named disposable databases; stage53 uses a unique Redis queue prefix.",
+  "startedAt": "2026-09-29T10:48:26.564Z",
+  "status": "error",
+  "results": [],
+  "totalScopePassed": false,
+  "services": {
+    "TEST_DATABASE_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "5432"
+    },
+    "REDIS_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "6379"
+    }
+  },
+  "error": "pnpm script Node does not match gate toolchain",
+  "finishedAt": "2026-09-29T10:48:33.812Z"
+}

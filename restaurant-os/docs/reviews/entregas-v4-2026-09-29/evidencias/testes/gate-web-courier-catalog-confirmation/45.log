@@ -1,0 +1,2 @@
+[45/53] seguranca do front
+PASS web security baseline (contrato do repo): CSP de script estrita, diretivas de navegacao, sem JS inline, sem source map e servidor endurecido declarado. Isto NAO prova o deploy — rode `pnpm check:prod:headers` para medir a origem publicada.

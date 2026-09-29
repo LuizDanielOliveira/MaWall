@@ -1,0 +1,8 @@
+{
+  "asset": "assets/LeafletDeliveryMap-D30cjdCO.js",
+  "sha256": "2274775038b9fa154e85ddecd8f23a112fab0d88818497e1487c1f56b649441e",
+  "factory": "function me(e,t){return()=>e.current(t)}",
+  "topLevel": true,
+  "calls": 3,
+  "method": "AST of emitted production JS, independent of source formatting. Factory must remain a top-level declaration with exactly three call sites."
+}

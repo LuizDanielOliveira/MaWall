@@ -1,0 +1,244 @@
+TAP version 13
+# Subtest: percentual invalido tem MOTIVO, nunca um undefined mudo
+ok 1 - percentual invalido tem MOTIVO, nunca um undefined mudo
+  ---
+  duration_ms: 1.7369
+  type: 'test'
+  ...
+# Subtest: o ramo PERCENT_OF_FEE aborta o submit em vez de omitir o campo
+ok 2 - o ramo PERCENT_OF_FEE aborta o submit em vez de omitir o campo
+  ---
+  duration_ms: 0.3997
+  type: 'test'
+  ...
+# Subtest: resumo de entregadores nao fica preso em 'carregando' quando a query falha
+ok 3 - resumo de entregadores nao fica preso em 'carregando' quando a query falha
+  ---
+  duration_ms: 0.3029
+  type: 'test'
+  ...
+# Subtest: equipe de entregadores nunca vira 'zero pessoas' por falha de carga
+ok 4 - equipe de entregadores nunca vira 'zero pessoas' por falha de carga
+  ---
+  duration_ms: 0.2273
+  type: 'test'
+  ...
+# Subtest: salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido
+ok 5 - salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido
+  ---
+  duration_ms: 0.3412
+  type: 'test'
+  ...
+# Subtest: erro de cardapio no NewDeliveryModal nao se disfarca de catalogo vazio
+ok 6 - erro de cardapio no NewDeliveryModal nao se disfarca de catalogo vazio
+  ---
+  duration_ms: 0.2325
+  type: 'test'
+  ...
+# Subtest: toda chave nova de entrega existe nos DOIS catalogos
+ok 7 - toda chave nova de entrega existe nos DOIS catalogos
+  ---
+  duration_ms: 2.2569
+  type: 'test'
+  ...
+# Subtest: o relato do motoboy nunca substitui a baixa que registra dinheiro
+ok 8 - o relato do motoboy nunca substitui a baixa que registra dinheiro
+  ---
+  duration_ms: 1.0223
+  type: 'test'
+  ...
+# Subtest: o botao de acao do cartao tem VERBO FIXO: a frase do relato nunca e rotulo dele
+ok 9 - o botao de acao do cartao tem VERBO FIXO: a frase do relato nunca e rotulo dele
+  ---
+  duration_ms: 0.6807
+  type: 'test'
+  ...
+# Subtest: 'atrasado' so existe quando o servidor diz, nunca por conta do relogio
+ok 10 - 'atrasado' so existe quando o servidor diz, nunca por conta do relogio
+  ---
+  duration_ms: 0.7451
+  type: 'test'
+  ...
+# Subtest: o link do entregador nao aparece na tela sem ter sido emitido
+ok 11 - o link do entregador nao aparece na tela sem ter sido emitido
+  ---
+  duration_ms: 0.5254
+  type: 'test'
+  ...
+# Subtest: revogar o link do entregador pergunta antes
+ok 12 - revogar o link do entregador pergunta antes
+  ---
+  duration_ms: 0.2646
+  type: 'test'
+  ...
+# Subtest: a mesma tentativa do operador carrega a MESMA chave, e so o sucesso a troca
+ok 13 - a mesma tentativa do operador carrega a MESMA chave, e so o sucesso a troca
+  ---
+  duration_ms: 0.8215
+  type: 'test'
+  ...
+# Subtest: as duas chamadas do link levam a chave da tentativa, nao o sorteio do apiFetch
+ok 14 - as duas chamadas do link levam a chave da tentativa, nao o sorteio do apiFetch
+  ---
+  duration_ms: 0.6542
+  type: 'test'
+  ...
+# Subtest: a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela
+ok 15 - a posicao ao vivo do mapa vem do servidor, e cala a simulacao dela
+  ---
+  duration_ms: 10.3472
+  type: 'test'
+  ...
+# Subtest: toda chave nova do relato e do link existe nos DOIS catalogos
+ok 16 - toda chave nova do relato e do link existe nos DOIS catalogos
+  ---
+  duration_ms: 3.281
+  type: 'test'
+  ...
+# Subtest: o aviso de falha de carga tem estilo proprio (nao herda o do iFood)
+ok 17 - o aviso de falha de carga tem estilo proprio (nao herda o do iFood)
+  ---
+  duration_ms: 0.4619
+  type: 'test'
+  ...
+# Subtest: o "Cheguei" do motoboy vira estado: `arrivedAt` fala, e perde para "entreguei"
+ok 18 - o "Cheguei" do motoboy vira estado: `arrivedAt` fala, e perde para "entreguei"
+  ---
+  duration_ms: 0.5338
+  type: 'test'
+  ...
+# Subtest: o selo verde de chegada nasce do carimbo do servidor, nunca do cronometro
+ok 19 - o selo verde de chegada nasce do carimbo do servidor, nunca do cronometro
+  ---
+  duration_ms: 0.4315
+  type: 'test'
+  ...
+# Subtest: com NADA calculado nao existe numero a imprimir
+ok 20 - com NADA calculado nao existe numero a imprimir
+  ---
+  duration_ms: 1.1563
+  type: 'test'
+  ...
+# Subtest: parcial devolve o que ja foi calculado, marcado como parcial
+ok 21 - parcial devolve o que ja foi calculado, marcado como parcial
+  ---
+  duration_ms: 0.1583
+  type: 'test'
+  ...
+# Subtest: completo e o unico total do periodo — e o zero dele e verdade
+ok 22 - completo e o unico total do periodo — e o zero dele e verdade
+  ---
+  duration_ms: 0.1434
+  type: 'test'
+  ...
+# Subtest: forma que a tela nao reconhece cai em 'nada', nunca em centavos
+ok 23 - forma que a tela nao reconhece cai em 'nada', nunca em centavos
+  ---
+  duration_ms: 0.1472
+  type: 'test'
+  ...
+# Subtest: os nove codigos do servidor tem chave de catalogo no painel
+ok 24 - os nove codigos do servidor tem chave de catalogo no painel
+  ---
+  duration_ms: 0.8076
+  type: 'test'
+  ...
+# Subtest: codigo que o painel nao conhece cai na frase do servidor, nunca na chave
+ok 25 - codigo que o painel nao conhece cai na frase do servidor, nunca na chave
+  ---
+  duration_ms: 0.1176
+  type: 'test'
+  ...
+# Subtest: so ganha botao o motivo que a ficha do entregador resolve
+ok 26 - so ganha botao o motivo que a ficha do entregador resolve
+  ---
+  duration_ms: 0.2584
+  type: 'test'
+  ...
+# Subtest: o booleano do servidor vence, e ausencia de campo continua 'nao sei'
+ok 27 - o booleano do servidor vence, e ausencia de campo continua 'nao sei'
+  ---
+  duration_ms: 0.1559
+  type: 'test'
+  ...
+# Subtest: a regua do painel e a MESMA de courierPayConfigured no servidor
+ok 28 - a regua do painel e a MESMA de courierPayConfigured no servidor
+  ---
+  duration_ms: 0.441
+  type: 'test'
+  ...
+# Subtest: a celula 'A pagar' nao tem mais como imprimir moeda com nada calculado
+ok 29 - a celula 'A pagar' nao tem mais como imprimir moeda com nada calculado
+  ---
+  duration_ms: 0.6014
+  type: 'test'
+  ...
+# Subtest: o motivo virou texto na tela, e nao balaozinho de mouse
+ok 30 - o motivo virou texto na tela, e nao balaozinho de mouse
+  ---
+  duration_ms: 0.25
+  type: 'test'
+  ...
+# Subtest: o total a pagar do periodo chega ao painel pelo campo novo
+ok 31 - o total a pagar do periodo chega ao painel pelo campo novo
+  ---
+  duration_ms: 0.3512
+  type: 'test'
+  ...
+# Subtest: o tipo do cliente nao deixa mais ler centavos sem tratar o caso 'nada'
+ok 32 - o tipo do cliente nao deixa mais ler centavos sem tratar o caso 'nada'
+  ---
+  duration_ms: 0.9357
+  type: 'test'
+  ...
+# Subtest: cadastrar sem regua de pagamento continua permitido, e passa a avisar
+ok 33 - cadastrar sem regua de pagamento continua permitido, e passa a avisar
+  ---
+  duration_ms: 0.1173
+  type: 'test'
+  ...
+# Subtest: o cartao da equipe marca quem esta sem regua, na borda de CIMA
+ok 34 - o cartao da equipe marca quem esta sem regua, na borda de CIMA
+  ---
+  duration_ms: 0.1151
+  type: 'test'
+  ...
+# Subtest: o seletor de despacho nao manda mais a pessoa para a rua em silencio
+ok 35 - o seletor de despacho nao manda mais a pessoa para a rua em silencio
+  ---
+  duration_ms: 0.2733
+  type: 'test'
+  ...
+# Subtest: o cartao do link repete a pendencia, no precedente do 'sem telefone'
+ok 36 - o cartao do link repete a pendencia, no precedente do 'sem telefone'
+  ---
+  duration_ms: 0.1291
+  type: 'test'
+  ...
+# Subtest: nenhuma frase nova nasce so em um catalogo
+ok 37 - nenhuma frase nova nasce so em um catalogo
+  ---
+  duration_ms: 1.9717
+  type: 'test'
+  ...
+# Subtest: as telas novas nao carregam texto pt-BR fora do catalogo
+ok 38 - as telas novas nao carregam texto pt-BR fora do catalogo
+  ---
+  duration_ms: 0.424
+  type: 'test'
+  ...
+# Subtest: a pendencia e CATEGORIA: borda de cima, por token, sem !important
+ok 39 - a pendencia e CATEGORIA: borda de cima, por token, sem !important
+  ---
+  duration_ms: 0.2907
+  type: 'test'
+  ...
+1..39
+# tests 39
+# suites 0
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 145.2542

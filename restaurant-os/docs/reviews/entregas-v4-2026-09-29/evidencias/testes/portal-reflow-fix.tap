@@ -1,0 +1,178 @@
+TAP version 13
+# Subtest: a folha inteira mora na camada 'screens', e a ordem das camadas nao e redeclarada
+ok 1 - a folha inteira mora na camada 'screens', e a ordem das camadas nao e redeclarada
+  ---
+  duration_ms: 4.5687
+  type: 'test'
+  ...
+# Subtest: nenhum font-size literal: so papeis da escala e grafismos da loja
+ok 2 - nenhum font-size literal: so papeis da escala e grafismos da loja
+  ---
+  duration_ms: 1.7301
+  type: 'test'
+  ...
+# Subtest: nenhum !important, e nenhum color-mix em fundo ou texto (a sonda de contraste nao o le)
+ok 3 - nenhum !important, e nenhum color-mix em fundo ou texto (a sonda de contraste nao o le)
+  ---
+  duration_ms: 0.4259
+  type: 'test'
+  ...
+# Subtest: as cores vem dos tokens da loja; os unicos hex proprios sao os suaves de estado
+ok 4 - as cores vem dos tokens da loja; os unicos hex proprios sao os suaves de estado
+  ---
+  duration_ms: 0.4799
+  type: 'test'
+  ...
+# Subtest: a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa
+ok 5 - a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa
+  ---
+  duration_ms: 0.5325
+  type: 'test'
+  ...
+# Subtest: o documento do portal: CSP marcada, noindex, sem referer, tema do aparelho, sem script inline
+ok 6 - o documento do portal: CSP marcada, noindex, sem referer, tema do aparelho, sem script inline
+  ---
+  duration_ms: 1.0973
+  type: 'test'
+  ...
+# Subtest: a rota: /pedir/e/<token>, token intacto, nada mais e rota
+ok 7 - a rota: /pedir/e/<token>, token intacto, nada mais e rota
+  ---
+  duration_ms: 3.8932
+  type: 'test'
+  ...
+# Subtest: o bundle do portal nao importa React nem o cliente da loja
+ok 8 - o bundle do portal nao importa React nem o cliente da loja
+  ---
+  duration_ms: 9.5392
+  type: 'test'
+  ...
+# Subtest: a linha do cabecalho QUEBRA em vez de espremer o nome ate uma letra
+ok 9 - a linha do cabecalho QUEBRA em vez de espremer o nome ate uma letra
+  ---
+  duration_ms: 1.4557
+  type: 'test'
+  ...
+# Subtest: nenhuma regra desta folha parte palavra no meio
+ok 10 - nenhuma regra desta folha parte palavra no meio
+  ---
+  duration_ms: 1.1671
+  type: 'test'
+  ...
+# Subtest: V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena; a lista e o aviso nao repetem
+ok 11 - V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena; a lista e o aviso nao repetem
+  ---
+  duration_ms: 322.3904
+  type: 'test'
+  ...
+# Subtest: V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da volta e o 'ha N s' do GPS mudam fora de regiao viva
+ok 12 - V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da volta e o 'ha N s' do GPS mudam fora de regiao viva
+  ---
+  duration_ms: 146.0217
+  type: 'test'
+  ...
+# Subtest: V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' nao e regiao viva; a queda e a volta sao
+ok 13 - V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' nao e regiao viva; a queda e a volta sao
+  ---
+  duration_ms: 130.9536
+  type: 'test'
+  ...
+# Subtest: V3-UX05: concluir A com movimento ligado — B ja e a da vez e o toque nela sai na hora
+ok 14 - V3-UX05: concluir A com movimento ligado — B ja e a da vez e o toque nela sai na hora
+  ---
+  duration_ms: 164.3937
+  type: 'test'
+  ...
+# Subtest: V3-UX05: concluir A com movimento reduzido — B ja e a da vez e o toque nela sai na hora
+ok 15 - V3-UX05: concluir A com movimento reduzido — B ja e a da vez e o toque nela sai na hora
+  ---
+  duration_ms: 119.4761
+  type: 'test'
+  ...
+# Subtest: V3-UX05: a enfase de A -> B e so cor, ate 220 ms e so com movimento ligado — nunca segura o ponteiro nem o foco
+ok 16 - V3-UX05: a enfase de A -> B e so cor, ate 220 ms e so com movimento ligado — nunca segura o ponteiro nem o foco
+  ---
+  duration_ms: 5.5344
+  type: 'test'
+  ...
+# Subtest: V3-UX09: no alto contraste do sistema, a escolha feita, a aba atual e o cartao continuam distinguiveis
+ok 17 - V3-UX09: no alto contraste do sistema, a escolha feita, a aba atual e o cartao continuam distinguiveis
+  ---
+  duration_ms: 1.3498
+  type: 'test'
+  ...
+# Subtest: V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao vem antes dos itens
+ok 18 - V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao vem antes dos itens
+  ---
+  duration_ms: 22.7307
+  type: 'test'
+  ...
+# Subtest: V3-UX01: com a API de hoje, 'Tive um problema na corrida' vem depois das paradas — o topo e da parada da vez
+ok 19 - V3-UX01: com a API de hoje, 'Tive um problema na corrida' vem depois das paradas — o topo e da parada da vez
+  ---
+  duration_ms: 41.3532
+  type: 'test'
+  ...
+# Subtest: V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita UMA vez no anunciador
+ok 20 - V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita UMA vez no anunciador
+  ---
+  duration_ms: 121.8377
+  type: 'test'
+  ...
+# Subtest: V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junto do endereco novo, uma vez so
+ok 21 - V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junto do endereco novo, uma vez so
+  ---
+  duration_ms: 21.5891
+  type: 'test'
+  ...
+# Subtest: V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao, no corpo visivel
+ok 22 - V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao, no corpo visivel
+  ---
+  duration_ms: 24.4575
+  type: 'test'
+  ...
+# Subtest: V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada (sem reticencias, sem linha unica, 14 px no minimo)
+ok 23 - V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada (sem reticencias, sem linha unica, 14 px no minimo)
+  ---
+  duration_ms: 6.0695
+  type: 'test'
+  ...
+# Subtest: V4 task hierarchy: destination is the heading, customer secondary; future stops are disclosures
+ok 24 - V4 task hierarchy: destination is the heading, customer secondary; future stops are disclosures
+  ---
+  duration_ms: 149.7645
+  type: 'test'
+  ...
+# Subtest: V4 navigation: first choice, one preferred CTA, accessible swap, fresh destination and no portal credential
+ok 25 - V4 navigation: first choice, one preferred CTA, accessible swap, fresh destination and no portal credential
+  ---
+  duration_ms: 102.5145
+  type: 'test'
+  ...
+# Subtest: V4 code and payment share one explicit conclusion form, with no separate verify or card finish buttons
+ok 26 - V4 code and payment share one explicit conclusion form, with no separate verify or card finish buttons
+  ---
+  duration_ms: 73.5438
+  type: 'test'
+  ...
+# Subtest: V4 settings and history are separate, revoked access contains no destination or preference controls
+ok 27 - V4 settings and history are separate, revoked access contains no destination or preference controls
+  ---
+  duration_ms: 50.0113
+  type: 'test'
+  ...
+# Subtest: V4 payment separates the current server balance from the expected method
+ok 28 - V4 payment separates the current server balance from the expected method
+  ---
+  duration_ms: 29.9069
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4242.9018

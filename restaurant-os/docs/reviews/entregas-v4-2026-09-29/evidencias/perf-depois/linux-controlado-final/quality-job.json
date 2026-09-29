@@ -1,0 +1,14 @@
+{
+  "startedAt": "2026-09-29T16:43:29.956Z",
+  "args": [
+    ".tmp/central-linux-v4.mjs",
+    "qualidade",
+    "central-v4-3d8f30f6-dist"
+  ],
+  "method": "Order advanced to inspect frame budget before repeating long command matrix. Shared-host Docker Linux control, sequential quality without trace then fixed frame probe; no acceptance from diagnostic frame capture alone.",
+  "harnessSha256": "dd7e26302196dd2fda468ad2b789b3452d550e78a77dfbfcfe410e736c0fd571",
+  "indexSha256": null,
+  "endedAt": "2026-09-29T16:49:16.305Z",
+  "exitCode": 0,
+  "indexUnchanged": true
+}

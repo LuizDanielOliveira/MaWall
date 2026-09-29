@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: com NADA calculado nao existe numero a imprimir
+ok 1 - com NADA calculado nao existe numero a imprimir
+  ---
+  duration_ms: 1.0933
+  type: 'test'
+  ...
+# Subtest: parcial devolve o que ja foi calculado, marcado como parcial
+ok 2 - parcial devolve o que ja foi calculado, marcado como parcial
+  ---
+  duration_ms: 0.1384
+  type: 'test'
+  ...
+# Subtest: completo e o unico total do periodo — e o zero dele e verdade
+ok 3 - completo e o unico total do periodo — e o zero dele e verdade
+  ---
+  duration_ms: 0.1249
+  type: 'test'
+  ...
+# Subtest: forma que a tela nao reconhece cai em 'nada', nunca em centavos
+ok 4 - forma que a tela nao reconhece cai em 'nada', nunca em centavos
+  ---
+  duration_ms: 0.1411
+  type: 'test'
+  ...
+# Subtest: os nove codigos do servidor tem chave de catalogo no painel
+ok 5 - os nove codigos do servidor tem chave de catalogo no painel
+  ---
+  duration_ms: 0.7978
+  type: 'test'
+  ...
+# Subtest: codigo que o painel nao conhece cai na frase do servidor, nunca na chave
+ok 6 - codigo que o painel nao conhece cai na frase do servidor, nunca na chave
+  ---
+  duration_ms: 0.1208
+  type: 'test'
+  ...
+# Subtest: so ganha botao o motivo que a ficha do entregador resolve
+ok 7 - so ganha botao o motivo que a ficha do entregador resolve
+  ---
+  duration_ms: 0.2394
+  type: 'test'
+  ...
+# Subtest: o booleano do servidor vence, e ausencia de campo continua 'nao sei'
+ok 8 - o booleano do servidor vence, e ausencia de campo continua 'nao sei'
+  ---
+  duration_ms: 0.2142
+  type: 'test'
+  ...
+# Subtest: a regua do painel e a MESMA de courierPayConfigured no servidor
+ok 9 - a regua do painel e a MESMA de courierPayConfigured no servidor
+  ---
+  duration_ms: 0.4116
+  type: 'test'
+  ...
+# Subtest: a celula 'A pagar' nao tem mais como imprimir moeda com nada calculado
+ok 10 - a celula 'A pagar' nao tem mais como imprimir moeda com nada calculado
+  ---
+  duration_ms: 0.5877
+  type: 'test'
+  ...
+# Subtest: o motivo virou texto na tela, e nao balaozinho de mouse
+ok 11 - o motivo virou texto na tela, e nao balaozinho de mouse
+  ---
+  duration_ms: 0.2368
+  type: 'test'
+  ...
+# Subtest: o total a pagar do periodo chega ao painel pelo campo novo
+ok 12 - o total a pagar do periodo chega ao painel pelo campo novo
+  ---
+  duration_ms: 0.3391
+  type: 'test'
+  ...
+# Subtest: o tipo do cliente nao deixa mais ler centavos sem tratar o caso 'nada'
+ok 13 - o tipo do cliente nao deixa mais ler centavos sem tratar o caso 'nada'
+  ---
+  duration_ms: 0.9013
+  type: 'test'
+  ...
+# Subtest: cadastrar sem regua de pagamento continua permitido, e passa a avisar
+ok 14 - cadastrar sem regua de pagamento continua permitido, e passa a avisar
+  ---
+  duration_ms: 0.1107
+  type: 'test'
+  ...
+# Subtest: o cartao da equipe marca quem esta sem regua, na borda de CIMA
+ok 15 - o cartao da equipe marca quem esta sem regua, na borda de CIMA
+  ---
+  duration_ms: 0.1077
+  type: 'test'
+  ...
+# Subtest: o seletor de despacho nao manda mais a pessoa para a rua em silencio
+ok 16 - o seletor de despacho nao manda mais a pessoa para a rua em silencio
+  ---
+  duration_ms: 0.2613
+  type: 'test'
+  ...
+# Subtest: o cartao do link repete a pendencia, no precedente do 'sem telefone'
+ok 17 - o cartao do link repete a pendencia, no precedente do 'sem telefone'
+  ---
+  duration_ms: 0.0991
+  type: 'test'
+  ...
+# Subtest: nenhuma frase nova nasce so em um catalogo
+ok 18 - nenhuma frase nova nasce so em um catalogo
+  ---
+  duration_ms: 1.8696
+  type: 'test'
+  ...
+# Subtest: as telas novas nao carregam texto pt-BR fora do catalogo
+ok 19 - as telas novas nao carregam texto pt-BR fora do catalogo
+  ---
+  duration_ms: 0.3077
+  type: 'test'
+  ...
+# Subtest: a pendencia e CATEGORIA: borda de cima, por token, sem !important
+ok 20 - a pendencia e CATEGORIA: borda de cima, por token, sem !important
+  ---
+  duration_ms: 0.3698
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 121.5662

@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: V4: crescer para mil paradas preserva rotas, motos e progresso em um canvas de corridas
+ok 1 - V4: crescer para mil paradas preserva rotas, motos e progresso em um canvas de corridas
+  ---
+  duration_ms: 1957.115
+  type: 'test'
+  ...
+# Subtest: V4: canvas com redraw pendente e liberado em 20 ciclos sem mapas ou caminhos orfaos
+ok 2 - V4: canvas com redraw pendente e liberado em 20 ciclos sem mapas ou caminhos orfaos
+  ---
+  duration_ms: 3801.9946
+  type: 'test'
+  ...
+# Subtest: map destinations mount only on native disclosure, preserve every ID and use the current selection owner
+ok 3 - map destinations mount only on native disclosure, preserve every ID and use the current selection owner
+  ---
+  duration_ms: 422.6186
+  type: 'test'
+  ...
+# [V2-P11 selecao] pinos=1000 [{"gesto":"selecionar dlv-000319","reads":0,"some":0},{"gesto":"selecionar dlv-000275","reads":0,"some":0},{"gesto":"selecionar dlv-000580","reads":0,"some":0},{"gesto":"selecionar dlv-000328","reads":0,"some":0},{"gesto":"selecionar dlv-000622","reads":0,"some":0},{"gesto":"moveend","reads":0,"some":0}]
+# Subtest: V2-P11: cinco selecoes e um moveend com mil paradas — nenhuma releitura das entregas, nenhuma busca quadratica
+ok 4 - V2-P11: cinco selecoes e um moveend com mil paradas — nenhuma releitura das entregas, nenhuma busca quadratica
+  ---
+  duration_ms: 2168.907
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8626.3285

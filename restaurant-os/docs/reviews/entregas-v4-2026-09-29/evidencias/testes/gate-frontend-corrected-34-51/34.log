@@ -1,0 +1,2 @@
+[34/53] typecheck do front
+$ tsc --noEmit

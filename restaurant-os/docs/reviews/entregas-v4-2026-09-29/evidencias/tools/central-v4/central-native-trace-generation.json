@@ -1,0 +1,16 @@
+{
+  "preparedAt": "2026-09-29T16:36:57.482Z",
+  "input": ".tmp/bench-delivery-dock.attribution.mjs",
+  "inputSha256": "cdb60929b6f2b9ce94685a04b6758cac224eb224d3d43f2968af9dfc431e9cfc",
+  "generatedSha256": "2eba0ee4ec00e184e0181d9ef1a989d070b475c042b808e77b08e32fd9fe6b89",
+  "added": [
+    "cc",
+    "viz",
+    "gpu",
+    "renderer.scheduler",
+    "sequence_manager",
+    "disabled-by-default.renderer.scheduler",
+    "disabled-by-default.sequence_manager"
+  ],
+  "method": "Predeclared diagnostic only: one warmup and three measured stress runs, fixed gestures, no selective rerun. Enrich native categories without CPU profiler or invalidation stacks. All timings retain trace overhead and do not certify budgets or retroactively attribute earlier pauses. Raw traces kept locally; all event intervals preserved for analysis."
+}

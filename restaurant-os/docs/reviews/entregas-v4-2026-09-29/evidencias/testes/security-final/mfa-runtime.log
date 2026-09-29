@@ -1,0 +1,3 @@
+MFA runtime check passed: generate, verify, replay and URI
+$ pnpm --filter api check:mfa-runtime
+$ node ./scripts/check-mfa-runtime.mjs

@@ -1,0 +1,13 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const original=readFileSync('scripts/bench-delivery-scenarios.mjs','utf8');
+const scenario=readFileSync('.tmp/scenario-cold-panels-source.mjs','utf8');
+let source=original.replace(/^#![^\n]*\n/,'').replaceAll('from "./','from "../scripts/');
+source=source.replace('  const { targetId } = await browserCdp.send("Target.createTarget", {\n    url: "about:blank",','  const {browserContextId}=await browserCdp.send("Target.createBrowserContext");\n  const { targetId } = await browserCdp.send("Target.createTarget", {\n    browserContextId,\n    url: "about:blank",');
+source=source.replace('  await page.send("Network.setCacheDisabled", { cacheDisabled: true });','  await page.send("Network.setCacheDisabled", { cacheDisabled: true });\n  await page.send("Network.setBypassServiceWorker", {bypass:true});');
+source=source.replace('        "TARGET_CLOSE_TIMEOUT",\n      ).catch(() => {});','        "TARGET_CLOSE_TIMEOUT",\n      ).catch(() => {});\n      await browserCdp.send("Target.disposeBrowserContext",{browserContextId});');
+source=source.replace('const ALL_SCENARIOS = [','const ALL_SCENARIOS = [\n  "paineis",');
+source=source.replace('const RENDERERS = {',scenario+'\nconst RENDERERS = {\n  paineis: result => ["# Paineis frios: prova funcional compilada", "", result.method, "", JSON.stringify(result.results), ""].join("\\n"),');
+source=source.replace('const RUNNERS = {','const RUNNERS = {\n  paineis: scenarioColdPanels,');
+writeFileSync('.tmp/bench-central-cold-panels.mjs',source);
+writeFileSync('.tmp/cold-panels-generation.json',JSON.stringify({generatedAt:new Date().toISOString(),originalSha256:createHash('sha256').update(original).digest('hex'),generatedSha256:createHash('sha256').update(source).digest('hex'),method:'Functional benchmark extension only; production app unmodified. Dynamic asset requests paused and resumed by CDP.'},null,2)+'\n');

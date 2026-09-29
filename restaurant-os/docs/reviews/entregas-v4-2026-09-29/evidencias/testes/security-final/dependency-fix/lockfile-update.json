@@ -1,0 +1,6 @@
+{
+  "command": "node22.23.2 pnpm11.26.0 install --lockfile-only --ignore-scripts --prefer-offline",
+  "startedAt": "2026-09-29T18:17:18.0776733Z",
+  "finishedAt": "2026-09-29T18:17:29.3574769Z",
+  "exitCode": 0
+}

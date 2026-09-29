@@ -1,0 +1,9 @@
+{
+  "capturedAt": "2026-09-29T11:48:01.550Z",
+  "source": "Win32_VideoController CurrentRefreshRate / CurrentHorizontalResolution / CurrentVerticalResolution",
+  "adapter": "NVIDIA GeForce RTX 3070 Ti",
+  "width": 1920,
+  "height": 1080,
+  "refreshHz": 179,
+  "notes": "Headless Chromium rAF around5.6ms reflects roughly180Hz scheduling. This is host capability, not presentation proof on a physical shop device. 16.7ms is a60Hz comparison budget, not a claimed measured cadence."
+}

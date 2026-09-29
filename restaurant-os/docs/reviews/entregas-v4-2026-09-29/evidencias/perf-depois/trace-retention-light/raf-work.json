@@ -1,0 +1,131 @@
+{
+  "sourceSha256": "971f0c904826352109e9a84e94863eb4f7772d0b047eb6ff6779d2af8476df13",
+  "method": "Integral callback durations grouped by shared native rAF timestamp; never split across BeginFrame boundaries. Registration stack classifies callback once per function identity, with classification and wrapper overhead reported separately. App includes bundled SDK. Short instrumented diagnostic only, not primary latency benchmark.",
+  "limitations": [
+    "Callback timings include synchronous style/layout performed inside that callback; asynchronously scheduled style/layout is measured separately by Chromium trace.",
+    "No work is clipped to display cadence; a100ms callback remains100ms in its timestamp group.",
+    "Scheduling wrapper duration includes native registration as well as instrumentation; it is reported, never subtracted from primary latency.",
+    "These are separate instrumented runs, not primary benchmark results."
+  ],
+  "runs": [
+    {
+      "index": 1,
+      "windows": [
+        {
+          "name": "idle",
+          "durationMs": 10036.5,
+          "overflow": false,
+          "frames": 1442,
+          "applicationActiveFrames": 395,
+          "allCallbacksMs": {
+            "n": 1442,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.699999988079071,
+            "max": 2.600000023841858,
+            "mean": 0.0972260750943844
+          },
+          "applicationMs": {
+            "n": 1442,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.699999988079071,
+            "max": 2.600000023841858,
+            "mean": 0.09348127630315772
+          },
+          "applicationActiveMs": {
+            "n": 395,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 1.5,
+            "max": 2.600000023841858,
+            "mean": 0.3412658238712745
+          },
+          "externalMs": {
+            "n": 1442,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 1442,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0.10000002384185791,
+            "mean": 0.003744798791226666
+          },
+          "maxCallbackMs": 2.600000023841858,
+          "classificationMs": 9.600000143051147,
+          "classificationCount": 43,
+          "schedulingWrapperMs": 35.49999988079071,
+          "recordingMs": 5.600000262260437,
+          "wrapperFractionOfWallTime": 0.004095053070597434,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:62565/assets/LeafletDeliveryMap-D30cjdCO.js:1:2896)"
+          ]
+        },
+        {
+          "name": "gestures",
+          "durationMs": 7544.600000023842,
+          "overflow": false,
+          "frames": 675,
+          "applicationActiveFrames": 167,
+          "allCallbacksMs": {
+            "n": 675,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.9000000357627869,
+            "max": 15.899999976158142,
+            "mean": 0.17911111098748667
+          },
+          "applicationMs": {
+            "n": 675,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.8999999940395356,
+            "max": 15.899999976158142,
+            "mean": 0.16977777763649268
+          },
+          "applicationActiveMs": {
+            "n": 167,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 1.800000011920929,
+            "max": 15.899999976158142,
+            "mean": 0.6862275443391171
+          },
+          "externalMs": {
+            "n": 675,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 675,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.10000002384185791,
+            "mean": 0.00933333335099397
+          },
+          "maxCallbackMs": 15.899999976158142,
+          "classificationMs": 7.600000023841858,
+          "classificationCount": 181,
+          "schedulingWrapperMs": 17.99999976158142,
+          "recordingMs": 6.500000357627869,
+          "wrapperFractionOfWallTime": 0.0032473557404145833,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:62565/assets/LeafletDeliveryMap-D30cjdCO.js:1:2896)"
+          ]
+        }
+      ]
+    }
+  ]
+}

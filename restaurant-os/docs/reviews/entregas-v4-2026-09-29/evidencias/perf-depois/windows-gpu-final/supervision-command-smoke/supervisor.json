@@ -1,0 +1,16 @@
+{
+  "status": "complete",
+  "phase": "Canonical command paired functional smoke before full rerun",
+  "startedAt": "2026-09-29T16:41:47.145Z",
+  "supervisorPid": 10696,
+  "pid": 54160,
+  "args": [
+    ".tmp/run-central-batch.mjs",
+    ".tmp/central-command-smoke-jobs.json"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "concurrency": "Exclusive browser window; functional smoke only.",
+  "heartbeatAt": "2026-09-29T16:42:31.099Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:42:31.098Z"
+}

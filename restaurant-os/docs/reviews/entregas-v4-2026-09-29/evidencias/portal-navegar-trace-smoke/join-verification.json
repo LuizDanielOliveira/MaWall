@@ -1,0 +1,178 @@
+{
+  "status": "passed-instrument-only",
+  "concurrency": "Smoke concurrent with central build; durations not accepted as temporal evidence.",
+  "records": [
+    {
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-navegar-trace-smoke\\navigate-0-0.json",
+      "sha256": "5b8a26d2ac0d010baec1b17050464bd58b67934fe19744f737be6ade0c162e9a",
+      "presentationConfirmed": true,
+      "proofs": [
+        {
+          "type": "pointerdown",
+          "interactionId": 9472,
+          "frame": "1E77F85E92DDE4944811B35C47E9D144",
+          "nodeId": 8,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 323251738100,
+          "track": "41788:44808:{\"local\":\"0x7\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "41788:44808:{\"local\":\"0x7\"}",
+            "startUs": 323251738100,
+            "endUs": 323251754797
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 323251758049,
+          "durationMs": 20.278,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "pointerup",
+          "interactionId": 9472,
+          "frame": "1E77F85E92DDE4944811B35C47E9D144",
+          "nodeId": 8,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 323251739916,
+          "track": "41788:44808:{\"local\":\"0x7\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "41788:44808:{\"local\":\"0x7\"}",
+            "startUs": 323251738100,
+            "endUs": 323251754797
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 323251758049,
+          "durationMs": 18.318,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "click",
+          "interactionId": 9472,
+          "frame": "1E77F85E92DDE4944811B35C47E9D144",
+          "nodeId": 8,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 323251740018,
+          "track": "41788:44808:{\"local\":\"0x7\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "41788:44808:{\"local\":\"0x7\"}",
+            "startUs": 323251738100,
+            "endUs": 323251754797
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 323251758049,
+          "durationMs": 18.318,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "missing-presentation",
+        "wrong-presentation-track",
+        "explicit-event-fallback",
+        "duplicate-exact-processing",
+        "wrong-document-frame",
+        "inconsistent-endpoint",
+        "missing-duration",
+        "negative-input-delay"
+      ]
+    },
+    {
+      "trace": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-navegar-trace-smoke\\navigate-0-1.json",
+      "sha256": "8921c40eb70a6b764754f1f66eb0c0503b45b4a0ddef8c3f917e79be199e96c0",
+      "presentationConfirmed": true,
+      "proofs": [
+        {
+          "type": "pointerdown",
+          "interactionId": 9659,
+          "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+          "nodeId": 8,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 323252754453,
+          "track": "46152:47964:{\"local\":\"0xb\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "46152:47964:{\"local\":\"0xb\"}",
+            "startUs": 323252754453,
+            "endUs": 323252772711
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 323252775759,
+          "durationMs": 21.59,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "pointerup",
+          "interactionId": 9659,
+          "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+          "nodeId": 8,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 323252756015,
+          "track": "46152:47964:{\"local\":\"0xb\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "46152:47964:{\"local\":\"0xb\"}",
+            "startUs": 323252754453,
+            "endUs": 323252772711
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 323252775759,
+          "durationMs": 19.894,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        },
+        {
+          "type": "click",
+          "interactionId": 9659,
+          "frame": "904D6EFEF862FF74BB4E678DE9DF6502",
+          "nodeId": 8,
+          "confirmed": true,
+          "processingMatchCount": 1,
+          "processingStartUs": 323252756107,
+          "track": "46152:47964:{\"local\":\"0xb\"}",
+          "fallbackReason": "None",
+          "fallbackTime": 0,
+          "animationFrame": {
+            "key": "46152:47964:{\"local\":\"0xb\"}",
+            "startUs": 323252754453,
+            "endUs": 323252772711
+          },
+          "presentationMatchCount": 1,
+          "frameFallbackCount": 0,
+          "endTimeMatches": 2,
+          "presentationUs": 323252775759,
+          "durationMs": 19.894,
+          "reason": "exact-event-payload-and-enclosing-frame-track-presentation"
+        }
+      ],
+      "rejectedInvalidVariants": [
+        "missing-presentation",
+        "wrong-presentation-track",
+        "explicit-event-fallback",
+        "duplicate-exact-processing",
+        "wrong-document-frame",
+        "inconsistent-endpoint",
+        "missing-duration",
+        "negative-input-delay"
+      ]
+    }
+  ]
+}

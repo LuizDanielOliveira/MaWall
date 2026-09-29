@@ -1,0 +1,47 @@
+TAP version 13
+# Subtest: dock drafts: only live versions retain data; removed callbacks cannot recreate it
+ok 1 - dock drafts: only live versions retain data; removed callbacks cannot recreate it
+  ---
+  duration_ms: 3.0344
+  type: 'test'
+  ...
+# Subtest: collect drafts: five fields survive page unmount and equal revision; changed summary resets all
+ok 2 - collect drafts: five fields survive page unmount and equal revision; changed summary resets all
+  ---
+  duration_ms: 409.0438
+  type: 'test'
+  ...
+# Subtest: collect drafts: sending guard survives a page change before queued command and blocks a second gesture
+ok 3 - collect drafts: sending guard survives a page change before queued command and blocks a second gesture
+  ---
+  duration_ms: 49.3518
+  type: 'test'
+  ...
+# Subtest: collect drafts: changed authority or cleared session cancels queued work without repopulating drafts
+ok 4 - collect drafts: changed authority or cleared session cancels queued work without repopulating drafts
+  ---
+  duration_ms: 48.2956
+  type: 'test'
+  ...
+# [V3-PER03] {"pending":{"shown":230,"aria":"Saídas · 230 saídas"},"dispatched":{"shown":128,"aria":"Na rua · 128 corridas · 309 paradas · 21 atrasados"},"collect":{"shown":193,"aria":"Recolher · 193 corridas · 461 paradas · 130 atrasados"},"queueRows":230,"dispatchedCards":128,"dispatchedStops":309,"dispatchedPages":6,"collectCards":193,"collectStops":461,"collectPages":8,"search":[{"tab":"pending","code":"FX-000193","rows":1},{"tab":"dispatched","code":"FX-000466","cards":1,"runStops":4},{"tab":"collect","code":"FX-000710","cards":1,"runStops":2}],"phone":{"query":"(00) 0000-0090","rows":1}}
+# Subtest: V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido
+ok 5 - V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiveis e busca global encontra o ultimo pedido
+  ---
+  duration_ms: 10636.3655
+  type: 'test'
+  ...
+# Subtest: map reveal waits for its card, but a newer gesture or removed target revokes focus and observer
+ok 6 - map reveal waits for its card, but a newer gesture or removed target revokes focus and observer
+  ---
+  duration_ms: 1047.0024
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15299.2072

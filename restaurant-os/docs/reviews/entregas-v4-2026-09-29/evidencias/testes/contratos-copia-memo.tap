@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: os componentes repetidos da Central sao memo e recebem props estaveis
+ok 1 - os componentes repetidos da Central sao memo e recebem props estaveis
+  ---
+  duration_ms: 1.9806
+  type: 'test'
+  ...
+# Subtest: nenhum callback depende do OBJETO do useMutation (novo a cada render no v5)
+ok 2 - nenhum callback depende do OBJETO do useMutation (novo a cada render no v5)
+  ---
+  duration_ms: 1.8967
+  type: 'test'
+  ...
+# Subtest: invalidate, collectRun, giveUp, waiveCode e o filtro da ficha tem identidade estavel
+ok 3 - invalidate, collectRun, giveUp, waiveCode e o filtro da ficha tem identidade estavel
+  ---
+  duration_ms: 0.3639
+  type: 'test'
+  ...
+# Subtest: so o cartao que tem a parada selecionada recebe o id
+ok 4 - so o cartao que tem a parada selecionada recebe o id
+  ---
+  duration_ms: 0.3436
+  type: 'test'
+  ...
+# Subtest: o html nao tem :has() e a doca escondida pelo planejador nao recalcula a fila
+ok 5 - o html nao tem :has() e a doca escondida pelo planejador nao recalcula a fila
+  ---
+  duration_ms: 0.7188
+  type: 'test'
+  ...
+# Subtest: nem Configuracoes nem o painel da Sinapse alcancam os resultados estaticamente
+ok 6 - nem Configuracoes nem o painel da Sinapse alcancam os resultados estaticamente
+  ---
+  duration_ms: 668.2445
+  type: 'test'
+  ...
+# Subtest: o painel busca a secao por import(), com a parte `sinapseOutcome`, num lugar so: o toque
+ok 7 - o painel busca a secao por import(), com a parte `sinapseOutcome`, num lugar so: o toque
+  ---
+  duration_ms: 0.6223
+  type: 'test'
+  ...
+# Subtest: a parte `sinapseOutcome` existe nos dois idiomas, registrada, so com os resultados e sem repetir a do painel
+ok 8 - a parte `sinapseOutcome` existe nos dois idiomas, registrada, so com os resultados e sem repetir a do painel
+  ---
+  duration_ms: 1.0178
+  type: 'test'
+  ...
+# Subtest: so a secao (e a parte pura dela) le `settings.sinapseOutcome`
+ok 9 - so a secao (e a parte pura dela) le `settings.sinapseOutcome`
+  ---
+  duration_ms: 156.8587
+  type: 'test'
+  ...
+# Subtest: a copia e honesta: contado, nunca percentual; sem economia nem causa; a entrega usa a hora relatada na porta
+ok 10 - a copia e honesta: contado, nunca percentual; sem economia nem causa; a entrega usa a hora relatada na porta
+  ---
+  duration_ms: 0.6771
+  type: 'test'
+  ...
+# Subtest: o gate de orcamento repete a pergunta sobre os chunks construidos
+ok 11 - o gate de orcamento repete a pergunta sobre os chunks construidos
+  ---
+  duration_ms: 0.3992
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1013.9695

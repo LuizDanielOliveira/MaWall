@@ -1,0 +1,15 @@
+{
+  "status": "incomplete",
+  "startedAt": "2026-09-29T10:02:01Z",
+  "lastObservedMinute": 52,
+  "requiredMinutes": 60,
+  "profile": "pico",
+  "renderer": "Leaflet Canvas",
+  "artifact": ".tmp/central-v4-focus-dist",
+  "indexSha256": "4750efcd2d3cd5d484227ae5b48f4ac16f56928ce5d613e10f6ace5c86fcd0c0",
+  "observedFailure": "CDP_EVALUATE_TIMEOUT after 20 seconds",
+  "evidenceBasis": "Execution session51265 console; this old runner did not checkpoint intermediate results to disk. No final cenario-permanencia report exists.",
+  "completionClaim": false,
+  "cause": "Not established. A tooling timeout does not establish an application crash or leak.",
+  "replacement": "permanencia-pool25-final uses per-minute persisted progress and a detached supervisor with PID, heartbeat and exit status."
+}

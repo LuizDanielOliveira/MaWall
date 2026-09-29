@@ -1,0 +1,14 @@
+{
+  "supervisorPid": 50092,
+  "startedAt": "2026-09-29T12:46:47.879Z",
+  "timezone": "UTC",
+  "resolvedTimezone": "UTC",
+  "command": "node .tmp/run-gate-passive-integration.mjs --database-only --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-passive-52",
+  "status": "failed",
+  "runnerPid": 42520,
+  "lastHeartbeat": "2026-09-29T12:59:59.026Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T13:00:03.544Z"
+}

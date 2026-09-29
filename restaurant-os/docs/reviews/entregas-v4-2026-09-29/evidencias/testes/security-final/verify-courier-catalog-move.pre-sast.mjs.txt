@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import ts from 'typescript';
+const moduleValue=text=>{const exports={};new Function('exports',ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(exports);return exports.default;};
+const flatten=(node,prefix='',out={})=>{for(const [k,v]of Object.entries(node)){const key=prefix?prefix+'.'+k:k;if(v&&typeof v==='object')flatten(v,key,out);else out[key]=v;}return out;};
+const results=[];
+for(const locale of ['pt-BR','en-US']){
+ const old={},current={};
+ for(const part of ['delivery','deliveryOnDemand']){
+  const path=`apps/web/src/i18n/locales/parts/${locale}.${part}.ts`;
+  Object.assign(old,flatten(moduleValue(execFileSync('git',['show',`HEAD:restaurant-os/${path}`],{encoding:'utf8'}))));
+  const next=flatten(moduleValue(readFileSync(path,'utf8')));
+  for(const key of Object.keys(next))assert.ok(!(key in current),`Duplicate ${locale} ${key}`);
+  Object.assign(current,next);
+ }
+ assert.deepEqual(current,old);
+ results.push({locale,leaves:Object.keys(old).length,allValuesPreserved:true,noDuplicateLeaves:true});
+}
+writeFileSync('docs/reviews/entregas-v4-2026-09-29/evidencias/testes/courier-catalog-move.json',JSON.stringify({sourceHead:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),results},null,2)+'\n');
+console.log(results);

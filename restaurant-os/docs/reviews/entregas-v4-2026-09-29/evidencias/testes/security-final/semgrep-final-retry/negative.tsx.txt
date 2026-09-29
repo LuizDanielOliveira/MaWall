@@ -1,0 +1,9 @@
+import { execFile, spawn } from "node:child_process";
+declare const payload: string;
+const tlsOptions = { rejectUnauthorized: true };
+const node = document.createElement("section");
+node.textContent = payload;
+export const SafeHtml = () => <section>{payload}</section>;
+execFile("tool", [payload]);
+spawn("tool", [payload], { shell: false });
+void tlsOptions;

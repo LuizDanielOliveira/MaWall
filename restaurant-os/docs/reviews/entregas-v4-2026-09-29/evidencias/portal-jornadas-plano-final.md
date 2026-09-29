@@ -1,0 +1,15 @@
+# Plano fixado antes da medição complementar
+
+Preparado em 29/09/2026, antes da janela temporal. O artefato é `.tmp/portal-v4-final-return-fixed-dist`, produzido no commit `73bcc5fbc5c4bf17813f5e6aa5969366b7aab8ce`. Sua procedência está em `portal-final-artifact-return-fixed/artifact.json`. O HEAD do checkout durante a execução pode ser posterior por alterações da central; os bytes do portal são verificados antes e depois e permanecem aqueles do pin.
+
+Executar `.tmp/start-portal-journeys.ps1 -Dist .tmp/portal-v4-final-return-fixed-dist -Out docs/reviews/entregas-v4-2026-09-29/evidencias/portal-jornadas-final`, usando Node 22.23.2. O supervisor registra comando, hashes, PIDs, início/fim, heartbeat, deadline técnico de 20 minutos e limpeza. Não encerrar processos do usuário. Qualquer timeout, erro funcional, mudança de artefato ou limpeza incompleta reprova a execução.
+
+São oito jornadas, cada uma com uma preparação excluída e cinco páginas independentes para latências de resposta API de 0, 800 e 3000 ms: abrir tarefa/voltar à aba Agora, digitar seis dígitos do código, mudar meio, dividir valor, receber instrução, informar retorno à loja, abrir recibo e voltar de uma página local de navegação. São 144 contextos, mais seis jornadas funcionais separadas de falha antes do efeito ou resposta perdida após o efeito. Não haverá seleção posterior de tentativas favoráveis nem repetição até o navegador emitir EventTiming.
+
+Cada célula deve conter exatamente cinco medidas e uma preparação. Os percentis usam nearest-rank; com cinco amostras o p95 é o máximo. As seis teclas do código mantêm rótulos separados. A matriz não representa partida de processo frio: cada página usa contexto novo e cache HTTP desabilitado, mas o processo do Chromium e caches do sistema são compartilhados.
+
+O relógio de DOM termina ao observar o estado esperado. rAF/MessageChannel é apenas um proxy. EventTiming precisa corresponder ao gesto nativo e a uma única interactionId; ausência permanece `null`. A abertura inicial da tarefa, o recebimento de instrução, o conteúdo do recibo e a retomada incluem rede, por isso seu tempo total não é comparado ao orçamento de 200 ms para resposta local. Feedback semântico (`aria-busy`), texto de espera visível, conteúdo terminal e intervalo entre corpo da resposta e DOM são campos distintos.
+
+Nos cenários de falha, corpo/chave de comando, número de requisições e quantidade de efeitos precisam corresponder ao contrato. Repetição de transporte inesperada será relatada com os registros disponíveis; não será removida da contagem. O fixture não substitui a prova concorrente PostgreSQL, já concluída separadamente. Retomada por histórico/foco/visibilidade local não prova troca real com Google Maps/Waze em Android ou iOS.
+
+A janela será exclusiva entre as medições, builds e testes da equipe, após confirmação do coordenador. Isso não certifica ausência de processos pessoais no computador. O complemento de trace de Navegar constitui outra amostra, com instrumentação e estatísticas próprias; não substitui os dez nulos da rodada original.

@@ -1,0 +1,3 @@
+[52/53] integracao (Postgres real): START
+[52/53] integracao (Postgres real): INDETERMINATE (900.3s)
+[remaining] remaining-stages-incomplete; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-utc-rerun-52-53/manifest.json. Original invocation remains failed.

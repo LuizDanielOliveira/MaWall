@@ -1,0 +1,657 @@
+{
+  "recordedAt": "2026-09-29T16:20:55.947Z",
+  "traceSha256": "705f561040ab4ccfe5093d5878ffcc86526ea06a06f2713ca35bc3f2f1dbbcaa",
+  "traceBytes": 81833340,
+  "pid": 36048,
+  "tid": 27916,
+  "method": "Exact complete main-thread RunTasks at least 50 ms, with nested work and function attribution from the same trace. Durations include diagnostic overhead; concurrency is declared by the linked execution manifest. This is not an uninstrumented temporal acceptance run. Nested event durations must not be summed; per-kind union and coverage union are reported. Missing function attribution is unknown, never classified as external by default.",
+  "tasks": [
+    {
+      "startUs": 327483594996,
+      "durationMs": 71.671,
+      "threadDurationMs": 70.968,
+      "controllerTasks": [
+        {
+          "durationMs": 62.025,
+          "threadDurationMs": 61.363,
+          "source": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        }
+      ],
+      "coveredMs": 54.582,
+      "byKind": {
+        "FunctionCall": 38.548,
+        "EventDispatch": 45.657,
+        "UpdateLayoutTree": 2.181,
+        "Layout": 14.459,
+        "RunMicrotasks": 0.326,
+        "Paint": 2.279,
+        "PrePaint": 1.313,
+        "EvaluateScript": 0,
+        "Rasterize": 0,
+        "HitTest": 0.224
+      },
+      "events": [
+        {
+          "name": "EventDispatch",
+          "durationMs": 33.789,
+          "type": "keydown"
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 32.734,
+          "function": "OnKeyDown",
+          "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+          "line": 3199
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 11.868,
+          "type": "keypress"
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 11.662,
+          "type": "textInput"
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 4.912,
+          "type": "input"
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 4.668,
+          "function": "cp",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 9
+        },
+        {
+          "name": "Layout",
+          "durationMs": 4.438,
+          "beginData": {
+            "dirtyObjects": 15,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 8645
+          }
+        },
+        {
+          "name": "Layout",
+          "durationMs": 4.157,
+          "beginData": {
+            "dirtyObjects": 16,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 8646
+          }
+        },
+        {
+          "name": "Layout",
+          "durationMs": 4.035,
+          "beginData": {
+            "dirtyObjects": 334,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 11341
+          }
+        },
+        {
+          "name": "Paint",
+          "durationMs": 2.279
+        },
+        {
+          "name": "Paint",
+          "durationMs": 1.938
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 1.458,
+          "elementCount": 241
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 1.146
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.857,
+          "beginData": {
+            "dirtyObjects": 16,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 8647
+          }
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.498,
+          "beginData": {
+            "dirtyObjects": 14,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 8645
+          }
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.474,
+          "beginData": {
+            "dirtyObjects": 11,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 8645
+          }
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 0.349,
+          "elementCount": 31
+        },
+        {
+          "name": "RunMicrotasks",
+          "durationMs": 0.298
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.274,
+          "function": "",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 8
+        },
+        {
+          "name": "HitTest",
+          "durationMs": 0.224
+        }
+      ]
+    },
+    {
+      "startUs": 327486480672,
+      "durationMs": 190.666,
+      "threadDurationMs": 45.278,
+      "controllerTasks": [
+        {
+          "durationMs": 23.993,
+          "threadDurationMs": 23.293,
+          "source": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        }
+      ],
+      "coveredMs": 15.138,
+      "byKind": {
+        "FunctionCall": 3.791,
+        "EventDispatch": 1.045,
+        "UpdateLayoutTree": 6.743,
+        "Layout": 0.808,
+        "RunMicrotasks": 0,
+        "Paint": 0.854,
+        "PrePaint": 0.976,
+        "EvaluateScript": 0,
+        "Rasterize": 0,
+        "HitTest": 1.536
+      },
+      "events": [
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 3.432,
+          "elementCount": 120
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 3.311,
+          "elementCount": 390
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 2.127,
+          "function": "_redraw",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "HitTest",
+          "durationMs": 1.536
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.971,
+          "function": "_redraw",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.854
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.808,
+          "beginData": {
+            "dirtyObjects": 57,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 7229
+          }
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 0.614
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 0.362
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.229,
+          "type": "pointerout"
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.161
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.133,
+          "function": "lp",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 9
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.073,
+          "type": "transitioncancel"
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.062,
+          "function": "c",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.049,
+          "type": "mouseout"
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.047
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.045
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.04,
+          "type": "transitionrun"
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.039
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.038,
+          "type": "transitionrun"
+        }
+      ]
+    },
+    {
+      "startUs": 327487074419,
+      "durationMs": 97.518,
+      "threadDurationMs": 24.4,
+      "controllerTasks": [
+        {
+          "durationMs": 25.014,
+          "threadDurationMs": 23.991,
+          "source": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        }
+      ],
+      "coveredMs": 13.412,
+      "byKind": {
+        "FunctionCall": 1.87,
+        "EventDispatch": 1.779,
+        "UpdateLayoutTree": 6.877,
+        "Layout": 0.782,
+        "RunMicrotasks": 0,
+        "Paint": 0.511,
+        "PrePaint": 1.026,
+        "EvaluateScript": 0,
+        "Rasterize": 0,
+        "HitTest": 1.506
+      },
+      "events": [
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 4.663,
+          "elementCount": 213
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 2.214,
+          "elementCount": 326
+        },
+        {
+          "name": "HitTest",
+          "durationMs": 1.505
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.782,
+          "beginData": {
+            "dirtyObjects": 51,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 7233
+          }
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.608,
+          "function": "_redraw",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 0.549
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.511
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 0.472
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.259,
+          "function": "_redraw",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.161,
+          "type": "wheel"
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.092
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.084,
+          "type": "transitioncancel"
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.083,
+          "function": "a",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.051,
+          "function": "c",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.033,
+          "type": "transitioncancel"
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.031,
+          "type": "transitioncancel"
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.031
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.029,
+          "function": "lp",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 9
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.026,
+          "function": "up",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 9
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.026,
+          "type": "transitioncancel"
+        }
+      ]
+    },
+    {
+      "startUs": 327487498642,
+      "durationMs": 51.532,
+      "threadDurationMs": 66.985,
+      "controllerTasks": [
+        {
+          "durationMs": 51.258,
+          "threadDurationMs": 66.712,
+          "source": {
+            "chrome_task_annotator": {
+              "delay_policy": "FLEXIBLE_NO_SOONER",
+              "task_delay_us": 249999
+            },
+            "src_file": "third_party/blink/renderer/core/scheduler/dom_timer.cc",
+            "src_func": "DOMTimer",
+            "src_line": 348
+          }
+        }
+      ],
+      "coveredMs": 51.23,
+      "byKind": {
+        "FunctionCall": 51.192,
+        "EventDispatch": 0,
+        "UpdateLayoutTree": 7.662,
+        "Layout": 0.411,
+        "RunMicrotasks": 0.081,
+        "Paint": 0,
+        "PrePaint": 0,
+        "EvaluateScript": 0,
+        "Rasterize": 0,
+        "HitTest": 0
+      },
+      "events": [
+        {
+          "name": "FunctionCall",
+          "durationMs": 51.149,
+          "function": "_onZoomTransitionEnd",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 7.662,
+          "elementCount": 468
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.411,
+          "beginData": {
+            "dirtyObjects": 38,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 7227
+          }
+        },
+        {
+          "name": "RunMicrotasks",
+          "durationMs": 0.081
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.043,
+          "function": "",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "startUs": 327487552181,
+      "durationMs": 111.401,
+      "threadDurationMs": 24.554,
+      "controllerTasks": [
+        {
+          "durationMs": 25.71,
+          "threadDurationMs": 24.207,
+          "source": {
+            "src_file": "cc/trees/proxy_impl.cc",
+            "src_func": "ScheduledActionSendBeginMainFrame",
+            "src_line": 844
+          }
+        }
+      ],
+      "coveredMs": 16.721,
+      "byKind": {
+        "FunctionCall": 5.145,
+        "EventDispatch": 2.646,
+        "UpdateLayoutTree": 6.487,
+        "Layout": 0.748,
+        "RunMicrotasks": 0.008,
+        "Paint": 0.683,
+        "PrePaint": 0.801,
+        "EvaluateScript": 0,
+        "Rasterize": 0,
+        "HitTest": 1.528
+      },
+      "events": [
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 4.007,
+          "elementCount": 224
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 2.599,
+          "function": "_redraw",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "durationMs": 2.48,
+          "elementCount": 416
+        },
+        {
+          "name": "HitTest",
+          "durationMs": 1.528
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.781,
+          "function": "_redraw",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "Layout",
+          "durationMs": 0.748,
+          "beginData": {
+            "dirtyObjects": 53,
+            "frame": "A5ABCEB291DC7C4549170C50EDE0E937",
+            "partialLayout": false,
+            "totalObjects": 7229
+          }
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.683
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 0.424
+        },
+        {
+          "name": "PrePaint",
+          "durationMs": 0.377
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.357,
+          "function": "_updateOpacity",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.087,
+          "type": "transitioncancel"
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.063,
+          "function": "c",
+          "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-DFFBp9hY.js",
+          "line": 1
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.045
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.042
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.036,
+          "type": "transitionend"
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.032,
+          "type": "transitionend"
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.029,
+          "type": "transitionrun"
+        },
+        {
+          "name": "FunctionCall",
+          "durationMs": 0.028,
+          "function": "up",
+          "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+          "line": 9
+        },
+        {
+          "name": "EventDispatch",
+          "durationMs": 0.027,
+          "type": "transitioncancel"
+        },
+        {
+          "name": "Paint",
+          "durationMs": 0.027
+        }
+      ]
+    }
+  ]
+}

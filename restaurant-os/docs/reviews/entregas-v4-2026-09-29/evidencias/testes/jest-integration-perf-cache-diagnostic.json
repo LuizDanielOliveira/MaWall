@@ -1,0 +1,702 @@
+{
+  "capturedAt": "2026-09-29T12:06:23.2938757Z",
+  "sourceLastWriteAt": "2026-09-29T11:45:26.7592014Z",
+  "interpretation": "Diagnostic cache only, not an atomic test report. Contains the completed first integral plus the later focused courier command suite; timed-out attempts did not finalize this cache.",
+  "suites": [
+    {
+      "path": "services/api/src/auth/mfa-step-up-lockout.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1229
+    },
+    {
+      "path": "services/api/src/background-jobs/background-dead-letter-resolution.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1319
+    },
+    {
+      "path": "services/api/src/background-jobs/background-job-lease.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1883
+    },
+    {
+      "path": "services/api/src/background-jobs/dead-letter-drain.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2657
+    },
+    {
+      "path": "services/api/src/bills/bill-payment-reversal-command.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2666
+    },
+    {
+      "path": "services/api/src/bills/bill-split-resume.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 10609
+    },
+    {
+      "path": "services/api/src/bills/bill-state.projection.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1182
+    },
+    {
+      "path": "services/api/src/bills/waiter-payment-command.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3580
+    },
+    {
+      "path": "services/api/src/cash-registers/cash-adjustment-signed-amount.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3730
+    },
+    {
+      "path": "services/api/src/cash-registers/cash-register-command.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2690
+    },
+    {
+      "path": "services/api/src/cash-registers/cash-register-state.projection.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1097
+    },
+    {
+      "path": "services/api/src/cash-registers/cash-wallet-hold-race.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5999
+    },
+    {
+      "path": "services/api/src/cash-registers/cash-wallet-settlement.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5479
+    },
+    {
+      "path": "services/api/src/commercial/billing-callback-idempotency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 4931
+    },
+    {
+      "path": "services/api/src/commercial/billing-payment-gate.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1734
+    },
+    {
+      "path": "services/api/src/commercial/onda3-database-invariants.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5117
+    },
+    {
+      "path": "services/api/src/commercial/subscription-lifecycle.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7833
+    },
+    {
+      "path": "services/api/src/commercial/subscription-reactivation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1865
+    },
+    {
+      "path": "services/api/src/core-ai/ai-state-idempotency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1698
+    },
+    {
+      "path": "services/api/src/core-ai/arrival/arrival-matrix.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1553
+    },
+    {
+      "path": "services/api/src/core-ai/arrival/arrival-outcome.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6952
+    },
+    {
+      "path": "services/api/src/core-ai/arrival/arrival.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6599
+    },
+    {
+      "path": "services/api/src/core-ai/chat/chat-conversation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2950
+    },
+    {
+      "path": "services/api/src/core-ai/outcomes/outcome-feedback.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1035
+    },
+    {
+      "path": "services/api/src/coupons/coupon-redemption.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3514
+    },
+    {
+      "path": "services/api/src/customers/data-subject.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1137
+    },
+    {
+      "path": "services/api/src/database/ai-operational-boundary.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 904
+    },
+    {
+      "path": "services/api/src/database/cash-duty-segregation-cli.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2534
+    },
+    {
+      "path": "services/api/src/database/cash-register-duty-segregation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 815
+    },
+    {
+      "path": "services/api/src/database/channel-bill-subtotal-backfill.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1047
+    },
+    {
+      "path": "services/api/src/database/default-floor-objects-backfill.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 739
+    },
+    {
+      "path": "services/api/src/database/financial-cascade.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1484
+    },
+    {
+      "path": "services/api/src/database/onda3-tenant-subscription-coverage.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 548
+    },
+    {
+      "path": "services/api/src/database/pix-online-account-gate-backfill.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 995
+    },
+    {
+      "path": "services/api/src/database/tenant-guard.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1359
+    },
+    {
+      "path": "services/api/src/database/tenant-isolation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 296
+    },
+    {
+      "path": "services/api/src/deadlines/deadline.projection.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3632
+    },
+    {
+      "path": "services/api/src/delivery/courier-journey.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 4828
+    },
+    {
+      "path": "services/api/src/delivery/courier-link.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7964
+    },
+    {
+      "path": "services/api/src/delivery/courier-portal-changes.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 8001
+    },
+    {
+      "path": "services/api/src/delivery/courier-portal-commands.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 45972
+    },
+    {
+      "path": "services/api/src/delivery/courier-portal-revision.integration.spec.ts",
+      "cachedOutcome": 0,
+      "cachedDurationMs": 13049
+    },
+    {
+      "path": "services/api/src/delivery/delivery-charged-distance.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2567
+    },
+    {
+      "path": "services/api/src/delivery/delivery-close-hook.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3399
+    },
+    {
+      "path": "services/api/src/delivery/delivery-incident-table.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2165
+    },
+    {
+      "path": "services/api/src/delivery/delivery-incidents.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 33749
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-collect.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 16484
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-history-load.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 23201
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-identity.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3700
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-plan.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3280
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-progress.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5998
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-receipt-correction.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 8364
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-receipt.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 9170
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-replan.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 19565
+    },
+    {
+      "path": "services/api/src/delivery/delivery-run-stock-lock.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3380
+    },
+    {
+      "path": "services/api/src/delivery/delivery-settlement-concurrency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3570
+    },
+    {
+      "path": "services/api/src/delivery/delivery-snapshot-load.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 9294
+    },
+    {
+      "path": "services/api/src/delivery/door-declaration-table.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1522
+    },
+    {
+      "path": "services/api/src/delivery/door-payment-commands.integration.spec.ts",
+      "cachedOutcome": 0,
+      "cachedDurationMs": 53768
+    },
+    {
+      "path": "services/api/src/delivery/door-payment-conflict.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 39478
+    },
+    {
+      "path": "services/api/src/delivery/door-payment-view.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2287
+    },
+    {
+      "path": "services/api/src/delivery/legacy-runs-inventory.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1214
+    },
+    {
+      "path": "services/api/src/delivery/legacy-runs-materialize.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2299
+    },
+    {
+      "path": "services/api/src/delivery/physical-completion-concurrency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 18077
+    },
+    {
+      "path": "services/api/src/delivery/physical-completion-repair.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7200
+    },
+    {
+      "path": "services/api/src/delivery/physical-completion.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 38752
+    },
+    {
+      "path": "services/api/src/delivery/physical-pending-alert.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6514
+    },
+    {
+      "path": "services/api/src/delivery/refund-delivery-cas.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7670
+    },
+    {
+      "path": "services/api/src/delivery/rollback-census.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1415
+    },
+    {
+      "path": "services/api/src/delivery/sinapse-plan-dispatch.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 22083
+    },
+    {
+      "path": "services/api/src/domain-events/financial-idempotency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1154
+    },
+    {
+      "path": "services/api/src/domain-events/idempotency-kernel.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7723
+    },
+    {
+      "path": "services/api/src/domain-events/inbox.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1162
+    },
+    {
+      "path": "services/api/src/domain-events/kafka-inbox-attempt.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1338
+    },
+    {
+      "path": "services/api/src/domain-events/outbox-quarantine.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2365
+    },
+    {
+      "path": "services/api/src/feature-flags/feature-flags.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 934
+    },
+    {
+      "path": "services/api/src/forensics/forensics.service.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 782
+    },
+    {
+      "path": "services/api/src/integrations/channel-finance-ledger.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5375
+    },
+    {
+      "path": "services/api/src/integrations/channel-logistics-reporter.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 19433
+    },
+    {
+      "path": "services/api/src/integrations/channel-order-progress.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 8560
+    },
+    {
+      "path": "services/api/src/integrations/channel-order-review.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3463
+    },
+    {
+      "path": "services/api/src/integrations/channel-shipping-request-race.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 803
+    },
+    {
+      "path": "services/api/src/integrations/ifood-merchant-waiver.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2509
+    },
+    {
+      "path": "services/api/src/integrations/ifood-polling-pilot.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3263
+    },
+    {
+      "path": "services/api/src/integrations/integration-cursor-pagination.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3505
+    },
+    {
+      "path": "services/api/src/integrations/integration-cursor-pagination.load.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 9627
+    },
+    {
+      "path": "services/api/src/integrations/integration-mapping-suggestions.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1539
+    },
+    {
+      "path": "services/api/src/integrations/integration-product-links.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1861
+    },
+    {
+      "path": "services/api/src/integrations/integration-provider-command-replay.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1598
+    },
+    {
+      "path": "services/api/src/integrations/integration-replay-reconciliation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 8657
+    },
+    {
+      "path": "services/api/src/integrations/integration-webhook-revision.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2335
+    },
+    {
+      "path": "services/api/src/inventory/order-item-cost-snapshot.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1959
+    },
+    {
+      "path": "services/api/src/inventory/stock-concurrency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 4870
+    },
+    {
+      "path": "services/api/src/inventory/stock-negative-guard.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1856
+    },
+    {
+      "path": "services/api/src/journey/delivery-journey.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6944
+    },
+    {
+      "path": "services/api/src/journey/journey-matrix.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6613
+    },
+    {
+      "path": "services/api/src/journey/salon-journey.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 14757
+    },
+    {
+      "path": "services/api/src/mail/mail-journal.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 983
+    },
+    {
+      "path": "services/api/src/media/media-confirmation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1366
+    },
+    {
+      "path": "services/api/src/observability/postgres-pool-saturation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7659
+    },
+    {
+      "path": "services/api/src/onboarding/onboarding-branch-facts.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1549
+    },
+    {
+      "path": "services/api/src/onboarding/self-signup.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7647
+    },
+    {
+      "path": "services/api/src/operational-alerts/alerts-engine.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7941
+    },
+    {
+      "path": "services/api/src/operational-load/load-monitor.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2452
+    },
+    {
+      "path": "services/api/src/orders/order-cancel-active-charge.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2730
+    },
+    {
+      "path": "services/api/src/orders/order-cancel-financial-floor-concurrency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6444
+    },
+    {
+      "path": "services/api/src/orders/order-cancel-financial-floor.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2261
+    },
+    {
+      "path": "services/api/src/orders/order-cancel-payment-race.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5313
+    },
+    {
+      "path": "services/api/src/orders/order-cancel-stock-release.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6200
+    },
+    {
+      "path": "services/api/src/orders/order-state.projection.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2481
+    },
+    {
+      "path": "services/api/src/payments/mercadopago-chargeback-notice.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6584
+    },
+    {
+      "path": "services/api/src/payments/mercadopago-oauth-environment-race.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 834
+    },
+    {
+      "path": "services/api/src/payments/mercadopago-oauth-link.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1086
+    },
+    {
+      "path": "services/api/src/payments/payment-attention.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1274
+    },
+    {
+      "path": "services/api/src/payments/payment-settlement-import.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1437
+    },
+    {
+      "path": "services/api/src/payments/pix-charge-lifecycle.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 12114
+    },
+    {
+      "path": "services/api/src/payments/pix-online-webhook.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 9185
+    },
+    {
+      "path": "services/api/src/payments/terminal-charge-lifecycle.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7636
+    },
+    {
+      "path": "services/api/src/products/product-gallery.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1664
+    },
+    {
+      "path": "services/api/src/products/product-modifier-group-isolation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1255
+    },
+    {
+      "path": "services/api/src/products/showcase-order.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1459
+    },
+    {
+      "path": "services/api/src/public-store/cupom-fecha-no-aceite.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 5092
+    },
+    {
+      "path": "services/api/src/public-store/liberacao-nao-se-perde.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1255
+    },
+    {
+      "path": "services/api/src/public-store/payment-account-mismatch.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 2518
+    },
+    {
+      "path": "services/api/src/public-store/public-order-claim.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 6522
+    },
+    {
+      "path": "services/api/src/public-store/public-store.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 16813
+    },
+    {
+      "path": "services/api/src/public-store/public-voucher-financial-flow.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 9190
+    },
+    {
+      "path": "services/api/src/public-store/stranded-paid-release.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1153
+    },
+    {
+      "path": "services/api/src/reports/reports-refund-ledger.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3628
+    },
+    {
+      "path": "services/api/src/secrets/secret-vault-rotation.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3193
+    },
+    {
+      "path": "services/api/src/settings/money01-regionalization.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1200
+    },
+    {
+      "path": "services/api/src/shifts/shift-close-cas.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1534
+    },
+    {
+      "path": "services/api/src/table-sessions/table-session-state.projection.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1378
+    },
+    {
+      "path": "services/api/src/tenants/tenant-lifecycle.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1945
+    },
+    {
+      "path": "services/api/src/tenants/tenant-provision-idempotency.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 7172
+    },
+    {
+      "path": "services/api/src/users/auth-user-lookup.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1753
+    },
+    {
+      "path": "services/api/src/users/street-capability-ceiling.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 3966
+    },
+    {
+      "path": "services/api/src/users/users-last-owner.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1677
+    },
+    {
+      "path": "services/api/src/webhooks/webhook-delivery.fairness.integration.spec.ts",
+      "cachedOutcome": 1,
+      "cachedDurationMs": 1202
+    }
+  ]
+}

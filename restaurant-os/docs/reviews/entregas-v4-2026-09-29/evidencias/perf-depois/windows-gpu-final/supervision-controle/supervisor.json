@@ -1,0 +1,17 @@
+{
+  "status": "complete",
+  "phase": "Windows GPU: separate unobserved stress control, one warmup and five measurements",
+  "startedAt": "2026-09-29T15:57:49.925Z",
+  "supervisorPid": 48216,
+  "pid": 58316,
+  "args": [
+    ".tmp/central-windows-v4.mjs",
+    "controle",
+    "central-v4-3d8f30f6-dist"
+  ],
+  "artifact": "docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/central-v4-3d8f30f6-dist/artifact.json",
+  "concurrency": "Exclusive benchmark window after portal runners ended; no builds, tests, audit browsers, soaks or traces. Ordinary host processes remain included. Hardware renderer must be confirmed by report.",
+  "heartbeatAt": "2026-09-29T16:00:35.789Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T16:00:35.789Z"
+}

@@ -1,0 +1,4182 @@
+{
+  "startedAt": "2026-09-29T14:23:39.108Z",
+  "status": "passed-functional-measurements-recorded",
+  "head": "25f41527ba9a0ba8a1a3ff7544d500f3c130bdc6",
+  "node": "v22.23.2",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-final-receipt-fixed-dist",
+  "runsPerCell": 1,
+  "excludedWarmupsPerCell": 1,
+  "latencies": [
+    0
+  ],
+  "journeys": [
+    "task",
+    "code",
+    "method",
+    "split",
+    "instruction",
+    "return",
+    "receipt",
+    "navigation-back"
+  ],
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "cpu": "AMD Ryzen 7 5700G with Radeon Graphics         ",
+    "logicalCpus": 16,
+    "totalMemoryBytes": 16525840384,
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "dpr": 2
+    },
+    "theme": "light",
+    "headful": false
+  },
+  "formalMatrix": false,
+  "observeReceiptLoading": false,
+  "captureLoading": false,
+  "cells": [
+    {
+      "journey": "task",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-task-navigation",
+              "domFeedbackMs": 100.60000002384186,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 147.10000002384186,
+              "responseBodyToDomMs": 22.30000001192093,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-input-event",
+              "presentationEvents": [],
+              "gestures": [],
+              "network": [
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 59.60000002384186,
+                  "status": 200,
+                  "headersAt": 77.80000001192093,
+                  "bodyAt": 78.30000001192093,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 99.80000001192093,
+                  "status": 200,
+                  "headersAt": 319.19999998807907,
+                  "bodyAt": 319.30000001192093,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 325.60000002384186,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 20.100000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 63.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 0,
+                "domAt": 100.60000002384186,
+                "end": 361.60000002384186
+              }
+            },
+            {
+              "label": "open-agora",
+              "domFeedbackMs": 16.5,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 31.400000035762787,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 459,
+                  "duration": 16,
+                  "id": 1611
+                },
+                {
+                  "name": "pointerup",
+                  "start": 460,
+                  "duration": 16,
+                  "id": 1611
+                },
+                {
+                  "name": "click",
+                  "start": 460,
+                  "duration": 16,
+                  "id": 1611
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 459,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 460,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 460,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 325.60000002384186,
+                  "status": 200,
+                  "headersAt": 536.5,
+                  "bodyAt": 536.6999999880791,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 536.9000000357628,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 20.100000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 63.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 379.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 459.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 459,
+                "domAt": 475.5,
+                "end": 707.3000000119209
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-task-navigation",
+              "domFeedbackMs": 146,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 197.80000001192093,
+              "responseBodyToDomMs": 24.19999998807907,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-input-event",
+              "presentationEvents": [],
+              "gestures": [],
+              "network": [
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 102.69999998807907,
+                  "status": 200,
+                  "headersAt": 121,
+                  "bodyAt": 121.80000001192093,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 145.5,
+                  "status": 200,
+                  "headersAt": 368.39999997615814,
+                  "bodyAt": 368.60000002384186,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 375,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 32.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 106.30000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 0,
+                "domAt": 146,
+                "end": 410.69999998807907
+              }
+            },
+            {
+              "label": "open-agora",
+              "domFeedbackMs": 16.600000023841858,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 33.39999997615814,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 505,
+                  "duration": 16,
+                  "id": 1432
+                },
+                {
+                  "name": "pointerup",
+                  "start": 506,
+                  "duration": 16,
+                  "id": 1432
+                },
+                {
+                  "name": "click",
+                  "start": 506,
+                  "duration": 16,
+                  "id": 1432
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 505,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 506,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 506,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 375,
+                  "status": 200,
+                  "headersAt": 585.8000000119209,
+                  "bodyAt": 586.1000000238419,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 586.1999999880791,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 32.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 106.30000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 427.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 505.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 505,
+                "domAt": 521.6000000238419,
+                "end": 756.6999999880791
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "code",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "code-digit-1",
+              "domFeedbackMs": 8,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 11.600000023841858,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 185.39999997615814,
+                  "duration": 16,
+                  "id": 6685
+                },
+                {
+                  "name": "keypress",
+                  "start": 185.39999997615814,
+                  "duration": 16,
+                  "id": 6685
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 185.39999997615814,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 193.0999999642372,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 194.29999995231628,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 115.79999995231628,
+                  "status": 200,
+                  "headersAt": 338.39999997615814,
+                  "bodyAt": 338.5999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 344.69999998807907,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 77,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 180,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 185.39999997615814,
+                "domAt": 193.39999997615814,
+                "end": 413
+              }
+            },
+            {
+              "label": "code-digit-2",
+              "domFeedbackMs": 0.9000000357627869,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 12.400000035762787,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 414.2999999523163,
+                  "duration": 16,
+                  "id": 6692
+                },
+                {
+                  "name": "keypress",
+                  "start": 414.2999999523163,
+                  "duration": 16,
+                  "id": 6692
+                },
+                {
+                  "name": "keyup",
+                  "start": 415.89999997615814,
+                  "duration": 16,
+                  "id": 6692
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 414.2999999523163,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 415,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 415.89999997615814,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 344.69999998807907,
+                  "status": 200,
+                  "headersAt": 558.2999999523163,
+                  "bodyAt": 558.5,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 558.6999999880791,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 77,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 180,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 414.2999999523163,
+                "domAt": 415.19999998807907,
+                "end": 648.6999999880791
+              }
+            },
+            {
+              "label": "code-digit-3",
+              "domFeedbackMs": 0.5999999642372131,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 10.599999964237213,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 650,
+                  "duration": 16,
+                  "id": 6699
+                },
+                {
+                  "name": "keypress",
+                  "start": 650,
+                  "duration": 16,
+                  "id": 6699
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 650,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 650.5,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 651.1999999880791,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 558.6999999880791,
+                  "status": 200,
+                  "headersAt": 778.5999999642372,
+                  "bodyAt": 778.8999999761581,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 779,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 77,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 180,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 650,
+                "domAt": 650.5999999642372,
+                "end": 885.8999999761581
+              }
+            },
+            {
+              "label": "code-digit-4",
+              "domFeedbackMs": 0.9000000357627869,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 2.100000023841858,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 887.2999999523163,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 888.0999999642372,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 888.7999999523163,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 779,
+                  "status": 200,
+                  "headersAt": 998.5999999642372,
+                  "bodyAt": 998.8999999761581,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 999.0999999642372,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 77,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 180,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 887.2999999523163,
+                "domAt": 888.1999999880791,
+                "end": 1104.7999999523163
+              }
+            },
+            {
+              "label": "code-digit-5",
+              "domFeedbackMs": 0.699999988079071,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 1.800000011920929,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1106.199999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1106.699999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1107.2999999523163,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 999.0999999642372,
+                  "status": 200,
+                  "headersAt": 1217.699999988079,
+                  "bodyAt": 1217.8999999761581,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1218.0999999642372,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 77,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 180,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1106.199999988079,
+                "domAt": 1106.8999999761581,
+                "end": 1325
+              }
+            },
+            {
+              "label": "code-digit-6",
+              "domFeedbackMs": 0.800000011920929,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 2,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1326.3999999761581,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1327,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1327.7999999523163,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1218.0999999642372,
+                  "status": 200,
+                  "headersAt": 1438.5999999642372,
+                  "bodyAt": 1438.699999988079,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1438.8999999761581,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 77,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 180,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1326.3999999761581,
+                "domAt": 1327.199999988079,
+                "end": 1531.199999988079
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 7,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "code-digit-1",
+              "domFeedbackMs": 6.900000035762787,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 10.900000035762787,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 152.39999997615814,
+                  "duration": 16,
+                  "id": 1264
+                },
+                {
+                  "name": "keypress",
+                  "start": 152.39999997615814,
+                  "duration": 16,
+                  "id": 1264
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 152.39999997615814,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 159.19999998807907,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 160.0999999642372,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 89.80000001192093,
+                  "status": 200,
+                  "headersAt": 308,
+                  "bodyAt": 308.19999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 313.5,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 152.39999997615814,
+                "domAt": 159.30000001192093,
+                "end": 381.69999998807907
+              }
+            },
+            {
+              "label": "code-digit-2",
+              "domFeedbackMs": 1,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 12.100000023841858,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 383.0999999642372,
+                  "duration": 16,
+                  "id": 1271
+                },
+                {
+                  "name": "keypress",
+                  "start": 383.0999999642372,
+                  "duration": 16,
+                  "id": 1271
+                },
+                {
+                  "name": "keyup",
+                  "start": 384.5999999642372,
+                  "duration": 16,
+                  "id": 1271
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 383.0999999642372,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 383.89999997615814,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 384.5999999642372,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 313.5,
+                  "status": 200,
+                  "headersAt": 527.3000000119209,
+                  "bodyAt": 527.5999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 527.6999999880791,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 383.0999999642372,
+                "domAt": 384.0999999642372,
+                "end": 618.8000000119209
+              }
+            },
+            {
+              "label": "code-digit-3",
+              "domFeedbackMs": 0.800000011920929,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 8.400000035762787,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 620.5999999642372,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 621.1999999880791,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 621.8000000119209,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 527.6999999880791,
+                  "status": 200,
+                  "headersAt": 748.6999999880791,
+                  "bodyAt": 749,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 749.3000000119209,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 620.5999999642372,
+                "domAt": 621.3999999761581,
+                "end": 857.0999999642372
+              }
+            },
+            {
+              "label": "code-digit-4",
+              "domFeedbackMs": 0.699999988079071,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 1.699999988079071,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 858.5,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 859.0999999642372,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 859.6999999880791,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 749.3000000119209,
+                  "status": 200,
+                  "headersAt": 955.3000000119209,
+                  "bodyAt": 955.5999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 955.8000000119209,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 858.5,
+                "domAt": 859.1999999880791,
+                "end": 1077.800000011921
+              }
+            },
+            {
+              "label": "code-digit-5",
+              "domFeedbackMs": 0.800000011920929,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 1.800000011920929,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1079.199999988079,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1079.800000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1080.3999999761581,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 955.8000000119209,
+                  "status": 200,
+                  "headersAt": 1174.800000011921,
+                  "bodyAt": 1175.0999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1175.300000011921,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1079.199999988079,
+                "domAt": 1080,
+                "end": 1283
+              }
+            },
+            {
+              "label": "code-digit-6",
+              "domFeedbackMs": 1.199999988079071,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 3.099999964237213,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 1285.300000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 1286.300000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 1287.5,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1175.300000011921,
+                  "status": 200,
+                  "headersAt": 1381.5999999642372,
+                  "bodyAt": 1381.8999999761581,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1382.0999999642372,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1285.300000011921,
+                "domAt": 1286.5,
+                "end": 1503.199999988079
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 7,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "method",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "change-method",
+              "domFeedbackMs": 9.099999964237213,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 17.599999964237213,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 24,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 177.20000004768372,
+                  "duration": 24,
+                  "id": 3893
+                },
+                {
+                  "name": "pointerup",
+                  "start": 179.60000002384186,
+                  "duration": 16,
+                  "id": 3893
+                },
+                {
+                  "name": "click",
+                  "start": 179.60000002384186,
+                  "duration": 16,
+                  "id": 3893
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 177.20000004768372,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 179.60000002384186,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 179.60000002384186,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 86.30000001192093,
+                  "status": 200,
+                  "headersAt": 302.5,
+                  "bodyAt": 302.80000001192093,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 305,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.600000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 57.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 162.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 178.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 177.20000004768372,
+                "domAt": 186.30000001192093,
+                "end": 424.7000000476837
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 2,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "change-method",
+              "domFeedbackMs": 8.900000035762787,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 16.69999998807907,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 162.39999997615814,
+                  "duration": 16,
+                  "id": 6183
+                },
+                {
+                  "name": "pointerup",
+                  "start": 164.30000001192093,
+                  "duration": 16,
+                  "id": 6183
+                },
+                {
+                  "name": "click",
+                  "start": 164.30000001192093,
+                  "duration": 16,
+                  "id": 6183
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 162.39999997615814,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 164.30000001192093,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 164.30000001192093,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 87.89999997615814,
+                  "status": 200,
+                  "headersAt": 309.30000001192093,
+                  "bodyAt": 309.5,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 311.69999998807907,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58.89999997615814,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 147.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 163.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 162.39999997615814,
+                "domAt": 171.30000001192093,
+                "end": 415.19999998807907
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 2,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "split",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "select-split",
+              "domFeedbackMs": 8.699999988079071,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 16.5,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 162.5,
+                  "duration": 16,
+                  "id": 4545
+                },
+                {
+                  "name": "pointerup",
+                  "start": 164.4000000357628,
+                  "duration": 16,
+                  "id": 4545
+                },
+                {
+                  "name": "click",
+                  "start": 164.4000000357628,
+                  "duration": 16,
+                  "id": 4545
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 162.5,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 164.4000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 164.4000000357628,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 87.80000001192093,
+                  "status": 200,
+                  "headersAt": 306,
+                  "bodyAt": 306.19999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 308.4000000357628,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 146.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 163.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 162.5,
+                "domAt": 171.19999998807907,
+                "end": 409.9000000357628
+              }
+            },
+            {
+              "label": "split-digit-1",
+              "domFeedbackMs": 5.5,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 28.599999964237213,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 465.60000002384186,
+                  "duration": 16,
+                  "id": 4573
+                },
+                {
+                  "name": "keypress",
+                  "start": 465.60000002384186,
+                  "duration": 16,
+                  "id": 4573
+                },
+                {
+                  "name": "keyup",
+                  "start": 478.5,
+                  "duration": 16,
+                  "id": 4573
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 465.60000002384186,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 470.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 478.5,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 308.4000000357628,
+                  "status": 200,
+                  "headersAt": 523.9000000357628,
+                  "bodyAt": 524.1999999880791,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 524.5,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 146.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 163.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 429,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 445.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 462.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 465.60000002384186,
+                "domAt": 471.10000002384186,
+                "end": 724.5
+              }
+            },
+            {
+              "label": "split-digit-2",
+              "domFeedbackMs": 0.800000011920929,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 5.5,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-matching-emitted-entry",
+              "presentationEvents": [],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 725.8000000119209,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 726.5,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 731,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 524.5,
+                  "status": 200,
+                  "headersAt": 733.5,
+                  "bodyAt": 733.8000000119209,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 734.1000000238419,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 146.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 163.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 429,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 445.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 462.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 725.8000000119209,
+                "domAt": 726.6000000238419,
+                "end": 946.6999999880791
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 4,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "select-split",
+              "domFeedbackMs": 9.5,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 17.5,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 24,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 160.70000004768372,
+                  "duration": 24,
+                  "id": 1752
+                },
+                {
+                  "name": "pointerup",
+                  "start": 163.5,
+                  "duration": 16,
+                  "id": 1752
+                },
+                {
+                  "name": "click",
+                  "start": 163.5,
+                  "duration": 16,
+                  "id": 1752
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 160.70000004768372,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 163.5,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 163.5,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 96.90000003576279,
+                  "status": 200,
+                  "headersAt": 317.7000000476837,
+                  "bodyAt": 318,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 320.7000000476837,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.100000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 66.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 146.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 162.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 160.70000004768372,
+                "domAt": 170.20000004768372,
+                "end": 406.80000001192093
+              }
+            },
+            {
+              "label": "split-digit-1",
+              "domFeedbackMs": 6.5,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 17.299999952316284,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 24,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 448.7000000476837,
+                  "duration": 24,
+                  "id": 1780
+                },
+                {
+                  "name": "keypress",
+                  "start": 448.7000000476837,
+                  "duration": 24,
+                  "id": 1780
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 448.7000000476837,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 454.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 469.10000002384186,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 320.7000000476837,
+                  "status": 200,
+                  "headersAt": 536.1000000238419,
+                  "bodyAt": 536.4000000357628,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 536.6000000238419,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.100000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 66.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 146.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 162.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 411,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 428.7000000476837,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 445,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 448.7000000476837,
+                "domAt": 455.2000000476837,
+                "end": 675.5
+              }
+            },
+            {
+              "label": "split-digit-2",
+              "domFeedbackMs": 0.8999999761581421,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 17.099999964237213,
+              "responseBodyToDomMs": null,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "keydown",
+                  "start": 676.9000000357628,
+                  "duration": 16,
+                  "id": 1787
+                },
+                {
+                  "name": "keypress",
+                  "start": 676.9000000357628,
+                  "duration": 16,
+                  "id": 1787
+                },
+                {
+                  "name": "keyup",
+                  "start": 682.1000000238419,
+                  "duration": 16,
+                  "id": 1787
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "keydown",
+                  "stamp": 676.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "input",
+                  "stamp": 677.6000000238419,
+                  "trusted": true
+                },
+                {
+                  "name": "keyup",
+                  "stamp": 682.1000000238419,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 536.6000000238419,
+                  "status": 200,
+                  "headersAt": 756,
+                  "bodyAt": 756.2000000476837,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 756.4000000357628,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 21.100000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 66.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 146.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 162.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 411,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 428.7000000476837,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 445,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 676.9000000357628,
+                "domAt": 677.8000000119209,
+                "end": 926.9000000357628
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 4,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "instruction",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "receive-server-instruction",
+              "domFeedbackMs": 196.80000001192093,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 212.5,
+              "responseBodyToDomMs": 4.100000023841858,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-input-event",
+              "presentationEvents": [],
+              "gestures": [],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 89.30000001192093,
+                  "status": 200,
+                  "headersAt": 299.5,
+                  "bodyAt": 300,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 308.30000001192093,
+                  "status": 200,
+                  "headersAt": 333.5,
+                  "bodyAt": 333.89999997615814,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 339.80000001192093,
+                  "status": 200,
+                  "headersAt": 553.5,
+                  "bodyAt": 553.6999999880791,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 553.8999999761581,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.099999964237213,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 59.89999997615814,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 141.19999998807907,
+                "domAt": 338,
+                "end": 579.3000000119209
+              },
+              "expectedServerMutation": {
+                "revision": 11,
+                "text": "Toque o interfone 2 e aguarde na portaria",
+                "seq": 1
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 2,
+            "changes": 3,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "receive-server-instruction",
+              "domFeedbackMs": 198.80000001192093,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 204.19999998807907,
+              "responseBodyToDomMs": 4.300000011920929,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-input-event",
+              "presentationEvents": [],
+              "gestures": [],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 88.69999998807907,
+                  "status": 200,
+                  "headersAt": 308.30000001192093,
+                  "bodyAt": 308.5,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 315.80000001192093,
+                  "status": 200,
+                  "headersAt": 325.39999997615814,
+                  "bodyAt": 325.69999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 331.89999997615814,
+                  "status": 200,
+                  "headersAt": 546.3999999761581,
+                  "bodyAt": 547.1999999880791,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 547.3999999761581,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58.69999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 131.19999998807907,
+                "domAt": 330,
+                "end": 557.5
+              },
+              "expectedServerMutation": {
+                "revision": 11,
+                "text": "Toque o interfone 2 e aguarde na portaria",
+                "seq": 1
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 2,
+            "changes": 3,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "return",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "b3899b938c54e6c321f7a26c0526a1a1218fb424f514fe7d861d3f93fadf1e44",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "report-return",
+              "domFeedbackMs": 29.599999964237213,
+              "busyFeedbackMs": 6.899999976158142,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 35.69999998807907,
+              "responseBodyToDomMs": 4.899999976158142,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 153,
+                  "duration": 16,
+                  "id": 4842
+                },
+                {
+                  "name": "pointerup",
+                  "start": 155,
+                  "duration": 16,
+                  "id": 4842
+                },
+                {
+                  "name": "click",
+                  "start": 155,
+                  "duration": 16,
+                  "id": 4842
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 153,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 155,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 155,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 83.89999997615814,
+                  "status": 200,
+                  "headersAt": 298.89999997615814,
+                  "bodyAt": 299.0999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "/return",
+                  "method": "POST",
+                  "start": 159.30000001192093,
+                  "status": 200,
+                  "headersAt": 177.5,
+                  "bodyAt": 177.69999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 182.30000001192093,
+                  "status": 200,
+                  "headersAt": 204.30000001192093,
+                  "bodyAt": 204.5999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 302.69999998807907,
+                  "status": 200,
+                  "headersAt": 316.5999999642372,
+                  "bodyAt": 316.80000001192093,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 319.0999999642372,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 59,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 154.0999999642372,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 153,
+                "domAt": 182.5999999642372,
+                "end": 405.39999997615814
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 2,
+            "changes": 2,
+            "runs": 0,
+            "receipt": 2,
+            "post": 1,
+            "return": 1,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 1,
+          "commands": [
+            {
+              "kind": "return",
+              "signature": "08489c02ec25193f469b9e365b908b1643ae47690ca3eede1f131692d99c7efe",
+              "keyHash": "ba2bcc72525842b56165d02c390a2ab73eabd18adda5b91da0b7a813d04ea1c8"
+            }
+          ],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "b3899b938c54e6c321f7a26c0526a1a1218fb424f514fe7d861d3f93fadf1e44",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "report-return",
+              "domFeedbackMs": 31.80000001192093,
+              "busyFeedbackMs": 6.700000047683716,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 36.80000001192093,
+              "responseBodyToDomMs": 5.300000011920929,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 32,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 148.69999998807907,
+                  "duration": 32,
+                  "id": 4412
+                },
+                {
+                  "name": "pointerup",
+                  "start": 150.10000002384186,
+                  "duration": 32,
+                  "id": 4412
+                },
+                {
+                  "name": "click",
+                  "start": 150.10000002384186,
+                  "duration": 32,
+                  "id": 4412
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 148.69999998807907,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 150.10000002384186,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 150.10000002384186,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 103.30000001192093,
+                  "status": 200,
+                  "headersAt": 313,
+                  "bodyAt": 313.19999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/return",
+                  "method": "POST",
+                  "start": 154.4000000357628,
+                  "status": 200,
+                  "headersAt": 175,
+                  "bodyAt": 175.19999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 180.19999998807907,
+                  "status": 200,
+                  "headersAt": 186.5,
+                  "bodyAt": 186.9000000357628,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 316.4000000357628,
+                  "status": 200,
+                  "headersAt": 329.80000001192093,
+                  "bodyAt": 330.10000002384186,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 332.19999998807907,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 18.900000035762787,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 73.60000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 149.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 148.69999998807907,
+                "domAt": 180.5,
+                "end": 401.4000000357628
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 2,
+            "changes": 2,
+            "runs": 0,
+            "receipt": 2,
+            "post": 1,
+            "return": 1,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 1,
+          "commands": [
+            {
+              "kind": "return",
+              "signature": "08489c02ec25193f469b9e365b908b1643ae47690ca3eede1f131692d99c7efe",
+              "keyHash": "b318b3a14af4c72f6431f6559f31845197d73004bc5da05d0fd428120889fa95"
+            }
+          ],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "receipt",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-run-receipt",
+              "domFeedbackMs": 32.90000003576279,
+              "busyFeedbackMs": 6,
+              "expandedAttributeMs": 6,
+              "rafChannelProxyMs": 35.10000002384186,
+              "responseBodyToDomMs": 3.800000011920929,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 340.5999999642372,
+                  "duration": 16,
+                  "id": 1373
+                },
+                {
+                  "name": "pointerup",
+                  "start": 342.2999999523163,
+                  "duration": 16,
+                  "id": 1373
+                },
+                {
+                  "name": "click",
+                  "start": 342.2999999523163,
+                  "duration": 16,
+                  "id": 1373
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 340.5999999642372,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 342.2999999523163,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 342.2999999523163,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 324.2999999523163,
+                  "status": 200,
+                  "headersAt": 538.3999999761581,
+                  "bodyAt": 538.6999999880791,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 346.2999999523163,
+                  "status": 200,
+                  "headersAt": 369.39999997615814,
+                  "bodyAt": 369.69999998807907,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 538.8999999761581,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 20.799999952316284,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 73.09999996423721,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 181.89999997615814,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 273.5999999642372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 341.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 340.5999999642372,
+                "domAt": 373.5,
+                "end": 582.8999999761581
+              },
+              "loadingObservation": null
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 1,
+            "receipt": 1,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-run-receipt",
+              "domFeedbackMs": 22.19999998807907,
+              "busyFeedbackMs": 5.5,
+              "expandedAttributeMs": 5.5,
+              "rafChannelProxyMs": 35.80000001192093,
+              "responseBodyToDomMs": 5.5,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 275.69999998807907,
+                  "duration": 16,
+                  "id": 6462
+                },
+                {
+                  "name": "pointerup",
+                  "start": 277.19999998807907,
+                  "duration": 16,
+                  "id": 6462
+                },
+                {
+                  "name": "click",
+                  "start": 277.19999998807907,
+                  "duration": 16,
+                  "id": 6462
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 275.69999998807907,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 277.19999998807907,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 277.19999998807907,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 88.59999996423721,
+                  "status": 200,
+                  "headersAt": 298.0999999642372,
+                  "bodyAt": 298.2999999523163,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 280.89999997615814,
+                  "status": 200,
+                  "headersAt": 292.0999999642372,
+                  "bodyAt": 292.39999997615814,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 301.0999999642372,
+                  "status": 200,
+                  "headersAt": 508.7999999523163,
+                  "bodyAt": 509.0999999642372,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 509.2999999523163,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 16.899999976158142,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 152.0999999642372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 193.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 276.39999997615814,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 275.69999998807907,
+                "domAt": 297.89999997615814,
+                "end": 522.1999999880791
+              },
+              "loadingObservation": null
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 1,
+            "receipt": 1,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "navigation-back",
+      "latency": 0,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "navigation-back",
+              "domFeedbackMs": 39.5,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 43.89999997615814,
+              "responseBodyToDomMs": 9.399999976158142,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-input-event",
+              "presentationEvents": [],
+              "gestures": [],
+              "network": [
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 327.80000001192093,
+                  "status": 200,
+                  "headersAt": 341.80000001192093,
+                  "bodyAt": 342.2000000476837,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 328.30000001192093,
+                  "status": 200,
+                  "headersAt": 549.4000000357628,
+                  "bodyAt": 550.5,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 352,
+                  "status": 200,
+                  "headersAt": 367.5,
+                  "bodyAt": 367.9000000357628,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 555.1000000238419,
+                  "status": 200,
+                  "headersAt": 563.2000000476837,
+                  "bodyAt": 563.5,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 566.2000000476837,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 18,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 60.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pagehide",
+                  "at": 177.30000001192093,
+                  "persisted": true,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "visibilitychange",
+                  "at": 179.10000002384186,
+                  "persisted": false,
+                  "visibility": "hidden"
+                },
+                {
+                  "name": "visibilitychange",
+                  "at": 326.30000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 312.10000002384186,
+                  "persisted": true,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 337.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": "bfcache-pageshow",
+              "window": {
+                "start": 312.10000002384186,
+                "domAt": 351.60000002384186,
+                "end": 591.6000000238419
+              },
+              "historyReturnThroughObservedDomMs": 72.21290000000045,
+              "runnerObservationIntervalMs": 25,
+              "restoredFromBfcache": true,
+              "explicitFocusFallback": true
+            }
+          ],
+          "counts": {
+            "snapshot": 4,
+            "changes": 3,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "navigation-back",
+              "domFeedbackMs": 35.5,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": null,
+              "rafChannelProxyMs": 37.59999996423721,
+              "responseBodyToDomMs": 8.300000011920929,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": null,
+              "presentationMatch": "no-input-event",
+              "presentationEvents": [],
+              "gestures": [],
+              "network": [
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 309.5,
+                  "status": 200,
+                  "headersAt": 323.39999997615814,
+                  "bodyAt": 323.80000001192093,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 310,
+                  "status": 200,
+                  "headersAt": 533.1000000238419,
+                  "bodyAt": 533.3000000119209,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 332.30000001192093,
+                  "status": 200,
+                  "headersAt": 344,
+                  "bodyAt": 344.39999997615814,
+                  "error": false
+                },
+                {
+                  "kind": "snapshot",
+                  "method": "GET",
+                  "start": 536.3999999761581,
+                  "status": 200,
+                  "headersAt": 546.6999999880791,
+                  "bodyAt": 547.5,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 549.5,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 18.100000023841858,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 76.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pagehide",
+                  "at": 164.5,
+                  "persisted": true,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "visibilitychange",
+                  "at": 165.69999998807907,
+                  "persisted": false,
+                  "visibility": "hidden"
+                },
+                {
+                  "name": "visibilitychange",
+                  "at": 307.19999998807907,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 296.60000002384186,
+                  "persisted": true,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 319.5,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": "bfcache-pageshow",
+              "window": {
+                "start": 296.60000002384186,
+                "domAt": 332.10000002384186,
+                "end": 559.6000000238419
+              },
+              "historyReturnThroughObservedDomMs": 60.739299999999275,
+              "runnerObservationIntervalMs": 25,
+              "restoredFromBfcache": true,
+              "explicitFocusFallback": true
+            }
+          ],
+          "counts": {
+            "snapshot": 4,
+            "changes": 3,
+            "runs": 0,
+            "receipt": 0,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    }
+  ],
+  "faults": [
+    {
+      "journey": "fault-before",
+      "latency": 0,
+      "fixtureSha256": "f48949cc0a31024e015cdc8d972aeafee3aee27cd106b00e685793aae459a34f",
+      "initialRevision": 10,
+      "samples": [
+        {
+          "label": "fault-before-uncertain",
+          "domFeedbackMs": 35.60000002384186,
+          "busyFeedbackMs": 11.300000011920929,
+          "expandedAttributeMs": null,
+          "rafChannelProxyMs": 39.10000002384186,
+          "responseBodyToDomMs": 6.600000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 161.19999998807907,
+              "duration": 16,
+              "id": 6410
+            },
+            {
+              "name": "pointerup",
+              "start": 163.30000001192093,
+              "duration": 16,
+              "id": 6410
+            },
+            {
+              "name": "click",
+              "start": 163.30000001192093,
+              "duration": 16,
+              "id": 6410
+            }
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 161.19999998807907,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 163.30000001192093,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 163.30000001192093,
+              "trusted": true
+            }
+          ],
+          "network": [
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 101.19999998807907,
+              "status": 200,
+              "headersAt": 312.89999997615814,
+              "bodyAt": 313.0999999642372,
+              "error": false
+            },
+            {
+              "kind": "/stops/del-1042/delivered",
+              "method": "POST",
+              "start": 171.5999999642372,
+              "status": 503,
+              "headersAt": 189.89999997615814,
+              "bodyAt": 190.19999998807907,
+              "error": false
+            },
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 315.69999998807907,
+              "status": null,
+              "headersAt": null,
+              "bodyAt": null,
+              "error": false
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "overflow": false,
+          "lifecycle": [
+            {
+              "name": "focus",
+              "at": 19.19999998807907,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "pageshow",
+              "at": 65.69999998807907,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "focus",
+              "at": 162.5,
+              "persisted": false,
+              "visibility": "visible"
+            }
+          ],
+          "navigationMode": null,
+          "window": {
+            "start": 161.19999998807907,
+            "domAt": 196.80000001192093,
+            "end": 417.39999997615814
+          }
+        },
+        {
+          "label": "fault-before-reconcile",
+          "domFeedbackMs": 26.600000023841858,
+          "busyFeedbackMs": 5.699999988079071,
+          "expandedAttributeMs": null,
+          "rafChannelProxyMs": 35.19999998807907,
+          "responseBodyToDomMs": 5.100000023841858,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 425.89999997615814,
+              "duration": 16,
+              "id": 6417
+            },
+            {
+              "name": "pointerup",
+              "start": 427.0999999642372,
+              "duration": 16,
+              "id": 6417
+            },
+            {
+              "name": "click",
+              "start": 427.0999999642372,
+              "duration": 16,
+              "id": 6417
+            }
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 425.89999997615814,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 427.0999999642372,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 427.0999999642372,
+              "trusted": true
+            }
+          ],
+          "network": [
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 315.69999998807907,
+              "status": 200,
+              "headersAt": 528.3999999761581,
+              "bodyAt": 528.5999999642372,
+              "error": false
+            },
+            {
+              "kind": "/stops/del-1042/delivered",
+              "method": "POST",
+              "start": 431.0999999642372,
+              "status": 200,
+              "headersAt": 447.0999999642372,
+              "bodyAt": 447.39999997615814,
+              "error": false
+            },
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 528.8999999761581,
+              "status": null,
+              "headersAt": null,
+              "bodyAt": null,
+              "error": false
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "overflow": false,
+          "lifecycle": [
+            {
+              "name": "focus",
+              "at": 19.19999998807907,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "pageshow",
+              "at": 65.69999998807907,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "focus",
+              "at": 162.5,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "focus",
+              "at": 426.5,
+              "persisted": false,
+              "visibility": "visible"
+            }
+          ],
+          "navigationMode": null,
+          "window": {
+            "start": 425.89999997615814,
+            "domAt": 452.5,
+            "end": 667.8000000119209
+          }
+        }
+      ],
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "effects": 1,
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "1ef8ec8558a5c517178480c789d0743ab0954be1915bbe7c9ad004cd1f55c313",
+          "keyHash": "cdbedb8cb056326af9d2cef25a04732f6ebb8342beb571ef04befc0d544b9114"
+        },
+        {
+          "kind": "delivery",
+          "signature": "1ef8ec8558a5c517178480c789d0743ab0954be1915bbe7c9ad004cd1f55c313",
+          "keyHash": "cdbedb8cb056326af9d2cef25a04732f6ebb8342beb571ef04befc0d544b9114"
+        }
+      ],
+      "contextCleanup": "passed"
+    },
+    {
+      "journey": "fault-after",
+      "latency": 0,
+      "fixtureSha256": "f48949cc0a31024e015cdc8d972aeafee3aee27cd106b00e685793aae459a34f",
+      "initialRevision": 10,
+      "samples": [
+        {
+          "label": "fault-after-uncertain",
+          "domFeedbackMs": 38.69999998807907,
+          "busyFeedbackMs": 11.099999964237213,
+          "expandedAttributeMs": null,
+          "rafChannelProxyMs": 50.39999997615814,
+          "responseBodyToDomMs": null,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 156.9000000357628,
+              "duration": 16,
+              "id": 6697
+            },
+            {
+              "name": "pointerup",
+              "start": 159,
+              "duration": 16,
+              "id": 6697
+            },
+            {
+              "name": "click",
+              "start": 159,
+              "duration": 16,
+              "id": 6697
+            }
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 156.9000000357628,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 159,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 159,
+              "trusted": true
+            }
+          ],
+          "network": [
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 94.5,
+              "status": 200,
+              "headersAt": 304.30000001192093,
+              "bodyAt": 304.69999998807907,
+              "error": false
+            },
+            {
+              "kind": "/stops/del-1042/delivered",
+              "method": "POST",
+              "start": 167.10000002384186,
+              "status": null,
+              "headersAt": null,
+              "bodyAt": null,
+              "error": true,
+              "endedAt": 189.69999998807907
+            },
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 307.5,
+              "status": null,
+              "headersAt": null,
+              "bodyAt": null,
+              "error": false
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "overflow": false,
+          "lifecycle": [
+            {
+              "name": "focus",
+              "at": 17.80000001192093,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "pageshow",
+              "at": 63,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "focus",
+              "at": 158.19999998807907,
+              "persisted": false,
+              "visibility": "visible"
+            }
+          ],
+          "navigationMode": null,
+          "window": {
+            "start": 156.9000000357628,
+            "domAt": 195.60000002384186,
+            "end": 439.80000001192093
+          }
+        },
+        {
+          "label": "fault-after-reconcile",
+          "domFeedbackMs": 28.600000023841858,
+          "busyFeedbackMs": 5.5,
+          "expandedAttributeMs": null,
+          "rafChannelProxyMs": 33.90000003576279,
+          "responseBodyToDomMs": 4.699999988079071,
+          "eventTimingSupported": true,
+          "presentationInteractionMs": 16,
+          "presentationMatch": "unique-interaction",
+          "presentationEvents": [
+            {
+              "name": "pointerdown",
+              "start": 456.5,
+              "duration": 16,
+              "id": 6704
+            },
+            {
+              "name": "pointerup",
+              "start": 457.60000002384186,
+              "duration": 16,
+              "id": 6704
+            },
+            {
+              "name": "click",
+              "start": 457.60000002384186,
+              "duration": 16,
+              "id": 6704
+            }
+          ],
+          "gestures": [
+            {
+              "name": "pointerdown",
+              "stamp": 456.5,
+              "trusted": true
+            },
+            {
+              "name": "pointerup",
+              "stamp": 457.60000002384186,
+              "trusted": true
+            },
+            {
+              "name": "click",
+              "stamp": 457.60000002384186,
+              "trusted": true
+            }
+          ],
+          "network": [
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 307.5,
+              "status": 200,
+              "headersAt": 519.6000000238419,
+              "bodyAt": 519.8000000119209,
+              "error": false
+            },
+            {
+              "kind": "/stops/del-1042/delivered",
+              "method": "POST",
+              "start": 461.60000002384186,
+              "status": 200,
+              "headersAt": 480.19999998807907,
+              "bodyAt": 480.4000000357628,
+              "error": false
+            },
+            {
+              "kind": "/changes",
+              "method": "GET",
+              "start": 520.1000000238419,
+              "status": null,
+              "headersAt": null,
+              "bodyAt": null,
+              "error": false
+            }
+          ],
+          "longTasks": [],
+          "errors": 0,
+          "overflow": false,
+          "lifecycle": [
+            {
+              "name": "focus",
+              "at": 17.80000001192093,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "pageshow",
+              "at": 63,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "focus",
+              "at": 158.19999998807907,
+              "persisted": false,
+              "visibility": "visible"
+            },
+            {
+              "name": "focus",
+              "at": 457,
+              "persisted": false,
+              "visibility": "visible"
+            }
+          ],
+          "navigationMode": null,
+          "window": {
+            "start": 456.5,
+            "domAt": 485.10000002384186,
+            "end": 707.1999999880791
+          }
+        }
+      ],
+      "counts": {
+        "snapshot": 1,
+        "changes": 3,
+        "runs": 0,
+        "receipt": 0,
+        "post": 2,
+        "return": 0,
+        "delivery": 2,
+        "code": 0,
+        "other": 0
+      },
+      "effects": 1,
+      "commands": [
+        {
+          "kind": "delivery",
+          "signature": "75cf469dc333d4e19243cba27202a7e9cfeab8b25f8b3f1eaab6b9bed8974ea9",
+          "keyHash": "2096f93e9872a1cf82f97b2164e42e7f741be7a6eaa3cd130fd3ac5663abab43"
+        },
+        {
+          "kind": "delivery",
+          "signature": "75cf469dc333d4e19243cba27202a7e9cfeab8b25f8b3f1eaab6b9bed8974ea9",
+          "keyHash": "2096f93e9872a1cf82f97b2164e42e7f741be7a6eaa3cd130fd3ac5663abab43"
+        }
+      ],
+      "contextCleanup": "passed"
+    }
+  ],
+  "diagnostics": [],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture-server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ],
+  "limits": [
+    "Production assets, synthetic local API and deterministic fixtures; no production payment, physical app switch or external Maps/Waze.",
+    "Fresh browser context per run, disabled HTTP cache, shared Chromium process; not cold-process/JIT startup. DPR2,390x844,light.",
+    "DOM feedback is a state observation, never paint. rAF/MessageChannel is a proxy, never proof of GPU presentation. Event Timing requires a unique native interactionId; missing remains null.",
+    "Network latency is applied to each API response. Busy feedback, terminal DOM, response-body-to-DOM and total elapsed are separate. Initial task opening includes API wait; Agora tab is measured separately.",
+    "Instruction reception and browser-history return have no input Event Timing; local DOM clocks and actual pageshow/visibility events are reported instead.",
+    "Navigation return uses local away/back history, not an external provider or a300s freeze. BFCache is claimed only for pageshow.persisted; reload is recorded honestly.",
+    "Fault scenarios are separate functional/diagnostic journeys. Synthetic idempotency models exact bytes/key and one effect; real concurrent PostgreSQL proof remains the integration suite."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-23eG1yZt.js",
+      "sha256": "a41eb027727552f95ecbcd29d9e8af707ce886fa385deb7f3129dc68aca5d24e"
+    },
+    {
+      "path": "assets/CardPaymentForm-DJQDrZvj.js",
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+    },
+    {
+      "path": "assets/CheckoutScreen-DnEPlnQ4.js",
+      "sha256": "3767c796700bfa95265cf22e82d5f76bbf12920a941bb2eb8aee44408bb22de0"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/courier-DYFEb0EQ.js",
+      "sha256": "2186529131ec03ad7f9f90b2b8375a0e0f8e5f0b832d7fa9f9a091ca4c9a86f5"
+    },
+    {
+      "path": "assets/DoneScreen-BUKJU7Ld.js",
+      "sha256": "c02e39c3fa808f19461197bc66b051c3f2c8fc4a535209f89e2b9016e8873dd7"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-CW8VY06E.js",
+      "sha256": "39cf46a0c64558f5ce466753f5bbc17938c8d4a870c235f30ba2298ce53705cb"
+    },
+    {
+      "path": "assets/jsx-runtime-CbxdSO5t.js",
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+    },
+    {
+      "path": "assets/schedule-C0i16kj7.js",
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "483e5b13b531d6b31742e2ec34fab96035c85e9957cf568e470b02a680c800b3"
+    },
+    {
+      "path": "index.html",
+      "sha256": "916a49795984e8e95e2ef8614ea5d983944c0074a9071f04160584973833acea"
+    },
+    {
+      "path": "version.json",
+      "sha256": "b52f949cebce07db45caacb8cac36b770f9f204bb18a98fa10e3deb708e99cf5"
+    }
+  ],
+  "browserPid": 57208,
+  "browserArguments": [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "--headless=new",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-dev-shm-usage",
+    "--disable-extensions",
+    "--disable-gpu",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--no-sandbox",
+    "--window-size=390,844",
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=61332",
+    "--user-data-dir=C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-portal-journeys-fmlprk\\profile",
+    "about:blank"
+  ],
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T14:23:56.246Z",
+  "failures": []
+}

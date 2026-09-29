@@ -1,0 +1,13 @@
+[46/53] build da vitrine publica: START
+[46/53] build da vitrine publica: PASSED (29.7s)
+[47/53] contratos da vitrine publica: START
+[47/53] contratos da vitrine publica: PASSED (32.8s)
+[48/53] isolamento da vitrine publica: START
+[48/53] isolamento da vitrine publica: PASSED (0.6s)
+[49/53] qualidade do console de plataforma: START
+[49/53] qualidade do console de plataforma: PASSED (0.1s)
+[50/53] orcamento do bundle do painel: START
+[50/53] orcamento do bundle do painel: PASSED (1.5s)
+[51/53] exposicao de segredo no front: START
+[51/53] exposicao de segredo no front: PASSED (0.2s)
+[remaining] remaining-stages-passed; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-menu-receipt-final/manifest.json. Original invocation remains failed.

@@ -1,0 +1,34 @@
+{
+  "preparedAt": "2026-09-29T17:44:45.067Z",
+  "artifact": "central-v4-3935f6a9-dist",
+  "indexSha256": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+  "generation": {
+    "preparedAt": "2026-09-29T17:19:55.326Z",
+    "base": {
+      "path": ".tmp/bench-delivery-dock.frames.mjs",
+      "sha256": "b2072d2b0f201578ef0e2ffcae1b0ed52f33973bea8ede45716a53a34518bb49"
+    },
+    "generated": {
+      "path": ".tmp/bench-delivery-dock.frames-minimal.mjs",
+      "sha256": "0756238c55372737512e04660fdff18287e1b384f9ef3bd71579004a4fcd625a"
+    },
+    "categories": [
+      "disabled-by-default-devtools.timeline.frame",
+      "blink.user_timing"
+    ],
+    "method": "Diagnostic paired overhead control, never subtract durations. Keep the identical whole-rAF probe, fixture and gestures. Minimal captures native frame events and marks only; complete capture also records timeline and V8 work. Minimal cannot approve own-work budget or long-task attribution. One warm-up plus one measured per arm; acceptance still requires five samples per declared cell. No CPU profiler or invalidation stacks in either arm."
+  },
+  "order": [
+    "minimal",
+    "complete"
+  ],
+  "runs": "Each arm one excluded warm-up then one measured, full/pico/seed7, no host concurrency; diagnostic only, no timing discount.",
+  "limits": {
+    "cpus": 4,
+    "cpuset": "0-3",
+    "memory": "4g",
+    "shm": "1g",
+    "network": "none"
+  },
+  "raw": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-frame-overhead-central-v4-3935f6a9-dist"
+}

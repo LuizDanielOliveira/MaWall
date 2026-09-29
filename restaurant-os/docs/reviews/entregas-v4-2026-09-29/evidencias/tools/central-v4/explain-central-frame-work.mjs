@@ -1,0 +1,23 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const [rawPath,summaryPath,outPath]=process.argv.slice(2);
+const raw=readFileSync(rawPath),events=JSON.parse(raw).traceEvents,summary=JSON.parse(readFileSync(summaryPath,'utf8'));
+if(createHash('sha256').update(raw).digest('hex')!==summary.traceSha256)throw Error('Trace identity mismatch');
+const main=events.filter(e=>e.pid===summary.pid&&e.tid===summary.tid);
+const gestures=summary.windows.find(w=>w.name==='gestures');
+const marks=main.filter(e=>e.name.startsWith('bench:gestures:')).sort((a,b)=>a.ts-b.ts);
+const union=ranges=>{const out=[];for(const [a,b]of ranges.sort((x,y)=>x[0]-y[0])){const last=out.at(-1);if(last&&a<=last[1])last[1]=Math.max(b,last[1]);else out.push([a,b]);}return out.reduce((sum,[a,b])=>sum+b-a,0)/1000;};
+const stats=a=>{a.sort((a,b)=>a-b);return {n:a.length,p95:a[Math.ceil(a.length*.95)-1]??null,max:a.at(-1)??null};};
+const phases=marks.map((mark,index)=>{
+  const start=mark.ts,end=marks[index+1]?.ts??gestures.end;
+  const slices=main.filter(e=>e.ph==='X'&&e.dur>0&&e.ts<end&&e.ts+e.dur>start);
+  const functions=slices.filter(e=>e.name==='FunctionCall');
+  const urls=[...new Set(functions.map(e=>e.args?.data?.url??''))];
+  const frames=gestures.drawWork.filter(frame=>frame.startUs>=start&&frame.startUs+frame.intervalMs*1000<=end);
+  return {phase:mark.name,start,end,frames:frames.length,wholeDrawOwnMs:stats(frames.map(f=>f.conservativeOwnMs)),drawAppMs:stats(frames.map(f=>f.appFunctionMs)),functionsBySource:urls.map(url=>({url,calls:functions.filter(e=>(e.args?.data?.url??'')===url).length,unionMs:union(functions.filter(e=>(e.args?.data?.url??'')===url).map(e=>[Math.max(start,e.ts),Math.min(end,e.ts+e.dur)])),names:[...new Set(functions.filter(e=>(e.args?.data?.url??'')===url).map(e=>e.args?.data?.functionName))]})).sort((a,b)=>b.unionMs-a.unionMs),byKind:Object.fromEntries([...new Set(slices.map(e=>e.name))].map(name=>[name,union(slices.filter(e=>e.name===name).map(e=>[Math.max(start,e.ts),Math.min(end,e.ts+e.dur)]))]))};
+});
+const threshold=gestures.drawConservativeOwnMs.p95;
+const expensive=gestures.drawWork.filter(frame=>frame.conservativeOwnMs>=threshold).map(frame=>({frame,events:main.filter(e=>Number.isFinite(e.ts)&&e.ts<=frame.startUs+frame.intervalMs*1000&&(e.ph==='X'?e.ts+(e.dur||0)>=frame.startUs:e.ts>=frame.startUs))}));
+const clean=value=>Array.isArray(value)?value.map(clean):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,clean(v)])):typeof value==='string'?value.replace(/https?:\/\/[^\s"<>]+/g,url=>url.split('?')[0].replace(/127\.0\.0\.1:\d+/,'127.0.0.1:<preview>')):value;
+writeFileSync(outPath,JSON.stringify(clean({traceSha256:summary.traceSha256,method:'Diagnostic explanation of captured frames, no new measurement. Every frame at or above precomputed whole-gesture own upper-bound p95 is preserved with every overlapping PID/TID event; no top-N. Per-phase groups use only draw intervals entirely inside that phase. Nested intervals unioned, source attributions are recorded FunctionCall URLs, not proof of complete ownership.',phases,expensive}),null,2)+'\n');
+console.log(JSON.stringify(clean(phases),null,2));

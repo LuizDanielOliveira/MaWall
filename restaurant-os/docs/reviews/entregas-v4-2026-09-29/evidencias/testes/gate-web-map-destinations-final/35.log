@@ -1,0 +1,5 @@
+[35/53] orcamento de lint do front
+$ node ./scripts/lint-budget.mjs
+Frontend lint gate (read-only)
+  react-hooks/exhaustive-deps: 37/39
+  status: PASS

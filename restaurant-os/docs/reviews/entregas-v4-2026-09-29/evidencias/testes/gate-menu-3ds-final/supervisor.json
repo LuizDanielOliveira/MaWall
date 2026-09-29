@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 57056,
+  "startedAt": "2026-09-29T13:37:45.208Z",
+  "command": "node .tmp/run-gate-menu.mjs --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-menu-3ds-final",
+  "status": "finished",
+  "runnerPid": 41640,
+  "lastHeartbeat": "2026-09-29T13:38:50.343Z",
+  "exitCode": 0,
+  "signal": null,
+  "finishedAt": "2026-09-29T13:38:53.916Z"
+}

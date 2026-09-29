@@ -1,0 +1,11 @@
+{
+  "startedAt": "2026-09-29T11:25:21.2167837Z",
+  "status": "completed",
+  "requestedMinutes": 60,
+  "wallTimeoutMinutes": 70,
+  "sourceCommit": "8f5335342b9578e2d0218f7cbf91374f0859622a",
+  "inputHtmlSha256": "6f7fc0bbea1f900e0d8445db58dd44dfa306e108991198103ffa3b26b54e871f",
+  "exitCode": 0,
+  "finishedAt": "2026-09-29T12:25:28.7953533Z",
+  "processCheck": "Recorded Node, Chrome and heap-helper PIDs were absent after successful completion; no termination was requested."
+}

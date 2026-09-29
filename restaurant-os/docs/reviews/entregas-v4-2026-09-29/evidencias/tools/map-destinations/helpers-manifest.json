@@ -1,0 +1,41 @@
+{
+  "archivedAt": "2026-09-29T17:44:14.5528715Z",
+  "mode": "archive-only; no helper execution",
+  "helpers": [
+    {
+      "original": ".tmp/audit-map-destinations.mjs",
+      "archived": "tools/map-destinations/audit-map-destinations.mjs",
+      "sha256": "a19d1c7bc763f07c1d224c2e84dc33a89d30b7d2b77b502d6ac606e2a0a1362c",
+      "bytes": 13163
+    },
+    {
+      "original": ".tmp/audit-map-destinations-text200.mjs",
+      "archived": "tools/map-destinations/audit-map-destinations-text200.mjs",
+      "sha256": "da5c84cc74b6d5f6abe1af8af8eca76da5b516f43c2cfda1f2ebd95ffb2261f8",
+      "bytes": 13200
+    },
+    {
+      "original": ".tmp/check-delivery-map-locales.mjs",
+      "archived": "tools/map-destinations/check-delivery-map-locales.mjs",
+      "sha256": "8830bd95d6f8a087ded37bcdfa4ed1b338c35c3f2a84235a548f446183de5632",
+      "bytes": 1851
+    },
+    {
+      "original": ".tmp/audit-map-destinations-cycles.mjs",
+      "archived": "tools/map-destinations/audit-map-destinations-cycles.mjs",
+      "sha256": "d9329037741439cc390c0066254f81e54e557a7f3aa180d970c9925667e62d0b",
+      "bytes": 16475
+    }
+  ],
+  "historicalMethodsPreserved": [
+    {
+      "path": "central-destinations-7419/method.mjs",
+      "sha256": "9c2b5f325d469b0d2a08d2a4f7762d4e52d962a69bceb94e977e61a7b33083d8"
+    },
+    {
+      "path": "central-destinations-7419-confirmed/method.mjs",
+      "sha256": "a19d1c7bc763f07c1d224c2e84dc33a89d30b7d2b77b502d6ac606e2a0a1362c"
+    }
+  ],
+  "restore": "Copy each helper back to restaurant-os/.tmp using its existing filename. Run from restaurant-os only on the documented source or immutable compiled pin; archiving does not rerun or approve a result."
+}

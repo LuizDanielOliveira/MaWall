@@ -1,0 +1,21 @@
+{
+  "frozenAt": "2026-09-29T15:48:11.5316359Z",
+  "helperSha256": "f2f652002882627c95272d09bffa78758c41f48dd501a9de3d767d2ef28b76f5",
+  "files": [
+    {
+      "source": ".tmp/bench-portal-return-visible.mjs",
+      "bytes": 37120,
+      "sha256": "a732b2879a661d9e991f3fb57fbbe623fe9a1cf87c98b2178857c097662b3ca0"
+    },
+    {
+      "source": ".tmp/supervise-portal-return-visible.mjs",
+      "bytes": 4748,
+      "sha256": "7fb74cb738e116e89e211d6bdf8dbb06c95ae7701c23b242b943614b01ceab4c"
+    },
+    {
+      "source": ".tmp/start-portal-return-visible.ps1",
+      "bytes": 1863,
+      "sha256": "08a2b27e1614d92f89bf6829afe83e2bd1012b115c5d3c4f9554e2fdcd0c8e1b"
+    }
+  ]
+}

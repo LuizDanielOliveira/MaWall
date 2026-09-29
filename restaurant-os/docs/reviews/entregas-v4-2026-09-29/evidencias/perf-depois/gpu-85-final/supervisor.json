@@ -1,0 +1,23 @@
+{
+  "status": "complete",
+  "phase": "Final Windows hardware GPU stress: one discarded warm-up, five measured pages",
+  "startedAt": "2026-09-29T13:02:08.314Z",
+  "supervisorPid": 54148,
+  "pid": 34920,
+  "args": [
+    "scripts/bench-delivery-dock.mjs",
+    "--profiles=estresse",
+    "--runs=5",
+    "--warmup=1",
+    "--idle-ms=10000",
+    "--gpu=hardware",
+    "--seed=7",
+    "--dist=.tmp/central-v4-85c33a0d-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/gpu-85-final"
+  ],
+  "artifact": "501004f354193928aebe7448b7c2047ca1c1432a0c81ec8cda97d0e6790db7b4",
+  "concurrency": "Reserved isolated browser window: no gate, DB test, build, trace, heap capture, visual audit or active soak; ordinary host and security processes remain included.",
+  "heartbeatAt": "2026-09-29T13:04:55.327Z",
+  "exitCode": 0,
+  "endedAt": "2026-09-29T13:04:55.327Z"
+}

@@ -1,0 +1,6 @@
+{
+  "checkedAt": "2026-09-29T12:47:06.4962835Z",
+  "teamWindow": "Root released full integration after focused24/24 and owned database cleanup; all team browser/soak/build workloads stopped. Team performs reads/docs/menu edits only.",
+  "scope": "Team-controlled workloads only; user applications not stopped or certified idle.",
+  "matchingTeamNodeProcesses": []
+}

@@ -1,0 +1,2 @@
+[51/53] exposicao de segredo no front
+PASS frontend secret exposure: storefront e admin sem token secreto, sem token temporario, sem access_token nao-publico e sem source map.

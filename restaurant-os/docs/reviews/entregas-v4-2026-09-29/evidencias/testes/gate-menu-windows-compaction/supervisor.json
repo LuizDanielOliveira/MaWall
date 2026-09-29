@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 59168,
+  "startedAt": "2026-09-29T12:41:02.459Z",
+  "command": "node .tmp/run-gate-menu.mjs --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-menu-windows-compaction",
+  "status": "failed",
+  "runnerPid": 6488,
+  "lastHeartbeat": "2026-09-29T12:42:37.714Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T12:42:37.943Z"
+}

@@ -1,0 +1,5 @@
+[48/53] isolamento da vitrine publica
+[public-store] autoteste do gate: 8 casos OK (inclui a leitura cross-tenant que a versao anterior aprovava).
+
+[public-store] 35 arquivos, 100 queries analisadas, 0 violacoes, 2 varredura(s) global(is) autorizada(s).
+[public-store] OK — baseline zero mantido.

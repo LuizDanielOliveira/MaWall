@@ -1,0 +1,5 @@
+[46/53] build da vitrine publica: START
+[46/53] build da vitrine publica: PASSED (43.4s)
+[47/53] contratos da vitrine publica: START
+[47/53] contratos da vitrine publica: FAILED (44.9s)
+[remaining] remaining-stages-incomplete; manifest: docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-menu-windows-compaction/manifest.json. Original invocation remains failed.

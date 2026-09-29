@@ -1,0 +1,54 @@
+{
+  "frozenAt": "2026-09-29T15:14:21.196Z",
+  "purpose": "Predeclared methods copied before formal measurement; restore these basenames into restaurant-os/.tmp to resolve repository imports.",
+  "files": [
+    {
+      "source": ".tmp\\bench-portal-journeys.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\bench-portal-journeys.mjs",
+      "bytes": 33278,
+      "sha256": "b7a9daa0711027e9f5f66fd3297d288ab77f92e17106d9148074129697277479"
+    },
+    {
+      "source": ".tmp\\supervise-portal-journeys.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\supervise-portal-journeys.mjs",
+      "bytes": 4941,
+      "sha256": "7ba8352c460ae269fede239113a3e259899e0a04a3868f3812d7eb9d9ad156a8"
+    },
+    {
+      "source": ".tmp\\start-portal-journeys.ps1",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\start-portal-journeys.ps1",
+      "bytes": 1497,
+      "sha256": "427be4ae8319ae7cad32babaf246b9d4f2e1379f799bbf1033e871b1d073c070"
+    },
+    {
+      "source": ".tmp\\summarize-portal-journeys.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\summarize-portal-journeys.mjs",
+      "bytes": 4303,
+      "sha256": "65618e75a2ecbf1aa0bcb4538b80574ff187458089bf31422c9f745a2a47ced7"
+    },
+    {
+      "source": ".tmp\\bench-portal-navigate-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\bench-portal-navigate-trace.mjs",
+      "bytes": 16254,
+      "sha256": "486373507037302065ff133232f2248ae2d51acb346e8e9a06219a172af71492"
+    },
+    {
+      "source": ".tmp\\portal-interaction-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\portal-interaction-trace.mjs",
+      "bytes": 8487,
+      "sha256": "3a4505688ddbf357bd08f92097d8768a5575d80ba59b33536a6999d2665456b8"
+    },
+    {
+      "source": ".tmp\\verify-portal-trace-join.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\verify-portal-trace-join.mjs",
+      "bytes": 2438,
+      "sha256": "c41cca9d8bd0ceee42c59f26d0534024a8b8d78d30500c8164fffb8b873f5cbf"
+    },
+    {
+      "source": ".tmp\\supervise-portal-navigate-trace.mjs",
+      "copy": "docs\\reviews\\entregas-v4-2026-09-29\\evidencias\\portal-jornadas-metodo\\supervise-portal-navigate-trace.mjs",
+      "bytes": 4596,
+      "sha256": "052a21eee2500c8d36b70236d9eac4cb80f844f8de666c7069dc30ce55f06824"
+    }
+  ]
+}

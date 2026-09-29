@@ -1,0 +1,12 @@
+{
+  "total": 144,
+  "counts": {
+    "pending": 13,
+    "passed": 116,
+    "failed": 5,
+    "blocked": 10,
+    "not_reexecuted": 0
+  },
+  "consistency": "passed",
+  "acceptance": "incomplete"
+}

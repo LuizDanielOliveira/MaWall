@@ -1,0 +1,17 @@
+TAP version 13
+# [V2-P11 arraste] elementos no mapa=2144 {"antes":{"herdam":2132,"outro":37,"camada de linhas":2,"marcador":1107,"arte da moto":986},"depois":{"herdam":486,"outro":37,"camada de linhas":2,"marcador":447}}
+# Subtest: V2-P11: comecar a arrastar o mapa com mil paradas — menos da metade dos elementos herda o cursor novo, e o cursor debaixo do ponteiro e o mesmo
+ok 1 - V2-P11: comecar a arrastar o mapa com mil paradas — menos da metade dos elementos herda o cursor novo, e o cursor debaixo do ponteiro e o mesmo
+  ---
+  duration_ms: 5264.1757
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7316.2225

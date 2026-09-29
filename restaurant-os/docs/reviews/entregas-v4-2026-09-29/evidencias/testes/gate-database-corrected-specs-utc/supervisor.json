@@ -1,0 +1,14 @@
+{
+  "supervisorPid": 13700,
+  "startedAt": "2026-09-29T12:43:53.505Z",
+  "timezone": "UTC",
+  "resolvedTimezone": "UTC",
+  "command": "node .tmp/run-gate-corrected-specs.mjs --database-only --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-corrected-specs-utc",
+  "status": "finished",
+  "runnerPid": 30972,
+  "lastHeartbeat": "2026-09-29T12:45:43.741Z",
+  "exitCode": 0,
+  "signal": null,
+  "finishedAt": "2026-09-29T12:45:48.189Z"
+}

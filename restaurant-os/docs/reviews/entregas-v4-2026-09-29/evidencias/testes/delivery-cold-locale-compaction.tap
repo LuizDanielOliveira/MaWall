@@ -1,0 +1,196 @@
+TAP version 13
+# Subtest: cash, customers, admin e reservations nao moram mais no nucleo
+ok 1 - cash, customers, admin e reservations nao moram mais no nucleo
+  ---
+  duration_ms: 1.2473
+  type: 'test'
+  ...
+# Subtest: cada parte existe nos dois idiomas com as mesmas chaves
+ok 2 - cada parte existe nos dois idiomas com as mesmas chaves
+  ---
+  duration_ms: 2.7184
+  type: 'test'
+  ...
+# Subtest: as rotas que leem as partes as carregam junto com o chunk
+ok 3 - as rotas que leem as partes as carregam junto com o chunk
+  ---
+  duration_ms: 2.7325
+  type: 'test'
+  ...
+# Subtest: nenhum t() das partes e chamado fora da fronteira que as carrega
+ok 4 - nenhum t() das partes e chamado fora da fronteira que as carrega
+  ---
+  duration_ms: 202.8735
+  type: 'test'
+  ...
+# Subtest: delivery: a parte existe nos dois idiomas com as mesmas chaves
+ok 5 - delivery: a parte existe nos dois idiomas com as mesmas chaves
+  ---
+  duration_ms: 2.1193
+  type: 'test'
+  ...
+# Subtest: delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos nao voltam
+ok 6 - delivery: so os ramos lidos fora da Central moram no nucleo, e os movidos nao voltam
+  ---
+  duration_ms: 0.4454
+  type: 'test'
+  ...
+# Subtest: delivery: a rota de entregas carrega a parte junto com o chunk, e so ela monta a Central
+ok 7 - delivery: a rota de entregas carrega a parte junto com o chunk, e so ela monta a Central
+  ---
+  duration_ms: 177.5145
+  type: 'test'
+  ...
+# Subtest: delivery: nenhum arquivo fora de components/delivery le um ramo que saiu do nucleo
+ok 8 - delivery: nenhum arquivo fora de components/delivery le um ramo que saiu do nucleo
+  ---
+  duration_ms: 168.5435
+  type: 'test'
+  ...
+# Subtest: delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo
+ok 9 - delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo
+  ---
+  duration_ms: 415.1416
+  type: 'test'
+  ...
+# Subtest: ifoodDriver: a parte existe nos dois idiomas, so com o painel
+ok 10 - ifoodDriver: a parte existe nos dois idiomas, so com o painel
+  ---
+  duration_ms: 0.7338
+  type: 'test'
+  ...
+# Subtest: ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel
+ok 11 - ifoodDriver: a parte chega com o chunk do modal, e so o modal le o painel
+  ---
+  duration_ms: 222.2966
+  type: 'test'
+  ...
+# Subtest: sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery
+ok 12 - sinapse: a parte existe nos dois idiomas, com as mesmas chaves, e saiu da parte delivery
+  ---
+  duration_ms: 3.6687
+  type: 'test'
+  ...
+# Subtest: sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST, e so ele (e a projecao) le delivery.sinapse
+ok 13 - sinapse: a parte chega com o chunk do cartao, o cartao so monta em ASSIST, e so ele (e a projecao) le delivery.sinapse
+  ---
+  duration_ms: 232.1878
+  type: 'test'
+  ...
+# Subtest: sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival
+ok 14 - sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e so o painel le settings.sinapseArrival
+  ---
+  duration_ms: 319.7235
+  type: 'test'
+  ...
+# Subtest: a newer field focus during the inspector download survives the chunk resolving
+ok 15 - a newer field focus during the inspector download survives the chunk resolving
+  ---
+  duration_ms: 599.1439
+  type: 'test'
+  ...
+# Subtest: cold inspector announces loading, closes with pointer or Escape, and a late chunk cannot reopen it
+ok 16 - cold inspector announces loading, closes with pointer or Escape, and a late chunk cannot reopen it
+  ---
+  duration_ms: 1093.1319
+  type: 'test'
+  ...
+# Subtest: cold simulation can be cancelled and hands focus to its resolved panel without creating a delivery
+ok 17 - cold simulation can be cancelled and hands focus to its resolved panel without creating a delivery
+  ---
+  duration_ms: 1110.9135
+  type: 'test'
+  ...
+# Subtest: inspector navigation preserves its trigger, closing restores focus and releases the parent reference
+ok 18 - inspector navigation preserves its trigger, closing restores focus and releases the parent reference
+  ---
+  duration_ms: 1604.1135
+  type: 'test'
+  ...
+# Subtest: planner closing restores focus and releases its trigger; an obsolete frame does not clear a reopened panel
+ok 19 - planner closing restores focus and releases its trigger; an obsolete frame does not clear a reopened panel
+  ---
+  duration_ms: 785.7827
+  type: 'test'
+  ...
+# Subtest: o fecho estatico da Central nao alcanca a recusa do despacho, o ensaio de rota nem o texto deles
+ok 20 - o fecho estatico da Central nao alcanca a recusa do despacho, o ensaio de rota nem o texto deles
+  ---
+  duration_ms: 40.8179
+  type: 'test'
+  ...
+# Subtest: a recusa e o ensaio chegam por import(), cada um com a parte `deliveryOnDemand`
+ok 21 - a recusa e o ensaio chegam por import(), cada um com a parte `deliveryOnDemand`
+  ---
+  duration_ms: 634.6691
+  type: 'test'
+  ...
+# Subtest: cadastro aguarda seu catalogo; rotulos de veiculo compartilhados continuam disponiveis na doca
+ok 22 - cadastro aguarda seu catalogo; rotulos de veiculo compartilhados continuam disponiveis na doca
+  ---
+  duration_ms: 617.55
+  type: 'test'
+  ...
+# Subtest: a parte `deliveryOnDemand` existe nos dois idiomas, registrada, com os paineis e cadastro sem repetir a parte da rota
+ok 23 - a parte `deliveryOnDemand` existe nos dois idiomas, registrada, com os paineis e cadastro sem repetir a parte da rota
+  ---
+  duration_ms: 1.149
+  type: 'test'
+  ...
+# Subtest: so os modulos sob demanda leem o texto sob demanda; o que a rota le esta na parte da rota
+not ok 24 - so os modulos sob demanda leem o texto sob demanda; o que a rota le esta na parte da rota
+  ---
+  duration_ms: 368.702
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\src\\lib\\despacho-confirma-presenca.contract.test.mjs:247:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   'src/components/delivery/CourierOperationsModal.tsx',
+        'src/components/delivery/DispatchPresenceConfirm.tsx',
+        'src/components/delivery/RouteSimulationPanel.tsx'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'src/components/delivery/DispatchPresenceConfirm.tsx'
+    1: 'src/components/delivery/RouteSimulationPanel.tsx'
+  actual:
+    0: 'src/components/delivery/CourierOperationsModal.tsx'
+    1: 'src/components/delivery/DispatchPresenceConfirm.tsx'
+    2: 'src/components/delivery/RouteSimulationPanel.tsx'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/web/src/lib/despacho-confirma-presenca.contract.test.mjs:264:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a copia e honesta: confirmar registra so a presenca, nenhum dinheiro, o acerto continua no Recolher
+ok 25 - a copia e honesta: confirmar registra so a presenca, nenhum dinheiro, o acerto continua no Recolher
+  ---
+  duration_ms: 0.2403
+  type: 'test'
+  ...
+# Subtest: o gate de orcamento repete a pergunta sobre os chunks construidos
+ok 26 - o gate de orcamento repete a pergunta sobre os chunks construidos
+  ---
+  duration_ms: 0.544
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 25
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4970.7568

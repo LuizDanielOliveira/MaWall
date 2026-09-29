@@ -1,0 +1,16 @@
+{
+  "preparedAt": "2026-09-29T17:19:55.326Z",
+  "base": {
+    "path": ".tmp/bench-delivery-dock.frames.mjs",
+    "sha256": "b2072d2b0f201578ef0e2ffcae1b0ed52f33973bea8ede45716a53a34518bb49"
+  },
+  "generated": {
+    "path": ".tmp/bench-delivery-dock.frames-minimal.mjs",
+    "sha256": "0756238c55372737512e04660fdff18287e1b384f9ef3bd71579004a4fcd625a"
+  },
+  "categories": [
+    "disabled-by-default-devtools.timeline.frame",
+    "blink.user_timing"
+  ],
+  "method": "Diagnostic paired overhead control, never subtract durations. Keep the identical whole-rAF probe, fixture and gestures. Minimal captures native frame events and marks only; complete capture also records timeline and V8 work. Minimal cannot approve own-work budget or long-task attribution. One warm-up plus one measured per arm; acceptance still requires five samples per declared cell. No CPU profiler or invalidation stacks in either arm."
+}

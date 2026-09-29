@@ -1,0 +1,8 @@
+{
+  "verifiedAt": "2026-09-29T14:34:48.7715562Z",
+  "expectedSupervisor": 56464,
+  "expectedRunner": 36608,
+  "matchingProcesses": [],
+  "status": "passed",
+  "method": "Read-only Win32_Process census of recorded PIDs and task-specific process arguments after supervisor exit 0. No process was terminated by this verification."
+}

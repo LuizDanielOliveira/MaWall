@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 32052,
+  "startedAt": "2026-09-29T15:18:34.297Z",
+  "command": "node .tmp/run-gate-web-final.mjs --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-web-courier-locale-final",
+  "status": "failed",
+  "runnerPid": 20748,
+  "lastHeartbeat": "2026-09-29T15:22:19.823Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T15:22:20.242Z"
+}

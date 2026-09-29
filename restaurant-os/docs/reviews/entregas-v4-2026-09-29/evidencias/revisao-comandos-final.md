@@ -1,0 +1,34 @@
+# Revisão independente da conclusão e dos envelopes
+
+Revisão por leitura contra `origin/main` no checkout principal, após o checkpoint `25f41527`. O foco foi a autorização da conclusão, o par código/entrega, reconciliação, identidade da corrida/tentativa, declaração e descarte de sessão. As suítes anteriores foram consultadas como evidência, sem serem tratadas como prova automática de todos os caminhos.
+
+## Defeito concreto encontrado e corrigido
+
+`observeCommand`, no ramo `return`, consultava o fato de retorno antes de comparar a corrida do envelope. Assim, um retorno incerto da corrida A podia ser considerado aplicado quando a leitura seguinte mostrasse B já retornada. O comando de A era removido e a interface anunciava sucesso indevido. A mesma ordem estava em `origin/main`: o defeito antecedia a V4.
+
+A correção prioriza a divergência entre IDs conhecidos, retornando `stale`, e só depois examina `courierReportedReturnAt`/`returnedAt`. Mantém o comportamento para a mesma corrida e o fallback legado quando uma das identidades está ausente. Não altera endpoints, bytes de comandos, idempotência ou qualquer efeito financeiro. O [controle de fonte](testes/return-identity-source-control.json) registra o ramo original em `ccd7f6d1` e o corrigido em `73bcc5fb`, com trechos, linhas e hashes; a comparação não depende de uma ref remota que possa mudar depois.
+
+Os dois testes novos [falharam antes da correção](testes/return-identity-before.tap): um testa a decisão pura, e outro monta a aplicação com retorno A incerto seguido de snapshot B retornada. Depois da mudança, [71 testes de estado/conclusão passaram](testes/return-identity-after.tap), sem skips, e o typecheck passou. O cenário montado exige descarte por obsolescência, aviso de erro, nenhum POST adicional e nenhum sucesso atribuído a A. A prova pura também cobre os dois campos de retorno e o modo legado.
+
+O [gate final do menu](testes/gate-menu-return-final/manifest.json), no checkpoint `73bcc5fb`, passou **1.042/1.042**. No [Chromium com bundle compilado](testes/portal-receipt-return-503-final.json), um POST de retorno A recebeu **HTTP503** e permaneceu incerto; uma leitura posterior mostrou B retornada. A aplicação descartou o envelope de A, anunciou obsolescência, removeu a reconciliação pendente e não fez outro POST nem anunciou sucesso de A. Foram duas leituras e um POST nessa página; o refresh foi disparado por evento local de foco, não por alternância física de aplicativos. Navegador, servidor e perfil foram limpos.
+
+A [primeira tentativa compilada](testes/portal-receipt-return-final.json) permanece FAILED: destruir a conexão da fixture gerou três recebimentos de POST no servidor, contra a suposição instrumental de um. Os vinte ciclos e a disputa do recibo já haviam passado; a assertion interrompeu o roteiro antes da mudança A→B. Essa tentativa não prova três intenções da aplicação, nem atribui sozinha a repetição ao navegador. O controle503 elimina essa ambiguidade para testar a identidade da reconciliação; o diagnóstico de transporte é uma evidência separada.
+
+O [diagnóstico posterior do socket interrompido](testes/portal-return-socket-diagnostic.json) observou as duas fronteiras: **uma chamada `fetch` da página e três POSTs completos recebidos pelo servidor**, todos com a mesma chave de idempotência e os mesmos 27 bytes de corpo. O relatório guarda apenas hashes da chave/corpo, além das contagens. A repetição ocorreu abaixo da chamada `fetch` da aplicação; essa observação não identifica isoladamente Chromium, rede ou software do host como causa. Ao chegar B retornada, nenhum POST adicional foi emitido e A foi descartada corretamente. O diagnóstico terminou com cleanup aprovado e ausência do PID/perfil próprios verificada, sem alterar o produto. O [helper reproduzível](metodo/check-portal-receipt-compiled.mjs), copiado para `restaurant-os/.tmp/`, aceita `--dist`, `--report`, `--return-identity` e `--socket-drop-diagnostic`; sem a última opção usa HTTP503.
+
+## Demais caminhos examinados
+
+- `captureCompletion` prepara duas identidades distintas e a declaração antes de enviar. `buildEnvelope` serializa o corpo uma vez; o transporte usa `envelope.json`/`envelope.key` também na reconciliação. Mudar o rascunho não reconstrói o comando em voo.
+- O campo normaliza a digitação sem enviar. O submit explícito inicia a coordenação; `canStart` e o estado do comando impedem uma segunda intenção simultânea para o mesmo alvo. Após a prova, a entrega exige a vista admitida com código aceito e permissão atual.
+- `completionContext` compara corrida, tentativa, replanejamento, estado da parada, destino/instruções e pagamento. Revisão técnica de sincronização isolada não invalida uma prova: a revisão do próprio código pode mudar, enquanto os campos semânticos devem continuar iguais.
+- Timeout, rede e resultado desconhecido preservam o envelope original. A confirmação por leitura exige a mesma identidade aplicável; a retentativa envia a mesma intenção, sem inventar pagamento ou sucesso antes da resposta canônica.
+- Cancelamento, outra aba, visualização de trajeto, página oculta ou destruída removem a continuação ainda não enviada. Um comando já enviado conserva sua reconciliação independente, sem criar uma nova intenção de entrega.
+- A sessão encerrada incrementa a geração, aborta requisições e limpa view, comandos, código, rascunhos, recibo/histórico e referências privadas da montagem. Respostas tardias não podem repintar outra montagem. Preferência pública de navegação é distinta desses dados.
+
+Não foi identificado outro defeito concreto nesses caminhos durante esta revisão. Isso não amplia as evidências para aparelhos físicos, serviços publicados, parceiro, motor Mapbox ou aceitação temporal. Os ensaios compilados posteriores devem continuar ligados ao hash realmente carregado; os soaks antigos não são reatribuídos ao novo artefato.
+
+## Fronteira da confirmação final
+
+Esta revisão de comandos e os ensaios compilados continuam vinculados ao menu `73bcc5fb`, aprovado em **1.042/1.042 testes**. O produto web posterior é `29120eac`; seu sucessor `3d8f30f6` altera somente o contrato `dinheiro-do-entregador-nao-vira-zero.contract.test.mjs`. Não houve alteração em `apps/menu` entre o checkpoint do portal e essa confirmação.
+
+O [gate web 36–45](testes/gate-web-courier-catalog-confirmation/manifest.json) aprovou **3.771/3.771 contratos, zero skips**, às **15:31:14 UTC**, com fingerprint estável de 4.197 arquivos (`338a35b0c026f944ab4a49b455cacb7d7fe3f2d772930eba3a5b41ec1e68bb3a`). O [controle do artefato 3d8](testes/web-final-3d8-checks.json) aprovou orçamento **399,79/400 KiB, 111 respostas** e scanner51. Essas provas da central se somam à rastreabilidade do [índice de gates recompostos](testes/verificacao-gates.md); não substituem as provas de envelopes, não constituem uma única execução das 53 etapas e não certificam latência ou ambientes externos.

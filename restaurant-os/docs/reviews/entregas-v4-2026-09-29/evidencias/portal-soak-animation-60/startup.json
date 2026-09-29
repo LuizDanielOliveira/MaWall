@@ -1,0 +1,28 @@
+{
+  "startedAt": "2026-09-29T11:25:22.890Z",
+  "environment": {
+    "capturedAt": "2026-09-29T11:25:23.068Z",
+    "gitSha": "8f5335342b9578e2d0218f7cbf91374f0859622a",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "artifactHashes": {
+    "courier.html": "6f7fc0bbea1f900e0d8445db58dd44dfa306e108991198103ffa3b26b54e871f",
+    "assets/courier-CQMWZYve.js": "ea3bed4a7d4db55b0f9e145ef1d33011faf36f62f4c1bafc87221bddd0ad16f7",
+    "assets/courier-CRRp40SR.css": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+  },
+  "distPinned": true,
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "apiPrefix": "/api/public/v1",
+  "mode": "v4-one-intent",
+  "tracingEnabled": false,
+  "artifactBuild": {
+    "commit": "8f5335342b9578e2d0218f7cbf91374f0859622a",
+    "builtAt": "2026-09-29T11:24:42.113Z"
+  },
+  "fixtureSha256": "d007bd0fae778b3a69da5c8fabf380bde82cffd22515e3d9b2624bc28d69c6b2"
+}

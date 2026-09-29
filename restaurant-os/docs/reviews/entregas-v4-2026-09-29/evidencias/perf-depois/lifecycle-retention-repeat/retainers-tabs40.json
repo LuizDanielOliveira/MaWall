@@ -1,0 +1,1644 @@
+{
+  "capturedAt": "2026-09-29T14:15:10.312Z",
+  "inputSha256": "2e45ddcd92bc9fd0e8c43cdff2f994cd6f2ef80abc8fbb729d471976e3f872e1",
+  "nodes": 406901,
+  "reachable": 406822,
+  "detached": 219,
+  "classes": [
+    [
+      "<span>",
+      49
+    ],
+    [
+      "<b>",
+      26
+    ],
+    [
+      "<button>",
+      19
+    ],
+    [
+      "<li>",
+      19
+    ],
+    [
+      "SVGCircleElement",
+      18
+    ],
+    [
+      "<i>",
+      14
+    ],
+    [
+      "Text",
+      12
+    ],
+    [
+      "SVGSVGElement",
+      12
+    ],
+    [
+      "<article>",
+      6
+    ],
+    [
+      "<ol>",
+      6
+    ],
+    [
+      "<p>",
+      6
+    ],
+    [
+      "<em>",
+      6
+    ],
+    [
+      "<small>",
+      6
+    ],
+    [
+      "<strong>",
+      6
+    ],
+    [
+      "<header>",
+      6
+    ],
+    [
+      "<div>",
+      6
+    ],
+    [
+      "<section>",
+      1
+    ],
+    [
+      "<h3>",
+      1
+    ]
+  ],
+  "paths": [
+    {
+      "count": 6,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<div>",
+          "edge": "root"
+        }
+      ]
+    },
+    {
+      "count": 6,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "ScriptedAnimationController",
+          "edge": "[index]"
+        },
+        {
+          "node": "blink::HeapVectorBacking",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "V8FrameRequestCallback",
+          "edge": "[index]"
+        },
+        {
+          "node": "c",
+          "edge": "[index]"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Map",
+          "edge": "e"
+        },
+        {
+          "node": "(array)",
+          "edge": "table"
+        },
+        {
+          "node": "Object",
+          "edge": "(internal)"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "element"
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<b>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 3,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<section>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<h3>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<b>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<section>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<h3>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<section>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<h3>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<section>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<h3>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<section>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<h3>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<b>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<span>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGSVGElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        },
+        {
+          "node": "SVGCircleElement",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "path": [
+        {
+          "node": "(GC",
+          "edge": "[index]"
+        },
+        {
+          "node": "(Handle",
+          "edge": "[index]"
+        },
+        {
+          "node": "HTMLDocument",
+          "edge": "(internal)"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "Object",
+          "edge": "__reactProps$lv2inr0eu8q"
+        },
+        {
+          "node": "onClick",
+          "edge": "onClick"
+        },
+        {
+          "node": "system",
+          "edge": "context"
+        },
+        {
+          "node": "Object",
+          "edge": "He"
+        },
+        {
+          "node": "<button>",
+          "edge": "current"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<article>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<header>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<ol>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<li>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<i>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<button>",
+          "edge": "[index]"
+        },
+        {
+          "node": "<b>",
+          "edge": "[index]"
+        }
+      ]
+    }
+  ],
+  "method": "Shortest strong path from V8 synthetic root, weak edges excluded and shortcut edges only from root. Content strings are suppressed; only constructor/tag/property labels emitted. These paths describe retainers, not necessarily leaks; compare equivalent post-GC checkpoints."
+}

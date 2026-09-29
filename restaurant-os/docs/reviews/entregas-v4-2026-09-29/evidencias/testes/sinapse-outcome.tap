@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: 8.8: abrir o painel nao pede resultado nenhum — so o cabecalho e 'Ver os resultados'
+ok 1 - 8.8: abrir o painel nao pede resultado nenhum — so o cabecalho e 'Ver os resultados'
+  ---
+  duration_ms: 279.036
+  type: 'test'
+  ...
+# Subtest: 8.8: no toque chega a secao; o resumo e so agregado — minutos com sinal, P80 'N de M', paradas; nenhum percentual
+ok 2 - 8.8: no toque chega a secao; o resumo e so agregado — minutos com sinal, P80 'N de M', paradas; nenhum percentual
+  ---
+  duration_ms: 138.0232
+  type: 'test'
+  ...
+# Subtest: 8.8: trocar o periodo pede outra janela; periodo vazio diz que esta vazio
+ok 3 - 8.8: trocar o periodo pede outra janela; periodo vazio diz que esta vazio
+  ---
+  duration_ms: 175.0181
+  type: 'test'
+  ...
+# Subtest: 8.8: erro ao ler o resumo tem 'Tentar de novo', que pede de novo
+ok 4 - 8.8: erro ao ler o resumo tem 'Tentar de novo', que pede de novo
+  ---
+  duration_ms: 166.9896
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3406.8876

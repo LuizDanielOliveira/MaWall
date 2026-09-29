@@ -1,0 +1,607 @@
+{
+  "sourceSha256": "6e00fdd48808fcda9597e3efd451ffec518dea7135dafe6b4eb32f81a44f4abd",
+  "method": "Integral callback durations grouped by shared native rAF timestamp; never split across BeginFrame boundaries. Registration stack classifies callback once per function identity, with classification and wrapper overhead reported separately. App includes bundled SDK. Short instrumented diagnostic only, not primary latency benchmark.",
+  "limitations": [
+    "Callback timings include synchronous style/layout performed inside that callback; asynchronously scheduled style/layout is measured separately by Chromium trace.",
+    "No work is clipped to display cadence; a100ms callback remains100ms in its timestamp group.",
+    "Scheduling wrapper duration includes native registration as well as instrumentation; it is reported, never subtracted from primary latency.",
+    "These are separate instrumented runs, not primary benchmark results."
+  ],
+  "runs": [
+    {
+      "index": 2,
+      "windows": [
+        {
+          "name": "idle",
+          "durationMs": 10011.400000035763,
+          "overflow": false,
+          "frames": 601,
+          "applicationActiveFrames": 227,
+          "allCallbacksMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.5,
+            "mean": 0.07138103246688843
+          },
+          "applicationMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.30000001192092896,
+            "max": 0.5,
+            "mean": 0.06339434359513979
+          },
+          "applicationActiveMs": {
+            "n": 227,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.40000001788139344,
+            "max": 0.5,
+            "mean": 0.1678414118972644
+          },
+          "externalMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.09999996423721313,
+            "max": 0.19999998807907104,
+            "mean": 0.007986688871748634
+          },
+          "maxCallbackMs": 0.5,
+          "classificationMs": 2.800000250339508,
+          "classificationCount": 34,
+          "schedulingWrapperMs": 20.800000607967377,
+          "recordingMs": 3.800000250339508,
+          "wrapperFractionOfWallTime": 0.0024571988790997273,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        },
+        {
+          "name": "gestures",
+          "durationMs": 6365.899999976158,
+          "overflow": false,
+          "frames": 374,
+          "applicationActiveFrames": 139,
+          "allCallbacksMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 8.300000011920929,
+            "mean": 0.15000000070123112
+          },
+          "applicationMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 8.199999988079071,
+            "mean": 0.13556149713495835
+          },
+          "applicationActiveMs": {
+            "n": 139,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.5000000059604645,
+            "max": 8.199999988079071,
+            "mean": 0.36474820092427646
+          },
+          "externalMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.20000004768371582,
+            "mean": 0.014438503566272756
+          },
+          "maxCallbackMs": 7.800000011920929,
+          "classificationMs": 8.00000011920929,
+          "classificationCount": 232,
+          "schedulingWrapperMs": 18.100000858306885,
+          "recordingMs": 1.8999998569488525,
+          "wrapperFractionOfWallTime": 0.0031417396935752434,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "windows": [
+        {
+          "name": "idle",
+          "durationMs": 10011.100000023842,
+          "overflow": false,
+          "frames": 601,
+          "applicationActiveFrames": 257,
+          "allCallbacksMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.699999988079071,
+            "mean": 0.0830282858524862
+          },
+          "applicationMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.6000000238418579,
+            "mean": 0.0735440928606741
+          },
+          "applicationActiveMs": {
+            "n": 257,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.5,
+            "max": 0.6000000238418579,
+            "mean": 0.17198443505550637
+          },
+          "externalMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.19999998807907104,
+            "mean": 0.009484192991812098
+          },
+          "maxCallbackMs": 0.6000000238418579,
+          "classificationMs": 3.399999737739563,
+          "classificationCount": 34,
+          "schedulingWrapperMs": 23.699999749660492,
+          "recordingMs": 5.099999845027924,
+          "wrapperFractionOfWallTime": 0.00287680670402052,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        },
+        {
+          "name": "gestures",
+          "durationMs": 6347.600000023842,
+          "overflow": false,
+          "frames": 377,
+          "applicationActiveFrames": 141,
+          "allCallbacksMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.42000002861022834,
+            "max": 6.5,
+            "mean": 0.15013262574173095
+          },
+          "applicationMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.40000003576278687,
+            "max": 6.5,
+            "mean": 0.13713527832486586
+          },
+          "applicationActiveMs": {
+            "n": 141,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.6000000238418579,
+            "max": 6.5,
+            "mean": 0.3666666661593931
+          },
+          "externalMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.19999998807907104,
+            "mean": 0.012997347416865099
+          },
+          "maxCallbackMs": 6.400000035762787,
+          "classificationMs": 8.400000393390656,
+          "classificationCount": 218,
+          "schedulingWrapperMs": 16.800000369548798,
+          "recordingMs": 2.8999998569488525,
+          "wrapperFractionOfWallTime": 0.003103535230074935,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "windows": [
+        {
+          "name": "idle",
+          "durationMs": 10009.699999988079,
+          "overflow": false,
+          "frames": 601,
+          "applicationActiveFrames": 238,
+          "allCallbacksMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.6000000238418579,
+            "mean": 0.07271214660114536
+          },
+          "applicationMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.6000000238418579,
+            "mean": 0.06555740398892547
+          },
+          "applicationActiveMs": {
+            "n": 238,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.40000003576278687,
+            "max": 0.6000000238418579,
+            "mean": 0.16554621763590002
+          },
+          "externalMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.19999998807907104,
+            "mean": 0.007154742612219888
+          },
+          "maxCallbackMs": 0.6000000238418579,
+          "classificationMs": 3.399999976158142,
+          "classificationCount": 34,
+          "schedulingWrapperMs": 22.400000154972076,
+          "recordingMs": 4.999999940395355,
+          "wrapperFractionOfWallTime": 0.0027373447850984607,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        },
+        {
+          "name": "gestures",
+          "durationMs": 6376.5,
+          "overflow": false,
+          "frames": 376,
+          "applicationActiveFrames": 152,
+          "allCallbacksMs": {
+            "n": 376,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.5,
+            "max": 6.600000023841858,
+            "mean": 0.163563830579849
+          },
+          "applicationMs": {
+            "n": 376,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.40000003576278687,
+            "max": 6.600000023841858,
+            "mean": 0.14627659590320385
+          },
+          "applicationActiveMs": {
+            "n": 152,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.6000000178813935,
+            "max": 6.600000023841858,
+            "mean": 0.36184210565529373
+          },
+          "externalMs": {
+            "n": 376,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 376,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.20000004768371582,
+            "mean": 0.01728723467664516
+          },
+          "maxCallbackMs": 6.600000023841858,
+          "classificationMs": 7.900000095367432,
+          "classificationCount": 218,
+          "schedulingWrapperMs": 19.200000166893005,
+          "recordingMs": 2.1000001430511475,
+          "wrapperFractionOfWallTime": 0.003340390544961053,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "windows": [
+        {
+          "name": "idle",
+          "durationMs": 10011.200000047684,
+          "overflow": false,
+          "frames": 601,
+          "applicationActiveFrames": 257,
+          "allCallbacksMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.699999988079071,
+            "mean": 0.07936771905759409
+          },
+          "applicationMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.699999988079071,
+            "mean": 0.07188019855645254
+          },
+          "applicationActiveMs": {
+            "n": 257,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.40000003576278687,
+            "max": 0.699999988079071,
+            "mean": 0.16809338261645126
+          },
+          "externalMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.09999996423721313,
+            "max": 0.10000002384185791,
+            "mean": 0.00748752050114154
+          },
+          "maxCallbackMs": 0.699999988079071,
+          "classificationMs": 3.399999976158142,
+          "classificationCount": 34,
+          "schedulingWrapperMs": 23.19999885559082,
+          "recordingMs": 3.4999999403953552,
+          "wrapperFractionOfWallTime": 0.002667012825221652,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        },
+        {
+          "name": "gestures",
+          "durationMs": 6333.400000035763,
+          "overflow": false,
+          "frames": 374,
+          "applicationActiveFrames": 146,
+          "allCallbacksMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.5,
+            "max": 6.299999952316284,
+            "mean": 0.15641711229946523
+          },
+          "applicationMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.40000003576278687,
+            "max": 6.299999952316284,
+            "mean": 0.1427807482806119
+          },
+          "applicationActiveMs": {
+            "n": 146,
+            "min": 0.09999996423721313,
+            "p50": 0.15000000596046448,
+            "p95": 0.6000000238418579,
+            "max": 6.299999952316284,
+            "mean": 0.3657534236777319
+          },
+          "externalMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 374,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.19999998807907104,
+            "mean": 0.013636364018853335
+          },
+          "maxCallbackMs": 6.200000047683716,
+          "classificationMs": 8.600000023841858,
+          "classificationCount": 218,
+          "schedulingWrapperMs": 17.100000023841858,
+          "recordingMs": 2.499999761581421,
+          "wrapperFractionOfWallTime": 0.003094704232373228,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "windows": [
+        {
+          "name": "idle",
+          "durationMs": 10011.5,
+          "overflow": false,
+          "frames": 601,
+          "applicationActiveFrames": 234,
+          "allCallbacksMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.6000000238418579,
+            "mean": 0.07237936722458699
+          },
+          "applicationMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.3999999761581421,
+            "max": 0.6000000238418579,
+            "mean": 0.06589018267125338
+          },
+          "applicationActiveMs": {
+            "n": 234,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.40000003576278687,
+            "max": 0.6000000238418579,
+            "mean": 0.1692307683137747
+          },
+          "externalMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 601,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.09999996423721313,
+            "max": 0.10000002384185791,
+            "mean": 0.006489184553333606
+          },
+          "maxCallbackMs": 0.6000000238418579,
+          "classificationMs": 2.899999976158142,
+          "classificationCount": 33,
+          "schedulingWrapperMs": 20.699999809265137,
+          "recordingMs": 3.600000023841858,
+          "wrapperFractionOfWallTime": 0.002427208693313389,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        },
+        {
+          "name": "gestures",
+          "durationMs": 6348.900000035763,
+          "overflow": false,
+          "frames": 377,
+          "applicationActiveFrames": 147,
+          "allCallbacksMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.40000003576278687,
+            "max": 6.200000047683716,
+            "mean": 0.14960212037164905
+          },
+          "applicationMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.40000003576278687,
+            "max": 6.200000047683716,
+            "mean": 0.1371352765857383
+          },
+          "applicationActiveMs": {
+            "n": 147,
+            "min": 0.09999996423721313,
+            "p50": 0.10000002384185791,
+            "p95": 0.5999999642372131,
+            "max": 6.200000047683716,
+            "mean": 0.3517006753253288
+          },
+          "externalMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "mean": 0
+          },
+          "instrumentOrUnknownMs": {
+            "n": 377,
+            "min": 0,
+            "p50": 0,
+            "p95": 0.10000002384185791,
+            "max": 0.20000004768371582,
+            "mean": 0.01246684378591077
+          },
+          "maxCallbackMs": 6.200000047683716,
+          "classificationMs": 8.000000417232513,
+          "classificationCount": 215,
+          "schedulingWrapperMs": 17.40000033378601,
+          "recordingMs": 3.099999964237213,
+          "wrapperFractionOfWallTime": 0.003228905841627329,
+          "callsites": [
+            "",
+            "    at b (http://127.0.0.1:39711/assets/LeafletDeliveryMap-DFFBp9hY.js:1:2896)"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2306 @@
+TAP version 13
+# Subtest: a fixture do desenho satisfaz o contrato inteiro
+ok 1 - a fixture do desenho satisfaz o contrato inteiro
+  ---
+  duration_ms: 10.9105
+  type: 'test'
+  ...
+# Subtest: o total do periodo chega discriminado: 'nada' nao tem campo de centavos
+ok 2 - o total do periodo chega discriminado: 'nada' nao tem campo de centavos
+  ---
+  duration_ms: 0.4817
+  type: 'test'
+  ...
+# Subtest: 'parcial' traz centsCalculados e NAO traz cents; 'completo' e o contrario
+ok 3 - 'parcial' traz centsCalculados e NAO traz cents; 'completo' e o contrario
+  ---
+  duration_ms: 0.9765
+  type: 'test'
+  ...
+# Subtest: estado desconhecido derruba a view, em vez de escolher um campo de dinheiro no escuro
+ok 4 - estado desconhecido derruba a view, em vez de escolher um campo de dinheiro no escuro
+  ---
+  duration_ms: 1.0485
+  type: 'test'
+  ...
+# Subtest: o token so viaja no caminho: nunca em query, cabecalho ou corpo
+ok 5 - o token so viaja no caminho: nunca em query, cabecalho ou corpo
+  ---
+  duration_ms: 63.5726
+  type: 'test'
+  ...
+# Subtest: toda chamada e no-store, sem credencial e pede JSON
+ok 6 - toda chamada e no-store, sem credencial e pede JSON
+  ---
+  duration_ms: 5.8935
+  type: 'test'
+  ...
+# Subtest: as seis rotas: metodo, sufixo e corpo exatos
+ok 7 - as seis rotas: metodo, sufixo e corpo exatos
+  ---
+  duration_ms: 28.2879
+  type: 'test'
+  ...
+# Subtest: os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda
+ok 8 - os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda
+  ---
+  duration_ms: 4.5861
+  type: 'test'
+  ...
+# Subtest: a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita
+ok 9 - a chave e ESTAVEL: duas chamadas iguais produzem a mesma, e o toque duplo vira uma escrita
+  ---
+  duration_ms: 4.3445
+  type: 'test'
+  ...
+# Subtest: a chave distingue acao e alvo — e NUNCA carrega o token
+ok 10 - a chave distingue acao e alvo — e NUNCA carrega o token
+  ---
+  duration_ms: 2.847
+  type: 'test'
+  ...
+# Subtest: a chave cabe no formato mesmo com id estranho ou enorme, e recusa alvo vazio
+ok 11 - a chave cabe no formato mesmo com id estranho ou enorme, e recusa alvo vazio
+  ---
+  duration_ms: 0.5048
+  type: 'test'
+  ...
+# Subtest: 409 COURIER_RUN_STOPS_PENDING no Voltei vira conflito COM o codigo
+ok 12 - 409 COURIER_RUN_STOPS_PENDING no Voltei vira conflito COM o codigo
+  ---
+  duration_ms: 1.4508
+  type: 'test'
+  ...
+# Subtest: 400 COURIER_POSITION_UNUSABLE e descarte, nao falha de rede
+ok 13 - 400 COURIER_POSITION_UNUSABLE e descarte, nao falha de rede
+  ---
+  duration_ms: 1.3553
+  type: 'test'
+  ...
+# Subtest: um `code` fora do formato do servidor e ignorado, nunca adotado
+ok 14 - um `code` fora do formato do servidor e ignorado, nunca adotado
+  ---
+  duration_ms: 0.977
+  type: 'test'
+  ...
+# Subtest: toda POST devolve a view, e e ela que a tela renderiza
+ok 15 - toda POST devolve a view, e e ela que a tela renderiza
+  ---
+  duration_ms: 1.1303
+  type: 'test'
+  ...
+# Subtest: 404 e um so desfecho: gone — inexistente, vencido ou revogado
+ok 16 - 404 e um so desfecho: gone — inexistente, vencido ou revogado
+  ---
+  duration_ms: 0.9938
+  type: 'test'
+  ...
+# Subtest: 429 vira rate, com o Retry-After quando o servidor o manda
+ok 17 - 429 vira rate, com o Retry-After quando o servidor o manda
+  ---
+  duration_ms: 0.6615
+  type: 'test'
+  ...
+# Subtest: falha de rede e 5xx tem nomes proprios, e o corpo torto e malformed
+ok 18 - falha de rede e 5xx tem nomes proprios, e o corpo torto e malformed
+  ---
+  duration_ms: 1.6415
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: o canal de mudancas — GET com a revisao na query, token so no caminho, sem cache, corpo so revisao e relogio
+ok 19 - Entregas V3 3.6: o canal de mudancas — GET com a revisao na query, token so no caminho, sem cache, corpo so revisao e relogio
+  ---
+  duration_ms: 1.2073
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: os desfechos do canal — 404 e gone, 503 traz o Retry-After, corpo torto e malformed
+ok 20 - Entregas V3 3.6: os desfechos do canal — 404 e gone, 503 traz o Retry-After, corpo torto e malformed
+  ---
+  duration_ms: 9.5078
+  type: 'test'
+  ...
+# Subtest: campo obrigatorio ausente ou de outro tipo derruba a view inteira
+ok 21 - campo obrigatorio ausente ou de outro tipo derruba a view inteira
+  ---
+  duration_ms: 0.8036
+  type: 'test'
+  ...
+# Subtest: payment ausente (API mais antiga) vira null, nunca erro
+ok 22 - payment ausente (API mais antiga) vira null, nunca erro
+  ---
+  duration_ms: 0.3289
+  type: 'test'
+  ...
+# Subtest: dispatchedAt nulo no historico e contrato, nao resposta torta
+ok 23 - dispatchedAt nulo no historico e contrato, nao resposta torta
+  ---
+  duration_ms: 0.3311
+  type: 'test'
+  ...
+# Subtest: campos a mais sao ignorados: o contrato pode crescer sem quebrar a tela
+ok 24 - campos a mais sao ignorados: o contrato pode crescer sem quebrar a tela
+  ---
+  duration_ms: 0.2299
+  type: 'test'
+  ...
+# Subtest: a posicao aceita a view inteira e tambem a confirmacao barata
+ok 25 - a posicao aceita a view inteira e tambem a confirmacao barata
+  ---
+  duration_ms: 1.7385
+  type: 'test'
+  ...
+# Subtest: o corpo torto da posicao nao e erro; o dos relatos continua sendo
+ok 26 - o corpo torto da posicao nao e erro; o dos relatos continua sendo
+  ---
+  duration_ms: 1.0776
+  type: 'test'
+  ...
+# Subtest: runPath codifica o token e o token tem o formato da rota
+ok 27 - runPath codifica o token e o token tem o formato da rota
+  ---
+  duration_ms: 0.3048
+  type: 'test'
+  ...
+# Subtest: CONTRATO: portal e loja usam o mesmo resolvedor leve da origem da API
+ok 28 - CONTRATO: portal e loja usam o mesmo resolvedor leve da origem da API
+  ---
+  duration_ms: 1.7028
+  type: 'test'
+  ...
+# Subtest: o codigo vai em rota propria, com o corpo {code} e chave NOVA a cada envio
+ok 29 - o codigo vai em rota propria, com o corpo {code} e chave NOVA a cada envio
+  ---
+  duration_ms: 3.8149
+  type: 'test'
+  ...
+# Subtest: a chave do codigo nao e previsivel a partir da entrega
+ok 30 - a chave do codigo nao e previsivel a partir da entrega
+  ---
+  duration_ms: 1.5109
+  type: 'test'
+  ...
+# Subtest: 400 DELIVERY_CODE_WRONG traz o codigo do servidor E as tentativas restantes
+ok 31 - 400 DELIVERY_CODE_WRONG traz o codigo do servidor E as tentativas restantes
+  ---
+  duration_ms: 1.1518
+  type: 'test'
+  ...
+# Subtest: 409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'
+ok 32 - 409 DELIVERY_CODE_LOCKED e conflito nomeado; contagem torta vira 'nao sei'
+  ---
+  duration_ms: 1.3147
+  type: 'test'
+  ...
+# Subtest: o 'Entreguei' com declaracao leva o corpo exato — e sem declaracao continua SEM corpo
+ok 33 - o 'Entreguei' com declaracao leva o corpo exato — e sem declaracao continua SEM corpo
+  ---
+  duration_ms: 4.2403
+  type: 'test'
+  ...
+# Subtest: a declaracao acompanha a RETENTATIVA da mesma chave: mesma chave, mesmo corpo
+ok 34 - a declaracao acompanha a RETENTATIVA da mesma chave: mesma chave, mesmo corpo
+  ---
+  duration_ms: 1.7224
+  type: 'test'
+  ...
+# Subtest: payment.declared e needsDeclaration: a fixture os traz; a API anterior nao — null e false
+ok 35 - payment.declared e needsDeclaration: a fixture os traz; a API anterior nao — null e false
+  ---
+  duration_ms: 0.8603
+  type: 'test'
+  ...
+# Subtest: requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma
+ok 36 - requiresCode: a fixture pede codigo na terceira parada, e a API antiga nao pede em nenhuma
+  ---
+  duration_ms: 0.3459
+  type: 'test'
+  ...
+# Subtest: Entregas V3: os campos novos sao opcionais — a view de hoje le igual, com null no lugar
+ok 37 - Entregas V3: os campos novos sao opcionais — a view de hoje le igual, com null no lugar
+  ---
+  duration_ms: 1.294
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.4: a reserva da proxima saida e opcional; presente, vem conferida e so com codigo, bairro e itens
+ok 38 - Entregas V3 3.4: a reserva da proxima saida e opcional; presente, vem conferida e so com codigo, bairro e itens
+  ---
+  duration_ms: 0.8716
+  type: 'test'
+  ...
+# Subtest: Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta
+ok 39 - Entregas V3: revisao e tentativa sao inteiros, e o desfecho e um dos tres — senao a view e torta
+  ---
+  duration_ms: 1.3562
+  type: 'test'
+  ...
+# Subtest: o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamada
+ok 40 - o envelope do comando leva a MESMA chave de hoje; o sinal cancela a chamada
+  ---
+  duration_ms: 4.1397
+  type: 'test'
+  ...
+# Subtest: envelope v2: a chave e da intencao (tipo, corrida, entrega, tentativa, gesto) e cabe no alfabeto do kernel
+ok 41 - envelope v2: a chave e da intencao (tipo, corrida, entrega, tentativa, gesto) e cabe no alfabeto do kernel
+  ---
+  duration_ms: 0.8428
+  type: 'test'
+  ...
+# Subtest: envelope v2: o corpo leva a tentativa junto do toque; o legado e o de antes; o corpo do envelope e o que viaja
+ok 42 - envelope v2: o corpo leva a tentativa junto do toque; o legado e o de antes; o corpo do envelope e o que viaja
+  ---
+  duration_ms: 7.3263
+  type: 'test'
+  ...
+# Subtest: V4-CMD02/03/12: one explicit gesture freezes two identities; sixth digit and duplicate submits do nothing
+ok 43 - V4-CMD02/03/12: one explicit gesture freezes two identities; sixth digit and duplicate submits do nothing
+  ---
+  duration_ms: 468.7847
+  type: 'test'
+  ...
+# Subtest: V4-CMD04: definitive wrong code ends the intent; corrected code creates a new proof identity
+ok 44 - V4-CMD04: definitive wrong code ends the intent; corrected code creates a new proof identity
+  ---
+  duration_ms: 392.3347
+  type: 'test'
+  ...
+# Subtest: V4-CMD05: uncertain verification retries the exact proof envelope then continues the original declaration
+ok 45 - V4-CMD05: uncertain verification retries the exact proof envelope then continues the original declaration
+  ---
+  duration_ms: 298.5692
+  type: 'test'
+  ...
+# Subtest: V4-CMD05: admitted proof after a lost reply continues without another verification request
+ok 46 - V4-CMD05: admitted proof after a lost reply continues without another verification request
+  ---
+  duration_ms: 238.329
+  type: 'test'
+  ...
+# Subtest: V4-CMD06: delivery uncertainty preserves the accepted code and exact delivery bytes
+ok 47 - V4-CMD06: delivery uncertainty preserves the accepted code and exact delivery bytes
+  ---
+  duration_ms: 258.0324
+  type: 'test'
+  ...
+# Subtest: V4-CMD09: cancel before verification response prevents a late delivery
+ok 48 - V4-CMD09: cancel before verification response prevents a late delivery
+  ---
+  duration_ms: 121.1533
+  type: 'test'
+  ...
+# Subtest: V4-CMD09: tab before verification response prevents a late delivery
+ok 49 - V4-CMD09: tab before verification response prevents a late delivery
+  ---
+  duration_ms: 87.3403
+  type: 'test'
+  ...
+# Subtest: V4-CMD09: pagehide before verification response prevents a late delivery
+ok 50 - V4-CMD09: pagehide before verification response prevents a late delivery
+  ---
+  duration_ms: 105.4906
+  type: 'test'
+  ...
+# Subtest: V4-CMD09: destroy before verification response prevents a late delivery
+ok 51 - V4-CMD09: destroy before verification response prevents a late delivery
+  ---
+  duration_ms: 71.2617
+  type: 'test'
+  ...
+# Subtest: V4-CMD07/08/10: payment changing while proof is in flight invalidates continuation
+ok 52 - V4-CMD07/08/10: payment changing while proof is in flight invalidates continuation
+  ---
+  duration_ms: 153.6807
+  type: 'test'
+  ...
+# Subtest: V4-CMD07/08/10: policy changing while proof is in flight invalidates continuation
+ok 53 - V4-CMD07/08/10: policy changing while proof is in flight invalidates continuation
+  ---
+  duration_ms: 136.3452
+  type: 'test'
+  ...
+# Subtest: V4-CMD07/08/10: attempt changing while proof is in flight invalidates continuation
+ok 54 - V4-CMD07/08/10: attempt changing while proof is in flight invalidates continuation
+  ---
+  duration_ms: 139.4764
+  type: 'test'
+  ...
+# Subtest: V4-CMD07/08/10: run changing while proof is in flight invalidates continuation
+ok 55 - V4-CMD07/08/10: run changing while proof is in flight invalidates continuation
+  ---
+  duration_ms: 120.7144
+  type: 'test'
+  ...
+# Subtest: V4-CMD07/08/10: cancelled changing while proof is in flight invalidates continuation
+ok 56 - V4-CMD07/08/10: cancelled changing while proof is in flight invalidates continuation
+  ---
+  duration_ms: 101.2808
+  type: 'test'
+  ...
+# Subtest: V4-CMD07/08/10: replan changing while proof is in flight invalidates continuation
+ok 57 - V4-CMD07/08/10: replan changing while proof is in flight invalidates continuation
+  ---
+  duration_ms: 121.3555
+  type: 'test'
+  ...
+# Subtest: V4-CMD01/11: refreshed server proof or a prepaid stop needs one delivery gesture and no code
+ok 58 - V4-CMD01/11: refreshed server proof or a prepaid stop needs one delivery gesture and no code
+  ---
+  duration_ms: 102.6449
+  type: 'test'
+  ...
+# Subtest: V4-CMD02: payment choice is validated before spending a verification attempt
+ok 59 - V4-CMD02: payment choice is validated before spending a verification attempt
+  ---
+  duration_ms: 181.5926
+  type: 'test'
+  ...
+# Subtest: V4-CMD04: locked verification remains refused without an automatic retry
+ok 60 - V4-CMD04: locked verification remains refused without an automatic retry
+  ---
+  duration_ms: 110.1849
+  type: 'test'
+  ...
+# Subtest: V4-CMD10: revoked link during proof discards the continuation and private view
+ok 61 - V4-CMD10: revoked link during proof discards the continuation and private view
+  ---
+  duration_ms: 49.689
+  type: 'test'
+  ...
+# Subtest: V4-CMD02: legacy API keeps its original wire shape through unified completion
+ok 62 - V4-CMD02: legacy API keeps its original wire shape through unified completion
+  ---
+  duration_ms: 88.309
+  type: 'test'
+  ...
+# Subtest: V4-UX07: composition is left intact; normalization preserves the caret and never submits
+ok 63 - V4-UX07: composition is left intact; normalization preserves the caret and never submits
+  ---
+  duration_ms: 32.3371
+  type: 'test'
+  ...
+# Subtest: V4-UX01: old and new tab hashes preserve the stop draft; navigation preference works without storage
+ok 64 - V4-UX01: old and new tab hashes preserve the stop draft; navigation preference works without storage
+  ---
+  duration_ms: 92.2082
+  type: 'test'
+  ...
+# Subtest: completion context accepts proof revision only; code is absent from guard fingerprints
+ok 65 - completion context accepts proof revision only; code is absent from guard fingerprints
+  ---
+  duration_ms: 0.6823
+  type: 'test'
+  ...
+# Subtest: V4-CMD08: pointer gesture cannot cross a redispatch of the same delivery ID
+ok 66 - V4-CMD08: pointer gesture cannot cross a redispatch of the same delivery ID
+  ---
+  duration_ms: 86.7001
+  type: 'test'
+  ...
+# Subtest: V4-CMD08: keyboard gesture cannot cross a redispatch of the same delivery ID
+ok 67 - V4-CMD08: keyboard gesture cannot cross a redispatch of the same delivery ID
+  ---
+  duration_ms: 94.8112
+  type: 'test'
+  ...
+# Subtest: V4-UX07: accepted completion does not steal focus from another interaction
+ok 68 - V4-UX07: accepted completion does not steal focus from another interaction
+  ---
+  duration_ms: 72.7935
+  type: 'test'
+  ...
+# Subtest: a folha inteira mora na camada 'screens', e a ordem das camadas nao e redeclarada
+ok 69 - a folha inteira mora na camada 'screens', e a ordem das camadas nao e redeclarada
+  ---
+  duration_ms: 5.3877
+  type: 'test'
+  ...
+# Subtest: nenhum font-size literal: so papeis da escala e grafismos da loja
+ok 70 - nenhum font-size literal: so papeis da escala e grafismos da loja
+  ---
+  duration_ms: 1.6142
+  type: 'test'
+  ...
+# Subtest: nenhum !important, e nenhum color-mix em fundo ou texto (a sonda de contraste nao o le)
+ok 71 - nenhum !important, e nenhum color-mix em fundo ou texto (a sonda de contraste nao o le)
+  ---
+  duration_ms: 0.4836
+  type: 'test'
+  ...
+# Subtest: as cores vem dos tokens da loja; os unicos hex proprios sao os suaves de estado
+ok 72 - as cores vem dos tokens da loja; os unicos hex proprios sao os suaves de estado
+  ---
+  duration_ms: 0.5337
+  type: 'test'
+  ...
+# Subtest: a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa
+ok 73 - a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa
+  ---
+  duration_ms: 0.6309
+  type: 'test'
+  ...
+# Subtest: o documento do portal: CSP marcada, noindex, sem referer, tema do aparelho, sem script inline
+ok 74 - o documento do portal: CSP marcada, noindex, sem referer, tema do aparelho, sem script inline
+  ---
+  duration_ms: 0.6593
+  type: 'test'
+  ...
+# Subtest: a rota: /pedir/e/<token>, token intacto, nada mais e rota
+ok 75 - a rota: /pedir/e/<token>, token intacto, nada mais e rota
+  ---
+  duration_ms: 2.5134
+  type: 'test'
+  ...
+# Subtest: o bundle do portal nao importa React nem o cliente da loja
+ok 76 - o bundle do portal nao importa React nem o cliente da loja
+  ---
+  duration_ms: 6.4871
+  type: 'test'
+  ...
+# Subtest: a linha do cabecalho QUEBRA em vez de espremer o nome ate uma letra
+ok 77 - a linha do cabecalho QUEBRA em vez de espremer o nome ate uma letra
+  ---
+  duration_ms: 1.066
+  type: 'test'
+  ...
+# Subtest: nenhuma regra desta folha parte palavra no meio
+ok 78 - nenhuma regra desta folha parte palavra no meio
+  ---
+  duration_ms: 0.8979
+  type: 'test'
+  ...
+# Subtest: V3-PAY05: o DOM nunca diz 'Já pago' fora do estado PAID do servidor
+ok 79 - V3-PAY05: o DOM nunca diz 'Já pago' fora do estado PAID do servidor
+  ---
+  duration_ms: 46.6934
+  type: 'test'
+  ...
+# Subtest: a porta do servidor 4.2 e lida inteira; campos ausentes (API anterior) viram nulo
+ok 80 - a porta do servidor 4.2 e lida inteira; campos ausentes (API anterior) viram nulo
+  ---
+  duration_ms: 1.3641
+  type: 'test'
+  ...
+# Subtest: V3-PAY08 no portal: dinheiro com nota combinada — o botao diz o que declara e o corpo leva a base e a intencao da chave
+ok 81 - V3-PAY08 no portal: dinheiro com nota combinada — o botao diz o que declara e o corpo leva a base e a intencao da chave
+  ---
+  duration_ms: 304.0798
+  type: 'test'
+  ...
+# Subtest: V3-PAY10: a base mudou entre encostar e soltar — nenhum POST e a tela diz 'O valor mudou — confira'; o gesto seguinte leva a base nova
+ok 82 - V3-PAY10: a base mudou entre encostar e soltar — nenhum POST e a tela diz 'O valor mudou — confira'; o gesto seguinte leva a base nova
+  ---
+  duration_ms: 296.8262
+  type: 'test'
+  ...
+# Subtest: V3-PAY10 (409): a base recusada pelo servidor e definitiva — rascunho mantido e sinalizado, e o gesto seguinte e outra intencao
+ok 83 - V3-PAY10 (409): a base recusada pelo servidor e definitiva — rascunho mantido e sinalizado, e o gesto seguinte e outra intencao
+  ---
+  duration_ms: 313.4589
+  type: 'test'
+  ...
+# Subtest: V3-PAY01 no portal: so as formas aceitas aparecem, cartao oferece so as bandeiras aceitas, e cada escolha reescreve o botao
+ok 84 - V3-PAY01 no portal: so as formas aceitas aparecem, cartao oferece so as bandeiras aceitas, e cada escolha reescreve o botao
+  ---
+  duration_ms: 196.2866
+  type: 'test'
+  ...
+# Subtest: V3-PAY02 no portal: dividir em duas formas — valor, nota, a outra forma, o medidor e as duas partes no corpo
+ok 85 - V3-PAY02 no portal: dividir em duas formas — valor, nota, a outra forma, o medidor e as duas partes no corpo
+  ---
+  duration_ms: 235.7372
+  type: 'test'
+  ...
+# Subtest: V3-PAY04 no portal: nao recebi — motivo, 'Concluir sem receber' em perigo, a dica, e o corpo NOT_RECEIVED
+ok 86 - V3-PAY04 no portal: nao recebi — motivo, 'Concluir sem receber' em perigo, a dica, e o corpo NOT_RECEIVED
+  ---
+  duration_ms: 166.4229
+  type: 'test'
+  ...
+# Subtest: V3-PAY05/D4 no portal: pago e 'Concluir entrega' sem pagamento no corpo; Pix online nao confirmado exige escolha
+ok 87 - V3-PAY05/D4 no portal: pago e 'Concluir entrega' sem pagamento no corpo; Pix online nao confirmado exige escolha
+  ---
+  duration_ms: 257.0965
+  type: 'test'
+  ...
+# Subtest: V3-CMD04/V4: um submit confere codigo e conclui; resultado incerto reconcilia o mesmo envelope sem segunda verificacao
+ok 88 - V3-CMD04/V4: um submit confere codigo e conclui; resultado incerto reconcilia o mesmo envelope sem segunda verificacao
+  ---
+  duration_ms: 244.7908
+  type: 'test'
+  ...
+# Subtest: journey GET encodes the delivery id and never caches bearer-token data
+ok 89 - journey GET encodes the delivery id and never caches bearer-token data
+  ---
+  duration_ms: 59.2337
+  type: 'test'
+  ...
+# Subtest: enabling and revoking tracking send exact consent payloads and distinct idempotency keys
+ok 90 - enabling and revoking tracking send exact consent payloads and distinct idempotency keys
+  ---
+  duration_ms: 4.0775
+  type: 'test'
+  ...
+# Subtest: journey and tracking malformed success bodies become sanitized contract errors
+ok 91 - journey and tracking malformed success bodies become sanitized contract errors
+  ---
+  duration_ms: 3.0804
+  type: 'test'
+  ...
+# Subtest: expired journey access and tracking errors retain courier error semantics
+ok 92 - expired journey access and tracking errors retain courier error semantics
+  ---
+  duration_ms: 2.9502
+  type: 'test'
+  ...
+# Subtest: position passes quality and capture time without extra fields or a per-sample idempotency record
+ok 93 - position passes quality and capture time without extra fields or a per-sample idempotency record
+  ---
+  duration_ms: 1.2732
+  type: 'test'
+  ...
+# Subtest: legacy position and run responses remain valid without tracking metadata
+ok 94 - legacy position and run responses remain valid without tracking metadata
+  ---
+  duration_ms: 3.6215
+  type: 'test'
+  ...
+# Subtest: accepted delivery advances focus to the next stop and then to the return card
+ok 95 - accepted delivery advances focus to the next stop and then to the return card
+  ---
+  duration_ms: 552.23
+  type: 'test'
+  ...
+# Subtest: a payment choice rides on Entreguei, survives a failed tap and is re-sent unchanged on retry
+ok 96 - a payment choice rides on Entreguei, survives a failed tap and is re-sent unchanged on retry
+  ---
+  duration_ms: 311.3845
+  type: 'test'
+  ...
+# Subtest: D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link foi revogado recebe 404 — o rascunho e descartado com mensagem clara e nada e reenviado ao link novo
+ok 97 - D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link foi revogado recebe 404 — o rascunho e descartado com mensagem clara e nada e reenviado ao link novo
+  ---
+  duration_ms: 293.0099
+  type: 'test'
+  ...
+# Subtest: Entreguei without a choice still goes out with no body, names the next stop and moves focus without scrolling to the top
+ok 98 - Entreguei without a choice still goes out with no body, names the next stop and moves focus without scrolling to the top
+  ---
+  duration_ms: 137.6744
+  type: 'test'
+  ...
+# Subtest: cash without a combined note: Entreguei sends CASH with the prefilled total; a garbled note is refused inside the card without a POST
+ok 99 - cash without a combined note: Entreguei sends CASH with the prefilled total; a garbled note is refused inside the card without a POST
+  ---
+  duration_ms: 243.9838
+  type: 'test'
+  ...
+# Subtest: after the last stop the success line points to the return and the return card carries the summary
+ok 100 - after the last stop the success line points to the return and the return card carries the summary
+  ---
+  duration_ms: 108.1934
+  type: 'test'
+  ...
+# Subtest: a failed delivery keeps its controls and does not advance to a new destination
+ok 101 - a failed delivery keeps its controls and does not advance to a new destination
+  ---
+  duration_ms: 101.3868
+  type: 'test'
+  ...
+# Subtest: opening a trip and going back preserves active tab, arrival guide and original focus
+ok 102 - opening a trip and going back preserves active tab, arrival guide and original focus
+  ---
+  duration_ms: 67.6785
+  type: 'test'
+  ...
+# Subtest: trip close reveals its trigger after an in-flight delivery becomes reported
+ok 103 - trip close reveals its trigger after an in-flight delivery becomes reported
+  ---
+  duration_ms: 123.4423
+  type: 'test'
+  ...
+# Subtest: trip close restores history tab and selected period
+ok 104 - trip close restores history tab and selected period
+  ---
+  duration_ms: 93.3719
+  type: 'test'
+  ...
+# Subtest: a late trip response cannot reopen a closed view
+ok 105 - a late trip response cannot reopen a closed view
+  ---
+  duration_ms: 48.4052
+  type: 'test'
+  ...
+# Subtest: GPS recording starts only after the server accepts the consent
+ok 106 - GPS recording starts only after the server accepts the consent
+  ---
+  duration_ms: 80.3113
+  type: 'test'
+  ...
+# Subtest: failed opt-in never grants tracking or starts local GPS
+ok 107 - failed opt-in never grants tracking or starts local GPS
+  ---
+  duration_ms: 50.3545
+  type: 'test'
+  ...
+# Subtest: opt-out stops GPS immediately and stays off after a failed server request or refresh
+ok 108 - opt-out stops GPS immediately and stays off after a failed server request or refresh
+  ---
+  duration_ms: 63.7922
+  type: 'test'
+  ...
+# Subtest: a run GET started before revocation cannot restore stale server consent
+ok 109 - a run GET started before revocation cannot restore stale server consent
+  ---
+  duration_ms: 49.5422
+  type: 'test'
+  ...
+# Subtest: switching local GPS off while opt-in is pending wins over its late success
+ok 110 - switching local GPS off while opt-in is pending wins over its late success
+  ---
+  duration_ms: 75.2451
+  type: 'test'
+  ...
+# Subtest: selected route source and return leg survive polling and fresh journey data
+ok 111 - selected route source and return leg survive polling and fresh journey data
+  ---
+  duration_ms: 59.0797
+  type: 'test'
+  ...
+# Subtest: a missing planned leg cannot appear as a complete round-trip distance
+ok 112 - a missing planned leg cannot appear as a complete round-trip distance
+  ---
+  duration_ms: 114.4828
+  type: 'test'
+  ...
+# Subtest: complete planned legs add up and a zero-distance leg remains known
+ok 113 - complete planned legs add up and a zero-distance leg remains known
+  ---
+  duration_ms: 84.1594
+  type: 'test'
+  ...
+# Subtest: GPS sample and interruption counts use singular and plural correctly
+ok 114 - GPS sample and interruption counts use singular and plural correctly
+  ---
+  duration_ms: 59.5311
+  type: 'test'
+  ...
+# Subtest: journey fetch failure keeps the route available and supports retry
+ok 115 - journey fetch failure keeps the route available and supports retry
+  ---
+  duration_ms: 45.0172
+  type: 'test'
+  ...
+# Subtest: image loading failure leaves trip details usable and hides the broken image
+ok 116 - image loading failure leaves trip details usable and hides the broken image
+  ---
+  duration_ms: 63.1816
+  type: 'test'
+  ...
+# Subtest: external navigation is allowlisted and does not expose the private portal referrer
+ok 117 - external navigation is allowlisted and does not expose the private portal referrer
+  ---
+  duration_ms: 35.1604
+  type: 'test'
+  ...
+# Subtest: hostile journey names render as text, with no extra elements or event handlers
+ok 118 - hostile journey names render as text, with no extra elements or event handlers
+  ---
+  duration_ms: 33.851
+  type: 'test'
+  ...
+# Subtest: V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada
+ok 119 - V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada
+  ---
+  duration_ms: 88.1015
+  type: 'test'
+  ...
+# Subtest: V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio
+ok 120 - V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio
+  ---
+  duration_ms: 110.1448
+  type: 'test'
+  ...
+# Subtest: V3-SYN04: pedidos de leitura com outra em voo viram exatamente UMA releitura
+ok 121 - V3-SYN04: pedidos de leitura com outra em voo viram exatamente UMA releitura
+  ---
+  duration_ms: 79.8743
+  type: 'test'
+  ...
+# Subtest: V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA chamada cada
+ok 122 - V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA chamada cada
+  ---
+  duration_ms: 269.1434
+  type: 'test'
+  ...
+# Subtest: V3-SYN08: a leitura e o comando que estavam em voo quando o link morreu nao reaparecem
+ok 123 - V3-SYN08: a leitura e o comando que estavam em voo quando o link morreu nao reaparecem
+  ---
+  duration_ms: 128.007
+  type: 'test'
+  ...
+# Subtest: V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, os digitos e o cursor — e a mudanca aparece
+ok 124 - V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, os digitos e o cursor — e a mudanca aparece
+  ---
+  duration_ms: 82.3601
+  type: 'test'
+  ...
+# Subtest: V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada
+ok 125 - V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada
+  ---
+  duration_ms: 54.74
+  type: 'test'
+  ...
+# Subtest: V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o botao de outra parada sob o dedo
+ok 126 - V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o botao de outra parada sob o dedo
+  ---
+  duration_ms: 59.4291
+  type: 'test'
+  ...
+# Subtest: V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perder o campo, e a liberacao da loja aparece
+ok 127 - V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perder o campo, e a liberacao da loja aparece
+  ---
+  duration_ms: 72.876
+  type: 'test'
+  ...
+# Subtest: V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao', e o Conferir envio leva a MESMA chave e o MESMO corpo e confirma
+ok 128 - V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao', e o Conferir envio leva a MESMA chave e o MESMO corpo e confirma
+  ---
+  duration_ms: 107.9614
+  type: 'test'
+  ...
+# Subtest: V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a mesma chave e o mesmo corpo — e nenhum toque cria outra por cima
+ok 129 - V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a mesma chave e o mesmo corpo — e nenhum toque cria outra por cima
+  ---
+  duration_ms: 207.8292
+  type: 'test'
+  ...
+# Subtest: V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa sem gastar tentativa; um gesto novo e outra chave
+ok 130 - V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa sem gastar tentativa; um gesto novo e outra chave
+  ---
+  duration_ms: 189.6186
+  type: 'test'
+  ...
+# Subtest: V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada — so o gesto explicito
+ok 131 - V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada — so o gesto explicito
+  ---
+  duration_ms: 118.7099
+  type: 'test'
+  ...
+# Subtest: conferencia por observacao: a leitura da volta ao foco ja mostra o Entreguei na mesma tentativa — confirmado sem reenviar, anunciado uma vez
+ok 132 - conferencia por observacao: a leitura da volta ao foco ja mostra o Entreguei na mesma tentativa — confirmado sem reenviar, anunciado uma vez
+  ---
+  duration_ms: 118.2838
+  type: 'test'
+  ...
+# Subtest: conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a tela diz por que, e o toque novo e da tentativa nova
+ok 133 - conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a tela diz por que, e o toque novo e da tentativa nova
+  ---
+  duration_ms: 302.5305
+  type: 'test'
+  ...
+# Subtest: conferencia com o kernel ainda segurando o envio: 1, 2, 4 e 8 s entre cinco envios, 'Conferindo…' no meio, e volta a incerto
+ok 134 - conferencia com o kernel ainda segurando o envio: 1, 2, 4 e 8 s entre cinco envios, 'Conferindo…' no meio, e volta a incerto
+  ---
+  duration_ms: 112.4552
+  type: 'test'
+  ...
+# Subtest: V3-SYN04: a mudanca entre a leitura e a escuta volta pelo cursor — o canal pergunta com a revisao da tela e a tela le a nova
+ok 135 - V3-SYN04: a mudanca entre a leitura e a escuta volta pelo cursor — o canal pergunta com a revisao da tela e a tela le a nova
+  ---
+  duration_ms: 92.3603
+  type: 'test'
+  ...
+# Subtest: V3-SYN07: 404 do canal — a pagina vira Vencido, a rota some, e nenhuma chamada sai depois
+ok 136 - V3-SYN07: 404 do canal — a pagina vira Vencido, a rota some, e nenhuma chamada sai depois
+  ---
+  duration_ms: 62.9801
+  type: 'test'
+  ...
+# Subtest: V3-SYN08: depois do Vencido, a leitura que o canal acordou chega atrasada e nada dela reaparece
+ok 137 - V3-SYN08: depois do Vencido, a leitura que o canal acordou chega atrasada e nada dela reaparece
+  ---
+  duration_ms: 128.3013
+  type: 'test'
+  ...
+# Subtest: V3-SYN12: volta do Maps/Waze e bfcache repetidos — exatamente UM long-poll em voo; pagehide aborta e para os relogios
+ok 138 - V3-SYN12: volta do Maps/Waze e bfcache repetidos — exatamente UM long-poll em voo; pagehide aborta e para os relogios
+  ---
+  duration_ms: 91.6596
+  type: 'test'
+  ...
+# Subtest: canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atualizado há N min', e de volta 'Conectado'
+ok 139 - canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atualizado há N min', e de volta 'Conectado'
+  ---
+  duration_ms: 183.2432
+  type: 'test'
+  ...
+# Subtest: aba escondida pausa o canal: o pedido segurado e abortado, nada sai escondido, e a volta rele e religa
+ok 140 - aba escondida pausa o canal: o pedido segurado e abortado, nada sai escondido, e a volta rele e religa
+  ---
+  duration_ms: 67.9484
+  type: 'test'
+  ...
+# Subtest: API sem canal (sem sync.channel): o canal nunca liga, e a recarga de 60 s continua
+ok 141 - API sem canal (sem sync.channel): o canal nunca liga, e a recarga de 60 s continua
+  ---
+  duration_ms: 39.9401
+  type: 'test'
+  ...
+# Subtest: um aviso do canal rele a vista E confere o comando incerto — com a mesma chave, sem gesto novo
+ok 142 - um aviso do canal rele a vista E confere o comando incerto — com a mesma chave, sem gesto novo
+  ---
+  duration_ms: 103.1627
+  type: 'test'
+  ...
+# Subtest: 5.7: a revisao nova manda o recebido sozinho e e anunciada; carimbada, nada se repete
+ok 143 - 5.7: a revisao nova manda o recebido sozinho e e anunciada; carimbada, nada se repete
+  ---
+  duration_ms: 62.7646
+  type: 'test'
+  ...
+# Subtest: 5.7: o recebido que falhou sai de novo na proxima leitura, com a MESMA revisao
+ok 144 - 5.7: o recebido que falhou sai de novo na proxima leitura, com a MESMA revisao
+  ---
+  duration_ms: 47.3092
+  type: 'test'
+  ...
+# Subtest: 5.7: Entendi manda a ciencia da revisao e rele; o botao sai com a resposta do servidor
+ok 145 - 5.7: Entendi manda a ciencia da revisao e rele; o botao sai com a resposta do servidor
+  ---
+  duration_ms: 46.8123
+  type: 'test'
+  ...
+# Subtest: 5.7: Entendi que falhou rele assim mesmo e o botao continua
+ok 146 - 5.7: Entendi que falhou rele assim mesmo e o botao continua
+  ---
+  duration_ms: 30.8372
+  type: 'test'
+  ...
+# Subtest: uses the official Static Images endpoint, public token, attribution and origin/destination pins
+ok 147 - uses the official Static Images endpoint, public token, attribution and origin/destination pins
+  ---
+  duration_ms: 14.7741
+  type: 'test'
+  ...
+# Subtest: encodes longitude/latitude DTO tuples as the documented precision-5 polyline
+ok 148 - encodes longitude/latitude DTO tuples as the documented precision-5 polyline
+  ---
+  duration_ms: 0.724
+  type: 'test'
+  ...
+# Subtest: the selected leg and source are independent, without invented return geometry
+ok 149 - the selected leg and source are independent, without invented return geometry
+  ---
+  duration_ms: 0.6327
+  type: 'test'
+  ...
+# Subtest: GPS gaps remain separate paths in every leg and do not connect across return
+ok 150 - GPS gaps remain separate paths in every leg and do not connect across return
+  ---
+  duration_ms: 0.4655
+  type: 'test'
+  ...
+# Subtest: invalid coordinates break a segment rather than connecting its neighbors
+ok 151 - invalid coordinates break a segment rather than connecting its neighbors
+  ---
+  duration_ms: 1.1813
+  type: 'test'
+  ...
+# Subtest: one GPS fix is a marker, not a fabricated route
+ok 152 - one GPS fix is a marker, not a fabricated route
+  ---
+  duration_ms: 0.3723
+  type: 'test'
+  ...
+# Subtest: absent, secret, temporary, malformed and excessive tokens never leave the browser
+ok 153 - absent, secret, temporary, malformed and excessive tokens never leave the browser
+  ---
+  duration_ms: 0.391
+  type: 'test'
+  ...
+# Subtest: empty observed evidence does not fall back to planned geometry or endpoint pins
+ok 154 - empty observed evidence does not fall back to planned geometry or endpoint pins
+  ---
+  duration_ms: 1.9102
+  type: 'test'
+  ...
+# Subtest: bounds long images by sampling each leg while preserving endpoints and original metrics
+ok 155 - bounds long images by sampling each leg while preserving endpoints and original metrics
+  ---
+  duration_ms: 15.3806
+  type: 'test'
+  ...
+# Subtest: an irreducibly long request fails instead of dropping gaps or sending an invalid URL
+ok 156 - an irreducibly long request fails instead of dropping gaps or sending an invalid URL
+  ---
+  duration_ms: 2.4436
+  type: 'test'
+  ...
+# Subtest: unbounded input is rejected without connecting or mutating it
+ok 157 - unbounded input is rejected without connecting or mutating it
+  ---
+  duration_ms: 4.3865
+  type: 'test'
+  ...
+# Subtest: only coordinates and the explicitly supplied public token enter the URL
+ok 158 - only coordinates and the explicitly supplied public token enter the URL
+  ---
+  duration_ms: 1.6683
+  type: 'test'
+  ...
+# (node:48392) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/services/api/src/delivery/courier-journey.ts is not specified and it doesn't parse as CommonJS.
+# Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+# To eliminate this warning, add "type": "module" to C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\services\\api\\package.json.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: frontend tracking consent and retention accept the backend contract
+ok 159 - frontend tracking consent and retention accept the backend contract
+  ---
+  duration_ms: 3.1216
+  type: 'test'
+  ...
+# Subtest: tracking rejects malformed flags, consent and nonfinite retention
+ok 160 - tracking rejects malformed flags, consent and nonfinite retention
+  ---
+  duration_ms: 0.9605
+  type: 'test'
+  ...
+# Subtest: planned outbound and return geometry remain separate and retain lng/lat order
+ok 161 - planned outbound and return geometry remain separate and retain lng/lat order
+  ---
+  duration_ms: 1.6032
+  type: 'test'
+  ...
+# Subtest: no GPS or planned route is represented by nulls and empty paths, not invented distance
+ok 162 - no GPS or planned route is represented by nulls and empty paths, not invented distance
+  ---
+  duration_ms: 0.3339
+  type: 'test'
+  ...
+# Subtest: backend observed gaps survive parsing without being joined to fictitious movement
+ok 163 - backend observed gaps survive parsing without being joined to fictitious movement
+  ---
+  duration_ms: 1.0019
+  type: 'test'
+  ...
+# Subtest: observed distance never authorizes pay or claims complete coverage
+ok 164 - observed distance never authorizes pay or claims complete coverage
+  ---
+  duration_ms: 0.5215
+  type: 'test'
+  ...
+# Subtest: coordinates and each nested path reject nonfinite or impossible points
+ok 165 - coordinates and each nested path reject nonfinite or impossible points
+  ---
+  duration_ms: 2.4344
+  type: 'test'
+  ...
+# Subtest: oversized planned geometry or fragmented GPS cannot overwhelm the map renderer
+ok 166 - oversized planned geometry or fragmented GPS cannot overwhelm the map renderer
+  ---
+  duration_ms: 1.8133
+  type: 'test'
+  ...
+# Subtest: negative or nonfinite distances are rejected in planned and observed data
+ok 167 - negative or nonfinite distances are rejected in planned and observed data
+  ---
+  duration_ms: 1.2493
+  type: 'test'
+  ...
+# Subtest: a parada ativa e a PRIMEIRA aberta; relatada colapsa; a seguinte e proxima
+ok 168 - a parada ativa e a PRIMEIRA aberta; relatada colapsa; a seguinte e proxima
+  ---
+  duration_ms: 3.8509
+  type: 'test'
+  ...
+# Subtest: com arrivedAt a ativa vira 'na porta' e continua sendo a unica com acao
+ok 169 - com arrivedAt a ativa vira 'na porta' e continua sendo a unica com acao
+  ---
+  duration_ms: 0.4466
+  type: 'test'
+  ...
+# Subtest: status desconhecido (cancelada) fica encerrada, sem virar ativa
+ok 170 - status desconhecido (cancelada) fica encerrada, sem virar ativa
+  ---
+  duration_ms: 0.3097
+  type: 'test'
+  ...
+# Subtest: DELIVERED confirmado pelo restaurante tambem e relatada (colapsa)
+ok 171 - DELIVERED confirmado pelo restaurante tambem e relatada (colapsa)
+  ---
+  duration_ms: 0.2919
+  type: 'test'
+  ...
+# Subtest: o pill do cabecalho: em rota conta a rota inteira, inclusive a relatada
+ok 172 - o pill do cabecalho: em rota conta a rota inteira, inclusive a relatada
+  ---
+  duration_ms: 0.6322
+  type: 'test'
+  ...
+# Subtest: o pill se mexe a CADA relato: e o elemento mais legivel da tela
+ok 173 - o pill se mexe a CADA relato: e o elemento mais legivel da tela
+  ---
+  duration_ms: 0.3782
+  type: 'test'
+  ...
+# Subtest: retorno relatado aguarda a loja sem indicar rota ativa ou atraso do motoboy
+ok 174 - retorno relatado aguarda a loja sem indicar rota ativa ou atraso do motoboy
+  ---
+  duration_ms: 0.4514
+  type: 'test'
+  ...
+# Subtest: o pill: voltando quando pode voltar, atrasado antes do relato, na loja e verde
+ok 175 - o pill: voltando quando pode voltar, atrasado antes do relato, na loja e verde
+  ---
+  duration_ms: 1.8397
+  type: 'test'
+  ...
+# Subtest: 'Passou N min' conta a partir de serverNow + tempo decorrido, nunca do relogio do celular
+ok 176 - 'Passou N min' conta a partir de serverNow + tempo decorrido, nunca do relogio do celular
+  ---
+  duration_ms: 0.9793
+  type: 'test'
+  ...
+# Subtest: sem returnLate do servidor nao ha atraso, mesmo que a hora ja tenha passado
+ok 177 - sem returnLate do servidor nao ha atraso, mesmo que a hora ja tenha passado
+  ---
+  duration_ms: 0.7768
+  type: 'test'
+  ...
+# Subtest: a legenda da volta e a distancia entre o ultimo relato e a hora prevista
+ok 178 - a legenda da volta e a distancia entre o ultimo relato e a hora prevista
+  ---
+  duration_ms: 0.6696
+  type: 'test'
+  ...
+# Subtest: formatacao pt-BR: hora no fuso do aparelho, km com virgula, reais
+ok 179 - formatacao pt-BR: hora no fuso do aparelho, km com virgula, reais
+  ---
+  duration_ms: 38.8116
+  type: 'test'
+  ...
+# Subtest: o historico e recortado por periodo a partir do relogio do servidor
+ok 180 - o historico e recortado por periodo a partir do relogio do servidor
+  ---
+  duration_ms: 4.1934
+  type: 'test'
+  ...
+# Subtest: Hoje conta pela BAIXA: a entrega que atravessa a meia-noite fica no dia em que foi entregue
+ok 181 - Hoje conta pela BAIXA: a entrega que atravessa a meia-noite fica no dia em que foi entregue
+  ---
+  duration_ms: 1.0798
+  type: 'test'
+  ...
+# Subtest: o fuso da FILIAL manda quando a view o traz; sem ele, o do aparelho
+ok 182 - o fuso da FILIAL manda quando a view o traz; sem ele, o do aparelho
+  ---
+  duration_ms: 2.258
+  type: 'test'
+  ...
+# Subtest: a lista de Hoje segue o fuso da filial, nao o do aparelho
+ok 183 - a lista de Hoje segue o fuso da filial, nao o do aparelho
+  ---
+  duration_ms: 1.9556
+  type: 'test'
+  ...
+# Subtest: o dia da entrega: 'hoje' ou dia da semana com numero
+ok 184 - o dia da entrega: 'hoje' ou dia da semana com numero
+  ---
+  duration_ms: 1.5236
+  type: 'test'
+  ...
+# Subtest: a janela do periodo em palavras
+ok 185 - a janela do periodo em palavras
+  ---
+  duration_ms: 1.4041
+  type: 'test'
+  ...
+# Subtest: a linha de pagamento segue a decisao do dono, caso a caso
+ok 186 - a linha de pagamento segue a decisao do dono, caso a caso
+  ---
+  duration_ms: 1.9295
+  type: 'test'
+  ...
+# Subtest: os metodos do enum do portal chegam em portugues, nao em ingles cru
+ok 187 - os metodos do enum do portal chegam em portugues, nao em ingles cru
+  ---
+  duration_ms: 1.1066
+  type: 'test'
+  ...
+# Subtest: declarationPlan: cartao oferece Credito/Debito; UNKNOWN as cinco; dinheiro sem nota so a nota
+ok 188 - declarationPlan: cartao oferece Credito/Debito; UNKNOWN as cinco; dinheiro sem nota so a nota
+  ---
+  duration_ms: 0.5955
+  type: 'test'
+  ...
+# Subtest: parseTendered: reais como ele digita viram centavos — e o que a tela nao entende e recusado
+ok 189 - parseTendered: reais como ele digita viram centavos — e o que a tela nao entende e recusado
+  ---
+  duration_ms: 1.0365
+  type: 'test'
+  ...
+# Subtest: declarationRequest: o corpo do Entreguei — e nunca um bloqueio por falta de resposta
+ok 190 - declarationRequest: o corpo do Entreguei — e nunca um bloqueio por falta de resposta
+  ---
+  duration_ms: 0.6518
+  type: 'test'
+  ...
+# Subtest: nextOpenStop e returnSummary: a proxima parada e as contagens da volta
+ok 191 - nextOpenStop e returnSummary: a proxima parada e as contagens da volta
+  ---
+  duration_ms: 0.5612
+  type: 'test'
+  ...
+# Subtest: tel: a partir do telefone como o servidor o manda
+ok 192 - tel: a partir do telefone como o servidor o manda
+  ---
+  duration_ms: 0.3476
+  type: 'test'
+  ...
+# Subtest: nada calculado: o heroi vira FRASE — nenhuma moeda, e a legenda conta as que esperam
+ok 193 - nada calculado: o heroi vira FRASE — nenhuma moeda, e a legenda conta as que esperam
+  ---
+  duration_ms: 0.6511
+  type: 'test'
+  ...
+# Subtest: parcial: o valor sai, mas o kicker diz 'ate agora' e a legenda diz quantas faltam
+ok 194 - parcial: o valor sai, mas o kicker diz 'ate agora' e a legenda diz quantas faltam
+  ---
+  duration_ms: 0.59
+  type: 'test'
+  ...
+# Subtest: completo: o total do periodo sai inteiro; zero entrega vale zero de verdade
+ok 195 - completo: o total do periodo sai inteiro; zero entrega vale zero de verdade
+  ---
+  duration_ms: 16.723
+  type: 'test'
+  ...
+# Subtest: coordinates take priority over address and start motorcycle navigation
+ok 196 - coordinates take priority over address and start motorcycle navigation
+  ---
+  duration_ms: 2.8666
+  type: 'test'
+  ...
+# Subtest: zero and coordinate limits are valid destinations
+ok 197 - zero and coordinate limits are valid destinations
+  ---
+  duration_ms: 1.0603
+  type: 'test'
+  ...
+# Subtest: Unicode address works in both navigators without partial coordinates
+ok 198 - Unicode address works in both navigators without partial coordinates
+  ---
+  duration_ms: 0.5331
+  type: 'test'
+  ...
+# Subtest: nonfinite, out-of-range and partial coordinates fall back to address
+ok 199 - nonfinite, out-of-range and partial coordinates fall back to address
+  ---
+  duration_ms: 1.3886
+  type: 'test'
+  ...
+# Subtest: missing or blank destination does not offer a misleading navigation link
+ok 200 - missing or blank destination does not offer a misleading navigation link
+  ---
+  duration_ms: 0.306
+  type: 'test'
+  ...
+# Subtest: untrusted address cannot inject parameters, URL hosts or markup
+ok 201 - untrusted address cannot inject parameters, URL hosts or markup
+  ---
+  duration_ms: 1.7601
+  type: 'test'
+  ...
+# Subtest: only destination fields are read, without copying a portal credential
+ok 202 - only destination fields are read, without copying a portal credential
+  ---
+  duration_ms: 0.8255
+  type: 'test'
+  ...
+# Subtest: V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhamento fica NO CARTAO, de 'Enviado' a 'Em analise', a cada leitura
+ok 203 - V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhamento fica NO CARTAO, de 'Enviado' a 'Em analise', a cada leitura
+  ---
+  duration_ms: 548.2165
+  type: 'test'
+  ...
+# Subtest: V3-INC01 no portal: 'Tive um problema na corrida' manda COURIER_UNABLE pela rota da corrida, com a chave de nivel corrida
+ok 204 - V3-INC01 no portal: 'Tive um problema na corrida' manda COURIER_UNABLE pela rota da corrida, com a chave de nivel corrida
+  ---
+  duration_ms: 244.8783
+  type: 'test'
+  ...
+# Subtest: V3-INC05 no portal: relato sem resposta fica incerto no cartao, com o painel travado no que foi enviado; 'Conferir envio' reenvia a MESMA chave e o MESMO corpo
+ok 205 - V3-INC05 no portal: relato sem resposta fica incerto no cartao, com o painel travado no que foi enviado; 'Conferir envio' reenvia a MESMA chave e o MESMO corpo
+  ---
+  duration_ms: 299.1217
+  type: 'test'
+  ...
+# Subtest: V3-INC05 no portal: a leitura que ja mostra a intencao confirma o relato incerto sem reenviar nada
+ok 206 - V3-INC05 no portal: a leitura que ja mostra a intencao confirma o relato incerto sem reenviar nada
+  ---
+  duration_ms: 241.3751
+  type: 'test'
+  ...
+# Subtest: V3-INC04 no portal: a instrucao da loja aparece no cartao com 'Entendi'; o ack leva a intencao e o numero da instrucao; depois diz a hora da confirmacao
+ok 207 - V3-INC04 no portal: a instrucao da loja aparece no cartao com 'Entendi'; o ack leva a intencao e o numero da instrucao; depois diz a hora da confirmacao
+  ---
+  duration_ms: 117.7869
+  type: 'test'
+  ...
+# Subtest: V3-INC04 / V3-UX06: a instrucao que chega enquanto ele digita a observacao nao tira o foco, o texto nem o cursor
+ok 208 - V3-INC04 / V3-UX06: a instrucao que chega enquanto ele digita a observacao nao tira o foco, o texto nem o cursor
+  ---
+  duration_ms: 134.99
+  type: 'test'
+  ...
+# Subtest: V3-INC03 no portal: a parada cuja volta a loja autorizou vira 'Voltar com a mercadoria' — nao e a ativa — e o cartao da volta lista a mercadoria
+ok 209 - V3-INC03 no portal: a parada cuja volta a loja autorizou vira 'Voltar com a mercadoria' — nao e a ativa — e o cartao da volta lista a mercadoria
+  ---
+  duration_ms: 3.1817
+  type: 'test'
+  ...
+# Subtest: V3-INC07 / V3-FIN05 no portal: recolhido com acerto pendente — o bloco lista o que a conta ainda deve, sem dizer 'encerrada' nem 'pago'
+ok 210 - V3-INC07 / V3-FIN05 no portal: recolhido com acerto pendente — o bloco lista o que a conta ainda deve, sem dizer 'encerrada' nem 'pago'
+  ---
+  duration_ms: 0.9879
+  type: 'test'
+  ...
+# Subtest: sem a capacidade `incidents` (API anterior ao 4.5) o painel nao aparece e nada muda no cartao
+ok 211 - sem a capacidade `incidents` (API anterior ao 4.5) o painel nao aparece e nada muda no cartao
+  ---
+  duration_ms: 2.5143
+  type: 'test'
+  ...
+# Subtest: correcao da declaracao (D2): a parada relatada diz o que foi informado, e 'Corrigir pagamento' manda o envelope v2 com a revisao na base
+ok 212 - correcao da declaracao (D2): a parada relatada diz o que foi informado, e 'Corrigir pagamento' manda o envelope v2 com a revisao na base
+  ---
+  duration_ms: 156.1365
+  type: 'test'
+  ...
+# Subtest: correcao da declaracao: a base recusada (409) diz 'O valor mudou — confira' no cartao; sem `correctable` nao ha correcao
+ok 213 - correcao da declaracao: a base recusada (409) diz 'O valor mudou — confira' no cartao; sem `correctable` nao ha correcao
+  ---
+  duration_ms: 130.3498
+  type: 'test'
+  ...
+# Subtest: correcao da declaracao: depois do 'Concluir', a correcao comeca do zero — a escolha feita para concluir nao vira a correcao
+ok 214 - correcao da declaracao: depois do 'Concluir', a correcao comeca do zero — a escolha feita para concluir nao vira a correcao
+  ---
+  duration_ms: 155.8932
+  type: 'test'
+  ...
+# Subtest: V3-UX08: a entrega relatada nao pede confirmacao do restaurante; a volta diz 'retorno informado' e 'aguardando recolhimento'
+ok 215 - V3-UX08: a entrega relatada nao pede confirmacao do restaurante; a volta diz 'retorno informado' e 'aguardando recolhimento'
+  ---
+  duration_ms: 3.2412
+  type: 'test'
+  ...
+# Subtest: occurrence textarea keeps identity, caret and draft while focused, then adopts canonical clear
+ok 216 - occurrence textarea keeps identity, caret and draft while focused, then adopts canonical clear
+  ---
+  duration_ms: 122.7133
+  type: 'test'
+  ...
+# Subtest: consent checkbox follows canonical state even after its live property was changed
+ok 217 - consent checkbox follows canonical state even after its live property was changed
+  ---
+  duration_ms: 16.4065
+  type: 'test'
+  ...
+# Subtest: payment select preserves a focused choice and updates dirty live selection after blur
+ok 218 - payment select preserves a focused choice and updates dirty live selection after blur
+  ---
+  duration_ms: 19.942
+  type: 'test'
+  ...
+# Subtest: a removed selected option cannot survive a new authorized set
+ok 219 - a removed selected option cannot survive a new authorized set
+  ---
+  duration_ms: 12.5247
+  type: 'test'
+  ...
+# Subtest: GPS forwards observed accuracy and capture timestamp without inventing them
+ok 220 - GPS forwards observed accuracy and capture timestamp without inventing them
+  ---
+  duration_ms: 32.3294
+  type: 'test'
+  ...
+# Subtest: nonfinite GPS metadata is omitted while ordinary position sharing continues
+ok 221 - nonfinite GPS metadata is omitted while ordinary position sharing continues
+  ---
+  duration_ms: 6.6319
+  type: 'test'
+  ...
+# Subtest: finite timestamps outside JavaScript date range cannot crash or stall GPS collection
+ok 222 - finite timestamps outside JavaScript date range cannot crash or stall GPS collection
+  ---
+  duration_ms: 1.5978
+  type: 'test'
+  ...
+# Subtest: precise GPS is requested only when the current tracking choice needs it
+ok 223 - precise GPS is requested only when the current tracking choice needs it
+  ---
+  duration_ms: 1.1904
+  type: 'test'
+  ...
+# Subtest: a GPS fix arriving after stop and restart cannot cross into renewed consent
+ok 224 - a GPS fix arriving after stop and restart cannot cross into renewed consent
+  ---
+  duration_ms: 47.9075
+  type: 'test'
+  ...
+# Subtest: a permission error from the old generation cannot turn off the restarted session
+ok 225 - a permission error from the old generation cannot turn off the restarted session
+  ---
+  duration_ms: 2.0217
+  type: 'test'
+  ...
+# Subtest: a successful old HTTP response cannot label the restarted session as sending GPS
+ok 226 - a successful old HTTP response cannot label the restarted session as sending GPS
+  ---
+  duration_ms: 1.7497
+  type: 'test'
+  ...
+# Subtest: an old HTTP rejection cannot replace the restarted session status
+ok 227 - an old HTTP rejection cannot replace the restarted session status
+  ---
+  duration_ms: 1.3933
+  type: 'test'
+  ...
+# Subtest: sem start() nada acontece: nenhuma pergunta ao GPS, nenhum envio
+ok 228 - sem start() nada acontece: nenhuma pergunta ao GPS, nenhum envio
+  ---
+  duration_ms: 10.1839
+  type: 'test'
+  ...
+# Subtest: start() envia a primeira posicao ja e agenda as seguintes a cada 30 s
+ok 229 - start() envia a primeira posicao ja e agenda as seguintes a cada 30 s
+  ---
+  duration_ms: 13.7367
+  type: 'test'
+  ...
+# Subtest: stop() cancela o ritmo, avisa 'off' e descarta uma leitura que chegue depois
+ok 230 - stop() cancela o ritmo, avisa 'off' e descarta uma leitura que chegue depois
+  ---
+  duration_ms: 1.4075
+  type: 'test'
+  ...
+# Subtest: start() duas vezes nao dobra o ritmo
+ok 231 - start() duas vezes nao dobra o ritmo
+  ---
+  duration_ms: 0.424
+  type: 'test'
+  ...
+# Subtest: permissao negada para tudo e diz por que
+ok 232 - permissao negada para tudo e diz por que
+  ---
+  duration_ms: 1.5298
+  type: 'test'
+  ...
+# Subtest: sem geolocalizacao no navegador: 'unsupported', sem agendar nada
+ok 233 - sem geolocalizacao no navegador: 'unsupported', sem agendar nada
+  ---
+  duration_ms: 1.0596
+  type: 'test'
+  ...
+# Subtest: posicao descartada pelo servidor nao vira 'enviada' nem alarme — o ritmo segue
+ok 234 - posicao descartada pelo servidor nao vira 'enviada' nem alarme — o ritmo segue
+  ---
+  duration_ms: 3.9491
+  type: 'test'
+  ...
+# Subtest: envio que falha vira 'failed' e o ritmo continua para a proxima tentativa
+ok 235 - envio que falha vira 'failed' e o ritmo continua para a proxima tentativa
+  ---
+  duration_ms: 1.5317
+  type: 'test'
+  ...
+# Subtest: uma leitura de GPS em voo nao deixa a batida seguinte perguntar de novo
+ok 236 - uma leitura de GPS em voo nao deixa a batida seguinte perguntar de novo
+  ---
+  duration_ms: 2.4257
+  type: 'test'
+  ...
+# Subtest: o aparelho que responde com erro solta o guarda: a batida seguinte tenta de novo
+ok 237 - o aparelho que responde com erro solta o guarda: a batida seguinte tenta de novo
+  ---
+  duration_ms: 1.1897
+  type: 'test'
+  ...
+# Subtest: um envio em voo nao deixa o seguinte sair por cima
+ok 238 - um envio em voo nao deixa o seguinte sair por cima
+  ---
+  duration_ms: 4.5906
+  type: 'test'
+  ...
+# Subtest: V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, vendas, fundo e os eletronicos por parada
+ok 239 - V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, vendas, fundo e os eletronicos por parada
+  ---
+  duration_ms: 317.6914
+  type: 'test'
+  ...
+# Subtest: V3-FIN06: esperado nulo (parada sem forma) vira frase, nunca numero
+ok 240 - V3-FIN06: esperado nulo (parada sem forma) vira frase, nunca numero
+  ---
+  duration_ms: 116.3737
+  type: 'test'
+  ...
+# Subtest: V3-FIN05 / FIN06: recolhida com acerto pendente — o contado e a diferenca da LOJA, e nunca 'encerrada' nem 'pago'
+ok 241 - V3-FIN05 / FIN06: recolhida com acerto pendente — o contado e a diferenca da LOJA, e nunca 'encerrada' nem 'pago'
+  ---
+  duration_ms: 43.3241
+  type: 'test'
+  ...
+# Subtest: o recibo que nao vem (404, rede) diz que o resumo esta indisponivel — e o portal NAO vira 'link vencido'
+ok 242 - o recibo que nao vem (404, rede) diz que o resumo esta indisponivel — e o portal NAO vira 'link vencido'
+  ---
+  duration_ms: 145.3721
+  type: 'test'
+  ...
+# Subtest: o recibo e relido quando a revisao da vista muda — e so entao; na rua (sem volta) nao e lido
+ok 243 - o recibo e relido quando a revisao da vista muda — e so entao; na rua (sem volta) nao e lido
+  ---
+  duration_ms: 204.7338
+  type: 'test'
+  ...
+# Subtest: V3-FIN06 / FIN07: 'Suas corridas' so carrega sob demanda, pagina pelo cursor, e o detalhe separa o dinheiro da loja do ganho dele
+ok 244 - V3-FIN06 / FIN07: 'Suas corridas' so carrega sob demanda, pagina pelo cursor, e o detalhe separa o dinheiro da loja do ganho dele
+  ---
+  duration_ms: 247.3211
+  type: 'test'
+  ...
+# Subtest: V3-FIN07: ganho sem valor ou em parte nunca vira numero cheio, e nunca 'pago'
+ok 245 - V3-FIN07: ganho sem valor ou em parte nunca vira numero cheio, e nunca 'pago'
+  ---
+  duration_ms: 148.5521
+  type: 'test'
+  ...
+# Subtest: V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estimado', a legenda conta as estimadas, e nada de 'entra quando o restaurante confirmar' nem 'pago'
+ok 246 - V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estimado', a legenda conta as estimadas, e nada de 'entra quando o restaurante confirmar' nem 'pago'
+  ---
+  duration_ms: 3.7094
+  type: 'test'
+  ...
+# Subtest: nenhuma calculadora paralela: o portal nao faz conta com os numeros da custodia
+ok 247 - nenhuma calculadora paralela: o portal nao faz conta com os numeros da custodia
+  ---
+  duration_ms: 8.5166
+  type: 'test'
+  ...
+# Subtest: V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena; a lista e o aviso nao repetem
+ok 248 - V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena; a lista e o aviso nao repetem
+  ---
+  duration_ms: 422.027
+  type: 'test'
+  ...
+# Subtest: V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da volta e o 'ha N s' do GPS mudam fora de regiao viva
+ok 249 - V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da volta e o 'ha N s' do GPS mudam fora de regiao viva
+  ---
+  duration_ms: 224.9206
+  type: 'test'
+  ...
+# Subtest: V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' nao e regiao viva; a queda e a volta sao
+ok 250 - V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' nao e regiao viva; a queda e a volta sao
+  ---
+  duration_ms: 149.9247
+  type: 'test'
+  ...
+# Subtest: V3-UX05: concluir A com movimento ligado — B ja e a da vez e o toque nela sai na hora
+ok 251 - V3-UX05: concluir A com movimento ligado — B ja e a da vez e o toque nela sai na hora
+  ---
+  duration_ms: 265.7545
+  type: 'test'
+  ...
+# Subtest: V3-UX05: concluir A com movimento reduzido — B ja e a da vez e o toque nela sai na hora
+ok 252 - V3-UX05: concluir A com movimento reduzido — B ja e a da vez e o toque nela sai na hora
+  ---
+  duration_ms: 192.6061
+  type: 'test'
+  ...
+# Subtest: V3-UX05: a enfase de A -> B e so cor, ate 220 ms e so com movimento ligado — nunca segura o ponteiro nem o foco
+ok 253 - V3-UX05: a enfase de A -> B e so cor, ate 220 ms e so com movimento ligado — nunca segura o ponteiro nem o foco
+  ---
+  duration_ms: 7.7153
+  type: 'test'
+  ...
+# Subtest: V3-UX09: no alto contraste do sistema, a escolha feita, a aba atual e o cartao continuam distinguiveis
+ok 254 - V3-UX09: no alto contraste do sistema, a escolha feita, a aba atual e o cartao continuam distinguiveis
+  ---
+  duration_ms: 3.0952
+  type: 'test'
+  ...
+# Subtest: V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao vem antes dos itens
+ok 255 - V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao vem antes dos itens
+  ---
+  duration_ms: 26.9439
+  type: 'test'
+  ...
+# Subtest: V3-UX01: com a API de hoje, 'Tive um problema na corrida' vem depois das paradas — o topo e da parada da vez
+ok 256 - V3-UX01: com a API de hoje, 'Tive um problema na corrida' vem depois das paradas — o topo e da parada da vez
+  ---
+  duration_ms: 56.0007
+  type: 'test'
+  ...
+# Subtest: V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita UMA vez no anunciador
+ok 257 - V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita UMA vez no anunciador
+  ---
+  duration_ms: 126.1565
+  type: 'test'
+  ...
+# Subtest: V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junto do endereco novo, uma vez so
+ok 258 - V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junto do endereco novo, uma vez so
+  ---
+  duration_ms: 18.849
+  type: 'test'
+  ...
+# Subtest: V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao, no corpo visivel
+ok 259 - V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao, no corpo visivel
+  ---
+  duration_ms: 23.9094
+  type: 'test'
+  ...
+# Subtest: V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada (sem reticencias, sem linha unica, 14 px no minimo)
+ok 260 - V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada (sem reticencias, sem linha unica, 14 px no minimo)
+  ---
+  duration_ms: 6.0937
+  type: 'test'
+  ...
+# Subtest: Agora prioriza paradas a fazer sem mudar a sequência operacional
+ok 261 - Agora prioriza paradas a fazer sem mudar a sequência operacional
+  ---
+  duration_ms: 46.3281
+  type: 'test'
+  ...
+# Subtest: relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem
+ok 262 - relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem
+  ---
+  duration_ms: 2.6649
+  type: 'test'
+  ...
+# Subtest: baixada pelo operador, a parada vira historico: sem endereco e sem telefone
+ok 263 - baixada pelo operador, a parada vira historico: sem endereco e sem telefone
+  ---
+  duration_ms: 2.2188
+  type: 'test'
+  ...
+# Subtest: o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu
+ok 264 - o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu
+  ---
+  duration_ms: 2.186
+  type: 'test'
+  ...
+# Subtest: Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver
+ok 265 - Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver
+  ---
+  duration_ms: 5.8825
+  type: 'test'
+  ...
+# Subtest: depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'
+ok 266 - depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'
+  ---
+  duration_ms: 2.6206
+  type: 'test'
+  ...
+# Subtest: com a acao em voo os botoes ficam desabilitados e a parada NAO muda
+ok 267 - com a acao em voo os botoes ficam desabilitados e a parada NAO muda
+  ---
+  duration_ms: 3.8264
+  type: 'test'
+  ...
+# Subtest: itens sem preco; o unico valor no cartao e a linha de pagamento na porta
+ok 268 - itens sem preco; o unico valor no cartao e a linha de pagamento na porta
+  ---
+  duration_ms: 2.9666
+  type: 'test'
+  ...
+# Subtest: 'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some
+ok 269 - 'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some
+  ---
+  duration_ms: 4.8248
+  type: 'test'
+  ...
+# Subtest: o retorno so existe com canReturn, no fluxo antes das entregas finalizadas
+ok 270 - o retorno so existe com canReturn, no fluxo antes das entregas finalizadas
+  ---
+  duration_ms: 5.8126
+  type: 'test'
+  ...
+# Subtest: sem parada nenhuma nao ha Voltei para mandar — o botao some
+ok 271 - sem parada nenhuma nao ha Voltei para mandar — o botao some
+  ---
+  duration_ms: 0.8436
+  type: 'test'
+  ...
+# Subtest: atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido
+ok 272 - atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido
+  ---
+  duration_ms: 4.8047
+  type: 'test'
+  ...
+# Subtest: depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno
+ok 273 - depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno
+  ---
+  duration_ms: 3.4301
+  type: 'test'
+  ...
+# Subtest: o relato de retorno encerra o atraso e impede repetir Voltei enquanto a loja confirma
+ok 274 - o relato de retorno encerra o atraso e impede repetir Voltei enquanto a loja confirma
+  ---
+  duration_ms: 5.8652
+  type: 'test'
+  ...
+# Subtest: Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor
+ok 275 - Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor
+  ---
+  duration_ms: 8.157
+  type: 'test'
+  ...
+# Subtest: uma linha do historico sem hora de saida nao derruba a tela
+ok 276 - uma linha do historico sem hora de saida nao derruba a tela
+  ---
+  duration_ms: 6.5541
+  type: 'test'
+  ...
+# Subtest: Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO
+ok 277 - Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO
+  ---
+  duration_ms: 4.6347
+  type: 'test'
+  ...
+# Subtest: Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao
+ok 278 - Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao
+  ---
+  duration_ms: 2.9298
+  type: 'test'
+  ...
+# Subtest: Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00
+ok 279 - Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00
+  ---
+  duration_ms: 9.2486
+  type: 'test'
+  ...
+# Subtest: Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz
+ok 280 - Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz
+  ---
+  duration_ms: 9.3047
+  type: 'test'
+  ...
+# Subtest: Hoje: 7 dias troca os numeros, a janela e o titulo
+ok 281 - Hoje: 7 dias troca os numeros, a janela e o titulo
+  ---
+  duration_ms: 7.3556
+  type: 'test'
+  ...
+# Subtest: Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor
+ok 282 - Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor
+  ---
+  duration_ms: 2.441
+  type: 'test'
+  ...
+# Subtest: Posicao: cada situacao tem a frase honesta
+ok 283 - Posicao: cada situacao tem a frase honesta
+  ---
+  duration_ms: 0.8148
+  type: 'test'
+  ...
+# Subtest: Vencido: pede outro link e liga para a filial do cache local — sem cache, sem telefone
+ok 284 - Vencido: pede outro link e liga para a filial do cache local — sem cache, sem telefone
+  ---
+  duration_ms: 0.4572
+  type: 'test'
+  ...
+# Subtest: falha na primeira leitura: frase por tipo e botao de tentar de novo
+ok 285 - falha na primeira leitura: frase por tipo e botao de tentar de novo
+  ---
+  duration_ms: 0.5653
+  type: 'test'
+  ...
+# Subtest: aviso de rede sobre a tela viva, com botao para fechar
+ok 286 - aviso de rede sobre a tela viva, com botao para fechar
+  ---
+  duration_ms: 6.2448
+  type: 'test'
+  ...
+# Subtest: texto do servidor nunca vira markup
+ok 287 - texto do servidor nunca vira markup
+  ---
+  duration_ms: 1.8728
+  type: 'test'
+  ...
+# Subtest: acessibilidade: botoes reais com type, icones escondidos, nomes nos controles
+ok 288 - acessibilidade: botoes reais com type, icones escondidos, nomes nos controles
+  ---
+  duration_ms: 0.5177
+  type: 'test'
+  ...
+# Subtest: o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos
+ok 289 - o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos
+  ---
+  duration_ms: 3.5549
+  type: 'test'
+  ...
+# Subtest: com a acao em voo o botao tocado diz 'Enviando…' — e so ele
+ok 290 - com a acao em voo o botao tocado diz 'Enviando…' — e so ele
+  ---
+  duration_ms: 7.5052
+  type: 'test'
+  ...
+# Subtest: o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunciador
+ok 291 - o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunciador
+  ---
+  duration_ms: 3.9973
+  type: 'test'
+  ...
+# Subtest: 'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar
+ok 292 - 'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar
+  ---
+  duration_ms: 5.7206
+  type: 'test'
+  ...
+# Subtest: a lista NAO e regiao viva, e cada cartao pode receber o foco
+ok 293 - a lista NAO e regiao viva, e cada cartao pode receber o foco
+  ---
+  duration_ms: 1.9323
+  type: 'test'
+  ...
+# Subtest: o foco tem plano B: sumindo o controle tocado, ele vai para o cartao
+ok 294 - o foco tem plano B: sumindo o controle tocado, ele vai para o cartao
+  ---
+  duration_ms: 0.3846
+  type: 'test'
+  ...
+# Subtest: parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica
+ok 295 - parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica
+  ---
+  duration_ms: 4.0217
+  type: 'test'
+  ...
+# Subtest: o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo
+ok 296 - o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo
+  ---
+  duration_ms: 4.6572
+  type: 'test'
+  ...
+# Subtest: a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram
+ok 297 - a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram
+  ---
+  duration_ms: 2.8864
+  type: 'test'
+  ...
+# Subtest: o codigo como o cliente o le cabe no campo: '482 915' nao e cortado
+ok 298 - o codigo como o cliente o le cabe no campo: '482 915' nao e cortado
+  ---
+  duration_ms: 2.1676
+  type: 'test'
+  ...
+# Subtest: travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo
+ok 299 - travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo
+  ---
+  duration_ms: 3.718
+  type: 'test'
+  ...
+# Subtest: travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar ligar
+ok 300 - travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar ligar
+  ---
+  duration_ms: 1.9699
+  type: 'test'
+  ...
+# Subtest: travado: o campo e o 'Conferir' param de aceitar dedo
+ok 301 - travado: o campo e o 'Conferir' param de aceitar dedo
+  ---
+  duration_ms: 1.6718
+  type: 'test'
+  ...
+# Subtest: com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel
+ok 302 - com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel
+  ---
+  duration_ms: 1.788
+  type: 'test'
+  ...
+# Subtest: cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' continua livre
+ok 303 - cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' continua livre
+  ---
+  duration_ms: 3.0028
+  type: 'test'
+  ...
+# Subtest: sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota nasce com o total
+ok 304 - sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota nasce com o total
+  ---
+  duration_ms: 2.857
+  type: 'test'
+  ...
+# Subtest: dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total — sem botoes
+ok 305 - dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total — sem botoes
+  ---
+  duration_ms: 2.7401
+  type: 'test'
+  ...
+# Subtest: needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempre
+ok 306 - needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempre
+  ---
+  duration_ms: 4.9103
+  type: 'test'
+  ...
+# Subtest: V4: codigo e declaracao compartilham o contexto da mesma conclusao
+ok 307 - V4: codigo e declaracao compartilham o contexto da mesma conclusao
+  ---
+  duration_ms: 1.4522
+  type: 'test'
+  ...
+# Subtest: a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como os irmaos
+ok 308 - a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como os irmaos
+  ---
+  duration_ms: 4.0123
+  type: 'test'
+  ...
+# Subtest: depois da ultima parada o cartao da volta traz o resumo curto — sem repetir a confirmacao por pedido
+ok 309 - depois da ultima parada o cartao da volta traz o resumo curto — sem repetir a confirmacao por pedido
+  ---
+  duration_ms: 2.9261
+  type: 'test'
+  ...
+# Subtest: o foco reencontra o alvo do seletor pela forma, nao so pela acao
+ok 310 - o foco reencontra o alvo do seletor pela forma, nao so pela acao
+  ---
+  duration_ms: 0.3947
+  type: 'test'
+  ...
+# Subtest: o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita
+ok 311 - o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita
+  ---
+  duration_ms: 1.6702
+  type: 'test'
+  ...
+# Subtest: o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre
+ok 312 - o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre
+  ---
+  duration_ms: 5.6482
+  type: 'test'
+  ...
+# Subtest: o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo
+ok 313 - o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo
+  ---
+  duration_ms: 3.3711
+  type: 'test'
+  ...
+# Subtest: envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, o alvo trava mostrando o que foi ENVIADO
+ok 314 - envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, o alvo trava mostrando o que foi ENVIADO
+  ---
+  duration_ms: 5.2499
+  type: 'test'
+  ...
+# Subtest: o 'Voltei' sem desfecho mostra a faixa no cartao da volta
+ok 315 - o 'Voltei' sem desfecho mostra a faixa no cartao da volta
+  ---
+  duration_ms: 1.598
+  type: 'test'
+  ...
+# Subtest: a pilula do GPS e uma regiao so dela, em todos os estados
+ok 316 - a pilula do GPS e uma regiao so dela, em todos os estados
+  ---
+  duration_ms: 0.7874
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da lista de paradas e sem botao
+ok 317 - Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da lista de paradas e sem botao
+  ---
+  duration_ms: 6.7319
+  type: 'test'
+  ...
+# Subtest: a view traz a revisao publicada e as paradas tiradas; a API antiga, nada
+ok 318 - a view traz a revisao publicada e as paradas tiradas; a API antiga, nada
+  ---
+  duration_ms: 10.6391
+  type: 'test'
+  ...
+# Subtest: revisao torta derruba a view, com o campo na mensagem
+ok 319 - revisao torta derruba a view, com o campo na mensagem
+  ---
+  duration_ms: 1.9719
+  type: 'test'
+  ...
+# Subtest: o carimbo vai por POST, so com corrida e revisao, e a chave e da revisao
+ok 320 - o carimbo vai por POST, so com corrida e revisao, e a chave e da revisao
+  ---
+  duration_ms: 46.6725
+  type: 'test'
+  ...
+# Subtest: o anunciador diz a rota nova enquanto ela nao foi carimbada, e a proxima revisao volta a ser lida
+ok 321 - o anunciador diz a rota nova enquanto ela nao foi carimbada, e a proxima revisao volta a ser lida
+  ---
+  duration_ms: 68.4802
+  type: 'test'
+  ...
+# Subtest: o banner: regiao da corrida e revisao, hora, tiradas e o Entendi; a proxima e o cartao abaixo
+ok 322 - o banner: regiao da corrida e revisao, hora, tiradas e o Entendi; a proxima e o cartao abaixo
+  ---
+  duration_ms: 2.837
+  type: 'test'
+  ...
+# Subtest: com ciencia dada, o Entendi some; sem revisao, as tiradas ainda dizem para nao ir
+ok 323 - com ciencia dada, o Entendi some; sem revisao, as tiradas ainda dizem para nao ir
+  ---
+  duration_ms: 5.9506
+  type: 'test'
+  ...
+# Subtest: o codigo da parada tirada e texto, nunca marcacao
+ok 324 - o codigo da parada tirada e texto, nunca marcacao
+  ---
+  duration_ms: 1.4721
+  type: 'test'
+  ...
+# Subtest: V3-RUN05: B antes de A — a proxima e A, e a volta sai de A
+ok 325 - V3-RUN05: B antes de A — a proxima e A, e a volta sai de A
+  ---
+  duration_ms: 2.2726
+  type: 'test'
+  ...
+# Subtest: nasce carregando, com a aba do hash e o consentimento guardado
+ok 326 - nasce carregando, com a aba do hash e o consentimento guardado
+  ---
+  duration_ms: 2.0286
+  type: 'test'
+  ...
+# Subtest: a view do servidor e a unica coisa que poe a tela em 'ready' — e guarda a filial
+ok 327 - a view do servidor e a unica coisa que poe a tela em 'ready' — e guarda a filial
+  ---
+  duration_ms: 1.3299
+  type: 'test'
+  ...
+# Subtest: 404 vira a tela 'Vencido' e apaga a rota da memoria
+ok 328 - 404 vira a tela 'Vencido' e apaga a rota da memoria
+  ---
+  duration_ms: 0.3224
+  type: 'test'
+  ...
+# Subtest: 429 na primeira leitura: tela de falha com a frase honesta de espera
+ok 329 - 429 na primeira leitura: tela de falha com a frase honesta de espera
+  ---
+  duration_ms: 0.3442
+  type: 'test'
+  ...
+# Subtest: falha de rede COM leitura anterior mantem a tela e avisa que ela envelheceu
+ok 330 - falha de rede COM leitura anterior mantem a tela e avisa que ela envelheceu
+  ---
+  duration_ms: 0.4691
+  type: 'test'
+  ...
+# Subtest: acao em voo: busy carrega o id; a resposta do servidor limpa o busy
+ok 331 - acao em voo: busy carrega o id; a resposta do servidor limpa o busy
+  ---
+  duration_ms: 1.4519
+  type: 'test'
+  ...
+# Subtest: o relato que deu certo poe a frase de sucesso; a leitura seguinte a tira
+ok 332 - o relato que deu certo poe a frase de sucesso; a leitura seguinte a tira
+  ---
+  duration_ms: 0.5834
+  type: 'test'
+  ...
+# Subtest: acao que falha: a tela fica como estava, com o aviso certo
+ok 333 - acao que falha: a tela fica como estava, com o aviso certo
+  ---
+  duration_ms: 0.6019
+  type: 'test'
+  ...
+# Subtest: 409 de parada pendente no Voltei diz o que falta; outro conflito nao inventa motivo
+ok 334 - 409 de parada pendente no Voltei diz o que falta; outro conflito nao inventa motivo
+  ---
+  duration_ms: 0.7791
+  type: 'test'
+  ...
+# Subtest: desligar a posicao zera o estado dela; ligar nao envia nada por si
+ok 335 - desligar a posicao zera o estado dela; ligar nao envia nada por si
+  ---
+  duration_ms: 1.2704
+  type: 'test'
+  ...
+# Subtest: abas conhecidas e periodo: transicoes idempotentes
+ok 336 - abas conhecidas e periodo: transicoes idempotentes
+  ---
+  duration_ms: 0.4585
+  type: 'test'
+  ...
+# Subtest: o rascunho do codigo fica preso a parada — e nao vira aviso da pagina
+ok 337 - o rascunho do codigo fica preso a parada — e nao vira aviso da pagina
+  ---
+  duration_ms: 0.3493
+  type: 'test'
+  ...
+# Subtest: codigo errado: a frase conta as tentativas que o SERVIDOR mandou, e limpa o campo
+ok 338 - codigo errado: a frase conta as tentativas que o SERVIDOR mandou, e limpa o campo
+  ---
+  duration_ms: 0.7294
+  type: 'test'
+  ...
+# Subtest: travado: a frase manda ligar para a loja e NAO promete outra tentativa
+ok 339 - travado: a frase manda ligar para a loja e NAO promete outra tentativa
+  ---
+  duration_ms: 0.5314
+  type: 'test'
+  ...
+# Subtest: tentativa nao cobrada e falha de rede PRESERVAM o que ele digitou
+ok 340 - tentativa nao cobrada e falha de rede PRESERVAM o que ele digitou
+  ---
+  duration_ms: 0.5791
+  type: 'test'
+  ...
+# Subtest: campo vazio nem chega a sair: o aviso e da tela, e nenhuma tentativa e gasta
+ok 341 - campo vazio nem chega a sair: o aviso e da tela, e nenhuma tentativa e gasta
+  ---
+  duration_ms: 0.2484
+  type: 'test'
+  ...
+# Subtest: o codigo como o cliente o le chega inteiro: o espaco sai, os seis ficam
+ok 342 - o codigo como o cliente o le chega inteiro: o espaco sai, os seis ficam
+  ---
+  duration_ms: 0.4066
+  type: 'test'
+  ...
+# Subtest: Enter com o portal ocupado responde: o caminho ocupado nao e mudo
+ok 343 - Enter com o portal ocupado responde: o caminho ocupado nao e mudo
+  ---
+  duration_ms: 2.3995
+  type: 'test'
+  ...
+# Subtest: a view que nao pede mais codigo apaga rascunho e recusa daquela parada
+ok 344 - a view que nao pede mais codigo apaga rascunho e recusa daquela parada
+  ---
+  duration_ms: 0.6253
+  type: 'test'
+  ...
+# Subtest: um toque escolhe a forma; a nota fica com a parada; a mesma tecla nao gera estado
+ok 345 - um toque escolhe a forma; a nota fica com a parada; a mesma tecla nao gera estado
+  ---
+  duration_ms: 0.3395
+  type: 'test'
+  ...
+# Subtest: a falha do toque NAO apaga a escolha: a retentativa manda a MESMA declaracao
+ok 346 - a falha do toque NAO apaga a escolha: a retentativa manda a MESMA declaracao
+  ---
+  duration_ms: 0.3425
+  type: 'test'
+  ...
+# Subtest: a view que nao pede mais (toque aceito, `declared` chegou) apaga escolha e recusa
+ok 347 - a view que nao pede mais (toque aceito, `declared` chegou) apaga escolha e recusa
+  ---
+  duration_ms: 0.3112
+  type: 'test'
+  ...
+# Subtest: a nota ilegivel e recusa DA TELA, presa a parada — e sai no proximo toque no seletor
+ok 348 - a nota ilegivel e recusa DA TELA, presa a parada — e sai no proximo toque no seletor
+  ---
+  duration_ms: 0.2298
+  type: 'test'
+  ...
+# Subtest: o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'
+ok 349 - o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'
+  ---
+  duration_ms: 0.2386
+  type: 'test'
+  ...
+# Subtest: V3-SYN01 (reducer): a leitura da revisao 10 que chega depois da resposta da 11 e descartada
+ok 350 - V3-SYN01 (reducer): a leitura da revisao 10 que chega depois da resposta da 11 e descartada
+  ---
+  duration_ms: 0.4308
+  type: 'test'
+  ...
+# Subtest: V3-SYN03: a leitura que saiu DEPOIS mas leu uma replica atrasada nao regride a tela
+ok 351 - V3-SYN03: a leitura que saiu DEPOIS mas leu uma replica atrasada nao regride a tela
+  ---
+  duration_ms: 0.2896
+  type: 'test'
+  ...
+# Subtest: V3-SYN02 (reducer): a leitura que chega com o comando em voo entra, mas nao toca no comando
+ok 352 - V3-SYN02 (reducer): a leitura que chega com o comando em voo entra, mas nao toca no comando
+  ---
+  duration_ms: 0.4263
+  type: 'test'
+  ...
+# Subtest: V3-RUN02: outra corrida no mesmo link nao herda rascunho; a mesma corrida guarda
+ok 353 - V3-RUN02: outra corrida no mesmo link nao herda rascunho; a mesma corrida guarda
+  ---
+  duration_ms: 0.65
+  type: 'test'
+  ...
+# Subtest: V3-RUN02 no fio (3.4): o `run.id` que o servidor manda — o da saida na tela — e o que troca a corrida e derruba o rascunho
+ok 354 - V3-RUN02 no fio (3.4): o `run.id` que o servidor manda — o da saida na tela — e o que troca a corrida e derruba o rascunho
+  ---
+  duration_ms: 2.7635
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: a faixa de conexao — 'Conectado' so com revisao; o canal e a leitura nao apagam o estado um do outro
+ok 355 - Entregas V3 3.6: a faixa de conexao — 'Conectado' so com revisao; o canal e a leitura nao apagam o estado um do outro
+  ---
+  duration_ms: 0.3822
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: com revisao, a leitura NAO apaga o desfecho do toque — a leitura que o proprio toque acorda chegaria logo depois dele
+ok 356 - Entregas V3 3.6: com revisao, a leitura NAO apaga o desfecho do toque — a leitura que o proprio toque acorda chegaria logo depois dele
+  ---
+  duration_ms: 0.3464
+  type: 'test'
+  ...
+# Subtest: V3-CMD07: a resposta fala do alvo ORIGINAL, mesmo com outra parada ativa na tela
+ok 357 - V3-CMD07: a resposta fala do alvo ORIGINAL, mesmo com outra parada ativa na tela
+  ---
+  duration_ms: 0.4702
+  type: 'test'
+  ...
+# Subtest: regua legada (API sem revisao): a leitura que saiu antes da resposta do comando e descartada
+ok 358 - regua legada (API sem revisao): a leitura que saiu antes da resposta do comando e descartada
+  ---
+  duration_ms: 0.7087
+  type: 'test'
+  ...
+# Subtest: V3-SYN08 (reducer): depois do 'Vencido', nenhuma resposta atrasada reaparece
+ok 359 - V3-SYN08 (reducer): depois do 'Vencido', nenhuma resposta atrasada reaparece
+  ---
+  duration_ms: 4.0128
+  type: 'test'
+  ...
+# Subtest: V3-CMD03: mexer no rascunho com o comando em voo nao muda o envelope congelado
+ok 360 - V3-CMD03: mexer no rascunho com o comando em voo nao muda o envelope congelado
+  ---
+  duration_ms: 1.4106
+  type: 'test'
+  ...
+# Subtest: o envelope leva a chave e o corpo de HOJE, byte a byte (a chave v2 espera a API)
+ok 361 - o envelope leva a chave e o corpo de HOJE, byte a byte (a chave v2 espera a API)
+  ---
+  duration_ms: 0.4614
+  type: 'test'
+  ...
+# Subtest: roteiro V3 15.1: faixa, erro no cartao e anunciador tem ciclos proprios — a leitura apaga so a faixa
+ok 362 - roteiro V3 15.1: faixa, erro no cartao e anunciador tem ciclos proprios — a leitura apaga so a faixa
+  ---
+  duration_ms: 0.6508
+  type: 'test'
+  ...
+# Subtest: envelope v2 so quando a view anuncia a tentativa: chave da intencao, corpo congelado e serializado uma vez
+ok 363 - envelope v2 so quando a view anuncia a tentativa: chave da intencao, corpo congelado e serializado uma vez
+  ---
+  duration_ms: 0.981
+  type: 'test'
+  ...
+# Subtest: o que e incerto e o que e recusa: so a resposta do servidor recusa
+ok 364 - o que e incerto e o que e recusa: so a resposta do servidor recusa
+  ---
+  duration_ms: 0.462
+  type: 'test'
+  ...
+# Subtest: incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou recusado por tentativa velha — o envelope nunca muda
+ok 365 - incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou recusado por tentativa velha — o envelope nunca muda
+  ---
+  duration_ms: 1.4171
+  type: 'test'
+  ...
+# Subtest: o consentimento so vale quando gravado como 'on'; desligar apaga a chave
+ok 366 - o consentimento so vale quando gravado como 'on'; desligar apaga a chave
+  ---
+  duration_ms: 1.881
+  type: 'test'
+  ...
+# Subtest: o cache da filial guarda so nome e telefone, e vence em 30 dias
+ok 367 - o cache da filial guarda so nome e telefone, e vence em 30 dias
+  ---
+  duration_ms: 1.5584
+  type: 'test'
+  ...
+# Subtest: lixo no armazenamento nao derruba a pagina
+ok 368 - lixo no armazenamento nao derruba a pagina
+  ---
+  duration_ms: 0.4249
+  type: 'test'
+  ...
+# Subtest: armazenamento que lanca (aba anonima) e tratado como ausente
+ok 369 - armazenamento que lanca (aba anonima) e tratado como ausente
+  ---
+  duration_ms: 1.1099
+  type: 'test'
+  ...
+# Subtest: navigation preference stores only a known provider and tolerates absence or corruption
+ok 370 - navigation preference stores only a known provider and tolerates absence or corruption
+  ---
+  duration_ms: 0.6121
+  type: 'test'
+  ...
+# Subtest: V3-SYN04 no laco: o cursor e a revisao da TELA; o servidor adiante le na hora e pergunta de novo com a nova
+ok 371 - V3-SYN04 no laco: o cursor e a revisao da TELA; o servidor adiante le na hora e pergunta de novo com a nova
+  ---
+  duration_ms: 6.3904
+  type: 'test'
+  ...
+# Subtest: a leitura que nao anda nao martela o canal: espera antes de perguntar de novo
+ok 372 - a leitura que nao anda nao martela o canal: espera antes de perguntar de novo
+  ---
+  duration_ms: 1.4225
+  type: 'test'
+  ...
+# Subtest: rede caida: recuo com jitter cheio de 1 s a 30 s; na terceira falha, leitura periodica de 15 s x1.5 ate 60 s, e o canal de novo depois de um minuto
+ok 373 - rede caida: recuo com jitter cheio de 1 s a 30 s; na terceira falha, leitura periodica de 15 s x1.5 ate 60 s, e o canal de novo depois de um minuto
+  ---
+  duration_ms: 4.3493
+  type: 'test'
+  ...
+# Subtest: recuo e leitura periodica dentro das faixas, e o Retry-After vira piso
+ok 374 - recuo e leitura periodica dentro das faixas, e o Retry-After vira piso
+  ---
+  duration_ms: 0.9881
+  type: 'test'
+  ...
+# Subtest: 503 com Retry-After: o recuo espera o que o servidor pediu
+ok 375 - 503 com Retry-After: o recuo espera o que o servidor pediu
+  ---
+  duration_ms: 1.1727
+  type: 'test'
+  ...
+# Subtest: V3-SYN07 no laco: 404 do canal — quem decide e a leitura; se a vista abre, o canal desliga para sempre
+ok 376 - V3-SYN07 no laco: 404 do canal — quem decide e a leitura; se a vista abre, o canal desliga para sempre
+  ---
+  duration_ms: 1.0297
+  type: 'test'
+  ...
+# Subtest: V3-SYN12 e V3-SYN08 no laco: start repetido nao abre outro; parado, o pedido e abortado e a resposta atrasada nao mexe em nada
+ok 377 - V3-SYN12 e V3-SYN08 no laco: start repetido nao abre outro; parado, o pedido e abortado e a resposta atrasada nao mexe em nada
+  ---
+  duration_ms: 1.8241
+  type: 'test'
+  ...
+# Subtest: V4 task hierarchy: destination is the heading, customer secondary; future stops are disclosures
+ok 378 - V4 task hierarchy: destination is the heading, customer secondary; future stops are disclosures
+  ---
+  duration_ms: 235.485
+  type: 'test'
+  ...
+# Subtest: V4 navigation: first choice, one preferred CTA, accessible swap, fresh destination and no portal credential
+ok 379 - V4 navigation: first choice, one preferred CTA, accessible swap, fresh destination and no portal credential
+  ---
+  duration_ms: 132.1266
+  type: 'test'
+  ...
+# Subtest: V4 code and payment share one explicit conclusion form, with no separate verify or card finish buttons
+ok 380 - V4 code and payment share one explicit conclusion form, with no separate verify or card finish buttons
+  ---
+  duration_ms: 119.8308
+  type: 'test'
+  ...
+# Subtest: V4 settings and history are separate, revoked access contains no destination or preference controls
+ok 381 - V4 settings and history are separate, revoked access contains no destination or preference controls
+  ---
+  duration_ms: 75.0278
+  type: 'test'
+  ...
+# Subtest: V4 payment separates the current server balance from the expected method
+ok 382 - V4 payment separates the current server balance from the expected method
+  ---
+  duration_ms: 46.107
+  type: 'test'
+  ...
+1..382
+# tests 382
+# suites 0
+# pass 382
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8719.4221

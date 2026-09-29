@@ -1,0 +1,70 @@
+{
+  capturedAt: '2026-09-29T16:43:31.569Z',
+  node: 'v22.23.2',
+  cpuMax: '400000 100000',
+  cpuSet: '0-3',
+  memoryMax: '4294967296',
+  logicalCpus: 16,
+  availableParallelism: 4,
+  hostMemory: 8002809856,
+  shm: StatFs {
+    type: 16914836,
+    bsize: 4096,
+    blocks: 262144,
+    bfree: 262144,
+    bavail: 262144,
+    files: 976905,
+    ffree: 976904
+  },
+  flags: { cpus: 4, cpuset: '0-3', memory: '4g', shm: '1g', network: 'none' },
+  concurrency: 'Exclusive benchmark window: no gate, DB tests, build, capture, trace or active soak. Normal host processes remain; timing includes any disturbance.'
+}
+[qualidade] full aquecimento 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.70 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 2: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 3: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 4: parado rAF p95 16.71 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 5: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.70 ms · comandos habilitados 141 · lastQuality full
+[qualidade] lite aquecimento 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.70 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 2: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 3: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 4: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 5: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] auto aquecimento 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 2: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 3: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 4: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 5: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+
+relatorios:
+  /evidence/perf-depois/linux-controlado-final/qualidade/cenario-qualidade.json
+  /evidence/perf-depois/linux-controlado-final/qualidade/cenario-qualidade.md
+[pico] aquecimento 1/1... doca 717 ms · cartoes de corrida 326 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.70 ms · modo completo: parado 10006 ms, gestos 6306 ms · heap Δ -2.2 MiB · 503/sem resposta: 0
+[pico] execucao 1/5... doca 641 ms · cartoes de corrida 327 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.75 ms · modo completo: parado 10007 ms, gestos 6344 ms · heap Δ -84.4 KiB · 503/sem resposta: 0
+[pico] execucao 2/5... doca 662 ms · cartoes de corrida 326 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.70 ms · modo completo: parado 10007 ms, gestos 6344 ms · heap Δ -51.6 KiB · 503/sem resposta: 0
+[pico] execucao 3/5... doca 657 ms · cartoes de corrida 322 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10006 ms, gestos 6373 ms · heap Δ -54.8 KiB · 503/sem resposta: 0
+[pico] execucao 4/5... doca 640 ms · cartoes de corrida 321 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.70 ms · modo completo: parado 10007 ms, gestos 6330 ms · heap Δ -17.2 KiB · 503/sem resposta: 0
+[pico] execucao 5/5... doca 648 ms · cartoes de corrida 318 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10007 ms, gestos 6345 ms · heap Δ 236.2 KiB · 503/sem resposta: 0
+
+relatorios: /evidence/perf-depois/linux-controlado-final/frames/full/dock-pico.json
+            /evidence/perf-depois/linux-controlado-final/frames/full/dock.md
+[pico] aquecimento 1/1... doca 703 ms · cartoes de corrida 334 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 0.00 ms, gestos 0.00 ms · heap Δ -6.3 MiB · 503/sem resposta: 0
+[pico] execucao 1/5... doca 643 ms · cartoes de corrida 331 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 0.00 ms, gestos 0.00 ms · heap Δ -433.0 KiB · 503/sem resposta: 0
+[pico] execucao 2/5... doca 663 ms · cartoes de corrida 316 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 0.00 ms, gestos 0.00 ms · heap Δ 345.6 KiB · 503/sem resposta: 0
+[pico] execucao 3/5... doca 642 ms · cartoes de corrida 325 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.71 ms · modo completo: parado 0.00 ms, gestos 0.00 ms · heap Δ -126.2 KiB · 503/sem resposta: 0
+[pico] execucao 4/5... doca 634 ms · cartoes de corrida 320 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.74 ms · modo completo: parado 0.00 ms, gestos 0.00 ms · heap Δ 344.5 KiB · 503/sem resposta: 0
+[pico] execucao 5/5... doca 639 ms · cartoes de corrida 328 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 0.00 ms, gestos 0.00 ms · heap Δ -128.1 KiB · 503/sem resposta: 0
+
+relatorios: /evidence/perf-depois/linux-controlado-final/frames/lite/dock-pico.json
+            /evidence/perf-depois/linux-controlado-final/frames/lite/dock.md
+[pico] aquecimento 1/1... doca 706 ms · cartoes de corrida 323 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10009 ms, gestos 6292 ms · heap Δ -5.2 MiB · 503/sem resposta: 0
+[pico] execucao 1/5... doca 658 ms · cartoes de corrida 330 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10007 ms, gestos 6360 ms · heap Δ -405.5 KiB · 503/sem resposta: 0
+[pico] execucao 2/5... doca 670 ms · cartoes de corrida 330 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10007 ms, gestos 6373 ms · heap Δ -170.0 KiB · 503/sem resposta: 0
+[pico] execucao 3/5... doca 634 ms · cartoes de corrida 333 ms · parado: 0 long tasks, rAF p95 16.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.70 ms · modo completo: parado 10003 ms, gestos 6409 ms · heap Δ -419.0 KiB · 503/sem resposta: 0
+[pico] execucao 4/5... doca 649 ms · cartoes de corrida 317 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10007 ms, gestos 6335 ms · heap Δ 214.0 KiB · 503/sem resposta: 0
+[pico] execucao 5/5... doca 632 ms · cartoes de corrida 324 ms · parado: 0 long tasks, rAF p95 16.80 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 16.80 ms · modo completo: parado 10008 ms, gestos 6339 ms · heap Δ -168.9 KiB · 503/sem resposta: 0
+
+relatorios: /evidence/perf-depois/linux-controlado-final/frames/auto/dock-pico.json
+            /evidence/perf-depois/linux-controlado-final/frames/auto/dock.md

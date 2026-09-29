@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import vm from 'node:vm';
+const callbacks=[];let now=0;
+const window={requestAnimationFrame:fn=>(callbacks.push(fn),callbacks.length)};
+vm.runInNewContext(readFileSync('.tmp/central-frame-probe.js','utf8'),{window,performance:{now:()=>now},Error,WeakMap,Map,Set});
+window.__centralFrameProbe.start('test');
+window.requestAnimationFrame(()=>{now+=100});window.requestAnimationFrame(()=>{now+=10});
+for(const callback of callbacks)callback(1234);
+window.__centralFrameProbe.end();
+const result=window.__centralFrameProbe.read().windows[0];
+assert.equal(result.frames.length,1);assert.equal(result.frames[0].totalMs,110);assert.equal(result.frames[0].maxCallbackMs,100);assert.equal(result.frames[0].callbacks,2);assert.equal(result.overflow,false);
+const output={passed:true,method:'Two callbacks at the same native timestamp: integral 100 ms + 10 ms must remain 110 ms in one frame, never clipped or distributed across rendering opportunities.',observed:result.frames[0]};
+writeFileSync('docs/reviews/entregas-v4-2026-09-29/evidencias/testes/frame-probe-accounting.json',JSON.stringify(output,null,2)+'\n');console.log(output);

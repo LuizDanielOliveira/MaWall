@@ -1,0 +1,15 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const original=readFileSync('scripts/bench-delivery-scenarios.mjs','utf8');
+let source=original.replace(/^#![^\n]*\n/,'').replaceAll('from "./','from "../scripts/');
+source=source.replace('  const { targetId } = await browserCdp.send("Target.createTarget", {\n    url: "about:blank",','  const {browserContextId}=await browserCdp.send("Target.createBrowserContext");\n  const { targetId } = await browserCdp.send("Target.createTarget", {\n    browserContextId,\n    url: "about:blank",');
+source=source.replace('  await page.send("Network.setCacheDisabled", { cacheDisabled: true });','  await page.send("Network.setCacheDisabled", { cacheDisabled: true });\n  await page.send("Network.setBypassServiceWorker", {bypass:true});');
+source=source.replace('        "TARGET_CLOSE_TIMEOUT",\n      ).catch(() => {});','        "TARGET_CLOSE_TIMEOUT",\n      ).catch(() => {});\n      await browserCdp.send("Target.disposeBrowserContext",{browserContextId});');
+source='import {staffReceipt,historyItem,historyPage} from "../apps/web/src/lib/testing/run-receipt-fixtures.mjs";\n'+source;
+source=source.replace('const ALL_SCENARIOS = [','const ALL_SCENARIOS = [\n  "superficies", "localidade",');
+const scenario=readFileSync('.tmp/scenario-cold-surfaces-source.mjs','utf8')+'\n'+readFileSync('.tmp/scenario-locality-source.mjs','utf8');
+source=source.replace('const RENDERERS = {',scenario+'\nconst RENDERERS = {\n  superficies: result => ["# Primeira abertura de Historico e Recibo", "", "Pico; nova aba/cache HTTP desativado por rodada; um aquecimento por latencia excluido. API sintetica de schema 2, 30 linhas no historico. Recibo aberto pela linha do historico, primeiro carregamento dos dois chunks. Dados completos no JSON; rAF+canal e apenas proxy. Nenhuma mutacao financeira.", "", JSON.stringify(result.cells.map(cell => ({latencyMs:cell.latencyMs,warmups:cell.warmups.length,runs:cell.runs.length,ok:cell.runs.every(run=>run.ok)}))), ""].join("\\n"),');
+source=source.replace('const RENDERERS = {','const RENDERERS = {\n  localidade: result => ["# Tema, hover, selecao e dinheiro", "", JSON.stringify({measured:result.runs.length,warmups:result.warmups.length,ok:result.runs.every(x=>x.ok)}), "Dados e janelas completos no JSON; nenhuma mutacao financeira."].join("\\n"),');
+source=source.replace('const RUNNERS = {','const RUNNERS = {\n  localidade: scenarioLocality,\n  superficies: scenarioColdSurfaces,');
+writeFileSync('.tmp/bench-central-cold-surfaces.mjs',source);
+writeFileSync('.tmp/cold-surfaces-generation.json',JSON.stringify({generatedAt:new Date().toISOString(),originalSha256:createHash('sha256').update(original).digest('hex'),generatedSha256:createHash('sha256').update(source).digest('hex'),method:'Diagnostic benchmark only. Production app unchanged; imports rebased and a new cold-history/receipt scenario added. Read-only canonical fixtures with explicit network latency; primary commands untouched.'},null,2)+'\n');

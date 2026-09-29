@@ -1,0 +1,5725 @@
+{
+  "environment": {
+    "capturedAt": "2026-09-29T10:18:26.213Z",
+    "gitSha": "45eb428e7059fa58bef8bd0a46b62d7eb8f09303",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "fixtureSha256": "9d3c080ca793f9d04f86c20742388bfa6c753e4c89c655226978de4673ebd4b5",
+  "warmupPerCell": 15,
+  "samplesPerCell": 30,
+  "summary": [
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": {
+        "count": 30,
+        "p50": 2.321700000000419,
+        "p95": 2.9211000000004788,
+        "max": 3.024000000000342
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 20.794299999999566,
+        "p95": 30.236800000000585,
+        "max": 42.23530000000028
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 3.5969999999997526,
+        "p95": 9.026199999999335,
+        "max": 10.029900000000453
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 27.398200000000543,
+        "p95": 36.20769999999993,
+        "max": 50.220399999999245
+      },
+      "htmlBytes": [
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594
+      ],
+      "nodes": [
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272
+      ]
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": {
+        "count": 30,
+        "p50": 2.0614999999997963,
+        "p95": 2.5146999999997206,
+        "max": 8.453600000000733
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 18.802099999999882,
+        "p95": 23.928999999999178,
+        "max": 28.640800000000127
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 3.0003999999998996,
+        "p95": 8.211599999999635,
+        "max": 9.16569999999956
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 24.363600000000588,
+        "p95": 31.596999999999753,
+        "max": 34.15320000000065
+      },
+      "htmlBytes": [
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601
+      ],
+      "nodes": [
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272
+      ]
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": {
+        "count": 30,
+        "p50": 2.1702000000004773,
+        "p95": 3.0249000000003434,
+        "max": 3.62079999999969
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 20.23780000000079,
+        "p95": 25.594100000000253,
+        "max": 25.73989999999958
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 3.2102999999997337,
+        "p95": 8.847400000000562,
+        "max": 9.928799999999683
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 25.854299999999967,
+        "p95": 32.00700000000052,
+        "max": 32.34680000000026
+      },
+      "htmlBytes": [
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601
+      ],
+      "nodes": [
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272
+      ]
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": {
+        "count": 30,
+        "p50": 2.3466000000007625,
+        "p95": 3.104699999999866,
+        "max": 3.95470000000023
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 23.327299999999013,
+        "p95": 33.354699999999866,
+        "max": 61.18050000000039
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 13.02639999999883,
+        "p95": 22.016300000001138,
+        "max": 22.471300000001065
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 39.24499999999898,
+        "p95": 57.69090000000142,
+        "max": 78.27640000000065
+      },
+      "htmlBytes": [
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497
+      ],
+      "nodes": [
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279
+      ]
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": {
+        "count": 30,
+        "p50": 1.77639999999883,
+        "p95": 2.782099999998536,
+        "max": 7.8672999999998865
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 15.432700000001205,
+        "p95": 31.96650000000045,
+        "max": 41.14420000000064
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 2.761800000000221,
+        "p95": 6.4869999999991705,
+        "max": 8.883099999999104
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 20.095499999999447,
+        "p95": 37.58349999999882,
+        "max": 46.645300000000134
+      },
+      "htmlBytes": [
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594,
+        21632,
+        21594
+      ],
+      "nodes": [
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272
+      ]
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": {
+        "count": 30,
+        "p50": 1.798900000001595,
+        "p95": 2.9112999999997555,
+        "max": 3.7333999999991647
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 15.197399999999107,
+        "p95": 21.95809999999983,
+        "max": 24.025299999999334
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 2.5793999999987136,
+        "p95": 4.050300000000789,
+        "max": 11.171800000000076
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 19.75040000000081,
+        "p95": 27.520399999999427,
+        "max": 29.446200000000317
+      },
+      "htmlBytes": [
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601
+      ],
+      "nodes": [
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272
+      ]
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": {
+        "count": 30,
+        "p50": 1.7766999999985273,
+        "p95": 2.303200000000288,
+        "max": 2.7741000000005442
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 15.071099999999205,
+        "p95": 20.84610000000066,
+        "max": 21.467999999998938
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 2.6542000000008557,
+        "p95": 5.3254999999990105,
+        "max": 6.54490000000078
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 19.825700000001234,
+        "p95": 25.313399999999092,
+        "max": 26.98109999999906
+      },
+      "htmlBytes": [
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601,
+        21601
+      ],
+      "nodes": [
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272,
+        272
+      ]
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": {
+        "count": 30,
+        "p50": 1.760099999999511,
+        "p95": 2.827899999998408,
+        "max": 2.9809000000004744
+      },
+      "fragmentMs": {
+        "count": 30,
+        "p50": 16.758200000000215,
+        "p95": 24.944900000000416,
+        "max": 27.111299999998664
+      },
+      "patchMs": {
+        "count": 30,
+        "p50": 11.857699999998658,
+        "p95": 15.939500000000407,
+        "max": 16.145199999999022
+      },
+      "totalMs": {
+        "count": 30,
+        "p50": 31.661300000001575,
+        "p95": 41.58930000000146,
+        "max": 42.97609999999986
+      },
+      "htmlBytes": [
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497,
+        22209,
+        22497
+      ],
+      "nodes": [
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279,
+        277,
+        279
+      ]
+    }
+  ],
+  "samples": [
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.386099999999715,
+      "fragmentMs": 25.265200000000732,
+      "patchMs": 5.423799999999574,
+      "totalMs": 33.07510000000002,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4911384,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.518899999999121,
+      "fragmentMs": 42.23530000000028,
+      "patchMs": 5.466199999999844,
+      "totalMs": 50.220399999999245,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -3879344,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.9211000000004788,
+      "fragmentMs": 26.642299999999523,
+      "patchMs": 3.312900000000809,
+      "totalMs": 32.87630000000081,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 5066272,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.6532999999999447,
+      "fragmentMs": 23.773299999999836,
+      "patchMs": 3.8684000000002925,
+      "totalMs": 30.295000000000073,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4986376,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.6098999999994703,
+      "fragmentMs": 30.236800000000585,
+      "patchMs": 3.3609999999998763,
+      "totalMs": 36.20769999999993,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4544216,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.705399999999827,
+      "fragmentMs": 21.273299999999836,
+      "patchMs": 4.785399999999754,
+      "totalMs": 28.764099999999416,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 5041864,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.491399999999885,
+      "fragmentMs": 20.711600000000544,
+      "patchMs": 9.026199999999335,
+      "totalMs": 32.229199999999764,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4546736,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.620600000000195,
+      "fragmentMs": 21.028800000000047,
+      "patchMs": 3.795700000000579,
+      "totalMs": 27.44510000000082,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4937120,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.0065999999997075,
+      "fragmentMs": 18.70510000000013,
+      "patchMs": 4.0604000000003,
+      "totalMs": 24.772100000000137,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4931280,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.1215000000001965,
+      "fragmentMs": 28.21979999999985,
+      "patchMs": 3.5969999999997526,
+      "totalMs": 33.9382999999998,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4405608,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.7362999999995736,
+      "fragmentMs": 18.624500000000808,
+      "patchMs": 2.970299999999952,
+      "totalMs": 23.331100000000333,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4911592,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.4611000000004424,
+      "fragmentMs": 22.113999999999578,
+      "patchMs": 2.8231000000005224,
+      "totalMs": 27.398200000000543,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4876336,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.339100000000144,
+      "fragmentMs": 24.85869999999977,
+      "patchMs": 4.225199999999859,
+      "totalMs": 31.422999999999774,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4833152,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.174099999999271,
+      "fragmentMs": 20.269800000000032,
+      "patchMs": 3.579099999999926,
+      "totalMs": 26.02299999999923,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4888704,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.920499999999265,
+      "fragmentMs": 26.36070000000018,
+      "patchMs": 3.6655000000000655,
+      "totalMs": 32.94669999999951,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4163632,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.0585000000000946,
+      "fragmentMs": 18.096999999999753,
+      "patchMs": 4.17870000000039,
+      "totalMs": 24.334200000000237,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4889552,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.321700000000419,
+      "fragmentMs": 23.644400000000132,
+      "patchMs": 5.022799999999734,
+      "totalMs": 30.988900000000285,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4920120,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.734099999999671,
+      "fragmentMs": 24.456699999999728,
+      "patchMs": 3.043999999999869,
+      "totalMs": 30.234799999999268,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4530504,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.7705999999998312,
+      "fragmentMs": 17.944099999999708,
+      "patchMs": 3.66820000000007,
+      "totalMs": 23.38289999999961,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4905144,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.782399999999143,
+      "fragmentMs": 18.40900000000056,
+      "patchMs": 3.399999999999636,
+      "totalMs": 23.59139999999934,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4618984,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.4988000000003012,
+      "fragmentMs": 21.764499999999316,
+      "patchMs": 2.5507000000006883,
+      "totalMs": 26.814000000000306,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4872040,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.6615999999994528,
+      "fragmentMs": 16.248599999999897,
+      "patchMs": 3.7081000000007407,
+      "totalMs": 21.61830000000009,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4832232,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.7061000000003332,
+      "fragmentMs": 20.794299999999566,
+      "patchMs": 3.147700000000441,
+      "totalMs": 26.64810000000034,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4268432,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 3.024000000000342,
+      "fragmentMs": 16.268599999999424,
+      "patchMs": 2.942399999999907,
+      "totalMs": 22.234999999999673,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4864736,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.009100000000217,
+      "fragmentMs": 18.38419999999951,
+      "patchMs": 2.766500000000633,
+      "totalMs": 23.15980000000036,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4869512,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.3979999999992287,
+      "fragmentMs": 17.89100000000053,
+      "patchMs": 3.191200000000208,
+      "totalMs": 22.480199999999968,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4572728,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.4359999999996944,
+      "fragmentMs": 13.18040000000019,
+      "patchMs": 2.4582000000000335,
+      "totalMs": 17.07459999999992,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4843008,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.720499999999447,
+      "fragmentMs": 18.362500000000182,
+      "patchMs": 10.029900000000453,
+      "totalMs": 30.11290000000008,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4346280,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 2.0155000000004293,
+      "fragmentMs": 20.0632999999998,
+      "patchMs": 3.511199999999917,
+      "totalMs": 25.590000000000146,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4892624,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "connection",
+      "generationMs": 1.8463000000001557,
+      "fragmentMs": 24.0662999999995,
+      "patchMs": 4.292699999999968,
+      "totalMs": 30.205299999999625,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4883120,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.530999999999949,
+      "fragmentMs": 13.779300000000148,
+      "patchMs": 2.3869999999997162,
+      "totalMs": 17.697299999999814,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4820560,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 8.453600000000733,
+      "fragmentMs": 19.64759999999933,
+      "patchMs": 2.1072000000003754,
+      "totalMs": 30.208400000000438,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4743048,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.2982999999994718,
+      "fragmentMs": 19.614300000000185,
+      "patchMs": 2.867699999999786,
+      "totalMs": 24.780299999999443,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4849600,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.7732999999998356,
+      "fragmentMs": 22.188000000000102,
+      "patchMs": 3.2273999999997613,
+      "totalMs": 27.1886999999997,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4149736,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.5609999999996944,
+      "fragmentMs": 18.41870000000017,
+      "patchMs": 2.639299999999821,
+      "totalMs": 22.618999999999687,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4847768,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.116399999999885,
+      "fragmentMs": 16.503200000000106,
+      "patchMs": 2.29320000000007,
+      "totalMs": 20.91280000000006,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4818696,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.3927000000003318,
+      "fragmentMs": 20.34600000000046,
+      "patchMs": 2.6248999999997977,
+      "totalMs": 24.363600000000588,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4471888,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.5070000000005166,
+      "fragmentMs": 20.54779999999937,
+      "patchMs": 3.0960000000004584,
+      "totalMs": 25.150800000000345,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4873864,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.1747999999997774,
+      "fragmentMs": 20.256500000000415,
+      "patchMs": 9.16569999999956,
+      "totalMs": 31.596999999999753,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4605800,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.9538000000002285,
+      "fragmentMs": 13.430500000000393,
+      "patchMs": 2.830599999999322,
+      "totalMs": 18.214899999999943,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4817672,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.5146999999997206,
+      "fragmentMs": 17.71690000000035,
+      "patchMs": 2.3281999999999243,
+      "totalMs": 22.559799999999996,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4825912,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.4922999999998865,
+      "fragmentMs": 20.722999999999956,
+      "patchMs": 2.55580000000009,
+      "totalMs": 25.771099999999933,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4264776,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.347200000000157,
+      "fragmentMs": 20.831600000000435,
+      "patchMs": 3.0003999999998996,
+      "totalMs": 26.179200000000492,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4827856,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.141200000000026,
+      "fragmentMs": 17.645399999999427,
+      "patchMs": 3.0439000000005763,
+      "totalMs": 22.83050000000003,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4817464,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.9947000000001935,
+      "fragmentMs": 22.842399999999543,
+      "patchMs": 2.7770000000000437,
+      "totalMs": 27.61409999999978,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4510360,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.8050999999995838,
+      "fragmentMs": 16.59400000000005,
+      "patchMs": 3.291500000000269,
+      "totalMs": 21.690599999999904,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4869216,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.0614999999997963,
+      "fragmentMs": 18.613800000000083,
+      "patchMs": 8.211599999999635,
+      "totalMs": 28.886899999999514,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4511152,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.2125000000005457,
+      "fragmentMs": 20.046399999999267,
+      "patchMs": 3.5892000000003463,
+      "totalMs": 25.84810000000016,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4854456,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.5684999999994034,
+      "fragmentMs": 20.44470000000001,
+      "patchMs": 3.7309000000004744,
+      "totalMs": 25.74409999999989,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4844760,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.093300000000454,
+      "fragmentMs": 23.928999999999178,
+      "patchMs": 3.308899999999994,
+      "totalMs": 29.331199999999626,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4316008,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.8306000000002314,
+      "fragmentMs": 18.802099999999882,
+      "patchMs": 2.697900000000118,
+      "totalMs": 23.33060000000023,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4822152,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.1422999999995227,
+      "fragmentMs": 18.045200000000477,
+      "patchMs": 3.180099999999584,
+      "totalMs": 23.367599999999584,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4804096,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.095100000000457,
+      "fragmentMs": 28.640800000000127,
+      "patchMs": 3.4173000000000684,
+      "totalMs": 34.15320000000065,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4545664,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.5115999999998166,
+      "fragmentMs": 20.240700000000288,
+      "patchMs": 2.8059999999995853,
+      "totalMs": 25.55829999999969,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4804776,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.161399999999958,
+      "fragmentMs": 17.97440000000006,
+      "patchMs": 3.9292999999997846,
+      "totalMs": 24.065099999999802,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4519160,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.8365999999996347,
+      "fragmentMs": 17.999700000000303,
+      "patchMs": 3.8692000000000917,
+      "totalMs": 23.70550000000003,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4814072,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 2.4426000000003114,
+      "fragmentMs": 18.63459999999941,
+      "patchMs": 2.58600000000024,
+      "totalMs": 23.66319999999996,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4820728,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.9153999999998632,
+      "fragmentMs": 23.648700000000645,
+      "patchMs": 3.2276999999994587,
+      "totalMs": 28.791799999999967,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4216760,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.8752999999996973,
+      "fragmentMs": 17.118900000000394,
+      "patchMs": 2.5239999999994325,
+      "totalMs": 21.518199999999524,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4790048,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "code",
+      "generationMs": 1.699999999999818,
+      "fragmentMs": 17.787200000000666,
+      "patchMs": 3.0225000000000364,
+      "totalMs": 22.50970000000052,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4826136,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.8881000000001222,
+      "fragmentMs": 22.265699999999924,
+      "patchMs": 2.9785000000001673,
+      "totalMs": 27.132300000000214,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4834736,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.8900999999996202,
+      "fragmentMs": 17.297100000000682,
+      "patchMs": 3.8487999999997555,
+      "totalMs": 23.036000000000058,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4797184,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.523599999999533,
+      "fragmentMs": 22.639500000000226,
+      "patchMs": 2.8858000000000175,
+      "totalMs": 28.048899999999776,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4601568,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.9841000000005806,
+      "fragmentMs": 19.304699999999684,
+      "patchMs": 3.0456999999996697,
+      "totalMs": 25.334499999999935,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4816752,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.395499999999629,
+      "fragmentMs": 21.702800000000025,
+      "patchMs": 8.248500000000604,
+      "totalMs": 32.34680000000026,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4234448,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 3.62079999999969,
+      "fragmentMs": 22.792199999999866,
+      "patchMs": 4.650300000000243,
+      "totalMs": 31.0632999999998,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4799128,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.2505999999993946,
+      "fragmentMs": 18.432400000000598,
+      "patchMs": 3.330500000000029,
+      "totalMs": 24.013500000000022,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4829960,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.483799999999974,
+      "fragmentMs": 22.984600000000682,
+      "patchMs": 3.6513999999997395,
+      "totalMs": 29.119800000000396,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4434088,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.060699999999997,
+      "fragmentMs": 21.20510000000013,
+      "patchMs": 3.9544999999998254,
+      "totalMs": 27.220299999999952,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4805608,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.8323999999993248,
+      "fragmentMs": 20.23780000000079,
+      "patchMs": 2.7893999999996595,
+      "totalMs": 24.859599999999773,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4795984,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.4440000000004147,
+      "fragmentMs": 25.73989999999958,
+      "patchMs": 2.2782999999999447,
+      "totalMs": 30.46219999999994,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4620080,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.9096999999992477,
+      "fragmentMs": 19.28610000000026,
+      "patchMs": 2.9398000000001048,
+      "totalMs": 25.135599999999613,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4861360,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.1702000000004773,
+      "fragmentMs": 20.9378999999999,
+      "patchMs": 8.397700000000441,
+      "totalMs": 31.505800000000818,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4261648,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.5760999999993146,
+      "fragmentMs": 18.150800000000345,
+      "patchMs": 3.628099999999904,
+      "totalMs": 23.354999999999563,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4793656,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.2921999999998661,
+      "fragmentMs": 15.991500000000087,
+      "patchMs": 3.2102999999997337,
+      "totalMs": 20.493999999999687,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4849880,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.8945999999996275,
+      "fragmentMs": 21.322400000000016,
+      "patchMs": 2.3795000000000073,
+      "totalMs": 25.59649999999965,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4378552,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.4632000000001426,
+      "fragmentMs": 14.569999999999709,
+      "patchMs": 3.3350000000000364,
+      "totalMs": 19.368199999999888,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4795088,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.6750999999994747,
+      "fragmentMs": 15.749000000000706,
+      "patchMs": 3.630199999999604,
+      "totalMs": 21.054299999999785,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4797768,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.917000000000371,
+      "fragmentMs": 25.38259999999991,
+      "patchMs": 3.7074000000002343,
+      "totalMs": 32.00700000000052,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4612544,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 3.0249000000003434,
+      "fragmentMs": 19.951199999999517,
+      "patchMs": 2.8782000000001062,
+      "totalMs": 25.854299999999967,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4809728,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.2533000000003085,
+      "fragmentMs": 17.59519999999975,
+      "patchMs": 9.928799999999683,
+      "totalMs": 29.77729999999974,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4267936,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.292199999999866,
+      "fragmentMs": 18.41820000000007,
+      "patchMs": 3.045799999999872,
+      "totalMs": 23.756199999999808,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4819584,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.6761999999998807,
+      "fragmentMs": 21.929000000000087,
+      "patchMs": 2.6451999999999316,
+      "totalMs": 26.2503999999999,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4834280,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.4886999999998807,
+      "fragmentMs": 25.594100000000253,
+      "patchMs": 2.852899999999863,
+      "totalMs": 30.935699999999997,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4396152,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.089799999999741,
+      "fragmentMs": 13.770199999999932,
+      "patchMs": 3.033900000000358,
+      "totalMs": 18.89390000000003,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4843368,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.472099999999955,
+      "fragmentMs": 17.277500000000146,
+      "patchMs": 3.1935999999996056,
+      "totalMs": 22.943199999999706,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4793720,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.8121000000001004,
+      "fragmentMs": 21.09520000000066,
+      "patchMs": 3.2218999999995503,
+      "totalMs": 26.12920000000031,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4633424,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.5893000000005486,
+      "fragmentMs": 22.62079999999969,
+      "patchMs": 2.797899999999572,
+      "totalMs": 28.00799999999981,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4836064,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 1.5952000000006592,
+      "fragmentMs": 20.258699999999408,
+      "patchMs": 8.847400000000562,
+      "totalMs": 30.70130000000063,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4260584,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "payment",
+      "generationMs": 2.07300000000032,
+      "fragmentMs": 20.14509999999973,
+      "patchMs": 3.5176000000001295,
+      "totalMs": 25.73570000000018,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4794768,
+      "nodes": 272
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.2263999999995576,
+      "fragmentMs": 17.62880000000041,
+      "patchMs": 10.360800000000381,
+      "totalMs": 30.21600000000035,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6401584,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.2131999999983236,
+      "fragmentMs": 24.322000000000116,
+      "patchMs": 11.916400000000067,
+      "totalMs": 38.45159999999851,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3579432,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.7299000000002707,
+      "fragmentMs": 19.81500000000051,
+      "patchMs": 11.590000000000146,
+      "totalMs": 34.134900000000926,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6384000,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.9826000000011845,
+      "fragmentMs": 27.366399999998976,
+      "patchMs": 21.94040000000132,
+      "totalMs": 51.28940000000148,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3697840,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.8288999999986117,
+      "fragmentMs": 22.100100000001476,
+      "patchMs": 14.315999999998894,
+      "totalMs": 39.24499999999898,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6447304,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 3.0031999999991967,
+      "fragmentMs": 30.132299999999304,
+      "patchMs": 12.253099999999904,
+      "totalMs": 45.388599999998405,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3652368,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.7232999999996537,
+      "fragmentMs": 21.544700000000375,
+      "patchMs": 10.878899999999703,
+      "totalMs": 34.14689999999973,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6414824,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.6446999999989202,
+      "fragmentMs": 22.796000000000276,
+      "patchMs": 10.900299999999334,
+      "totalMs": 35.34099999999853,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3664864,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.3841000000011263,
+      "fragmentMs": 24.021300000000338,
+      "patchMs": 11.462499999999636,
+      "totalMs": 37.8679000000011,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6364320,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.519899999999325,
+      "fragmentMs": 27.969100000000253,
+      "patchMs": 9.795799999999872,
+      "totalMs": 40.28479999999945,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3593088,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.718300000000454,
+      "fragmentMs": 23.592599999999948,
+      "patchMs": 15.302200000000084,
+      "totalMs": 41.613100000000486,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6471200,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.3466000000007625,
+      "fragmentMs": 23.624700000000303,
+      "patchMs": 10.530499999998938,
+      "totalMs": 36.5018,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3673168,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.3798999999999069,
+      "fragmentMs": 23.306500000000597,
+      "patchMs": 12.052999999999884,
+      "totalMs": 36.73940000000039,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6449800,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.864900000000489,
+      "fragmentMs": 33.354699999999866,
+      "patchMs": 22.471300000001065,
+      "totalMs": 57.69090000000142,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3643680,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 3.95470000000023,
+      "fragmentMs": 30.39719999999943,
+      "patchMs": 13.976400000001377,
+      "totalMs": 48.328300000001036,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6392952,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.905000000000655,
+      "fragmentMs": 61.18050000000039,
+      "patchMs": 14.190899999999601,
+      "totalMs": 78.27640000000065,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3618688,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.9478999999992084,
+      "fragmentMs": 18.88000000000102,
+      "patchMs": 15.396999999999025,
+      "totalMs": 36.22489999999925,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6420768,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.8278000000009342,
+      "fragmentMs": 23.78809999999976,
+      "patchMs": 15.945099999999002,
+      "totalMs": 42.560999999999694,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3632792,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.9963999999999942,
+      "fragmentMs": 24.26339999999982,
+      "patchMs": 9.820700000000215,
+      "totalMs": 36.08050000000003,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6375080,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.6455000000005384,
+      "fragmentMs": 23.98829999999907,
+      "patchMs": 21.426900000000387,
+      "totalMs": 48.0607,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3793416,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.911599999999453,
+      "fragmentMs": 29.208300000000236,
+      "patchMs": 11.585300000000643,
+      "totalMs": 43.70520000000033,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6342776,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.5232000000014523,
+      "fragmentMs": 19.414999999999054,
+      "patchMs": 20.08560000000034,
+      "totalMs": 42.02380000000085,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3741656,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.6000999999996566,
+      "fragmentMs": 20.36460000000079,
+      "patchMs": 12.44210000000021,
+      "totalMs": 35.40680000000066,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6390128,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.7409999999999854,
+      "fragmentMs": 21.102199999999357,
+      "patchMs": 17.387500000000728,
+      "totalMs": 40.23070000000007,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3752352,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.9920000000001892,
+      "fragmentMs": 17.25380000000041,
+      "patchMs": 11.262499999998909,
+      "totalMs": 30.508299999999508,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6341064,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 1.6229000000002998,
+      "fragmentMs": 17.92280000000028,
+      "patchMs": 16.89979999999923,
+      "totalMs": 36.44549999999981,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3767896,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.2041000000008353,
+      "fragmentMs": 23.327299999999013,
+      "patchMs": 13.864600000000792,
+      "totalMs": 39.39600000000064,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6375160,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 3.104699999999866,
+      "fragmentMs": 27.118399999999383,
+      "patchMs": 22.016300000001138,
+      "totalMs": 52.23940000000039,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3805792,
+      "nodes": 279
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 2.204200000000128,
+      "fragmentMs": 23.28729999999996,
+      "patchMs": 13.02639999999883,
+      "totalMs": 38.51789999999892,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6341280,
+      "nodes": 277
+    },
+    {
+      "mode": "duplicate-generation-replay",
+      "scenario": "incident",
+      "generationMs": 3.0738000000001193,
+      "fragmentMs": 22.453299999999217,
+      "patchMs": 14.838300000001254,
+      "totalMs": 40.36540000000059,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6438216,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.9205999999994674,
+      "fragmentMs": 16.764100000000326,
+      "patchMs": 2.761800000000221,
+      "totalMs": 21.446500000000015,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4634112,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.464399999998932,
+      "fragmentMs": 16.683500000001004,
+      "patchMs": 3.4814000000005763,
+      "totalMs": 21.629300000000512,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4619408,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.7620999999999185,
+      "fragmentMs": 23.769099999999526,
+      "patchMs": 3.7305000000014843,
+      "totalMs": 29.26170000000093,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4310848,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.5965000000014697,
+      "fragmentMs": 18.291400000000067,
+      "patchMs": 3.662800000000061,
+      "totalMs": 24.550700000001598,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4618504,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.0614999999997963,
+      "fragmentMs": 16.13500000000022,
+      "patchMs": 2.808600000000297,
+      "totalMs": 21.00510000000031,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4642624,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.126399999999194,
+      "fragmentMs": 31.96650000000045,
+      "patchMs": 3.4905999999991764,
+      "totalMs": 37.58349999999882,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4576840,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.6048000000009779,
+      "fragmentMs": 13.970999999999549,
+      "patchMs": 2.2412999999996828,
+      "totalMs": 17.81710000000021,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4626440,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.483299999999872,
+      "fragmentMs": 11.466300000000047,
+      "patchMs": 1.9735000000000582,
+      "totalMs": 15.923099999999977,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4618712,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 7.8672999999998865,
+      "fragmentMs": 17.582800000000134,
+      "patchMs": 3.2679000000007363,
+      "totalMs": 28.718000000000757,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4470880,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.263699999999517,
+      "fragmentMs": 15.471199999999953,
+      "patchMs": 4.375500000000102,
+      "totalMs": 22.110399999999572,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4658480,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.6877999999996973,
+      "fragmentMs": 14.573200000000725,
+      "patchMs": 2.7070999999996275,
+      "totalMs": 19.96810000000005,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4648360,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.886399999999412,
+      "fragmentMs": 18.007800000001225,
+      "patchMs": 3.531600000000253,
+      "totalMs": 23.42580000000089,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4677952,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.782099999998536,
+      "fragmentMs": 41.14420000000064,
+      "patchMs": 2.7190000000009604,
+      "totalMs": 46.645300000000134,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -6934424,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.9534999999996217,
+      "fragmentMs": 15.1804000000011,
+      "patchMs": 3.0317999999988388,
+      "totalMs": 20.16569999999956,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4633056,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.1939000000002125,
+      "fragmentMs": 9.701999999999316,
+      "patchMs": 1.9554000000007363,
+      "totalMs": 12.851300000000265,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4651152,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.9192999999995664,
+      "fragmentMs": 19.45850000000064,
+      "patchMs": 2.173399999999674,
+      "totalMs": 23.55119999999988,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -3837576,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.2674999999999272,
+      "fragmentMs": 11.617500000000291,
+      "patchMs": 2.726200000000972,
+      "totalMs": 15.61120000000119,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4655024,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.48240000000078,
+      "fragmentMs": 10.827100000000428,
+      "patchMs": 6.4869999999991705,
+      "totalMs": 18.79650000000038,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4558984,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.990299999999479,
+      "fragmentMs": 12.316899999999805,
+      "patchMs": 1.8027000000001863,
+      "totalMs": 16.10989999999947,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4625600,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.5761999999995169,
+      "fragmentMs": 12.869800000000396,
+      "patchMs": 2.709600000000137,
+      "totalMs": 17.15560000000005,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4639360,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.152200000000448,
+      "fragmentMs": 20.11659999999938,
+      "patchMs": 2.0983000000014727,
+      "totalMs": 24.3671000000013,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4224048,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.4856999999992695,
+      "fragmentMs": 11.831600000001345,
+      "patchMs": 2.36659999999938,
+      "totalMs": 15.683899999999994,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4627440,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.564699999998993,
+      "fragmentMs": 15.432700000001205,
+      "patchMs": 2.9156999999995605,
+      "totalMs": 19.91309999999976,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4632400,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.7084000000013475,
+      "fragmentMs": 16.53689999999915,
+      "patchMs": 1.4928999999992811,
+      "totalMs": 19.73819999999978,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": -4539216,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.5799999999999272,
+      "fragmentMs": 8.880499999999302,
+      "patchMs": 2.582800000000134,
+      "totalMs": 13.043299999999363,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": 4648176,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.5798000000013417,
+      "fragmentMs": 9.949499999998807,
+      "patchMs": 1.773300000000745,
+      "totalMs": 13.302600000000893,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4651152,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.6002000000007683,
+      "fragmentMs": 15.78650000000016,
+      "patchMs": 4.1556000000000495,
+      "totalMs": 21.542300000000978,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4588712,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 2.1132999999990716,
+      "fragmentMs": 13.495300000000498,
+      "patchMs": 3.3747999999995955,
+      "totalMs": 18.983399999999165,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4631376,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.751299999999901,
+      "fragmentMs": 16.86909999999989,
+      "patchMs": 8.883099999999104,
+      "totalMs": 27.503499999998894,
+      "htmlBytes": 21632,
+      "netHeapBeforeCollectionBytes": -4204696,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "connection",
+      "generationMs": 1.77639999999883,
+      "fragmentMs": 14.480400000000373,
+      "patchMs": 3.8387000000002445,
+      "totalMs": 20.095499999999447,
+      "htmlBytes": 21594,
+      "netHeapBeforeCollectionBytes": 4620384,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.1471000000001368,
+      "fragmentMs": 11.294299999999566,
+      "patchMs": 4.050300000000789,
+      "totalMs": 16.491700000000492,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4602552,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.123700000000099,
+      "fragmentMs": 19.4424999999992,
+      "patchMs": 1.7083999999995285,
+      "totalMs": 23.274599999998827,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4461672,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.3809000000001106,
+      "fragmentMs": 12.38800000000083,
+      "patchMs": 2.1005999999997584,
+      "totalMs": 15.869500000000698,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4598992,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.8713999999999942,
+      "fragmentMs": 13.109300000000076,
+      "patchMs": 3.6026999999994587,
+      "totalMs": 18.58339999999953,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4600064,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.6045000000012806,
+      "fragmentMs": 18.129100000000108,
+      "patchMs": 2.9398999999993976,
+      "totalMs": 22.673500000000786,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4496408,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.9920000000001892,
+      "fragmentMs": 15.10529999999926,
+      "patchMs": 2.653100000001359,
+      "totalMs": 19.75040000000081,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4603408,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.791399999998248,
+      "fragmentMs": 15.0533000000014,
+      "patchMs": 2.3891999999996187,
+      "totalMs": 19.233899999999267,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4168368,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.9112999999997555,
+      "fragmentMs": 16.103100000000268,
+      "patchMs": 2.5855999999985215,
+      "totalMs": 21.599999999998545,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4599152,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.1458999999995285,
+      "fragmentMs": 15.501900000001115,
+      "patchMs": 2.723500000000058,
+      "totalMs": 20.3713000000007,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4599432,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.6207999999987805,
+      "fragmentMs": 16.97950000000128,
+      "patchMs": 2.5793999999987136,
+      "totalMs": 21.179699999998775,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4313800,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.8577000000004773,
+      "fragmentMs": 13.08640000000014,
+      "patchMs": 1.9655999999995402,
+      "totalMs": 16.909700000000157,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4599056,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.3471000000008644,
+      "fragmentMs": 15.90599999999904,
+      "patchMs": 3.261099999999715,
+      "totalMs": 21.51419999999962,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4633544,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.712999999999738,
+      "fragmentMs": 18.672599999999875,
+      "patchMs": 2.276799999999639,
+      "totalMs": 22.662399999999252,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4551184,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.798900000001595,
+      "fragmentMs": 14.67989999999918,
+      "patchMs": 2.8122000000003027,
+      "totalMs": 19.291000000001077,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4598608,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.7364999999990687,
+      "fragmentMs": 15.820400000000518,
+      "patchMs": 1.8690000000005966,
+      "totalMs": 19.425900000000183,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4599304,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 3.7333999999991647,
+      "fragmentMs": 20.168100000000777,
+      "patchMs": 2.138999999999214,
+      "totalMs": 26.040499999999156,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4507896,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.7448999999996886,
+      "fragmentMs": 13.4304000000011,
+      "patchMs": 2.3290999999990163,
+      "totalMs": 17.504399999999805,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4599576,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.7142000000003463,
+      "fragmentMs": 14.634399999999005,
+      "patchMs": 11.171800000000076,
+      "totalMs": 27.520399999999427,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4217472,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.6856000000007043,
+      "fragmentMs": 15.231200000000172,
+      "patchMs": 1.9431000000004133,
+      "totalMs": 18.85990000000129,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4616000,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.9119000000009692,
+      "fragmentMs": 16.46899999999914,
+      "patchMs": 3.3024999999997817,
+      "totalMs": 21.683399999999892,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4591336,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.240399999998772,
+      "fragmentMs": 21.95809999999983,
+      "patchMs": 2.8898000000008324,
+      "totalMs": 27.088299999999435,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4293920,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.0982999999996537,
+      "fragmentMs": 17.52560000000085,
+      "patchMs": 2.7791999999990367,
+      "totalMs": 22.40309999999954,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4591352,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.466099999999642,
+      "fragmentMs": 14.201300000000629,
+      "patchMs": 2.2157999999999447,
+      "totalMs": 17.883200000000215,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4591704,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.390400000000227,
+      "fragmentMs": 24.025299999999334,
+      "patchMs": 3.0305000000007567,
+      "totalMs": 29.446200000000317,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4516904,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.8582000000005792,
+      "fragmentMs": 15.190699999999197,
+      "patchMs": 2.387400000001435,
+      "totalMs": 19.43630000000121,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590760,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.8589000000010856,
+      "fragmentMs": 14.972099999999045,
+      "patchMs": 2.968399999999747,
+      "totalMs": 19.799399999999878,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590904,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 2.6895000000004075,
+      "fragmentMs": 21.6846000000005,
+      "patchMs": 2.455899999999019,
+      "totalMs": 26.829999999999927,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4457400,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.5730000000003201,
+      "fragmentMs": 15.197399999999107,
+      "patchMs": 2.4800000000013824,
+      "totalMs": 19.25040000000081,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590304,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.5558000000000902,
+      "fragmentMs": 14.210399999999936,
+      "patchMs": 2.941999999999098,
+      "totalMs": 18.708199999999124,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4605296,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "code",
+      "generationMs": 1.6410999999989144,
+      "fragmentMs": 15.021300000000338,
+      "patchMs": 2.012300000000323,
+      "totalMs": 18.674699999999575,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590648,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.2035999999989144,
+      "fragmentMs": 13.706000000000131,
+      "patchMs": 2.8386000000009517,
+      "totalMs": 17.748199999999997,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4591472,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.9721999999983382,
+      "fragmentMs": 20.84610000000066,
+      "patchMs": 2.495100000000093,
+      "totalMs": 25.313399999999092,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4337592,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.59020000000055,
+      "fragmentMs": 15.581299999999828,
+      "patchMs": 2.6542000000008557,
+      "totalMs": 19.825700000001234,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590152,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.495600000000195,
+      "fragmentMs": 16.15859999999884,
+      "patchMs": 2.3915000000015425,
+      "totalMs": 20.04570000000058,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590104,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.6217000000015105,
+      "fragmentMs": 19.412999999998647,
+      "patchMs": 3.051100000000588,
+      "totalMs": 24.085800000000745,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4571584,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.0170000000016444,
+      "fragmentMs": 15.087599999998929,
+      "patchMs": 2.9245000000009895,
+      "totalMs": 20.029100000001563,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4595216,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.7766999999985273,
+      "fragmentMs": 15.84780000000137,
+      "patchMs": 2.6903999999994994,
+      "totalMs": 20.314899999999398,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589568,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.303200000000288,
+      "fragmentMs": 19.621800000000803,
+      "patchMs": 2.5645999999997002,
+      "totalMs": 24.48960000000079,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4496016,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.6778999999987718,
+      "fragmentMs": 14.352300000000469,
+      "patchMs": 2.342899999999645,
+      "totalMs": 18.373099999998885,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4593216,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.4861000000000786,
+      "fragmentMs": 14.397600000000239,
+      "patchMs": 6.54490000000078,
+      "totalMs": 22.428600000001097,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4101912,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.8451999999997497,
+      "fragmentMs": 15.071099999999205,
+      "patchMs": 2.8168000000005122,
+      "totalMs": 19.733099999999467,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589392,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.8073999999996886,
+      "fragmentMs": 15.039499999998952,
+      "patchMs": 2.1151000000008935,
+      "totalMs": 18.961999999999534,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589664,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.813799999999901,
+      "fragmentMs": 18.928499999999985,
+      "patchMs": 2.6193999999995867,
+      "totalMs": 23.361699999999473,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4318176,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.5056000000004133,
+      "fragmentMs": 15.1341999999986,
+      "patchMs": 2.0164000000004307,
+      "totalMs": 18.656199999999444,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4594592,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.637300000000323,
+      "fragmentMs": 14.0666999999994,
+      "patchMs": 1.7165999999997439,
+      "totalMs": 17.420599999999467,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4604392,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.8824000000004162,
+      "fragmentMs": 15.89470000000074,
+      "patchMs": 2.7814999999991414,
+      "totalMs": 20.558600000000297,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4563560,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.102899999999863,
+      "fragmentMs": 13.977499999999054,
+      "patchMs": 2.3016999999999825,
+      "totalMs": 18.3820999999989,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4591056,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.6288000000004104,
+      "fragmentMs": 15.078599999998914,
+      "patchMs": 2.2463000000007014,
+      "totalMs": 18.953700000000026,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4605600,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.6697000000003754,
+      "fragmentMs": 18.57589999999982,
+      "patchMs": 2.293100000000777,
+      "totalMs": 22.538700000000972,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4491496,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.1310000000012224,
+      "fragmentMs": 14.742099999999482,
+      "patchMs": 3.4848999999994703,
+      "totalMs": 20.358000000000175,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589520,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.0949000000000524,
+      "fragmentMs": 14.90060000000085,
+      "patchMs": 5.3254999999990105,
+      "totalMs": 22.320999999999913,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4423688,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.5712000000003172,
+      "fragmentMs": 10.832099999999627,
+      "patchMs": 2.716500000000451,
+      "totalMs": 15.119800000000396,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589920,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.9751000000014756,
+      "fragmentMs": 15.610399999999572,
+      "patchMs": 3.156300000000556,
+      "totalMs": 20.741800000001604,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4629800,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.9958000000005995,
+      "fragmentMs": 13.555999999998676,
+      "patchMs": 1.6287000000011176,
+      "totalMs": 17.180500000000393,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4249672,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.2214999999996508,
+      "fragmentMs": 10.519500000000335,
+      "patchMs": 2.4773999999997613,
+      "totalMs": 14.218399999999747,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4607792,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.6697999999996682,
+      "fragmentMs": 14.142700000000332,
+      "patchMs": 2.732299999999668,
+      "totalMs": 18.544799999999668,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589296,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.8207999999995081,
+      "fragmentMs": 18.959100000000035,
+      "patchMs": 3.041299999998955,
+      "totalMs": 23.8211999999985,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4453496,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 1.391700000000128,
+      "fragmentMs": 11.772699999999531,
+      "patchMs": 2.230100000000675,
+      "totalMs": 15.394500000000335,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4589296,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.1929999999993015,
+      "fragmentMs": 13.186299999999392,
+      "patchMs": 3.2753000000011525,
+      "totalMs": 18.654599999999846,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": 4590864,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "payment",
+      "generationMs": 2.7741000000005442,
+      "fragmentMs": 21.467999999998938,
+      "patchMs": 2.738999999999578,
+      "totalMs": 26.98109999999906,
+      "htmlBytes": 21601,
+      "netHeapBeforeCollectionBytes": -4453648,
+      "nodes": 272
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.1432999999997264,
+      "fragmentMs": 13.618400000001202,
+      "patchMs": 11.256900000000314,
+      "totalMs": 26.018600000001243,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6186992,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.5221999999994296,
+      "fragmentMs": 13.383300000001327,
+      "patchMs": 10.936299999999392,
+      "totalMs": 25.84180000000015,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6267808,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.5072999999993044,
+      "fragmentMs": 19.317000000000917,
+      "patchMs": 11.541599999998652,
+      "totalMs": 32.365899999998874,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -4058368,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.9290000000000873,
+      "fragmentMs": 15.607500000000073,
+      "patchMs": 14.704200000000128,
+      "totalMs": 32.24070000000029,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6245040,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.2814999999991414,
+      "fragmentMs": 23.39680000000044,
+      "patchMs": 14.74200000000019,
+      "totalMs": 40.42029999999977,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3848432,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.512299999998504,
+      "fragmentMs": 16.828200000001743,
+      "patchMs": 8.797999999998865,
+      "totalMs": 27.138499999999112,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6222768,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.0741999999991094,
+      "fragmentMs": 19.298800000000483,
+      "patchMs": 10.875500000000102,
+      "totalMs": 31.248499999999694,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3691976,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.010599999999613,
+      "fragmentMs": 20.288000000000466,
+      "patchMs": 13.863199999999779,
+      "totalMs": 36.16179999999986,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6221264,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.827899999998408,
+      "fragmentMs": 24.944900000000416,
+      "patchMs": 15.203300000001036,
+      "totalMs": 42.97609999999986,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3740624,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.9809000000004744,
+      "fragmentMs": 22.178499999999985,
+      "patchMs": 15.524999999999636,
+      "totalMs": 40.684400000000096,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6253560,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.573100000001432,
+      "fragmentMs": 27.111299999998664,
+      "patchMs": 11.904900000001362,
+      "totalMs": 41.58930000000146,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3742368,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.7247000000006665,
+      "fragmentMs": 11.80869999999959,
+      "patchMs": 11.20640000000094,
+      "totalMs": 24.739800000001196,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6222424,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.1873999999988882,
+      "fragmentMs": 20.774500000001353,
+      "patchMs": 14.038699999999153,
+      "totalMs": 36.000599999999395,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3698000,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.636400000001231,
+      "fragmentMs": 10.026099999999133,
+      "patchMs": 13.578499999999622,
+      "totalMs": 25.240999999999985,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6221008,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.9787999999989552,
+      "fragmentMs": 15.75669999999991,
+      "patchMs": 15.939500000000407,
+      "totalMs": 33.67499999999927,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3786568,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.945399999998699,
+      "fragmentMs": 16.089300000001458,
+      "patchMs": 11.857699999998658,
+      "totalMs": 29.892399999998815,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6225832,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.5887000000002445,
+      "fragmentMs": 16.374300000001313,
+      "patchMs": 16.145199999999022,
+      "totalMs": 34.10820000000058,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -3935528,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.539600000000064,
+      "fragmentMs": 16.758200000000215,
+      "patchMs": 12.363500000001295,
+      "totalMs": 31.661300000001575,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6226920,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.065200000000914,
+      "fragmentMs": 12.093300000000454,
+      "patchMs": 15.178699999998571,
+      "totalMs": 29.33719999999994,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": -4173032,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.760099999999511,
+      "fragmentMs": 17.541300000000774,
+      "patchMs": 12.056099999999788,
+      "totalMs": 31.357500000000073,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": 6256872,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.3234000000011292,
+      "fragmentMs": 11.435299999999188,
+      "patchMs": 10.874299999999494,
+      "totalMs": 24.63299999999981,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6140024,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.3468999999986409,
+      "fragmentMs": 21.88130000000092,
+      "patchMs": 11.273199999999633,
+      "totalMs": 34.501399999999194,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3965168,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.297499999998763,
+      "fragmentMs": 16.432300000000396,
+      "patchMs": 11.789800000000469,
+      "totalMs": 30.519599999999627,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6144824,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.4614999999994325,
+      "fragmentMs": 22.275499999999738,
+      "patchMs": 11.252900000001318,
+      "totalMs": 34.98990000000049,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3692680,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.3546999999998661,
+      "fragmentMs": 16.40309999999954,
+      "patchMs": 12.52679999999964,
+      "totalMs": 30.284599999999045,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6139384,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.7747999999992317,
+      "fragmentMs": 21.319499999999607,
+      "patchMs": 11.731900000000678,
+      "totalMs": 34.82619999999952,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3667432,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.0450000000000728,
+      "fragmentMs": 13.666400000000067,
+      "patchMs": 11.437400000000707,
+      "totalMs": 27.148800000000847,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6139328,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 2.4015999999992346,
+      "fragmentMs": 19.54700000000048,
+      "patchMs": 10.06710000000021,
+      "totalMs": 32.015699999999924,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3649216,
+      "nodes": 279
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.5178999999989173,
+      "fragmentMs": 16.387800000000425,
+      "patchMs": 12.992799999999988,
+      "totalMs": 30.89849999999933,
+      "htmlBytes": 22209,
+      "netHeapBeforeCollectionBytes": 6174656,
+      "nodes": 277
+    },
+    {
+      "mode": "single-generation",
+      "scenario": "incident",
+      "generationMs": 1.530400000001464,
+      "fragmentMs": 21.700299999998606,
+      "patchMs": 11.06210000000101,
+      "totalMs": 34.29280000000108,
+      "htmlBytes": 22497,
+      "netHeapBeforeCollectionBytes": -3654296,
+      "nodes": 279
+    }
+  ],
+  "sampledOwnAllocations": [
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 11538408
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 4523304
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 4292096
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 3847048
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 3074808
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 2631024
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 2630976
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 2120472
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 2105744
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 1529688
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 1528496
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 1460648
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 1460648
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 1411424
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 1364952
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 560,
+      "sampledSelfBytes": 1164848
+    },
+    {
+      "function": "renderOpenStop",
+      "file": "render.ts",
+      "line": 959,
+      "sampledSelfBytes": 1049736
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 1034912
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 1024040
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 923832
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 921000
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 854384
+    },
+    {
+      "function": "renderOpenStop",
+      "file": "render.ts",
+      "line": 959,
+      "sampledSelfBytes": 803640
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 772504
+    },
+    {
+      "function": "renderOpenStop",
+      "file": "render.ts",
+      "line": 959,
+      "sampledSelfBytes": 754584
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 706424
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 705712
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 673856
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 672896
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 304,
+      "sampledSelfBytes": 639864
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 560,
+      "sampledSelfBytes": 639616
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 607264
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 557984
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 525168
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 492352
+    },
+    {
+      "function": "formatMoney",
+      "file": "model.ts",
+      "line": 265,
+      "sampledSelfBytes": 460368
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 459536
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 443128
+    },
+    {
+      "function": "formatTime",
+      "file": "model.ts",
+      "line": 243,
+      "sampledSelfBytes": 442880
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 304,
+      "sampledSelfBytes": 442816
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 560,
+      "sampledSelfBytes": 442816
+    },
+    {
+      "function": "formatMoney",
+      "file": "model.ts",
+      "line": 265,
+      "sampledSelfBytes": 428024
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 426720
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 304,
+      "sampledSelfBytes": 426400
+    },
+    {
+      "function": "formatTime",
+      "file": "model.ts",
+      "line": 243,
+      "sampledSelfBytes": 410072
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 393920
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 377784
+    },
+    {
+      "function": "renderReportedStop",
+      "file": "render.ts",
+      "line": 420,
+      "sampledSelfBytes": 377248
+    },
+    {
+      "function": "formatTime",
+      "file": "model.ts",
+      "line": 243,
+      "sampledSelfBytes": 377200
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 361864
+    },
+    {
+      "function": "formatTime",
+      "file": "model.ts",
+      "line": 243,
+      "sampledSelfBytes": 360912
+    },
+    {
+      "function": "formatMoney",
+      "file": "model.ts",
+      "line": 265,
+      "sampledSelfBytes": 360864
+    },
+    {
+      "function": "formatTime",
+      "file": "model.ts",
+      "line": 243,
+      "sampledSelfBytes": 360856
+    },
+    {
+      "function": "renderReportedStop",
+      "file": "render.ts",
+      "line": 420,
+      "sampledSelfBytes": 351624
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 344920
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 344680
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 344680
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 328816
+    },
+    {
+      "function": "renderNavigation",
+      "file": "render.ts",
+      "line": 290,
+      "sampledSelfBytes": 328008
+    },
+    {
+      "function": "formatTime",
+      "file": "model.ts",
+      "line": 243,
+      "sampledSelfBytes": 311672
+    },
+    {
+      "function": "renderNavigation",
+      "file": "render.ts",
+      "line": 290,
+      "sampledSelfBytes": 311616
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 311600
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 296248
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 295400
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 295400
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 295352
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 295336
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 295248
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 279160
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 278896
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 304,
+      "sampledSelfBytes": 278824
+    },
+    {
+      "function": "renderNavigation",
+      "file": "render.ts",
+      "line": 290,
+      "sampledSelfBytes": 278824
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 263032
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 262536
+    },
+    {
+      "function": "renderPayment",
+      "file": "render.ts",
+      "line": 513,
+      "sampledSelfBytes": 262400
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 246176
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 229768
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 229728
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 229672
+    },
+    {
+      "function": "renderReport",
+      "file": "render.ts",
+      "line": 614,
+      "sampledSelfBytes": 229624
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 213440
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 213360
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 213360
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 213360
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 213360
+    },
+    {
+      "function": "renderStops",
+      "file": "render.ts",
+      "line": 1130,
+      "sampledSelfBytes": 213352
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1153,
+      "sampledSelfBytes": 213312
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 213288
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1153,
+      "sampledSelfBytes": 213232
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 304,
+      "sampledSelfBytes": 213216
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 228,
+      "sampledSelfBytes": 213216
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 197240
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 196976
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 196952
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 196952
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 196952
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 196936
+    },
+    {
+      "function": "renderReport",
+      "file": "render.ts",
+      "line": 614,
+      "sampledSelfBytes": 196824
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 180544
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 180544
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 180544
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 180544
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 180456
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 228,
+      "sampledSelfBytes": 180416
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 228,
+      "sampledSelfBytes": 180416
+    },
+    {
+      "function": "link",
+      "file": "render.ts",
+      "line": 304,
+      "sampledSelfBytes": 180416
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 164136
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 164136
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 164136
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 164136
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 164088
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 164080
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 164056
+    },
+    {
+      "function": "renderRouteOverview",
+      "file": "render.ts",
+      "line": 323,
+      "sampledSelfBytes": 164040
+    },
+    {
+      "function": "renderRouteOverview",
+      "file": "render.ts",
+      "line": 323,
+      "sampledSelfBytes": 164024
+    },
+    {
+      "function": "renderRouteOverview",
+      "file": "render.ts",
+      "line": 323,
+      "sampledSelfBytes": 164024
+    },
+    {
+      "function": "renderPayment",
+      "file": "render.ts",
+      "line": 513,
+      "sampledSelfBytes": 164000
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 147728
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 147728
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 147728
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 147728
+    },
+    {
+      "function": "commandFor",
+      "file": "state.ts",
+      "line": 1373,
+      "sampledSelfBytes": 147672
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 147664
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 147664
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 147656
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 560,
+      "sampledSelfBytes": 147648
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 147640
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 147632
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 147632
+    },
+    {
+      "function": "renderReportedStop",
+      "file": "render.ts",
+      "line": 420,
+      "sampledSelfBytes": 147616
+    },
+    {
+      "function": "renderPayment",
+      "file": "render.ts",
+      "line": 513,
+      "sampledSelfBytes": 147616
+    },
+    {
+      "function": "renderReport",
+      "file": "render.ts",
+      "line": 614,
+      "sampledSelfBytes": 147616
+    },
+    {
+      "function": "renderNavigation",
+      "file": "render.ts",
+      "line": 290,
+      "sampledSelfBytes": 147608
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 131432
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 131320
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 131320
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 131288
+    },
+    {
+      "function": "renderStops",
+      "file": "render.ts",
+      "line": 1130,
+      "sampledSelfBytes": 131288
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 131280
+    },
+    {
+      "function": "reduce",
+      "file": "state.ts",
+      "line": 582,
+      "sampledSelfBytes": 131272
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 131256
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 131200
+    },
+    {
+      "function": "renderReport",
+      "file": "render.ts",
+      "line": 614,
+      "sampledSelfBytes": 131200
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 131200
+    },
+    {
+      "function": "navigationLinks",
+      "file": "navigation.ts",
+      "line": 31,
+      "sampledSelfBytes": 114944
+    },
+    {
+      "function": "navigationLinks",
+      "file": "navigation.ts",
+      "line": 31,
+      "sampledSelfBytes": 114936
+    },
+    {
+      "function": "navigationLinks",
+      "file": "navigation.ts",
+      "line": 31,
+      "sampledSelfBytes": 114928
+    },
+    {
+      "function": "renderStops",
+      "file": "render.ts",
+      "line": 1130,
+      "sampledSelfBytes": 114912
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 114912
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 114912
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 114912
+    },
+    {
+      "function": "renderApp",
+      "file": "render.ts",
+      "line": 1808,
+      "sampledSelfBytes": 114848
+    },
+    {
+      "function": "renderNavigation",
+      "file": "render.ts",
+      "line": 290,
+      "sampledSelfBytes": 114840
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 114840
+    },
+    {
+      "function": "journeyButton",
+      "file": "render.ts",
+      "line": 286,
+      "sampledSelfBytes": 114816
+    },
+    {
+      "function": "renderReport",
+      "file": "render.ts",
+      "line": 614,
+      "sampledSelfBytes": 114808
+    },
+    {
+      "function": "keyOf",
+      "file": "patch.ts",
+      "line": 37,
+      "sampledSelfBytes": 98616
+    },
+    {
+      "function": "renderApp",
+      "file": "render.ts",
+      "line": 1808,
+      "sampledSelfBytes": 98592
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 98536
+    },
+    {
+      "function": "renderNav",
+      "file": "render.ts",
+      "line": 226,
+      "sampledSelfBytes": 98512
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 98512
+    },
+    {
+      "function": "navigationLinks",
+      "file": "navigation.ts",
+      "line": 31,
+      "sampledSelfBytes": 98480
+    },
+    {
+      "function": "commandFor",
+      "file": "state.ts",
+      "line": 1373,
+      "sampledSelfBytes": 98472
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 98464
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 98448
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 98440
+    },
+    {
+      "function": "renderReport",
+      "file": "render.ts",
+      "line": 614,
+      "sampledSelfBytes": 98424
+    },
+    {
+      "function": "renderHeader",
+      "file": "render.ts",
+      "line": 213,
+      "sampledSelfBytes": 98400
+    },
+    {
+      "function": "renderNavigation",
+      "file": "render.ts",
+      "line": 290,
+      "sampledSelfBytes": 98400
+    },
+    {
+      "function": "reported",
+      "file": "strings.ts",
+      "line": 69,
+      "sampledSelfBytes": 85352
+    },
+    {
+      "function": "blocked",
+      "file": "render.ts",
+      "line": 77,
+      "sampledSelfBytes": 82400
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 82128
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 82120
+    },
+    {
+      "function": "navigationLinks",
+      "file": "navigation.ts",
+      "line": 31,
+      "sampledSelfBytes": 82104
+    },
+    {
+      "function": "renderNav",
+      "file": "render.ts",
+      "line": 226,
+      "sampledSelfBytes": 82072
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 82048
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1155,
+      "sampledSelfBytes": 82040
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 82040
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 82040
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 82040
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 82040
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1155,
+      "sampledSelfBytes": 82040
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1153,
+      "sampledSelfBytes": 82032
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 560,
+      "sampledSelfBytes": 82016
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 82016
+    },
+    {
+      "function": "button",
+      "file": "render.ts",
+      "line": 821,
+      "sampledSelfBytes": 82016
+    },
+    {
+      "function": "journeyButton",
+      "file": "render.ts",
+      "line": 286,
+      "sampledSelfBytes": 82016
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 560,
+      "sampledSelfBytes": 82016
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 82016
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 82008
+    },
+    {
+      "function": "renderPay",
+      "file": "render.ts",
+      "line": 809,
+      "sampledSelfBytes": 65704
+    },
+    {
+      "function": "chips",
+      "file": "render.ts",
+      "line": 547,
+      "sampledSelfBytes": 65680
+    },
+    {
+      "function": "routeCounts",
+      "file": "model.ts",
+      "line": 117,
+      "sampledSelfBytes": 65664
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 65656
+    },
+    {
+      "function": "renderRunReport",
+      "file": "render.ts",
+      "line": 357,
+      "sampledSelfBytes": 65648
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 65632
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 65624
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1155,
+      "sampledSelfBytes": 65616
+    },
+    {
+      "function": "ariaOpen",
+      "file": "strings.ts",
+      "line": 106,
+      "sampledSelfBytes": 65608
+    },
+    {
+      "function": "renderApp",
+      "file": "render.ts",
+      "line": 1808,
+      "sampledSelfBytes": 65600
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 65600
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 65600
+    },
+    {
+      "function": "onRoute",
+      "file": "strings.ts",
+      "line": 52,
+      "sampledSelfBytes": 65600
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 972,
+      "sampledSelfBytes": 65600
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 972,
+      "sampledSelfBytes": 65600
+    },
+    {
+      "function": "live",
+      "file": "render.ts",
+      "line": 1136,
+      "sampledSelfBytes": 50048
+    },
+    {
+      "function": "sending",
+      "file": "render.ts",
+      "line": 73,
+      "sampledSelfBytes": 49296
+    },
+    {
+      "function": "routeCounts",
+      "file": "model.ts",
+      "line": 117,
+      "sampledSelfBytes": 49264
+    },
+    {
+      "function": "renderRunReport",
+      "file": "render.ts",
+      "line": 357,
+      "sampledSelfBytes": 49248
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 49240
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 49240
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 49240
+    },
+    {
+      "function": "chips",
+      "file": "render.ts",
+      "line": 547,
+      "sampledSelfBytes": 49232
+    },
+    {
+      "function": "paymentLine",
+      "file": "model.ts",
+      "line": 454,
+      "sampledSelfBytes": 49232
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 49224
+    },
+    {
+      "function": "renderConnection",
+      "file": "render.ts",
+      "line": 276,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "renderHeader",
+      "file": "render.ts",
+      "line": 213,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "renderConnection",
+      "file": "render.ts",
+      "line": 276,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "renderConnection",
+      "file": "render.ts",
+      "line": 276,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "patch",
+      "file": "patch.ts",
+      "line": 67,
+      "sampledSelfBytes": 49216
+    },
+    {
+      "function": "chips",
+      "file": "render.ts",
+      "line": 547,
+      "sampledSelfBytes": 49208
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 49208
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 49208
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 969,
+      "sampledSelfBytes": 49200
+    },
+    {
+      "function": "ariaOpen",
+      "file": "strings.ts",
+      "line": 106,
+      "sampledSelfBytes": 49192
+    },
+    {
+      "function": "arrivedAt",
+      "file": "strings.ts",
+      "line": 96,
+      "sampledSelfBytes": 34776
+    },
+    {
+      "function": "arrivedShort",
+      "file": "strings.ts",
+      "line": 100,
+      "sampledSelfBytes": 33824
+    },
+    {
+      "function": "atDoorSince",
+      "file": "strings.ts",
+      "line": 98,
+      "sampledSelfBytes": 32928
+    },
+    {
+      "function": "navigationLinks",
+      "file": "navigation.ts",
+      "line": 31,
+      "sampledSelfBytes": 32864
+    },
+    {
+      "function": "sending",
+      "file": "render.ts",
+      "line": 73,
+      "sampledSelfBytes": 32864
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 32832
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 32832
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 32832
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "commandFor",
+      "file": "state.ts",
+      "line": 1373,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "chips",
+      "file": "render.ts",
+      "line": 547,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "renderRunReport",
+      "file": "render.ts",
+      "line": 357,
+      "sampledSelfBytes": 32824
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "stopStates",
+      "file": "model.ts",
+      "line": 76,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 32816
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 32808
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 969,
+      "sampledSelfBytes": 32808
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 32808
+    },
+    {
+      "function": "buildApp",
+      "file": "render.ts",
+      "line": 1860,
+      "sampledSelfBytes": 32808
+    },
+    {
+      "function": "fresh",
+      "file": "patch.ts",
+      "line": 51,
+      "sampledSelfBytes": 32808
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "call",
+      "file": "strings.ts",
+      "line": 524,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "call",
+      "file": "strings.ts",
+      "line": 524,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 347,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "live",
+      "file": "render.ts",
+      "line": 1136,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "journeyButton",
+      "file": "render.ts",
+      "line": 286,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "stopKey",
+      "file": "render.ts",
+      "line": 1243,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "stopKey",
+      "file": "render.ts",
+      "line": 1243,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "callTo",
+      "file": "strings.ts",
+      "line": 79,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "arrivedAt",
+      "file": "strings.ts",
+      "line": 96,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "atDoorSince",
+      "file": "strings.ts",
+      "line": 98,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 969,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "renderHeader",
+      "file": "render.ts",
+      "line": 213,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 347,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "button",
+      "file": "render.ts",
+      "line": 821,
+      "sampledSelfBytes": 32800
+    },
+    {
+      "function": "changeFor",
+      "file": "strings.ts",
+      "line": 83,
+      "sampledSelfBytes": 17280
+    },
+    {
+      "function": "reported",
+      "file": "strings.ts",
+      "line": 69,
+      "sampledSelfBytes": 17120
+    },
+    {
+      "function": "changeFor",
+      "file": "strings.ts",
+      "line": 83,
+      "sampledSelfBytes": 16896
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 1167,
+      "sampledSelfBytes": 16704
+    },
+    {
+      "function": "fragment",
+      "file": "render.ts",
+      "line": 1872,
+      "sampledSelfBytes": 16560
+    },
+    {
+      "function": "renderReturn",
+      "file": "render.ts",
+      "line": 1291,
+      "sampledSelfBytes": 16472
+    },
+    {
+      "function": "patchChildren",
+      "file": "patch.ts",
+      "line": 112,
+      "sampledSelfBytes": 16464
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "onRoute",
+      "file": "strings.ts",
+      "line": 52,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 347,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "live",
+      "file": "render.ts",
+      "line": 1136,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "ariaReported",
+      "file": "strings.ts",
+      "line": 104,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "paymentLine",
+      "file": "model.ts",
+      "line": 454,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "commandFor",
+      "file": "state.ts",
+      "line": 1373,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "call",
+      "file": "strings.ts",
+      "line": 524,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "stopKey",
+      "file": "render.ts",
+      "line": 1243,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "callTo",
+      "file": "strings.ts",
+      "line": 79,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 972,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "call",
+      "file": "strings.ts",
+      "line": 524,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "icon",
+      "file": "render.ts",
+      "line": 161,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "callTo",
+      "file": "strings.ts",
+      "line": 79,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "changeFor",
+      "file": "strings.ts",
+      "line": 83,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "callStore",
+      "file": "render.ts",
+      "line": 534,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "button",
+      "file": "render.ts",
+      "line": 821,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "onRoute",
+      "file": "strings.ts",
+      "line": 52,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "chips",
+      "file": "render.ts",
+      "line": 547,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "journeyButton",
+      "file": "render.ts",
+      "line": 286,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "stopKey",
+      "file": "render.ts",
+      "line": 1243,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "callTo",
+      "file": "strings.ts",
+      "line": 79,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "journeyButton",
+      "file": "render.ts",
+      "line": 286,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "",
+      "file": "render.ts",
+      "line": 165,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "call",
+      "file": "strings.ts",
+      "line": 524,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "commandTarget",
+      "file": "state.ts",
+      "line": 1413,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "stopKey",
+      "file": "render.ts",
+      "line": 1243,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "callTo",
+      "file": "strings.ts",
+      "line": 79,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "atDoorSince",
+      "file": "strings.ts",
+      "line": 98,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "ariaOpen",
+      "file": "strings.ts",
+      "line": 106,
+      "sampledSelfBytes": 16416
+    },
+    {
+      "function": "commandFor",
+      "file": "state.ts",
+      "line": 1373,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "headerPill",
+      "file": "model.ts",
+      "line": 136,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "stopStates",
+      "file": "model.ts",
+      "line": 76,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "renderPay",
+      "file": "render.ts",
+      "line": 809,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "canStart",
+      "file": "state.ts",
+      "line": 1393,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "paymentLine",
+      "file": "model.ts",
+      "line": 454,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "esc",
+      "file": "html.ts",
+      "line": 7,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "renderIncidents",
+      "file": "render.ts",
+      "line": 578,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "commandFor",
+      "file": "state.ts",
+      "line": 1373,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "renderPay",
+      "file": "render.ts",
+      "line": 809,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "telHref",
+      "file": "model.ts",
+      "line": 667,
+      "sampledSelfBytes": 16408
+    },
+    {
+      "function": "chips",
+      "file": "render.ts",
+      "line": 547,
+      "sampledSelfBytes": 16400
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 16400
+    },
+    {
+      "function": "unsettled",
+      "file": "render.ts",
+      "line": 85,
+      "sampledSelfBytes": 16400
+    },
+    {
+      "function": "of",
+      "file": "strings.ts",
+      "line": 64,
+      "sampledSelfBytes": 16392
+    }
+  ],
+  "limits": [
+    "Node22 + JSDOM mechanism diagnostic, not browser layout/paint/input latency. Ran alongside validation; does not approve timing budgets.",
+    "Duplicate-generation-replay reproduces the pre-fix call path using the same current renderer; it is not a V3 artifact measurement. Its fragmentMs includes the redundant HTML generation.",
+    "Heap sampling interval16KiB covers both paths combined and is approximate, not total allocations. Net heap deltas may be negative due to collection. No claim of allocation reduction is derived from them.",
+    "Browser compiled-artifact traces provide separate real ParseHTML/Layout/GC evidence."
+  ]
+}

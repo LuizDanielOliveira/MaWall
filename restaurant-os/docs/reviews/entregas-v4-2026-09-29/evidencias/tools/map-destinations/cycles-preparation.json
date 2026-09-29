@@ -1,0 +1,36 @@
+{
+  "preparedAt": "2026-09-29T17:36:07.2774427Z",
+  "status": "prepared-not-executed",
+  "originalHelperUnchanged": ".tmp/audit-map-destinations.mjs",
+  "originalHelperSha256": "a19d1c7bc763f07c1d224c2e84dc33a89d30b7d2b77b502d6ac606e2a0a1362c",
+  "helper": ".tmp/audit-map-destinations-cycles.mjs",
+  "helperSha256": "d9329037741439cc390c0066254f81e54e557a7f3aa180d970c9925667e62d0b",
+  "archive": "docs/reviews/entregas-v4-2026-09-29/evidencias/tools/map-destinations/audit-map-destinations-cycles.mjs",
+  "files": [
+    {
+      "path": ".tmp/audit-map-destinations.mjs",
+      "sha256": "a19d1c7bc763f07c1d224c2e84dc33a89d30b7d2b77b502d6ac606e2a0a1362c"
+    },
+    {
+      "path": ".tmp/audit-map-destinations-cycles.mjs",
+      "sha256": "d9329037741439cc390c0066254f81e54e557a7f3aa180d970c9925667e62d0b"
+    },
+    {
+      "path": "scripts/bench-delivery-dock.mjs",
+      "sha256": "7d7d97ce2d0ca1953e46c5194fa29a55c61dbfc7c0e8f88360f2ac14a9b526ce"
+    },
+    {
+      "path": "scripts/check-web-browser-quality.mjs",
+      "sha256": "7a6b689b64c240d033a02b6e19a35b8ed02d20a08afeb5918e2644b3a038ad5c"
+    },
+    {
+      "path": "scripts/lib/evidence-clock.mjs",
+      "sha256": "4b221abd5001732ceb3af8861d18c7bbc061fecbc2df947b464548bd4953cffa"
+    },
+    {
+      "path": "apps/web/src/lib/testing/delivery-fixtures.mjs",
+      "sha256": "60fa9a6c12408cbaebdd66bc4471a6bcdd9d71cc25fdbc789ca69bab719eb40d"
+    }
+  ],
+  "scope": "One desktop light case, two warmups, 20 native Enter open/close cycles, four closed GC checkpoints; not an hour or latency proof"
+}

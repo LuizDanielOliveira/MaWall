@@ -1,0 +1,1281 @@
+[
+  {
+    "label": "before-single-render",
+    "trace": ".tmp/portal-before-render-portal-0-1.json",
+    "sha256": "9bd2d4ec37c40898ffb8adec7487da542352f993e72fb72aaa1f112eb995d6b0",
+    "bytes": 3778944,
+    "mainThread": 54496,
+    "categories": {
+      "RunTask": {
+        "count": 192,
+        "totalMs": 181.01100000000002,
+        "p50Ms": 0.024,
+        "p95Ms": 2.494,
+        "maxMs": 31.747
+      },
+      "EventDispatch": {
+        "count": 66,
+        "totalMs": 83.035,
+        "p50Ms": 0.004,
+        "p95Ms": 13.728,
+        "maxMs": 22.248
+      },
+      "FunctionCall": {
+        "count": 31,
+        "totalMs": 39.05,
+        "p50Ms": 0.106,
+        "p95Ms": 13.611,
+        "maxMs": 20.864
+      },
+      "ParseHTML": {
+        "count": 8,
+        "totalMs": 4.46,
+        "p50Ms": 0.008,
+        "p95Ms": 1.347,
+        "maxMs": 1.347
+      },
+      "UpdateLayoutTree": {
+        "count": 41,
+        "totalMs": 25.282,
+        "p50Ms": 0.235,
+        "p95Ms": 1.717,
+        "maxMs": 6.122
+      },
+      "Layout": {
+        "count": 13,
+        "totalMs": 12.528999999999998,
+        "p50Ms": 0.483,
+        "p95Ms": 3.603,
+        "maxMs": 3.603
+      },
+      "Paint": {
+        "count": 9,
+        "totalMs": 4.759,
+        "p50Ms": 0.4,
+        "p95Ms": 1.601,
+        "maxMs": 1.601
+      },
+      "MinorGC": {
+        "count": 4,
+        "totalMs": 4.7299999999999995,
+        "p50Ms": 1.192,
+        "p95Ms": 1.723,
+        "maxMs": 1.723
+      },
+      "MajorGC": {
+        "count": 0,
+        "totalMs": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "maxMs": null
+      }
+    },
+    "eventTypes": {
+      "pointerover": {
+        "count": 4,
+        "totalMs": 0.083,
+        "p50Ms": 0.023,
+        "p95Ms": 0.029,
+        "maxMs": 0.029
+      },
+      "mouseover": {
+        "count": 4,
+        "totalMs": 0.014000000000000002,
+        "p50Ms": 0.002,
+        "p95Ms": 0.005,
+        "maxMs": 0.005
+      },
+      "pointermove": {
+        "count": 2,
+        "totalMs": 0.004,
+        "p50Ms": 0.002,
+        "p95Ms": 0.002,
+        "maxMs": 0.002
+      },
+      "mousemove": {
+        "count": 2,
+        "totalMs": 0.002,
+        "p50Ms": 0.001,
+        "p95Ms": 0.001,
+        "maxMs": 0.001
+      },
+      "scroll": {
+        "count": 3,
+        "totalMs": 0.006,
+        "p50Ms": 0.002,
+        "p95Ms": 0.003,
+        "maxMs": 0.003
+      },
+      "scrollend": {
+        "count": 3,
+        "totalMs": 0.003,
+        "p50Ms": 0.001,
+        "p95Ms": 0.001,
+        "maxMs": 0.001
+      },
+      "pointerdown": {
+        "count": 2,
+        "totalMs": 0.844,
+        "p50Ms": 0.358,
+        "p95Ms": 0.486,
+        "maxMs": 0.486
+      },
+      "mousedown": {
+        "count": 2,
+        "totalMs": 0.008,
+        "p50Ms": 0.004,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      },
+      "focus": {
+        "count": 3,
+        "totalMs": 0.498,
+        "p50Ms": 0.153,
+        "p95Ms": 0.228,
+        "maxMs": 0.228
+      },
+      "focusin": {
+        "count": 3,
+        "totalMs": 0.111,
+        "p50Ms": 0.028,
+        "p95Ms": 0.056,
+        "maxMs": 0.056
+      },
+      "DOMFocusIn": {
+        "count": 3,
+        "totalMs": 0.005,
+        "p50Ms": 0.001,
+        "p95Ms": 0.003,
+        "maxMs": 0.003
+      },
+      "selectstart": {
+        "count": 1,
+        "totalMs": 0.003,
+        "p50Ms": 0.003,
+        "p95Ms": 0.003,
+        "maxMs": 0.003
+      },
+      "pointerup": {
+        "count": 2,
+        "totalMs": 0.018,
+        "p50Ms": 0.009,
+        "p95Ms": 0.009,
+        "maxMs": 0.009
+      },
+      "mouseup": {
+        "count": 2,
+        "totalMs": 0.006,
+        "p50Ms": 0.003,
+        "p95Ms": 0.003,
+        "maxMs": 0.003
+      },
+      "click": {
+        "count": 2,
+        "totalMs": 22.817,
+        "p50Ms": 0.569,
+        "p95Ms": 22.248,
+        "maxMs": 22.248
+      },
+      "DOMActivate": {
+        "count": 3,
+        "totalMs": 22.046000000000003,
+        "p50Ms": 0.005,
+        "p95Ms": 22.039,
+        "maxMs": 22.039
+      },
+      "beforeinput": {
+        "count": 1,
+        "totalMs": 0.018,
+        "p50Ms": 0.018,
+        "p95Ms": 0.018,
+        "maxMs": 0.018
+      },
+      "textInput": {
+        "count": 1,
+        "totalMs": 0.948,
+        "p50Ms": 0.948,
+        "p95Ms": 0.948,
+        "maxMs": 0.948
+      },
+      "input": {
+        "count": 1,
+        "totalMs": 0.332,
+        "p50Ms": 0.332,
+        "p95Ms": 0.332,
+        "maxMs": 0.332
+      },
+      "pointerout": {
+        "count": 1,
+        "totalMs": 0.019,
+        "p50Ms": 0.019,
+        "p95Ms": 0.019,
+        "maxMs": 0.019
+      },
+      "mouseout": {
+        "count": 1,
+        "totalMs": 0.004,
+        "p50Ms": 0.004,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      },
+      "selectionchange": {
+        "count": 1,
+        "totalMs": 0.011,
+        "p50Ms": 0.011,
+        "p95Ms": 0.011,
+        "maxMs": 0.011
+      },
+      "change": {
+        "count": 1,
+        "totalMs": 13.728,
+        "p50Ms": 13.728,
+        "p95Ms": 13.728,
+        "maxMs": 13.728
+      },
+      "blur": {
+        "count": 2,
+        "totalMs": 0.152,
+        "p50Ms": 0.065,
+        "p95Ms": 0.087,
+        "maxMs": 0.087
+      },
+      "focusout": {
+        "count": 2,
+        "totalMs": 0.006,
+        "p50Ms": 0.002,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      },
+      "DOMFocusOut": {
+        "count": 2,
+        "totalMs": 0.002,
+        "p50Ms": 0.001,
+        "p95Ms": 0.001,
+        "maxMs": 0.001
+      },
+      "submit": {
+        "count": 1,
+        "totalMs": 21.33,
+        "p50Ms": 21.33,
+        "p95Ms": 21.33,
+        "maxMs": 21.33
+      },
+      "load": {
+        "count": 11,
+        "totalMs": 0.017,
+        "p50Ms": 0.001,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      }
+    },
+    "ownSelfSampleCount": 73,
+    "allSelfSampleCount": 715,
+    "topSelfSamples": [
+      {
+        "samples": 406,
+        "function": "(idle)",
+        "url": ""
+      },
+      {
+        "samples": 130,
+        "function": "(program)",
+        "url": ""
+      },
+      {
+        "samples": 18,
+        "function": "focus",
+        "url": ""
+      },
+      {
+        "samples": 15,
+        "function": "IsElementDisplayed",
+        "url": "host-security-script",
+        "line": 1051,
+        "column": 55
+      },
+      {
+        "samples": 9,
+        "function": "(garbage collector)",
+        "url": ""
+      },
+      {
+        "samples": 8,
+        "function": "remove",
+        "url": ""
+      },
+      {
+        "samples": 5,
+        "function": "H",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 23005
+      },
+      {
+        "samples": 4,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 4,
+        "function": "insertBefore",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "Je",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 22098
+      },
+      {
+        "samples": 3,
+        "function": "insertBefore",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 22098
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 22098
+      },
+      {
+        "samples": 2,
+        "function": "setAttribute",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "fetch",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "_e",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 115389
+      },
+      {
+        "samples": 2,
+        "function": "Kt",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 46936
+      },
+      {
+        "samples": 2,
+        "function": "H",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 23005
+      },
+      {
+        "samples": 2,
+        "function": "remove",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "removeAttribute",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "setAttribute",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "H",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 23005
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 22098
+      },
+      {
+        "samples": 1,
+        "function": "H",
+        "url": "courier-DPP4OYvN.js",
+        "line": 0,
+        "column": 124552
+      }
+    ],
+    "marks": [],
+    "caveat": "Diagnostic trace with profiler overhead and concurrent validation. Category durations overlap and must not be added. CPU samples are sampled attribution, not exact per-function wall time. Forms run explicitly collects garbage after its gestures; whole-run GC/task maxima include that harness work. Not a five-run latency-budget approval."
+  },
+  {
+    "label": "after-single-render",
+    "trace": ".tmp/portal-after-render-portal-0-1.json",
+    "sha256": "819c3cce25d5d35a7dd089b7941c835c7406641f62546ea928cb4be02aaeb880",
+    "bytes": 3763332,
+    "mainThread": 18020,
+    "categories": {
+      "RunTask": {
+        "count": 208,
+        "totalMs": 190.192,
+        "p50Ms": 0.03,
+        "p95Ms": 2.194,
+        "maxMs": 34.175
+      },
+      "EventDispatch": {
+        "count": 67,
+        "totalMs": 92.84400000000001,
+        "p50Ms": 0.004,
+        "p95Ms": 18.628,
+        "maxMs": 23.114
+      },
+      "FunctionCall": {
+        "count": 36,
+        "totalMs": 46.413,
+        "p50Ms": 0.059,
+        "p95Ms": 18.519,
+        "maxMs": 22.158
+      },
+      "ParseHTML": {
+        "count": 8,
+        "totalMs": 5.593999999999999,
+        "p50Ms": 0.009,
+        "p95Ms": 1.782,
+        "maxMs": 1.782
+      },
+      "UpdateLayoutTree": {
+        "count": 41,
+        "totalMs": 23.762,
+        "p50Ms": 0.185,
+        "p95Ms": 1.863,
+        "maxMs": 4.297
+      },
+      "Layout": {
+        "count": 10,
+        "totalMs": 8.004000000000001,
+        "p50Ms": 0.283,
+        "p95Ms": 3.713,
+        "maxMs": 3.713
+      },
+      "Paint": {
+        "count": 8,
+        "totalMs": 5.146000000000001,
+        "p50Ms": 0.514,
+        "p95Ms": 2.104,
+        "maxMs": 2.104
+      },
+      "MinorGC": {
+        "count": 2,
+        "totalMs": 3.838,
+        "p50Ms": 1.812,
+        "p95Ms": 2.026,
+        "maxMs": 2.026
+      },
+      "MajorGC": {
+        "count": 0,
+        "totalMs": 0,
+        "p50Ms": null,
+        "p95Ms": null,
+        "maxMs": null
+      }
+    },
+    "eventTypes": {
+      "scroll": {
+        "count": 3,
+        "totalMs": 0.039,
+        "p50Ms": 0.003,
+        "p95Ms": 0.033,
+        "maxMs": 0.033
+      },
+      "scrollend": {
+        "count": 3,
+        "totalMs": 0.004,
+        "p50Ms": 0.001,
+        "p95Ms": 0.002,
+        "maxMs": 0.002
+      },
+      "pointerover": {
+        "count": 4,
+        "totalMs": 0.049,
+        "p50Ms": 0.009,
+        "p95Ms": 0.021,
+        "maxMs": 0.021
+      },
+      "mouseover": {
+        "count": 4,
+        "totalMs": 0.013000000000000001,
+        "p50Ms": 0.003,
+        "p95Ms": 0.005,
+        "maxMs": 0.005
+      },
+      "pointermove": {
+        "count": 2,
+        "totalMs": 0.003,
+        "p50Ms": 0.001,
+        "p95Ms": 0.002,
+        "maxMs": 0.002
+      },
+      "mousemove": {
+        "count": 2,
+        "totalMs": 0.004,
+        "p50Ms": 0.002,
+        "p95Ms": 0.002,
+        "maxMs": 0.002
+      },
+      "pointerdown": {
+        "count": 2,
+        "totalMs": 0.9079999999999999,
+        "p50Ms": 0.428,
+        "p95Ms": 0.48,
+        "maxMs": 0.48
+      },
+      "mousedown": {
+        "count": 2,
+        "totalMs": 0.009000000000000001,
+        "p50Ms": 0.004,
+        "p95Ms": 0.005,
+        "maxMs": 0.005
+      },
+      "focus": {
+        "count": 3,
+        "totalMs": 0.624,
+        "p50Ms": 0.141,
+        "p95Ms": 0.402,
+        "maxMs": 0.402
+      },
+      "focusin": {
+        "count": 3,
+        "totalMs": 0.095,
+        "p50Ms": 0.026,
+        "p95Ms": 0.043,
+        "maxMs": 0.043
+      },
+      "DOMFocusIn": {
+        "count": 3,
+        "totalMs": 0.005,
+        "p50Ms": 0.002,
+        "p95Ms": 0.002,
+        "maxMs": 0.002
+      },
+      "selectstart": {
+        "count": 1,
+        "totalMs": 0.003,
+        "p50Ms": 0.003,
+        "p95Ms": 0.003,
+        "maxMs": 0.003
+      },
+      "pointerup": {
+        "count": 2,
+        "totalMs": 0.03,
+        "p50Ms": 0.011,
+        "p95Ms": 0.019,
+        "maxMs": 0.019
+      },
+      "mouseup": {
+        "count": 2,
+        "totalMs": 0.006,
+        "p50Ms": 0.002,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      },
+      "click": {
+        "count": 2,
+        "totalMs": 24.425,
+        "p50Ms": 1.311,
+        "p95Ms": 23.114,
+        "maxMs": 23.114
+      },
+      "DOMActivate": {
+        "count": 3,
+        "totalMs": 22.998,
+        "p50Ms": 0.016,
+        "p95Ms": 22.98,
+        "maxMs": 22.98
+      },
+      "beforeinput": {
+        "count": 1,
+        "totalMs": 0.037,
+        "p50Ms": 0.037,
+        "p95Ms": 0.037,
+        "maxMs": 0.037
+      },
+      "textInput": {
+        "count": 1,
+        "totalMs": 1.749,
+        "p50Ms": 1.749,
+        "p95Ms": 1.749,
+        "maxMs": 1.749
+      },
+      "input": {
+        "count": 1,
+        "totalMs": 0.613,
+        "p50Ms": 0.613,
+        "p95Ms": 0.613,
+        "maxMs": 0.613
+      },
+      "selectionchange": {
+        "count": 1,
+        "totalMs": 0.009,
+        "p50Ms": 0.009,
+        "p95Ms": 0.009,
+        "maxMs": 0.009
+      },
+      "pointerout": {
+        "count": 1,
+        "totalMs": 0.025,
+        "p50Ms": 0.025,
+        "p95Ms": 0.025,
+        "maxMs": 0.025
+      },
+      "mouseout": {
+        "count": 1,
+        "totalMs": 0.01,
+        "p50Ms": 0.01,
+        "p95Ms": 0.01,
+        "maxMs": 0.01
+      },
+      "change": {
+        "count": 1,
+        "totalMs": 18.628,
+        "p50Ms": 18.628,
+        "p95Ms": 18.628,
+        "maxMs": 18.628
+      },
+      "blur": {
+        "count": 2,
+        "totalMs": 0.156,
+        "p50Ms": 0.073,
+        "p95Ms": 0.083,
+        "maxMs": 0.083
+      },
+      "focusout": {
+        "count": 2,
+        "totalMs": 0.007,
+        "p50Ms": 0.003,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      },
+      "DOMFocusOut": {
+        "count": 2,
+        "totalMs": 0.002,
+        "p50Ms": 0.001,
+        "p95Ms": 0.001,
+        "maxMs": 0.001
+      },
+      "submit": {
+        "count": 1,
+        "totalMs": 22.375,
+        "p50Ms": 22.375,
+        "p95Ms": 22.375,
+        "maxMs": 22.375
+      },
+      "load": {
+        "count": 12,
+        "totalMs": 0.018000000000000002,
+        "p50Ms": 0.001,
+        "p95Ms": 0.006,
+        "maxMs": 0.006
+      }
+    },
+    "ownSelfSampleCount": 63,
+    "allSelfSampleCount": 802,
+    "topSelfSamples": [
+      {
+        "samples": 522,
+        "function": "(idle)",
+        "url": ""
+      },
+      {
+        "samples": 117,
+        "function": "(program)",
+        "url": ""
+      },
+      {
+        "samples": 17,
+        "function": "focus",
+        "url": ""
+      },
+      {
+        "samples": 15,
+        "function": "IsElementDisplayed",
+        "url": "host-security-script",
+        "line": 1051,
+        "column": 55
+      },
+      {
+        "samples": 7,
+        "function": "remove",
+        "url": ""
+      },
+      {
+        "samples": 6,
+        "function": "(garbage collector)",
+        "url": ""
+      },
+      {
+        "samples": 5,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 4,
+        "function": "setAttribute",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "setAttribute",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "insertBefore",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "remove",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "removeAttribute",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 3,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 3,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 2,
+        "function": "W",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 38302
+      },
+      {
+        "samples": 2,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 2,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 2,
+        "function": "",
+        "url": ""
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 2,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 2,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      }
+    ],
+    "marks": [],
+    "caveat": "Diagnostic trace with profiler overhead and concurrent validation. Category durations overlap and must not be added. CPU samples are sampled attribution, not exact per-function wall time. Forms run explicitly collects garbage after its gestures; whole-run GC/task maxima include that harness work. Not a five-run latency-budget approval."
+  },
+  {
+    "label": "forms-final",
+    "trace": ".tmp/portal-forms-approved-portal-0-1.json",
+    "sha256": "35209473862fb006e64a7d431b236608e78f973f67f5d664d58510123d34aafb",
+    "bytes": 10698834,
+    "mainThread": 31372,
+    "categories": {
+      "RunTask": {
+        "count": 851,
+        "totalMs": 617.958,
+        "p50Ms": 0.029,
+        "p95Ms": 2.974,
+        "maxMs": 28.49
+      },
+      "EventDispatch": {
+        "count": 713,
+        "totalMs": 252.872,
+        "p50Ms": 0.004,
+        "p95Ms": 0.481,
+        "maxMs": 22.618
+      },
+      "FunctionCall": {
+        "count": 295,
+        "totalMs": 240.08,
+        "p50Ms": 0.044,
+        "p95Ms": 7.679,
+        "maxMs": 22.347
+      },
+      "ParseHTML": {
+        "count": 48,
+        "totalMs": 30.540000000000006,
+        "p50Ms": 0.036,
+        "p95Ms": 1.562,
+        "maxMs": 2.027
+      },
+      "UpdateLayoutTree": {
+        "count": 163,
+        "totalMs": 62.984,
+        "p50Ms": 0.223,
+        "p95Ms": 1.181,
+        "maxMs": 2.55
+      },
+      "Layout": {
+        "count": 59,
+        "totalMs": 27.439999999999998,
+        "p50Ms": 0.323,
+        "p95Ms": 0.931,
+        "maxMs": 3.5
+      },
+      "Paint": {
+        "count": 36,
+        "totalMs": 24.879000000000005,
+        "p50Ms": 0.656,
+        "p95Ms": 1.161,
+        "maxMs": 1.286
+      },
+      "MinorGC": {
+        "count": 8,
+        "totalMs": 6.074,
+        "p50Ms": 0.683,
+        "p95Ms": 1.259,
+        "maxMs": 1.259
+      },
+      "MajorGC": {
+        "count": 2,
+        "totalMs": 27.751,
+        "p50Ms": 8.768,
+        "p95Ms": 18.983,
+        "maxMs": 18.983
+      }
+    },
+    "eventTypes": {
+      "pointerover": {
+        "count": 37,
+        "totalMs": 0.1730000000000001,
+        "p50Ms": 0.003,
+        "p95Ms": 0.012,
+        "maxMs": 0.02
+      },
+      "mouseover": {
+        "count": 37,
+        "totalMs": 0.07200000000000005,
+        "p50Ms": 0.002,
+        "p95Ms": 0.003,
+        "maxMs": 0.007
+      },
+      "pointermove": {
+        "count": 31,
+        "totalMs": 0.14200000000000002,
+        "p50Ms": 0.002,
+        "p95Ms": 0.015,
+        "maxMs": 0.017
+      },
+      "mousemove": {
+        "count": 31,
+        "totalMs": 0.05200000000000003,
+        "p50Ms": 0.001,
+        "p95Ms": 0.003,
+        "maxMs": 0.004
+      },
+      "scroll": {
+        "count": 31,
+        "totalMs": 0.07000000000000005,
+        "p50Ms": 0.002,
+        "p95Ms": 0.004,
+        "maxMs": 0.004
+      },
+      "scrollend": {
+        "count": 26,
+        "totalMs": 0.04100000000000002,
+        "p50Ms": 0.001,
+        "p95Ms": 0.002,
+        "maxMs": 0.012
+      },
+      "pointerdown": {
+        "count": 31,
+        "totalMs": 4.025999999999999,
+        "p50Ms": 0.113,
+        "p95Ms": 0.189,
+        "maxMs": 0.58
+      },
+      "mousedown": {
+        "count": 31,
+        "totalMs": 0.14700000000000008,
+        "p50Ms": 0.004,
+        "p95Ms": 0.011,
+        "maxMs": 0.012
+      },
+      "focus": {
+        "count": 31,
+        "totalMs": 2.9730000000000003,
+        "p50Ms": 0.083,
+        "p95Ms": 0.205,
+        "maxMs": 0.281
+      },
+      "focusin": {
+        "count": 31,
+        "totalMs": 0.7220000000000003,
+        "p50Ms": 0.021,
+        "p95Ms": 0.048,
+        "maxMs": 0.056
+      },
+      "DOMFocusIn": {
+        "count": 31,
+        "totalMs": 0.06400000000000004,
+        "p50Ms": 0.002,
+        "p95Ms": 0.003,
+        "maxMs": 0.003
+      },
+      "selectstart": {
+        "count": 13,
+        "totalMs": 0.046,
+        "p50Ms": 0.003,
+        "p95Ms": 0.005,
+        "maxMs": 0.005
+      },
+      "pointerup": {
+        "count": 31,
+        "totalMs": 0.3620000000000001,
+        "p50Ms": 0.01,
+        "p95Ms": 0.02,
+        "maxMs": 0.035
+      },
+      "mouseup": {
+        "count": 31,
+        "totalMs": 0.07100000000000005,
+        "p50Ms": 0.002,
+        "p95Ms": 0.004,
+        "maxMs": 0.005
+      },
+      "click": {
+        "count": 31,
+        "totalMs": 182.68500000000003,
+        "p50Ms": 5.633,
+        "p95Ms": 14.693,
+        "maxMs": 22.618
+      },
+      "DOMActivate": {
+        "count": 41,
+        "totalMs": 0.677,
+        "p50Ms": 0.006,
+        "p95Ms": 0.096,
+        "maxMs": 0.234
+      },
+      "pointerout": {
+        "count": 36,
+        "totalMs": 0.4750000000000002,
+        "p50Ms": 0.012,
+        "p95Ms": 0.021,
+        "maxMs": 0.04
+      },
+      "mouseout": {
+        "count": 36,
+        "totalMs": 0.09700000000000006,
+        "p50Ms": 0.002,
+        "p95Ms": 0.005,
+        "maxMs": 0.01
+      },
+      "blur": {
+        "count": 30,
+        "totalMs": 1.7100000000000004,
+        "p50Ms": 0.046,
+        "p95Ms": 0.087,
+        "maxMs": 0.248
+      },
+      "focusout": {
+        "count": 30,
+        "totalMs": 0.09700000000000004,
+        "p50Ms": 0.003,
+        "p95Ms": 0.004,
+        "maxMs": 0.005
+      },
+      "DOMFocusOut": {
+        "count": 30,
+        "totalMs": 0.05900000000000003,
+        "p50Ms": 0.002,
+        "p95Ms": 0.003,
+        "maxMs": 0.005
+      },
+      "selectionchange": {
+        "count": 13,
+        "totalMs": 0.154,
+        "p50Ms": 0.012,
+        "p95Ms": 0.018,
+        "maxMs": 0.018
+      },
+      "toggle": {
+        "count": 3,
+        "totalMs": 0.012,
+        "p50Ms": 0.003,
+        "p95Ms": 0.006,
+        "maxMs": 0.006
+      },
+      "beforeinput": {
+        "count": 10,
+        "totalMs": 0.129,
+        "p50Ms": 0.008,
+        "p95Ms": 0.036,
+        "maxMs": 0.036
+      },
+      "textInput": {
+        "count": 10,
+        "totalMs": 7.869000000000001,
+        "p50Ms": 0.708,
+        "p95Ms": 1.167,
+        "maxMs": 1.167
+      },
+      "input": {
+        "count": 10,
+        "totalMs": 35.38,
+        "p50Ms": 0.264,
+        "p95Ms": 9.734,
+        "maxMs": 9.734
+      },
+      "change": {
+        "count": 10,
+        "totalMs": 14.567,
+        "p50Ms": 0.111,
+        "p95Ms": 13.569,
+        "maxMs": 13.569
+      }
+    },
+    "ownSelfSampleCount": 250,
+    "allSelfSampleCount": 2196,
+    "topSelfSamples": [
+      {
+        "samples": 882,
+        "function": "(idle)",
+        "url": ""
+      },
+      {
+        "samples": 828,
+        "function": "(program)",
+        "url": ""
+      },
+      {
+        "samples": 66,
+        "function": "(garbage collector)",
+        "url": ""
+      },
+      {
+        "samples": 43,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 15,
+        "function": "IsElementDisplayed",
+        "url": "host-security-script",
+        "line": 1051,
+        "column": 55
+      },
+      {
+        "samples": 14,
+        "function": "W",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 38302
+      },
+      {
+        "samples": 14,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 13,
+        "function": "insertBefore",
+        "url": ""
+      },
+      {
+        "samples": 12,
+        "function": "remove",
+        "url": ""
+      },
+      {
+        "samples": 11,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 11,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 11,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 11,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 10,
+        "function": "createContextualFragment",
+        "url": ""
+      },
+      {
+        "samples": 9,
+        "function": "W",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 38302
+      },
+      {
+        "samples": 9,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 9,
+        "function": "H",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 23001
+      },
+      {
+        "samples": 9,
+        "function": "insertBefore",
+        "url": ""
+      },
+      {
+        "samples": 8,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 8,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 7,
+        "function": "G",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 38631
+      },
+      {
+        "samples": 6,
+        "function": "Je",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 22094
+      },
+      {
+        "samples": 5,
+        "function": "W",
+        "url": "courier-C0rw3Jto.js",
+        "line": 0,
+        "column": 38302
+      },
+      {
+        "samples": 5,
+        "function": "",
+        "url": ""
+      },
+      {
+        "samples": 5,
+        "function": "insertBefore",
+        "url": ""
+      }
+    ],
+    "marks": [
+      {
+        "name": "portal:forms:start",
+        "ts": 306067811936
+      },
+      {
+        "name": "portal:forms:end",
+        "ts": 306068664914
+      }
+    ],
+    "caveat": "Diagnostic trace with profiler overhead and concurrent validation. Category durations overlap and must not be added. CPU samples are sampled attribution, not exact per-function wall time. Forms run explicitly collects garbage after its gestures; whole-run GC/task maxima include that harness work. Not a five-run latency-budget approval."
+  }
+]

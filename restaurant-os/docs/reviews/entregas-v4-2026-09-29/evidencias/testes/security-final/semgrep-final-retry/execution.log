@@ -1,0 +1,2 @@
+[semgrep] repository start 2026-09-29T18:34:08.315Z sourceFiles=4011 fingerprint=2a73ca06e8d1481225902baf00394a4ba5883d7b88da7e40e51763e1e7a08cc6
+[semgrep] PASS {"exitCode":0,"timedOut":false,"durationMs":271717,"findings":0,"errors":0,"scannedFiles":3540,"version":"1.162.0","stdoutSHA256":"01f750f5da5cd3e32280e146cdf487c0f558bc9ebb957de5dc2be11c31db3db5","stderrSHA256":"8e5fd896c828ca12be383c84d4072a77e660a45b15b45bbc24cbee443c18a5f5"}

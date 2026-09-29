@@ -1,0 +1,51 @@
+{
+  "mode": "independent-required-stage-53-only-after-stage52-timeout",
+  "originalInvocationStatus": "failed-at-stage-37",
+  "gateSourceSha256": "d42067f836132a43c6d39e5415e377d507b390c4ca376a2f994276d856b59213",
+  "gateStageCount": 53,
+  "selectedStages": [
+    {
+      "nome": "conta nova ponta a ponta (Postgres + Redis reais)",
+      "comando": "pnpm",
+      "args": [
+        "test:fresh-account:gate"
+      ],
+      "exige": [
+        "TEST_DATABASE_URL",
+        "REDIS_URL"
+      ],
+      "index": 53
+    }
+  ],
+  "stepTimeoutMs": 900000,
+  "databaseIsolation": "Original stage53 runner creates/drops a named disposable database and a unique Redis queue prefix. Stage52 remains indeterminate and is not executed by this helper.",
+  "startedAt": "2026-09-29T12:31:45.840Z",
+  "status": "error",
+  "results": [],
+  "totalScopePassed": false,
+  "services": {
+    "TEST_DATABASE_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "5432"
+    },
+    "REDIS_URL": {
+      "supplied": true,
+      "local": true,
+      "host": "127.0.0.1",
+      "port": "6379"
+    }
+  },
+  "toolchainMismatch": {
+    "label": "pnpm script Node",
+    "status": 0,
+    "versions": [
+      "v22.23.2"
+    ],
+    "stdoutLength": 205,
+    "stderrLength": 0
+  },
+  "error": "pnpm script Node does not match gate toolchain",
+  "finishedAt": "2026-09-29T12:31:53.870Z"
+}

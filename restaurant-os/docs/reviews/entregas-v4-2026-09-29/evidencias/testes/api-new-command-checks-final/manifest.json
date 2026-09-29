@@ -1,0 +1,57 @@
+{
+  "mode": "new-command-spec-targeted-checks-not-full-gate",
+  "node": "v22.23.2",
+  "head": "e2ee3676f1632684a1e7de41890fc38fc7395deb",
+  "startedAt": "2026-09-29T12:15:58.581Z",
+  "source": {
+    "path": "services/api/src/delivery/courier-portal-commands.integration.spec.ts",
+    "sha256": "a2574d744497589369780483de8fe19a5741fe487ad0eb7445c9e33d858849a3"
+  },
+  "results": [
+    {
+      "name": "targeted-eslint",
+      "command": [
+        "pnpm",
+        "exec",
+        "eslint",
+        "src/delivery/courier-portal-commands.integration.spec.ts"
+      ],
+      "cwd": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\services\\api",
+      "durationMs": 23276,
+      "status": "passed",
+      "exitCode": 0,
+      "log": "targeted-eslint.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "spec-emission",
+      "command": [
+        "C:\\Users\\Luiz\\.mawall-toolchain\\node-v22.23.2-win-x64\\node.exe",
+        "scripts/check-spec-emit.mjs"
+      ],
+      "cwd": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os",
+      "durationMs": 13449,
+      "status": "passed",
+      "exitCode": 0,
+      "log": "spec-emission.log",
+      "logSha256": "aa7cfb1e7444b31ab71d973807cae928a46d2006f6248ecaa86e15cb3fe152b8"
+    },
+    {
+      "name": "integration-registration",
+      "command": [
+        "C:\\Users\\Luiz\\.mawall-toolchain\\node-v22.23.2-win-x64\\node.exe",
+        "scripts/check-integration-specs-registered.mjs"
+      ],
+      "cwd": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os",
+      "durationMs": 800,
+      "status": "passed",
+      "exitCode": 0,
+      "log": "integration-registration.log",
+      "logSha256": "ccf52334f762d08da1ae7d094a6e81dabad9b4584d7e1834565b4baf1b41c5dd"
+    }
+  ],
+  "finishedAt": "2026-09-29T12:16:36.113Z",
+  "sourceChangedDuringRun": false,
+  "headAfter": "e2ee3676f1632684a1e7de41890fc38fc7395deb",
+  "passed": true
+}

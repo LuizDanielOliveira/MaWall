@@ -1,0 +1,29 @@
+{
+  "checkedAt": "2026-09-29T18:15:20.7833638Z",
+  "sourceHeadAfter": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+  "sourceHeadUnchanged": true,
+  "workflowSHA256After": "1710d8086abaa047b085f4ef25bbc74b5601a29dc083a934e19205cb863f0722",
+  "rulesSHA256After": "4634c84aa3db2781183fb0582c432d1afd1958790ebcbdbe1e1af0395751802e",
+  "ownedContainerPresent": false,
+  "remainingOwnedProcesses": [],
+  "scannedFiles": 3539,
+  "scopeViolations": [],
+  "findings": [
+    {
+      "line": 38,
+      "path": "restaurant-os/apps/menu/src/courier/render-builder.test.ts",
+      "rule": "github.security.mawall.web.no-untrusted-html-sinks"
+    },
+    {
+      "line": 14,
+      "path": "restaurant-os/apps/web/src/lib/delivery-session-boundary.contract.test.mjs",
+      "rule": "github.security.mawall.javascript.no-dynamic-code-evaluation"
+    },
+    {
+      "line": 5,
+      "path": "restaurant-os/docs/reviews/entregas-v4-2026-09-29/evidencias/tools/central-v4/verify-courier-catalog-move.mjs",
+      "rule": "github.security.mawall.javascript.no-dynamic-code-evaluation"
+    }
+  ],
+  "errors": 0
+}

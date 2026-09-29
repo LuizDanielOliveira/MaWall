@@ -1,0 +1,17 @@
+import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const input='.tmp/bench-delivery-dock.attribution.mjs';
+const original=readFileSync(input,'utf8');
+const added=['cc','viz','gpu','renderer.scheduler','sequence_manager','disabled-by-default.renderer.scheduler','disabled-by-default.sequence_manager'];
+const needle='export const TRACE_CATEGORIES = Object.freeze([\n';
+if(original.split(needle).length!==2)throw Error('Trace template changed');
+const source=original.replace(needle,needle+added.map(cat=>'  '+JSON.stringify(cat)+',\n').join(''));
+writeFileSync('.tmp/bench-delivery-dock.native-trace.mjs',source);
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const record={preparedAt:new Date().toISOString(),input,inputSha256:hash(original),generatedSha256:hash(source),added,method:'Predeclared diagnostic only: one warmup and three measured stress runs, fixed gestures, no selective rerun. Enrich native categories without CPU profiler or invalidation stacks. All timings retain trace overhead and do not certify budgets or retroactively attribute earlier pauses. Raw traces kept locally; all event intervals preserved for analysis.'};
+writeFileSync('.tmp/central-native-trace-generation.json',JSON.stringify(record,null,2)+'\n');
+const base='docs/reviews/entregas-v4-2026-09-29/evidencias';
+const config={args:['.tmp/bench-delivery-dock.native-trace.mjs','--profiles=estresse','--runs=3','--warmup=1','--idle-ms=10000','--seed=7','--gpu=hardware','--dist=.tmp/central-v4-3d8f30f6-dist','--trace=.tmp/central-final-native-trace.json','--out='+base+'/perf-depois/windows-gpu-final/native-trace'],out:base+'/perf-depois/windows-gpu-final/supervision-native-trace',phase:'Diagnostic native categories, fixed one warmup plus three runs; not acceptance',artifact:base+'/perf-depois/central-v4-3d8f30f6-dist/artifact.json',concurrency:'Exclusive diagnostic browser window; no builds/tests/soaks or other browsers. Trace overhead explicitly included.'};
+writeFileSync('.tmp/central-final-native-trace.json',JSON.stringify(config,null,2)+'\n');
+for(const path of ['prepare-central-native-trace.mjs','bench-delivery-dock.native-trace.mjs','central-native-trace-generation.json','central-final-native-trace.json'])copyFileSync('.tmp/'+path,base+'/tools/central-v4/'+path);
+console.log(JSON.stringify(record));

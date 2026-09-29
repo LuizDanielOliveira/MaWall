@@ -1,0 +1,18 @@
+{
+  "preparedAt": "2026-09-29T16:49:16.355Z",
+  "dist": ".tmp/central-v4-3d8f30f6-dist",
+  "limits": {
+    "cpus": 4,
+    "cpuset": "0-3",
+    "memory": "4g",
+    "shm": "1g",
+    "network": "none"
+  },
+  "traceRaw": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\central-v4-final-frame-traces",
+  "harness": {
+    "source": "7d7d97ce2d0ca1953e46c5194fa29a55c61dbfc7c0e8f88360f2ac14a9b526ce",
+    "generated": "b2072d2b0f201578ef0e2ffcae1b0ed52f33973bea8ede45716a53a34518bb49",
+    "probe": "f0ef11e272f8e8264225a96eebbd35703967e70fee2ef0fb49d7ba263e97a4de"
+  },
+  "method": "Instrumented diagnostic cell, separate from acceptance timing. All callbacks measured whole and per timestamp; trace records renderer work and actual DrawFrame/BeginFrame. Default software renderer, measured cadence must be reported rather than assuming 60Hz. Compare overhead with uninstrumented quality cells on the same host/artifact."
+}

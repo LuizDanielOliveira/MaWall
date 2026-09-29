@@ -1,0 +1,320 @@
+{
+  "environment": {
+    "capturedAt": "2026-09-29T10:09:55.947Z",
+    "gitSha": "2dd625e229a45c5e386bb45917c6cc474c16c5ed",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "buildTime": "2026-09-29T10:06:47.951Z",
+  "apiPrefix": "/api/public/v1",
+  "results": [
+    {
+      "id": "concluir-a-com-movimento",
+      "title": "V3-UX05: 'Entreguei' em A com movimento LIGADO — a resposta chega e B ja e a parada da vez, com o foco nela",
+      "theme": "light",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "01-concluir-a-com-movimento-claro-360.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "dismiss",
+          "copy-address",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "plan": "",
+        "announce": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1370,
+        "errors": 0,
+        "fold": {
+          "viewport": 800,
+          "address": 362,
+          "navigate": 478,
+          "action": 614,
+          "deliver": null,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 3, A caminho'",
+            "3 de 3",
+            "·",
+            "#D-1045",
+            "A caminho",
+            "heading 'Rua dos Pinheiros, 1478 · casa 2'",
+            "Dona Cleusa",
+            "Pinheiros",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Dona Cleusa'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Cartão na entrega",
+            "R$ 129,90",
+            "button 'Cheguei'"
+          ]
+        }
+      }
+    },
+    {
+      "id": "concluir-a-com-movimento",
+      "title": "V3-UX05: 'Entreguei' em A com movimento LIGADO — a resposta chega e B ja e a parada da vez, com o foco nela",
+      "theme": "dark",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "02-concluir-a-com-movimento-escuro-360.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "dismiss",
+          "copy-address",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "plan": "",
+        "announce": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1370,
+        "errors": 0,
+        "fold": {
+          "viewport": 800,
+          "address": 362,
+          "navigate": 478,
+          "action": 614,
+          "deliver": null,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 3, A caminho'",
+            "3 de 3",
+            "·",
+            "#D-1045",
+            "A caminho",
+            "heading 'Rua dos Pinheiros, 1478 · casa 2'",
+            "Dona Cleusa",
+            "Pinheiros",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Dona Cleusa'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Cartão na entrega",
+            "R$ 129,90",
+            "button 'Cheguei'"
+          ]
+        }
+      }
+    },
+    {
+      "id": "concluir-a-movimento-reduzido",
+      "title": "V4: a mesma conclusão de A com movimento reduzido — B vira a parada da vez após a resposta",
+      "theme": "light",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "03-concluir-a-movimento-reduzido-claro-360.jpg",
+      "facts": {
+        "theme": "light",
+        "stops": 3,
+        "actions": [
+          "dismiss",
+          "copy-address",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "plan": "",
+        "announce": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1370,
+        "errors": 0,
+        "fold": {
+          "viewport": 800,
+          "address": 362,
+          "navigate": 478,
+          "action": 614,
+          "deliver": null,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 3, A caminho'",
+            "3 de 3",
+            "·",
+            "#D-1045",
+            "A caminho",
+            "heading 'Rua dos Pinheiros, 1478 · casa 2'",
+            "Dona Cleusa",
+            "Pinheiros",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Dona Cleusa'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Cartão na entrega",
+            "R$ 129,90",
+            "button 'Cheguei'"
+          ]
+        }
+      }
+    },
+    {
+      "id": "concluir-a-movimento-reduzido",
+      "title": "V4: a mesma conclusão de A com movimento reduzido — B vira a parada da vez após a resposta",
+      "theme": "dark",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "scale": 2
+      },
+      "textScale": 1,
+      "file": "04-concluir-a-movimento-reduzido-escuro-360.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 3,
+        "actions": [
+          "dismiss",
+          "copy-address",
+          "arrive",
+          "journey",
+          "copy-address",
+          "journey",
+          "copy-address",
+          "journey"
+        ],
+        "notice": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "plan": "",
+        "announce": "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+        "detail": "",
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 1370,
+        "errors": 0,
+        "fold": {
+          "viewport": 800,
+          "address": 362,
+          "navigate": 478,
+          "action": 614,
+          "deliver": null,
+          "nameFontPx": 15,
+          "addressFontPx": 24
+        },
+        "rootFontPx": 16,
+        "minFontPx": 14,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": [
+            "article 'Parada 3, A caminho'",
+            "3 de 3",
+            "·",
+            "#D-1045",
+            "A caminho",
+            "heading 'Rua dos Pinheiros, 1478 · casa 2'",
+            "Dona Cleusa",
+            "Pinheiros",
+            "generic 'Navegar até o endereço'",
+            "DisclosureTriangle 'Navegar'",
+            "Navegar",
+            "link 'Ligar para Dona Cleusa'",
+            "button 'Copiar endereço'",
+            "generic 'Pagamento na porta'",
+            "Combinado no pedido",
+            "Cartão na entrega",
+            "R$ 129,90",
+            "button 'Cheguei'"
+          ]
+        }
+      }
+    }
+  ]
+}

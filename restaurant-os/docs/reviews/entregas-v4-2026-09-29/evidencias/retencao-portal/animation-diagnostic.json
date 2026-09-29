@@ -1,0 +1,162 @@
+{
+  "startedAt": "2026-09-29T11:14:19.916Z",
+  "cases": [
+    {
+      "name": "before",
+      "fixed": false,
+      "reduced": false,
+      "cycles": 20,
+      "hashDelayMs": 60,
+      "openedDurationMs": 20,
+      "before": {
+        "dom": {
+          "documents": 1,
+          "nodes": 507,
+          "jsEventListeners": 30
+        },
+        "heap": {
+          "usedSize": 1132504,
+          "totalSize": 2097152,
+          "embedderHeapUsedSize": 1248576,
+          "backingStorageSize": 330815
+        },
+        "ui": {
+          "connected": 292,
+          "animations": []
+        }
+      },
+      "after": {
+        "dom": {
+          "documents": 1,
+          "nodes": 584,
+          "jsEventListeners": 30
+        },
+        "heap": {
+          "usedSize": 1488976,
+          "totalSize": 2097152,
+          "embedderHeapUsedSize": 1417040,
+          "backingStorageSize": 371194
+        },
+        "ui": {
+          "connected": 292,
+          "animations": []
+        }
+      },
+      "closed": {
+        "animationName": "crun-reveal",
+        "animationDuration": "0.18s",
+        "open": false
+      },
+      "opened": {
+        "animationName": "crun-reveal",
+        "animationDuration": "0.18s",
+        "open": true
+      }
+    },
+    {
+      "name": "scoped-open",
+      "fixed": true,
+      "reduced": false,
+      "cycles": 20,
+      "hashDelayMs": 60,
+      "openedDurationMs": 20,
+      "before": {
+        "dom": {
+          "documents": 1,
+          "nodes": 507,
+          "jsEventListeners": 30
+        },
+        "heap": {
+          "usedSize": 1133176,
+          "totalSize": 2097152,
+          "embedderHeapUsedSize": 1249984,
+          "backingStorageSize": 330815
+        },
+        "ui": {
+          "connected": 292,
+          "animations": []
+        }
+      },
+      "after": {
+        "dom": {
+          "documents": 1,
+          "nodes": 584,
+          "jsEventListeners": 30
+        },
+        "heap": {
+          "usedSize": 1488636,
+          "totalSize": 2097152,
+          "embedderHeapUsedSize": 1418448,
+          "backingStorageSize": 371194
+        },
+        "ui": {
+          "connected": 292,
+          "animations": []
+        }
+      },
+      "closed": {
+        "animationName": "none",
+        "animationDuration": "0s",
+        "open": false
+      },
+      "opened": {
+        "animationName": "crun-reveal",
+        "animationDuration": "0.18s",
+        "open": true
+      }
+    },
+    {
+      "name": "scoped-reduced",
+      "fixed": true,
+      "reduced": true,
+      "cycles": 20,
+      "hashDelayMs": 60,
+      "openedDurationMs": 20,
+      "before": {
+        "dom": {
+          "documents": 1,
+          "nodes": 507,
+          "jsEventListeners": 30
+        },
+        "heap": {
+          "usedSize": 1133176,
+          "totalSize": 2097152,
+          "embedderHeapUsedSize": 1243136,
+          "backingStorageSize": 330815
+        },
+        "ui": {
+          "connected": 292,
+          "animations": []
+        }
+      },
+      "after": {
+        "dom": {
+          "documents": 1,
+          "nodes": 584,
+          "jsEventListeners": 30
+        },
+        "heap": {
+          "usedSize": 1488976,
+          "totalSize": 2097152,
+          "embedderHeapUsedSize": 1408240,
+          "backingStorageSize": 371194
+        },
+        "ui": {
+          "connected": 292,
+          "animations": []
+        }
+      },
+      "closed": {
+        "animationName": "none",
+        "animationDuration": "0s",
+        "open": false
+      },
+      "opened": {
+        "animationName": "none",
+        "animationDuration": "0s",
+        "open": true
+      }
+    }
+  ],
+  "limits": "Synthetic diagnostic on a separate browser, not a 60-minute retention or latency certification. CSS override is applied only in this isolated profile."
+}

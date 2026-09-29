@@ -1,0 +1,232 @@
+{
+  "capturedAt": "2026-09-29T10:29:04.589Z",
+  "mapCount": 1,
+  "canvasCount": 2,
+  "tileCount": 24,
+  "tiles": [
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    },
+    {
+      "host": "tile.openstreetmap.org",
+      "complete": true,
+      "naturalWidth": 256,
+      "naturalHeight": 256
+    }
+  ],
+  "diagnostic": {
+    "mapCreated": 1,
+    "mapDestroyed": 0,
+    "loopsAlive": 1,
+    "listeners": 2,
+    "setDataCalls": 4240,
+    "sourceGeometryRebuilds": 4325,
+    "markersRich": 12,
+    "markersLight": 238,
+    "reconciles": 6,
+    "resizes": 2,
+    "uncoveredStops": 0,
+    "lastQuality": "lite",
+    "events": [
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "quality:lite:long-tasks",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:reconcile:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:selection:rich=12",
+      "pins:selection:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12",
+      "pins:moveend:rich=12"
+    ]
+  }
+}

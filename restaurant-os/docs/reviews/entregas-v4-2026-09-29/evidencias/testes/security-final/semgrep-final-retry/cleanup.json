@@ -1,0 +1,12 @@
+{
+  "checkedAt": "2026-09-29T18:39:48.9972690Z",
+  "remainingOwnedProcesses": [],
+  "ownedContainer": "mawall-semgrep-final-15464",
+  "ownedContainerAbsent": true,
+  "runnerSHA256": "ffba92a9e9f5914c4f9e820b0ad51dcbab8abedbea2a17aea44277c4054ec84b",
+  "fixtureArchive": [
+    "positive.tsx.txt",
+    "negative.tsx.txt"
+  ],
+  "note": "Archive text fixtures must be restored to .tmp/semgrep-final-fixtures/{positive,negative}.tsx before reproduction. Previous JSON reports remain in parent directory."
+}

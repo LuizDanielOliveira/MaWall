@@ -1,0 +1,13 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const original=await readFile('scripts/bench-delivery-dock.mjs','utf8');
+const probe=await readFile('.tmp/central-loaf-probe.js','utf8');
+let source=original.replaceAll('from "./','from "../scripts/');
+const replaceOnce=(from,to)=>{if(!source.includes(from))throw new Error(`Template changed: ${from.slice(0,70)}`);source=source.replace(from,to);};
+replaceOnce('    await page.send("Page.addScriptToEvaluateOnNewDocument", {',`    await page.send("Page.addScriptToEvaluateOnNewDocument", {source: ${JSON.stringify(probe)}});\n    await page.send("Page.addScriptToEvaluateOnNewDocument", {`);
+replaceOnce('    const { window: idle } = await measuredWindow(',`    await evaluate(page, 'window.__centralLoafProbe.start("idle")');\n    const { window: idle } = await measuredWindow(`);
+replaceOnce('    const gestureLog = {};',`    await evaluate(page, 'window.__centralLoafProbe.end();window.__centralLoafProbe.start("gestures")');\n    const gestureLog = {};`);
+replaceOnce('    const traceFile = tracing ? await tracing.stop(trace) : null;',`    await evaluate(page, 'window.__centralLoafProbe.end()');\n    const loafProbe = await evaluate(page, 'window.__centralLoafProbe.read()');\n    const traceFile = tracing ? await tracing.stop(trace) : null;`);
+replaceOnce('      counts,\n      mapDiag,','      counts,\n      loafProbe,\n      mapDiag,');
+await writeFile('.tmp/bench-delivery-dock.loaf.mjs',source);
+await writeFile('.tmp/loaf-bench-generation.json',JSON.stringify({generatedAt:new Date().toISOString(),originalSha256:createHash('sha256').update(original).digest('hex'),generatedSha256:createHash('sha256').update(source).digest('hex'),differences:['Imports rebased for temporary harness','Long Animation Frame observer installed before application; bounded256entries/window','Raw script attribution for exact measured windows, no subtraction from interaction latency'],productChanged:false},null,2)+'\n');

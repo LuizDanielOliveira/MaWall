@@ -1,0 +1,814 @@
+{
+  "startedAt": "2026-09-29T14:19:01.592Z",
+  "status": "passed-functional-measurements-recorded",
+  "head": "25f41527ba9a0ba8a1a3ff7544d500f3c130bdc6",
+  "node": "v22.23.2",
+  "inputDist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-final-3ds-fixed-dist",
+  "runsPerCell": 1,
+  "excludedWarmupsPerCell": 1,
+  "latencies": [
+    800,
+    3000
+  ],
+  "journeys": [
+    "receipt"
+  ],
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "cpu": "AMD Ryzen 7 5700G with Radeon Graphics         ",
+    "logicalCpus": 16,
+    "totalMemoryBytes": 16525840384,
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "dpr": 2
+    },
+    "theme": "light",
+    "headful": false
+  },
+  "formalMatrix": false,
+  "observeReceiptLoading": true,
+  "captureLoading": true,
+  "cells": [
+    {
+      "journey": "receipt",
+      "latency": 800,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-run-receipt",
+              "domFeedbackMs": 824.1000000238419,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": 4.800000011920929,
+              "rafChannelProxyMs": 826.3000000119209,
+              "responseBodyToDomMs": 3.399999976158142,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 1909.5,
+                  "duration": 16,
+                  "id": 8557
+                },
+                {
+                  "name": "pointerup",
+                  "start": 1910.6000000238419,
+                  "duration": 16,
+                  "id": 8557
+                },
+                {
+                  "name": "click",
+                  "start": 1910.6000000238419,
+                  "duration": 16,
+                  "id": 8557
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 1909.5,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 1910.6000000238419,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 1910.6000000238419,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1721,
+                  "status": 200,
+                  "headersAt": 2537.5,
+                  "bodyAt": 2537.7000000476837,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 1914,
+                  "status": 200,
+                  "headersAt": 2730,
+                  "bodyAt": 2730.2000000476837,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 2537.900000035763,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 19,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 61.10000002384186,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 952.3000000119209,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1027.2000000476837,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1910,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1909.5,
+                "domAt": 2733.600000023842,
+                "end": 2962.400000035763
+              },
+              "loadingObservation": {
+                "expanded": "true",
+                "busy": null,
+                "hasCustody": false,
+                "statusText": [],
+                "visualStatusShown": false
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 1,
+            "receipt": 1,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-run-receipt",
+              "domFeedbackMs": 820.0999999642372,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": 5.699999988079071,
+              "rafChannelProxyMs": 822.5999999642372,
+              "responseBodyToDomMs": 3.399999976158142,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 1959.9000000357628,
+                  "duration": 16,
+                  "id": 4021
+                },
+                {
+                  "name": "pointerup",
+                  "start": 1961.300000011921,
+                  "duration": 16,
+                  "id": 4021
+                },
+                {
+                  "name": "click",
+                  "start": 1961.300000011921,
+                  "duration": 16,
+                  "id": 4021
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 1959.9000000357628,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 1961.300000011921,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 1961.300000011921,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 1765,
+                  "status": 200,
+                  "headersAt": 2570.7000000476837,
+                  "bodyAt": 2571,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 1965.4000000357628,
+                  "status": 200,
+                  "headersAt": 2776.400000035763,
+                  "bodyAt": 2776.600000023842,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 2571.300000011921,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 27.30000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 111.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1036.7000000476837,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1077.6000000238419,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 1960.4000000357628,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 1959.9000000357628,
+                "domAt": 2780,
+                "end": 2989.7000000476837
+              },
+              "loadingObservation": {
+                "expanded": "true",
+                "busy": null,
+                "hasCustody": false,
+                "statusText": [],
+                "visualStatusShown": false
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 1,
+            "receipt": 1,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    },
+    {
+      "journey": "receipt",
+      "latency": 3000,
+      "runs": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-run-receipt",
+              "domFeedbackMs": 3015.800000011921,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": 4.399999976158142,
+              "rafChannelProxyMs": 3018,
+              "responseBodyToDomMs": 3.200000047683716,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 6284.900000035763,
+                  "duration": 16,
+                  "id": 2891
+                },
+                {
+                  "name": "pointerup",
+                  "start": 6285.700000047684,
+                  "duration": 16,
+                  "id": 2891
+                },
+                {
+                  "name": "click",
+                  "start": 6285.700000047684,
+                  "duration": 16,
+                  "id": 2891
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 6284.900000035763,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 6285.700000047684,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 6285.700000047684,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 6114,
+                  "status": 200,
+                  "headersAt": 9120.900000035763,
+                  "bodyAt": 9121.100000023842,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 6289.100000023842,
+                  "status": 200,
+                  "headersAt": 9297.300000011921,
+                  "bodyAt": 9297.5,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 9121.400000035763,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 22.80000001192093,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 68.20000004768372,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 3162.800000011921,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 3202.900000035763,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 6285.300000011921,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 6284.900000035763,
+                "domAt": 9300.700000047684,
+                "end": 9513.700000047684
+              },
+              "loadingObservation": {
+                "expanded": "true",
+                "busy": null,
+                "hasCustody": false,
+                "statusText": [],
+                "visualStatusShown": false
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 1,
+            "receipt": 1,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ],
+      "warmups": [
+        {
+          "fixtureSha256": "ccb3299497333c534adc56ba0d7d6dc49027c14005b319310958a2f9d61a1fef",
+          "initialRevision": 10,
+          "samples": [
+            {
+              "label": "open-run-receipt",
+              "domFeedbackMs": 3028.300000011921,
+              "busyFeedbackMs": null,
+              "expandedAttributeMs": 4.899999976158142,
+              "rafChannelProxyMs": 3032.399999976158,
+              "responseBodyToDomMs": 4.900000035762787,
+              "eventTimingSupported": true,
+              "presentationInteractionMs": 16,
+              "presentationMatch": "unique-interaction",
+              "presentationEvents": [
+                {
+                  "name": "pointerdown",
+                  "start": 6264.899999976158,
+                  "duration": 16,
+                  "id": 8743
+                },
+                {
+                  "name": "pointerup",
+                  "start": 6265.899999976158,
+                  "duration": 16,
+                  "id": 8743
+                },
+                {
+                  "name": "click",
+                  "start": 6265.899999976158,
+                  "duration": 16,
+                  "id": 8743
+                }
+              ],
+              "gestures": [
+                {
+                  "name": "pointerdown",
+                  "stamp": 6264.899999976158,
+                  "trusted": true
+                },
+                {
+                  "name": "pointerup",
+                  "stamp": 6265.899999976158,
+                  "trusted": true
+                },
+                {
+                  "name": "click",
+                  "stamp": 6265.899999976158,
+                  "trusted": true
+                }
+              ],
+              "network": [
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 6112.5,
+                  "status": 200,
+                  "headersAt": 9125.5,
+                  "bodyAt": 9126,
+                  "error": false
+                },
+                {
+                  "kind": "/runs/run-captura-4-7/receipt",
+                  "method": "GET",
+                  "start": 6269.5,
+                  "status": 200,
+                  "headersAt": 9288,
+                  "bodyAt": 9288.299999952316,
+                  "error": false
+                },
+                {
+                  "kind": "/changes",
+                  "method": "GET",
+                  "start": 9126.299999952316,
+                  "status": null,
+                  "headersAt": null,
+                  "bodyAt": null,
+                  "error": false
+                }
+              ],
+              "longTasks": [],
+              "errors": 0,
+              "overflow": false,
+              "lifecycle": [
+                {
+                  "name": "focus",
+                  "at": 17.799999952316284,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "pageshow",
+                  "at": 58,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 3143.2999999523163,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 3182.399999976158,
+                  "persisted": false,
+                  "visibility": "visible"
+                },
+                {
+                  "name": "focus",
+                  "at": 6265.399999976158,
+                  "persisted": false,
+                  "visibility": "visible"
+                }
+              ],
+              "navigationMode": null,
+              "window": {
+                "start": 6264.899999976158,
+                "domAt": 9293.199999988079,
+                "end": 9502.899999976158
+              },
+              "loadingObservation": {
+                "expanded": "true",
+                "busy": null,
+                "hasCustody": false,
+                "statusText": [],
+                "visualStatusShown": false
+              }
+            }
+          ],
+          "counts": {
+            "snapshot": 1,
+            "changes": 3,
+            "runs": 1,
+            "receipt": 1,
+            "post": 0,
+            "return": 0,
+            "delivery": 0,
+            "code": 0,
+            "other": 0
+          },
+          "effects": 0,
+          "commands": [],
+          "contextCleanup": "passed"
+        }
+      ]
+    }
+  ],
+  "faults": [],
+  "diagnostics": [
+    {
+      "journey": "receipt",
+      "latency": 800,
+      "round": 0,
+      "loading": {
+        "expanded": "true",
+        "busy": null,
+        "hasCustody": false,
+        "statusText": [],
+        "visualStatusShown": false
+      }
+    },
+    {
+      "journey": "receipt",
+      "latency": 800,
+      "round": 1,
+      "loading": {
+        "expanded": "true",
+        "busy": null,
+        "hasCustody": false,
+        "statusText": [],
+        "visualStatusShown": false
+      }
+    },
+    {
+      "journey": "receipt",
+      "latency": 3000,
+      "round": 0,
+      "loading": {
+        "expanded": "true",
+        "busy": null,
+        "hasCustody": false,
+        "statusText": [],
+        "visualStatusShown": false
+      }
+    },
+    {
+      "journey": "receipt",
+      "latency": 3000,
+      "round": 1,
+      "loading": {
+        "expanded": "true",
+        "busy": null,
+        "hasCustody": false,
+        "statusText": [],
+        "visualStatusShown": false
+      }
+    }
+  ],
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture-server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ],
+  "limits": [
+    "Production assets, synthetic local API and deterministic fixtures; no production payment, physical app switch or external Maps/Waze.",
+    "Fresh browser context per run, disabled HTTP cache, shared Chromium process; not cold-process/JIT startup. DPR2,390x844,light.",
+    "DOM feedback is a state observation, never paint. rAF/MessageChannel is a proxy, never proof of GPU presentation. Event Timing requires a unique native interactionId; missing remains null.",
+    "Network latency is applied to each API response. Busy feedback, terminal DOM, response-body-to-DOM and total elapsed are separate. Initial task opening includes API wait; Agora tab is measured separately.",
+    "Instruction reception and browser-history return have no input Event Timing; local DOM clocks and actual pageshow/visibility events are reported instead.",
+    "Navigation return uses local away/back history, not an external provider or a300s freeze. BFCache is claimed only for pageshow.persisted; reload is recorded honestly.",
+    "Fault scenarios are separate functional/diagnostic journeys. Synthetic idempotency models exact bytes/key and one effect; real concurrent PostgreSQL proof remains the integration suite."
+  ],
+  "artifacts": [
+    {
+      "path": "3ds.html",
+      "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+    },
+    {
+      "path": "3ds.js",
+      "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+    },
+    {
+      "path": "assets/AddressStep-_7XA7MY-.js",
+      "sha256": "5379a2a6734a0d5c9ceb0fdbb9df5eeb0c5f0b821af908047d21e53c97a7d7ed"
+    },
+    {
+      "path": "assets/CardPaymentForm-DJQDrZvj.js",
+      "sha256": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6"
+    },
+    {
+      "path": "assets/CheckoutScreen-irvmxMaO.js",
+      "sha256": "7f12153d983482e2505abf8068bfc85efe7617b2198c3d23e7926f3191d5b02c"
+    },
+    {
+      "path": "assets/courier-C2IwISO0.js",
+      "sha256": "9abb743caccedee8a23391f91ef9615307d6d5b15afdf39ee3e191f9382f1815"
+    },
+    {
+      "path": "assets/courier-CRRp40SR.css",
+      "sha256": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551"
+    },
+    {
+      "path": "assets/DoneScreen-1v9QaxW_.js",
+      "sha256": "cbec6aa7e366804aa317453192696208cecb3364119e51fe34cbafd0f0bb52e7"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2",
+      "sha256": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24"
+    },
+    {
+      "path": "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+      "sha256": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5"
+    },
+    {
+      "path": "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2",
+      "sha256": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a"
+    },
+    {
+      "path": "assets/index-B5ViI8jP.css",
+      "sha256": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066"
+    },
+    {
+      "path": "assets/index-DrQY-CZ7.js",
+      "sha256": "31fde5b82853ff808b1a34842d96075b96bf922cf6a732f2d961ee0c25f147f2"
+    },
+    {
+      "path": "assets/jsx-runtime-CbxdSO5t.js",
+      "sha256": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75"
+    },
+    {
+      "path": "assets/schedule-C0i16kj7.js",
+      "sha256": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f"
+    },
+    {
+      "path": "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
+    },
+    {
+      "path": "courier.html",
+      "sha256": "bf45e40d9dca05d6a646a09ea4588772694c75de3fbd8a023d9b098b3eed6204"
+    },
+    {
+      "path": "index.html",
+      "sha256": "448ed55d2c3455ef798932442ac032a108ad4f14835b7c810c48c398107272e8"
+    },
+    {
+      "path": "version.json",
+      "sha256": "86ebb8fb19d2807fb053edb3039e644cf29e813fb33a069f635b966dcd603ac7"
+    }
+  ],
+  "browserPid": 41808,
+  "browserArguments": [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "--headless=new",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-dev-shm-usage",
+    "--disable-extensions",
+    "--disable-gpu",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--no-sandbox",
+    "--window-size=390,844",
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=65153",
+    "--user-data-dir=C:\\Users\\Luiz\\AppData\\Local\\Temp\\mawall-portal-journeys-yDWgR3\\profile",
+    "about:blank"
+  ],
+  "browserVersion": "Chrome/154.0.8037.58",
+  "finishedAt": "2026-09-29T14:19:28.655Z",
+  "failures": []
+}

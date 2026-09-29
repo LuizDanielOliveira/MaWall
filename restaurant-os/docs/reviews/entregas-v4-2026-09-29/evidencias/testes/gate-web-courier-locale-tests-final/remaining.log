@@ -1,0 +1,4 @@
+[remaining] Original gate remains FAILED at37. Running only37..45. Started 2026-09-29T15:25:15.257Z
+[37/53] contratos do front: START
+[frontend-contracts:web] FRONTEND_ARTIFACT_WRONG_COMMIT
+[37/53] contratos do front: FAILED (0.5s)

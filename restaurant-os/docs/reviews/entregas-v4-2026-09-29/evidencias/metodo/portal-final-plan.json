@@ -1,0 +1,47 @@
+{
+  "method": "Predeclared warmup exclusion, before any final samples are collected",
+  "commandAccounting": "The unchanged command runner records six runs per latency. Run1 is the excluded warmup, runs2..6 are the five measured runs. All raw records remain available, including warmups; no exclusion depends on the result.",
+  "surfaceAccounting": "One excluded warmup and five measured runs per surface/latency, recorded separately by the surface runner.",
+  "limits": [
+    "Run only after the central soak, database tests and other browser/build processes owned by this work have finished.",
+    "No trace, CPU throttle or settings change. Preserve installed host security software.",
+    "DOM feedback and rAF/MessageChannel proxy are not paint. Event Timing absent entries remain null; never convert them to zero.",
+    "The original command benchmark uses the emitted click entry to find its interaction. Missing click means missing attribution, even if another native event was emitted.",
+    "First opening uses a fresh browser context and disabled HTTP cache, but not a cold OS/browser/JIT."
+  ],
+  "stages": [
+    {
+      "name": "commands-before",
+      "args": [
+        "scripts/bench-courier-v4.mjs",
+        "--runs=6",
+        "--latencies=0,800,3000",
+        "--legacy",
+        "--api-prefix=/public/v1",
+        "--dist=.tmp/portal-v4-baseline-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-comparison/commands-before"
+      ]
+    },
+    {
+      "name": "commands-after",
+      "args": [
+        "scripts/bench-courier-v4.mjs",
+        "--runs=6",
+        "--latencies=0,800,3000",
+        "--dist=.tmp/portal-v4-final-3ds-fixed-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-comparison/commands-after"
+      ]
+    },
+    {
+      "name": "first-surfaces",
+      "args": [
+        ".tmp/bench-portal-first-surfaces.mjs",
+        "--runs=5",
+        "--warmup=1",
+        "--latencies=0,800,3000",
+        "--dist=.tmp/portal-v4-final-3ds-fixed-dist",
+        "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/portal-final-comparison/first-surfaces"
+      ]
+    }
+  ]
+}

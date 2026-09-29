@@ -1,0 +1,332 @@
+[
+  {
+    "mode": "full",
+    "runs": [
+      {
+        "index": 1,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.85105,
+            "drawIntervalP95": 19.984099999999998,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.5,
+            "taskMax": 8.146
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.483799999999999,
+            "drawIntervalP95": 26.057,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 7.800000011920929,
+            "taskMax": 35.846
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9073499999999997,
+            "drawIntervalP95": 20.102649999999997,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 8.294
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.930199999999997,
+            "drawIntervalP95": 25.513599999999993,
+            "appCallbackP95": 0.40000003576278687,
+            "callbackMax": 6.400000035762787,
+            "taskMax": 35.332
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.8861999999999999,
+            "drawIntervalP95": 20.06175,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 8.244
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.6468,
+            "drawIntervalP95": 25.36619999999999,
+            "appCallbackP95": 0.40000003576278687,
+            "callbackMax": 6.600000023841858,
+            "taskMax": 36.727
+          }
+        ]
+      },
+      {
+        "index": 4,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9512999999999997,
+            "drawIntervalP95": 20.087799999999998,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.699999988079071,
+            "taskMax": 6.155
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.41675,
+            "drawIntervalP95": 24.134999999999998,
+            "appCallbackP95": 0.40000003576278687,
+            "callbackMax": 6.200000047683716,
+            "taskMax": 41.474
+          }
+        ]
+      },
+      {
+        "index": 5,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9119999999999991,
+            "drawIntervalP95": 20.162849999999995,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 9.345
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.8788,
+            "drawIntervalP95": 25.441,
+            "appCallbackP95": 0.40000003576278687,
+            "callbackMax": 6.200000047683716,
+            "taskMax": 30.201
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "mode": "lite",
+    "runs": [
+      {
+        "index": 1,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9827999999999992,
+            "drawIntervalP95": 19.937,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 6.327
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.600150000000006,
+            "drawIntervalP95": 26.81865,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 5.600000023841858,
+            "taskMax": 37.15
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9161999999999999,
+            "drawIntervalP95": 19.745699999999996,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 5.484
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.237000000000002,
+            "drawIntervalP95": 24.515500000000003,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 6.100000023841858,
+            "taskMax": 30.033
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9399499999999991,
+            "drawIntervalP95": 20.00225,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 5.63
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.323450000000001,
+            "drawIntervalP95": 26.4146,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 6.100000023841858,
+            "taskMax": 34.41
+          }
+        ]
+      },
+      {
+        "index": 4,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 1.0114999999999994,
+            "drawIntervalP95": 19.805199999999996,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.699999988079071,
+            "taskMax": 6.691
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 10.3956,
+            "drawIntervalP95": 26.707899999999974,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 6.199999988079071,
+            "taskMax": 34.881
+          }
+        ]
+      },
+      {
+        "index": 5,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9612999999999997,
+            "drawIntervalP95": 19.941149999999997,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.5999999642372131,
+            "taskMax": 5.524
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.917199999999998,
+            "drawIntervalP95": 27.01279999999999,
+            "appCallbackP95": 0.40000003576278687,
+            "callbackMax": 11.099999964237213,
+            "taskMax": 39.158
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "mode": "auto",
+    "runs": [
+      {
+        "index": 1,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.917049999999999,
+            "drawIntervalP95": 20.19155,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.5,
+            "taskMax": 5.637
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.181199999999995,
+            "drawIntervalP95": 24.148999999999997,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 6.299999952316284,
+            "taskMax": 36.705
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9077000000000002,
+            "drawIntervalP95": 20.0633,
+            "appCallbackP95": 0.30000001192092896,
+            "callbackMax": 0.5,
+            "taskMax": 5.575
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.301599999999992,
+            "drawIntervalP95": 24.412299999999995,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 7.299999952316284,
+            "taskMax": 33.14
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.8683499999999996,
+            "drawIntervalP95": 20.0769,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.5,
+            "taskMax": 5.773
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.58,
+            "drawIntervalP95": 24.475,
+            "appCallbackP95": 0.39999998211860655,
+            "callbackMax": 5.800000011920929,
+            "taskMax": 29.322
+          }
+        ]
+      },
+      {
+        "index": 4,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9432499999999997,
+            "drawIntervalP95": 20.116249999999997,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.5,
+            "taskMax": 6.592
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.523100000000001,
+            "drawIntervalP95": 25.104400000000005,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 6.199999988079071,
+            "taskMax": 38.043
+          }
+        ]
+      },
+      {
+        "index": 5,
+        "windows": [
+          {
+            "name": "idle",
+            "drawOwnP95": 0.9192499999999989,
+            "drawIntervalP95": 20.065250000000002,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 0.6000000238418579,
+            "taskMax": 5.689
+          },
+          {
+            "name": "gestures",
+            "drawOwnP95": 9.430399999999992,
+            "drawIntervalP95": 23.9654,
+            "appCallbackP95": 0.3999999761581421,
+            "callbackMax": 6.5,
+            "taskMax": 32.53
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,714 @@
+{
+  "snapshotSha256": "9bc8996539b6c3d15641be9b858bed66c4c83d86bbb41d0fa70a181a6d1d9f56",
+  "nodeCount": 64366,
+  "edgeCount": 252707,
+  "groups": {
+    "synthetic": {
+      "count": 32,
+      "selfBytes": 0
+    },
+    "native": {
+      "count": 27572,
+      "selfBytes": 2795576
+    },
+    "string:other-string-redacted": {
+      "count": 11991,
+      "selfBytes": 111544
+    },
+    "object shape": {
+      "count": 2906,
+      "selfBytes": 170940
+    },
+    "code:system / ScopeInfo": {
+      "count": 460,
+      "selfBytes": 25104
+    },
+    "array": {
+      "count": 157,
+      "selfBytes": 82324
+    },
+    "code:system / WeakArrayList": {
+      "count": 12,
+      "selfBytes": 308
+    },
+    "code:system / FeedbackCell": {
+      "count": 855,
+      "selfBytes": 13664
+    },
+    "code:system / ObjectBoilerplateDescription": {
+      "count": 211,
+      "selfBytes": 10128
+    },
+    "code:system / ArrayBoilerplateDescription": {
+      "count": 43,
+      "selfBytes": 504
+    },
+    "code:system / ClosureFeedbackCellArray": {
+      "count": 110,
+      "selfBytes": 3512
+    },
+    "code:system / FeedbackMetadata": {
+      "count": 372,
+      "selfBytes": 12620
+    },
+    "number": {
+      "count": 3398,
+      "selfBytes": 480
+    },
+    "symbol": {
+      "count": 60,
+      "selfBytes": 80
+    },
+    "code:system / Script": {
+      "count": 2,
+      "selfBytes": 160
+    },
+    "code:system / SharedFunctionInfo": {
+      "count": 149,
+      "selfBytes": 5280
+    },
+    "code:system / TrustedByteArray": {
+      "count": 651,
+      "selfBytes": 66484
+    },
+    "code": {
+      "count": 5356,
+      "selfBytes": 105760
+    },
+    "closure": {
+      "count": 3150,
+      "selfBytes": 91612
+    },
+    "object": {
+      "count": 437,
+      "selfBytes": 13468
+    },
+    "object:Object": {
+      "count": 244,
+      "selfBytes": 7452
+    },
+    "object:Array": {
+      "count": 69,
+      "selfBytes": 1104
+    },
+    "object:String": {
+      "count": 2,
+      "selfBytes": 32
+    },
+    "object:Number": {
+      "count": 2,
+      "selfBytes": 32
+    },
+    "string:url-redacted": {
+      "count": 7,
+      "selfBytes": 380
+    },
+    "string:portal-markup-or-code": {
+      "count": 150,
+      "selfBytes": 50824
+    },
+    "code:system / CodeWrapper": {
+      "count": 2824,
+      "selfBytes": 2368
+    },
+    "code:system / Code": {
+      "count": 296,
+      "selfBytes": 21312
+    },
+    "code:system / WeakFixedArray": {
+      "count": 46,
+      "selfBytes": 6516
+    },
+    "string:instrumentation-source": {
+      "count": 1,
+      "selfBytes": 2004
+    },
+    "concatenated string:other-string-redacted": {
+      "count": 308,
+      "selfBytes": 6160
+    },
+    "code:system / StoreHandler": {
+      "count": 11,
+      "selfBytes": 200
+    },
+    "object:Request": {
+      "count": 1,
+      "selfBytes": 28
+    },
+    "object:Map": {
+      "count": 17,
+      "selfBytes": 296
+    },
+    "regexp": {
+      "count": 5,
+      "selfBytes": 120
+    },
+    "code:system / LoadHandler": {
+      "count": 366,
+      "selfBytes": 6448
+    },
+    "code:system / AllocationSite": {
+      "count": 53,
+      "selfBytes": 1472
+    },
+    "code:system / RegExpBoilerplateDescription": {
+      "count": 16,
+      "selfBytes": 192
+    },
+    "code:system / IrRegExpData": {
+      "count": 10,
+      "selfBytes": 1120
+    },
+    "code:system / FeedbackVector": {
+      "count": 244,
+      "selfBytes": 29624
+    },
+    "code:system / BytecodeWrapper": {
+      "count": 406,
+      "selfBytes": 3248
+    },
+    "code:system / BytecodeArray": {
+      "count": 406,
+      "selfBytes": 78812
+    },
+    "code:system / InstructionStream": {
+      "count": 296,
+      "selfBytes": 333824
+    },
+    "code:system / UncompiledDataWithoutPreparseData": {
+      "count": 388,
+      "selfBytes": 7760
+    },
+    "object:WeakMap": {
+      "count": 3,
+      "selfBytes": 72
+    },
+    "object:Set": {
+      "count": 5,
+      "selfBytes": 104
+    },
+    "code:system / UncompiledDataWithPreparseData": {
+      "count": 61,
+      "selfBytes": 1464
+    },
+    "code:system / PreparseData": {
+      "count": 95,
+      "selfBytes": 3360
+    },
+    "object:Promise": {
+      "count": 10,
+      "selfBytes": 216
+    },
+    "object:ArrayBuffer": {
+      "count": 2,
+      "selfBytes": 56
+    },
+    "code:system / AtomRegExpData": {
+      "count": 5,
+      "selfBytes": 380
+    },
+    "sliced string:other-string-redacted": {
+      "count": 1,
+      "selfBytes": 20
+    },
+    "object:MutationObserver": {
+      "count": 1,
+      "selfBytes": 16
+    },
+    "object:Document": {
+      "count": 1,
+      "selfBytes": 28
+    },
+    "object:Text": {
+      "count": 1,
+      "selfBytes": 16
+    },
+    "object:NodeList": {
+      "count": 1,
+      "selfBytes": 16
+    },
+    "object:AbortSignal": {
+      "count": 1,
+      "selfBytes": 16
+    },
+    "object:Response": {
+      "count": 1,
+      "selfBytes": 16
+    },
+    "object:WeakSet": {
+      "count": 2,
+      "selfBytes": 56
+    },
+    "code:system / ProtectedFixedArray": {
+      "count": 42,
+      "selfBytes": 10572
+    },
+    "code:system / TrustedWeakFixedArray": {
+      "count": 42,
+      "selfBytes": 1548
+    }
+  },
+  "diff": null,
+  "samples": [
+    {
+      "type": "array",
+      "selfBytes": 24608,
+      "edgeCount": 1659,
+      "caption": "array",
+      "retentionPath": [
+        {
+          "node": "array",
+          "via": "properties",
+          "edgeType": "internal"
+        },
+        {
+          "node": "object",
+          "via": "prototype",
+          "edgeType": "property"
+        },
+        {
+          "node": "closure:redacted",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "array",
+          "via": "fast_template_instantiations_cache",
+          "edgeType": "internal"
+        },
+        {
+          "node": "native",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "root:(Global handles)"
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "selfBytes": 8220,
+      "edgeCount": 1242,
+      "caption": "array",
+      "retentionPath": [
+        {
+          "node": "array",
+          "via": "properties",
+          "edgeType": "internal"
+        },
+        {
+          "node": "object",
+          "via": "global_object",
+          "edgeType": "internal"
+        },
+        {
+          "node": "native",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "root:(Global handles)"
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "selfBytes": 4116,
+      "edgeCount": 26,
+      "caption": "array",
+      "retentionPath": [
+        {
+          "node": "array",
+          "via": "table",
+          "edgeType": "internal"
+        },
+        {
+          "node": "object:WeakMap",
+          "via": "We",
+          "edgeType": "context"
+        },
+        {
+          "node": "object",
+          "via": "context",
+          "edgeType": "internal"
+        },
+        {
+          "node": "object",
+          "via": "index",
+          "edgeType": "hidden"
+        },
+        {
+          "node": "native:system / SourceTextModule",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native:Modulator",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native",
+          "via": "index",
+          "edgeType": "element"
+        },
+        {
+          "node": "native",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "root"
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "selfBytes": 4116,
+      "edgeCount": 1,
+      "caption": "array",
+      "retentionPath": [
+        {
+          "node": "array",
+          "via": "slow_template_instantiations_cache",
+          "edgeType": "internal"
+        },
+        {
+          "node": "native",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "root:(Global handles)"
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "selfBytes": 4116,
+      "edgeCount": 1,
+      "caption": "array",
+      "retentionPath": [
+        {
+          "node": "array",
+          "via": "slow_template_instantiations_cache",
+          "edgeType": "internal"
+        },
+        {
+          "node": "native:system / NativeContext",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "root:(Global handles)"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "selfBytes": 27328,
+      "edgeCount": 567,
+      "caption": "code:system / InstructionStream",
+      "retentionPath": [
+        {
+          "node": "code:system / InstructionStream",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "selfBytes": 14400,
+      "edgeCount": 245,
+      "caption": "code:system / InstructionStream",
+      "retentionPath": [
+        {
+          "node": "code:system / InstructionStream",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "selfBytes": 11840,
+      "edgeCount": 185,
+      "caption": "code:system / InstructionStream",
+      "retentionPath": [
+        {
+          "node": "code:system / InstructionStream",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "selfBytes": 9600,
+      "edgeCount": 91,
+      "caption": "code:system / InstructionStream",
+      "retentionPath": [
+        {
+          "node": "code:system / InstructionStream",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "selfBytes": 8000,
+      "edgeCount": 121,
+      "caption": "code:system / InstructionStream",
+      "retentionPath": [
+        {
+          "node": "code:system / InstructionStream",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "string",
+      "selfBytes": 39672,
+      "edgeCount": 5,
+      "caption": "string:portal-markup-or-code:length=1024",
+      "retentionPath": [
+        {
+          "node": "string:portal-markup-or-code:length=1024",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "string",
+      "selfBytes": 2004,
+      "edgeCount": 2,
+      "caption": "string:instrumentation-source:length=1991",
+      "retentionPath": [
+        {
+          "node": "string:instrumentation-source:length=1991",
+          "via": "source",
+          "edgeType": "internal"
+        },
+        {
+          "node": "code",
+          "via": "script",
+          "edgeType": "internal"
+        },
+        {
+          "node": "code:system / SharedFunctionInfo",
+          "via": "shared",
+          "edgeType": "internal"
+        },
+        {
+          "node": "closure:redacted",
+          "via": "oldFetch",
+          "edgeType": "context"
+        },
+        {
+          "node": "object",
+          "via": "context",
+          "edgeType": "internal"
+        },
+        {
+          "node": "closure:fetch",
+          "via": "fetch",
+          "edgeType": "property"
+        },
+        {
+          "node": "object",
+          "via": "global_object",
+          "edgeType": "internal"
+        },
+        {
+          "node": "native",
+          "via": "redacted-or-index",
+          "edgeType": "internal"
+        },
+        {
+          "node": "root:(Global handles)"
+        }
+      ]
+    },
+    {
+      "type": "string",
+      "selfBytes": 508,
+      "edgeCount": 2,
+      "caption": "string:portal-markup-or-code:length=493",
+      "retentionPath": [
+        {
+          "node": "string:portal-markup-or-code:length=493",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "string",
+      "selfBytes": 420,
+      "edgeCount": 2,
+      "caption": "string:portal-markup-or-code:length=407",
+      "retentionPath": [
+        {
+          "node": "string:portal-markup-or-code:length=407",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    },
+    {
+      "type": "string",
+      "selfBytes": 400,
+      "edgeCount": 2,
+      "caption": "string:other-string-redacted:length=388",
+      "retentionPath": [
+        {
+          "node": "string:other-string-redacted:length=388",
+          "path": "No short strong path found within diagnostic search bound"
+        }
+      ]
+    }
+  ],
+  "detachedCounts": {
+    "0": 27475,
+    "1": 97
+  },
+  "nativeNames": {
+    "native": 17030,
+    "native:system / Hole": 12,
+    "native:system / Map": 174,
+    "native:system / PropertyArray": 297,
+    "native:system / SwissNameDictionary": 1,
+    "native:system / InterceptorInfo": 25,
+    "native:system / ArrayList": 102,
+    "native:system / WeakFixedArray": 11,
+    "native:system / ContextCell": 1,
+    "native:system / HashSeedWrapper": 1,
+    "native:system / AccessorInfo": 1701,
+    "native:system / PropertyCell": 1330,
+    "native:system / TrustedWeakFixedArray": 1,
+    "native:system / ProtectedFixedArray": 43,
+    "native:system / ProtectedWeakFixedArray": 1,
+    "native:system / WasmDispatchTable": 1,
+    "native:system / DoubleStringCache": 1,
+    "native:system / WeakArrayList": 156,
+    "native:system / FunctionTemplateInfo": 3265,
+    "native:system / ObjectTemplateInfo": 181,
+    "native:system / NativeContext": 1,
+    "native:system / WasmSuspenderObject": 1,
+    "native:system / AccessorPair": 1585,
+    "native:NamedNodeMap": 31,
+    "native:Attr": 77,
+    "native:system / FunctionTemplateRareData": 86,
+    "native:system / AccessCheckInfo": 3,
+    "native:NodeList": 31,
+    "native:SVGPathElement": 59,
+    "native:Performance": 1,
+    "native:Text": 167,
+    "native:MutationObserver": 26,
+    "native:DOMStringMap": 13,
+    "native:system / EmbedderDataArray": 2,
+    "native:History": 1,
+    "native:StyleSheetList": 1,
+    "native:system / IrRegExpData": 5,
+    "native:system / ClassPositions": 3,
+    "native:SVGSVGElement": 31,
+    "native:system / ExternalStringData": 102,
+    "native:system / SourceTextModule": 1,
+    "native:system / RegExpDataWrapper": 20,
+    "native:system / RegExpMatchInfo": 2,
+    "native:system / ScriptContextTable": 2,
+    "native:system / WasmExceptionTag": 2,
+    "native:Storage": 2,
+    "native:AbortController": 3,
+    "native:MediaQueryList": 1,
+    "native:Geolocation": 1,
+    "native:HTMLDocument": 1,
+    "native:AbortSignal": 4,
+    "native:system / PromiseReaction": 6,
+    "native:system / ClassBoilerplate": 3,
+    "native:Location": 1,
+    "native:system / ErrorStackData": 1,
+    "native:system / StackFrameInfo": 8,
+    "native:system / StackTraceInfo": 1,
+    "native:system / SharedFunctionInfoWrapper": 42,
+    "native:MicrotaskQueue": 2,
+    "native:MutationObserver::Delegate": 26,
+    "native:ScriptRunner": 1,
+    "native:EventListener": 49,
+    "native:SingleModuleClient": 3,
+    "native:Modulator": 1,
+    "native:V8Function": 5,
+    "native:ScheduledAction": 5,
+    "native:V8EventListener": 39,
+    "native:ShadowRoot": 15,
+    "native:ElementIntersectionObserverData": 2,
+    "native:SVGAnimatedString": 31,
+    "native:DOMTokenList": 38,
+    "native:Viewport": 1,
+    "native:VisualViewport": 1,
+    "native:FragmentDirective": 1,
+    "native:NavigationActivation": 1,
+    "native:NavigationHistoryEntry": 50,
+    "native:PerformanceTiming": 1,
+    "native:V8PerformanceObserverCallback": 2,
+    "native:V8MutationCallback": 1,
+    "native:ScriptLoader": 1,
+    "native:ModuleMap": 1,
+    "native:ModuleTreeLinkerRegistry": 1,
+    "native:IntersectionObserverDelegate": 1,
+    "native:MutationObserverRegistration": 25,
+    "native:HTMLCollection": 5,
+    "native:SVGAnimatedTransformList": 90,
+    "native:SVGAnimatedRect": 31,
+    "native:SVGAnimatedPreserveAspectRatio": 31,
+    "native:SVGAnimatedLength": 124,
+    "native:IntersectionObserverController": 1,
+    "native:Element": 11,
+    "native:FontFaceSet": 1,
+    "native:VisibilityStateEntry": 1,
+    "native:PerformanceObserver": 2,
+    "native:Screen": 1,
+    "native:ModuleMap::Entry": 1,
+    "native:JSModuleScript": 1,
+    "native:CSSStyleSheet": 13,
+    "native:FontFace": 7,
+    "native:PerformancePaintTiming": 2,
+    "native:PerformanceScriptTiming": 2,
+    "native:GeolocationWatchers": 1,
+    "native:PerformanceResourceTiming": 250,
+    "native:Navigator": 1,
+    "native:CustomElementRegistry": 1,
+    "native:Navigation": 1,
+    "native:ScriptedAnimationController": 1,
+    "native:DocumentTimeline": 1,
+    "native:StyleEngine": 1,
+    "native:StyleSheetCollection": 12,
+    "native:PerformanceNavigationTiming": 1,
+    "native:ServiceWorkerContainer": 1,
+    "native:LargestContentfulPaint": 2,
+    "native:PerformanceLongAnimationFrameTiming": 2,
+    "native:DOMTimer": 5,
+    "native:IntersectionObserver": 1,
+    "native:DocumentType": 1,
+    "native:Comment": 1
+  },
+  "detachedSamples": [],
+  "limits": "Counts/self sizes compare categories, not allocation cohorts or retained sizes. Paths are bounded strong-edge reachability samples, not dominator attribution. No raw strings, source, target URL or credentials are exported. Raw snapshots stay in .tmp."
+}

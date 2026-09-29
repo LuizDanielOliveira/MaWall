@@ -1,0 +1,282 @@
+{
+  "originalInvocationStatus": "failed",
+  "sourceCommit": "45eb428e7059fa58bef8bd0a46b62d7eb8f09303",
+  "sourceChangesAtRun": "Benchmark/validation helpers were uncommitted and frozen during the frontend build and contracts.",
+  "rawLog": ".tmp/portal-v4-required-gate-final.log",
+  "rawLogSha256": "f22cb807400cc943a47271992fd0372d128970bd88edc9b941d55351eb0bcb94",
+  "passedStages": [
+    {
+      "index": 1,
+      "name": "autoteste do roteador e dos workflows",
+      "status": "passed",
+      "seconds": 0.2
+    },
+    {
+      "index": 2,
+      "name": "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+      "status": "passed",
+      "seconds": 5.8
+    },
+    {
+      "index": 3,
+      "name": "contrato de deploy e workflows",
+      "status": "passed",
+      "seconds": 0.2
+    },
+    {
+      "index": 4,
+      "name": "capacidade de release declarada em todo servico que roda pre-deploy",
+      "status": "passed",
+      "seconds": 0.2
+    },
+    {
+      "index": 5,
+      "name": "specs compilam para JavaScript valido",
+      "status": "passed",
+      "seconds": 17.4
+    },
+    {
+      "index": 6,
+      "name": "credenciais de fixture (ratchet exato de 7 achados legados)",
+      "status": "passed",
+      "seconds": 3.1
+    },
+    {
+      "index": 7,
+      "name": "isolamento estrutural de tenant",
+      "status": "passed",
+      "seconds": 0.8
+    },
+    {
+      "index": 8,
+      "name": "escopo de tenant",
+      "status": "passed",
+      "seconds": 2.5
+    },
+    {
+      "index": 9,
+      "name": "specs de integracao registrados",
+      "status": "passed",
+      "seconds": 0.4
+    },
+    {
+      "index": 10,
+      "name": "catalogo de ajuda",
+      "status": "passed",
+      "seconds": 0.2
+    },
+    {
+      "index": 11,
+      "name": "lint de workflows (actionlint + shellcheck, sem pular)",
+      "status": "passed",
+      "seconds": 3.6
+    },
+    {
+      "index": 12,
+      "name": "toda trava de producao com blocker registrado",
+      "status": "passed",
+      "seconds": 0.1
+    },
+    {
+      "index": 13,
+      "name": "goldens de provedor de IA",
+      "status": "passed",
+      "seconds": 0.1
+    },
+    {
+      "index": 14,
+      "name": "compatibilidade MFA",
+      "status": "passed",
+      "seconds": 3.2
+    },
+    {
+      "index": 15,
+      "name": "linguagem cientifica honesta",
+      "status": "passed",
+      "seconds": 2.8
+    },
+    {
+      "index": 16,
+      "name": "avaliacao offline deterministica da IA",
+      "status": "passed",
+      "seconds": 2
+    },
+    {
+      "index": 17,
+      "name": "contrato operacional",
+      "status": "passed",
+      "seconds": 2.2
+    },
+    {
+      "index": 18,
+      "name": "contrato de observabilidade de producao",
+      "status": "passed",
+      "seconds": 1.7
+    },
+    {
+      "index": 19,
+      "name": "contratos de backup e restore",
+      "status": "passed",
+      "seconds": 3.6
+    },
+    {
+      "index": 20,
+      "name": "contrato do monitor sintetico",
+      "status": "passed",
+      "seconds": 2.1
+    },
+    {
+      "index": 21,
+      "name": "contrato do watchdog externo",
+      "status": "passed",
+      "seconds": 23.9
+    },
+    {
+      "index": 22,
+      "name": "contratos de recovery/release (baseline LF isolada so no Windows)",
+      "status": "passed",
+      "seconds": 55.6
+    },
+    {
+      "index": 23,
+      "name": "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+      "status": "passed",
+      "seconds": 1.6
+    },
+    {
+      "index": 24,
+      "name": "contratos canonicos compartilhados",
+      "status": "passed",
+      "seconds": 5.1
+    },
+    {
+      "index": 25,
+      "name": "SDK publico",
+      "status": "passed",
+      "seconds": 2.7
+    },
+    {
+      "index": 26,
+      "name": "catalogo compartilhado",
+      "status": "passed",
+      "seconds": 3.6
+    },
+    {
+      "index": 27,
+      "name": "nucleo monetario",
+      "status": "passed",
+      "seconds": 3.2
+    },
+    {
+      "index": 28,
+      "name": "sincronizacao offline",
+      "status": "passed",
+      "seconds": 6.5
+    },
+    {
+      "index": 29,
+      "name": "app desktop (Electron com runtime simulado)",
+      "status": "passed",
+      "seconds": 3.5
+    },
+    {
+      "index": 30,
+      "name": "cliente Prisma gerado no clone limpo",
+      "status": "passed",
+      "seconds": 11.9
+    },
+    {
+      "index": 31,
+      "name": "build da API (typecheck do back)",
+      "status": "passed",
+      "seconds": 98.7
+    },
+    {
+      "index": 32,
+      "name": "unitarios da API",
+      "status": "passed",
+      "seconds": 423.3
+    },
+    {
+      "index": 33,
+      "name": "orcamento de lint da API",
+      "status": "passed",
+      "seconds": 241.7
+    },
+    {
+      "index": 34,
+      "name": "typecheck do front",
+      "status": "passed",
+      "seconds": 68.6
+    },
+    {
+      "index": 35,
+      "name": "orcamento de lint do front",
+      "status": "passed",
+      "seconds": 36.9
+    },
+    {
+      "index": 36,
+      "name": "build do front",
+      "status": "passed",
+      "seconds": 94.2
+    }
+  ],
+  "apiUnit": {
+    "suites": 681,
+    "tests": 9479,
+    "passed": 9479,
+    "failed": 0
+  },
+  "failedStage": {
+    "index": 37,
+    "name": "contratos do front",
+    "tests": 3754,
+    "passed": 3751,
+    "failed": 3,
+    "skipped": 0,
+    "findings": [
+      {
+        "file": "entregas-memo-estavel.contract.test.mjs",
+        "cause": "Whitespace-specific source regex rejected equivalent formatted code."
+      },
+      {
+        "file": "o-gps-no-mapa-toca-so-a-moto.behavior.test.mjs",
+        "cause": "The legitimate simulated-vehicle timer crossed a GPS-only census window; the test now isolates wall time and includes a positive simulation control."
+      },
+      {
+        "file": "sinapse-resultados.contract.test.mjs",
+        "cause": "The copy contract still expected the prior wording; both current language variants are now asserted."
+      }
+    ],
+    "correctionCommit": "e56e3c36",
+    "focusedRecheck": {
+      "tests": 12,
+      "passed": 12,
+      "logs": [
+        "testes/contratos-copia-memo.tap",
+        "testes/gps-controlled-clock.tap"
+      ]
+    },
+    "finalFullWebRecheck": "pending after final central changes"
+  },
+  "unexecutedStagesInThisInvocation": [
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53
+  ],
+  "interpretation": "This record preserves a failed invocation. Separate corrected rechecks do not rewrite it as a full passing gate."
+}

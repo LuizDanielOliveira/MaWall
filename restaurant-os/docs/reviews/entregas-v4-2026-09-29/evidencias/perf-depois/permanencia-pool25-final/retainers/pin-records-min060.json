@@ -1,0 +1,13 @@
+{
+  "inputSha256": "0ee1141f0e42bf5ed6e0c362c5cf0ad64f8911d833e5ba56fe104ea49bb4d52f",
+  "pinRecords": 2189,
+  "selfBytes": 105072,
+  "distinctDeliveryIds": 250,
+  "copiesPerDeliveryIdHistogram": {
+    "3": 1,
+    "7": 11,
+    "8": 33,
+    "9": 205
+  },
+  "method": "All heap Object nodes with all nine own PinRecord properties; no top-N censoring; contents and identifiers suppressed. Shape counting does not establish a retainer by itself; pair with strong-path analysis."
+}

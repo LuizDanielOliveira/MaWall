@@ -1,0 +1,23 @@
+{"started":"2026-09-29T16:43:31.859Z","ended":"2026-09-29T16:49:16.296Z","args":["docker","run","--rm","--network=none","--cpus=4","--cpuset-cpus=0-3","--memory=4g","--shm-size=1g","--mount","type=bind,source=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os,target=/repo,readonly","--tmpfs","/repo/node_modules","--mount","type=bind,source=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\node_modules\\.pnpm\\typescript@5.9.3\\node_modules\\typescript,target=/repo/node_modules/typescript,readonly","--mount","type=bind,source=C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\docs\\reviews\\entregas-v4-2026-09-29\\evidencias,target=/evidence","-w","/repo","mawall-browser-v4:20260929","node","scripts/bench-delivery-scenarios.mjs","--scenarios=qualidade","--runs=5","--warmup=1","--idle-ms=10000","--seed=7","--dist=.tmp/central-v4-3d8f30f6-dist","--out=/evidence/perf-depois/linux-controlado-final/qualidade"],"code":0}
+[qualidade] full aquecimento 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.70 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 2: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 3: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 4: parado rAF p95 16.71 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] full execucao 5: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.70 ms · comandos habilitados 141 · lastQuality full
+[qualidade] lite aquecimento 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.70 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 2: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 3: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 4: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] lite execucao 5: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality lite
+[qualidade] auto aquecimento 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 1: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 2: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 3: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 4: parado rAF p95 16.80 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+[qualidade] auto execucao 5: parado rAF p95 16.70 ms · gestos 0 long tasks (0.00 ms), rAF p95 16.80 ms · comandos habilitados 141 · lastQuality full
+
+relatorios:
+  /evidence/perf-depois/linux-controlado-final/qualidade/cenario-qualidade.json
+  /evidence/perf-depois/linux-controlado-final/qualidade/cenario-qualidade.md

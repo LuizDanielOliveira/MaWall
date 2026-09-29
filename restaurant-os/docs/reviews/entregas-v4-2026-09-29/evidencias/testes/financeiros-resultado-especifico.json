@@ -1,0 +1,94 @@
+{
+  "recordedAt": "2026-09-29T12:08:29.922Z",
+  "method": "Derivation from a completed exhaustive Jest summary and its complete failure list; the reporter did not emit nominal PASS lines. No inference from timed-out reruns.",
+  "original": {
+    "log": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-run-52-53/52.log",
+    "manifest": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-run-52-53/manifest.json",
+    "logSha256": "0c6c7bfe388ae59651fdbbd8a934d6efbbe3d73f1d7672620b3c19c7ff502c64",
+    "configuredSuites": 139,
+    "completedSuites": 139,
+    "passedSuites": 137,
+    "failedSuites": 2,
+    "passedTests": 1069,
+    "failedTests": 4,
+    "skippedTestsReported": 0,
+    "sourceFingerprint": "d829d9720715abed6e42144c2048ee97da20db3d65f4eb7f4fbe690b041998c7",
+    "sourceStable": true,
+    "databaseCleanupConfirmed": true
+  },
+  "failures": [
+    {
+      "suite": "delivery/courier-portal-revision.integration.spec.ts",
+      "count": 3,
+      "assertions": "dispatchedAt in two portal views and lastSeenAt; raw pg OID1114 local-time oracle versus PrismaPg UTC; not retroactively approved"
+    },
+    {
+      "suite": "delivery/door-payment-commands.integration.spec.ts",
+      "count": 1,
+      "assertion": "recordDoorDeclarationWithin sole-writer allowlist path separators on Windows; ten integrated financial command scenarios completed without a failed assertion"
+    }
+  ],
+  "unchangedProductionScope": {
+    "from": "45eb428e",
+    "to": "e2ee3676f1632684a1e7de41890fc38fc7395deb",
+    "changedFiles": [
+      "restaurant-os/services/api/src/delivery/courier-portal-commands.integration.spec.ts",
+      "restaurant-os/services/api/src/delivery/door-payment-commands.integration.spec.ts",
+      "restaurant-os/services/api/test/db-suite-runtime.mjs",
+      "restaurant-os/services/api/test/db-suite-runtime.test.mjs",
+      "restaurant-os/services/api/test/run-db-suite.mjs"
+    ],
+    "conclusion": "No production API, package, schema, API config or integration registration changed; only listed specs and test runners changed."
+  },
+  "relevantRegisteredSuites": [
+    "<rootDir>/delivery/door-payment-commands.integration.spec.ts",
+    "<rootDir>/delivery/door-payment-conflict.integration.spec.ts",
+    "<rootDir>/delivery/delivery-incidents.integration.spec.ts",
+    "<rootDir>/delivery/delivery-run-collect.integration.spec.ts",
+    "<rootDir>/delivery/delivery-run-progress.integration.spec.ts",
+    "<rootDir>/delivery/delivery-run-receipt.integration.spec.ts",
+    "<rootDir>/delivery/delivery-run-receipt-correction.integration.spec.ts",
+    "<rootDir>/delivery/physical-completion.integration.spec.ts",
+    "<rootDir>/delivery/physical-completion-concurrency.integration.spec.ts",
+    "<rootDir>/delivery/rollback-census.integration.spec.ts"
+  ],
+  "additionalEvidence": [
+    "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/consumidores-e2e.txt",
+    "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/courier-final.tap",
+    "docs/reviews/entregas-v4-2026-09-29/evidencias/revisao-visual.md"
+  ],
+  "criteria": [
+    "redesign-performance:V4-FLW01",
+    "redesign-performance:V4-FLW02",
+    "redesign-performance:V4-FLW03",
+    "redesign-performance:V4-FLW04",
+    "redesign-performance:V4-FLW05",
+    "redesign-performance:V4-FLW06",
+    "redesign-performance:V4-FLW07",
+    "redesign-performance:V4-FLW08",
+    "redesign-performance:V4-FLW09",
+    "redesign-performance:V4-FLW10",
+    "ux-fluidez:V4-PAY01",
+    "ux-fluidez:V4-PAY02",
+    "ux-fluidez:V4-PAY03",
+    "ux-fluidez:V4-PAY04",
+    "ux-fluidez:V4-PAY05",
+    "ux-fluidez:V4-PAY06",
+    "ux-fluidez:V4-PAY07",
+    "ux-fluidez:V4-PAY08",
+    "ux-fluidez:V4-INT01",
+    "ux-fluidez:V4-INT02",
+    "ux-fluidez:V4-INT03",
+    "ux-fluidez:V4-INT04",
+    "ux-fluidez:V4-INT05",
+    "ux-fluidez:V4-INT06",
+    "ux-fluidez:V4-INT08"
+  ],
+  "rollbackScope": "Only frontend assets are reverted for this V4 diff; backend/schema/writers remain unchanged. Reexecuted legacy/new client coexistence and old-attempt refusal plus existing census cover this scope. No claim of a new N-1 API/schema rollback drill.",
+  "limitations": [
+    "Original stage52 failed globally; stage53 did not run.",
+    "Both later whole-suite runs timed out and add no approvals.",
+    "The four original failures remain recorded; current fixes are not retroactively substituted into the original result.",
+    "EVI04 and external/physical criteria remain independent and unapproved where applicable."
+  ]
+}

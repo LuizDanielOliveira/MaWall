@@ -1,0 +1,5 @@
+[cold-panels] pt-BR inspector: localized fallback, cancel, late asset, reopen PASS
+Error: REQUIRED_UI_STATE_TIMEOUT: .rd-island-opt
+    at requireCount (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/bench-delivery-dock.mjs:935:11)
+    at async Object.scenarioColdPanels [as paineis] (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/bench-central-cold-panels.mjs:2214:9)
+    at async main (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/.tmp/bench-central-cold-panels.mjs:2408:22)

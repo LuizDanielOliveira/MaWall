@@ -1,0 +1,5 @@
+[pico] aquecimento 1/1... doca 920 ms · cartoes de corrida 330 ms · parado: 0 long tasks, rAF p95 5.70 ms · gestos: 0 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 0/—), rAF p95 11.30 ms · modo completo: parado 10014 ms, gestos 6672 ms · heap Δ 165.4 KiB · 503/sem resposta: 0
+[pico] execucao 1/1... doca 783 ms · cartoes de corrida 334 ms · parado: 0 long tasks, rAF p95 5.70 ms · gestos: 1 long tasks (rolar 0/—, selecionar 0/—, digitar 0/—, mapa 1/58.00), rAF p95 16.53 ms · modo completo: parado 10008 ms, gestos 6669 ms · heap Δ -604.8 KiB · 503/sem resposta: 0
+
+relatorios: C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-3935f6a9\frame-diagnostic\dock-pico.json
+            C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\windows-gpu-3935f6a9\frame-diagnostic\dock.md

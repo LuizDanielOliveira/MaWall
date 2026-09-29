@@ -1,0 +1,851 @@
+[
+  {
+    "label": "canvas-before-filter",
+    "traceFile": ".tmp/v4-stress-after-estresse-1.json",
+    "traceSha256": "61c5ad7b7f4f5da1f0c977181eaca7586a44eedfb0d3e1cde6ca733f4304dc4b",
+    "traceBytes": 235768846,
+    "caveat": "Trace/profiler perturbs timing. After-filter trace ran with concurrent validation; these numbers attribute work and do not approve latency budgets. Windows host security software unchanged.",
+    "longestTasks": [
+      {
+        "startUs": 303057335363,
+        "durationMs": 1612.179,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 1611.236,
+            "type": "keypress"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 1611.152,
+            "type": "textInput"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 1602.609,
+            "type": "input"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 1602.333,
+            "function": "cp",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 9
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 3.533
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.836
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.786,
+            "type": "keydown"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.383,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          }
+        ]
+      },
+      {
+        "startUs": 303054714932,
+        "durationMs": 1226.737,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 1188.267,
+            "type": "keydown"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 1186.556,
+            "function": "OnKeyDown",
+            "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+            "line": 3199
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 20.481,
+            "type": "keypress"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 20.255,
+            "type": "textInput"
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 10.047
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 9.646
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 9.371
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 9.235
+          }
+        ]
+      },
+      {
+        "startUs": 303049662158,
+        "durationMs": 418.704,
+        "events": []
+      },
+      {
+        "startUs": 303056474007,
+        "durationMs": 206.363,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 205.144,
+            "type": "keypress"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 204.971,
+            "type": "textInput"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 156.777,
+            "type": "input"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 156.609,
+            "function": "cp",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 9
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 8.97
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 1.002,
+            "type": "keydown"
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.954
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.48,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          }
+        ]
+      },
+      {
+        "startUs": 303052617643,
+        "durationMs": 130.799,
+        "events": []
+      },
+      {
+        "startUs": 303059265177,
+        "durationMs": 83.96,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 47.192,
+            "type": "mousemove"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 1.605,
+            "function": "_redraw",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+            "line": 1
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.776,
+            "function": "a",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+            "line": 1
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.177,
+            "type": "mouseout"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.152,
+            "type": "pointerout"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.148,
+            "type": "transitioncancel"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.093,
+            "function": "a",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+            "line": 1
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.077,
+            "type": "transitionrun"
+          }
+        ]
+      },
+      {
+        "startUs": 303053599244,
+        "durationMs": 70.883,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 53.031,
+            "type": "click"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 52.695,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 18.644
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 11.233,
+            "type": "pointerup"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 10.928,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 1.249
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.125,
+            "type": "mouseup"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.074,
+            "function": "cp",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 9
+          }
+        ]
+      },
+      {
+        "startUs": 303056094866,
+        "durationMs": 59.96,
+        "events": []
+      }
+    ],
+    "topSelfSamples": [
+      {
+        "samples": 11257,
+        "function": "(program)"
+      },
+      {
+        "samples": 5245,
+        "function": "(idle)"
+      },
+      {
+        "samples": 2540,
+        "function": "removeChild"
+      },
+      {
+        "samples": 1994,
+        "function": "IsElementDisplayed",
+        "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+        "line": 1051
+      },
+      {
+        "samples": 430,
+        "function": "fl",
+        "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+        "line": 7
+      },
+      {
+        "samples": 304,
+        "function": "(garbage collector)"
+      },
+      {
+        "samples": 120,
+        "function": "_setPosition",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+        "line": 0
+      },
+      {
+        "samples": 64,
+        "function": "o",
+        "url": "http://127.0.0.1:<preview>/assets/api-error-CnHJ1e7D.js",
+        "line": 0
+      },
+      {
+        "samples": 38,
+        "function": "_updatePoly",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+        "line": 0
+      },
+      {
+        "samples": 32,
+        "function": "Response"
+      },
+      {
+        "samples": 26,
+        "function": "send"
+      },
+      {
+        "samples": 24,
+        "function": "Et",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+        "line": 0
+      },
+      {
+        "samples": 24,
+        "function": "stroke"
+      },
+      {
+        "samples": 17,
+        "function": "l",
+        "url": "http://127.0.0.1:<preview>/assets/courier-report-BQsr7qjy.js",
+        "line": 0
+      },
+      {
+        "samples": 17,
+        "function": "_fillStroke",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+        "line": 0
+      },
+      {
+        "samples": 17,
+        "function": "latLngToLayerPoint",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+        "line": 0
+      },
+      {
+        "samples": 17,
+        "function": "text"
+      },
+      {
+        "samples": 15,
+        "function": "ProcessNextGroupElement",
+        "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+        "line": 4672
+      },
+      {
+        "samples": 13,
+        "function": "f",
+        "url": "http://127.0.0.1:<preview>/assets/dist-DN-Bjz3I.js",
+        "line": 0
+      },
+      {
+        "samples": 13,
+        "function": "",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-C3CE0FkS.js",
+        "line": 0
+      },
+      {
+        "samples": 13,
+        "function": "finishCallback",
+        "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+        "line": 4713
+      },
+      {
+        "samples": 13,
+        "function": "C",
+        "url": "http://127.0.0.1:<preview>/assets/removable-BRUhVLD8.js",
+        "line": 0
+      },
+      {
+        "samples": 12,
+        "function": "",
+        "url": "http://127.0.0.1:<preview>/assets/RoutesDeliveries-NOHt8QEO.js",
+        "line": 1
+      },
+      {
+        "samples": 11,
+        "function": "StringifyWrapper",
+        "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+        "line": 271
+      },
+      {
+        "samples": 10,
+        "function": "getComputedStyle"
+      }
+    ]
+  },
+  {
+    "label": "canvas-after-filter",
+    "traceFile": ".tmp/v4-filter-trace-estresse-1.json",
+    "traceSha256": "f9f1001e108370345bb7bd811d451a65ab7286fd718bc18f326f0732cf44bf8a",
+    "traceBytes": 106137728,
+    "caveat": "Trace/profiler perturbs timing. After-filter trace ran with concurrent validation; these numbers attribute work and do not approve latency budgets. Windows host security software unchanged.",
+    "longestTasks": [
+      {
+        "startUs": 303492672718,
+        "durationMs": 1666.018,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 1617.348,
+            "type": "keydown"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 1615.455,
+            "function": "OnKeyDown",
+            "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+            "line": 3199
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 23.294,
+            "type": "keypress"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 23.083,
+            "type": "textInput"
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 16.689
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 15.841
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 15.409
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 14.034
+          }
+        ]
+      },
+      {
+        "startUs": 303487384177,
+        "durationMs": 424.667,
+        "events": []
+      },
+      {
+        "startUs": 303495479022,
+        "durationMs": 188.067,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 186.981,
+            "type": "keypress"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 186.879,
+            "type": "textInput"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 132.951,
+            "type": "input"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 132.768,
+            "function": "cp",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 9
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 3.613
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.876
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.846,
+            "type": "keydown"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.326,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          }
+        ]
+      },
+      {
+        "startUs": 303498688116,
+        "durationMs": 165.43,
+        "events": [
+          {
+            "kind": "FunctionCall",
+            "durationMs": 97.561,
+            "function": "_onZoomTransitionEnd",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.75
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.053,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          }
+        ]
+      },
+      {
+        "startUs": 303496779794,
+        "durationMs": 138.044,
+        "events": [
+          {
+            "kind": "EventDispatch",
+            "durationMs": 89.481,
+            "type": "mouseup"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 25.528,
+            "function": "a",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 13.516,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 4.1,
+            "type": "click"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 3.644,
+            "function": "a",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 1.885
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 1.766
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.243,
+            "type": "pointerout"
+          }
+        ]
+      },
+      {
+        "startUs": 303497546909,
+        "durationMs": 133.459,
+        "events": [
+          {
+            "kind": "FunctionCall",
+            "durationMs": 61.309,
+            "function": "_onZoomTransitionEnd",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.712
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.616
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.496,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+            "line": 8
+          }
+        ]
+      },
+      {
+        "startUs": 303497854888,
+        "durationMs": 128.154,
+        "events": [
+          {
+            "kind": "FunctionCall",
+            "durationMs": 45.514,
+            "function": "",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 3.012,
+            "function": "_redraw",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 1.071
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 0.714
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.178,
+            "function": "_updateOpacity",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.152,
+            "function": "c",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.138,
+            "type": "transitionrun"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.115,
+            "type": "transitionrun"
+          }
+        ]
+      },
+      {
+        "startUs": 303498853647,
+        "durationMs": 110.94,
+        "events": [
+          {
+            "kind": "FunctionCall",
+            "durationMs": 3.804,
+            "function": "_redraw",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "Layout",
+            "durationMs": 1.801
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 1.528,
+            "function": "_redraw",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.428,
+            "function": "_updateOpacity",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.205,
+            "type": "transitioncancel"
+          },
+          {
+            "kind": "FunctionCall",
+            "durationMs": 0.13,
+            "function": "c",
+            "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+            "line": 1
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.086,
+            "type": "transitioncancel"
+          },
+          {
+            "kind": "EventDispatch",
+            "durationMs": 0.084,
+            "type": "transitioncancel"
+          }
+        ]
+      }
+    ],
+    "topSelfSamples": [
+      {
+        "samples": 23363,
+        "function": "(program)"
+      },
+      {
+        "samples": 6996,
+        "function": "(idle)"
+      },
+      {
+        "samples": 2646,
+        "function": "IsElementDisplayed",
+        "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+        "line": 1051
+      },
+      {
+        "samples": 134,
+        "function": "_setPosition",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 118,
+        "function": "setAttribute"
+      },
+      {
+        "samples": 88,
+        "function": "_setPosition",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 77,
+        "function": "(garbage collector)"
+      },
+      {
+        "samples": 74,
+        "function": "o",
+        "url": "http://127.0.0.1:<preview>/assets/api-error-CnHJ1e7D.js",
+        "line": 0
+      },
+      {
+        "samples": 70,
+        "function": "_updateLevels",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 64,
+        "function": "latLngToLayerPoint",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 63,
+        "function": "_updateLevels",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 46,
+        "function": "_setPosition",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 42,
+        "function": "_updatePoly",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 40,
+        "function": "latLngToLayerPoint",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 36,
+        "function": "Response"
+      },
+      {
+        "samples": 33,
+        "function": "removeChild"
+      },
+      {
+        "samples": 31,
+        "function": "send"
+      },
+      {
+        "samples": 31,
+        "function": "_projectLatlngs",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 28,
+        "function": "Et",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 27,
+        "function": "l",
+        "url": "http://127.0.0.1:<preview>/assets/courier-report-BQsr7qjy.js",
+        "line": 0
+      },
+      {
+        "samples": 26,
+        "function": "stroke"
+      },
+      {
+        "samples": 26,
+        "function": "",
+        "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+        "line": 7
+      },
+      {
+        "samples": 26,
+        "function": "$",
+        "url": "http://127.0.0.1:<preview>/assets/react-dom-runtime-index-PlatformUniverse-FloorStudioBridge-SalonStudio-StudioImportedModel-I8mXdaPc.js",
+        "line": 8
+      },
+      {
+        "samples": 23,
+        "function": "Et",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      },
+      {
+        "samples": 20,
+        "function": "s",
+        "url": "http://127.0.0.1:<preview>/assets/LeafletDeliveryMap-4qHtVhI-.js",
+        "line": 0
+      }
+    ]
+  }
+]

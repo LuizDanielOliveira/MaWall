@@ -1,0 +1,12 @@
+{
+  "supervisorPid": 46820,
+  "startedAt": "2026-09-29T11:24:38.246Z",
+  "command": "node .tmp/run-gate-remaining.mjs --database-only --run",
+  "output": "docs/reviews/entregas-v4-2026-09-29/evidencias/testes/gate-database-utc-final-52-53",
+  "status": "failed",
+  "runnerPid": 55064,
+  "lastHeartbeat": "2026-09-29T11:39:44.685Z",
+  "exitCode": 1,
+  "signal": null,
+  "finishedAt": "2026-09-29T11:39:47.156Z"
+}

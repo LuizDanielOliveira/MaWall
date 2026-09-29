@@ -1,0 +1,62 @@
+{
+  "environment": {
+    "capturedAt": "2026-09-29T10:07:53.506Z",
+    "gitSha": "2dd625e229a45c5e386bb45917c6cc474c16c5ed",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "buildTime": "2026-09-29T10:06:47.951Z",
+  "apiPrefix": "/api/public/v1",
+  "results": [
+    {
+      "id": "ajustes-v4",
+      "title": "Ajustes: navegação, posição consentida e contato com a loja",
+      "theme": "dark",
+      "viewport": {
+        "width": 320,
+        "height": 640,
+        "scale": 2
+      },
+      "textScale": 2,
+      "file": "01-ajustes-v4-escuro-320-texto200.jpg",
+      "facts": {
+        "theme": "dark",
+        "stops": 0,
+        "actions": [
+          "navigation-preference",
+          "navigation-preference",
+          "navigation-reset",
+          "toggle-position"
+        ],
+        "notice": "",
+        "plan": "",
+        "announce": "",
+        "detail": "Seu portalAjustesPreferências e privacidade, no seu tempo.Aplicativo de navegaçãoEscolha onde abrir o destino. Você também pode trocar junto de Navegar.Google MapsWazePerguntar no próximo usoCompartilhar minha posiçãoenquanto esta página estiver abertaDesligado · o restaurante não vê onde você está.O que vaiLocalização",
+        "overflowElements": [],
+        "horizontalOverflowPx": 0,
+        "documentHeightPx": 8036,
+        "errors": 0,
+        "fold": null,
+        "rootFontPx": 32,
+        "minFontPx": 28,
+        "clipped": [],
+        "liveRegions": 2,
+        "sameAsNeighbour": [],
+        "forcedColors": false,
+        "unboundedCards": 0,
+        "listInLiveRegion": false,
+        "ax": {
+          "liveRoots": [
+            "status/polite"
+          ],
+          "unnamed": 0,
+          "order": []
+        }
+      }
+    }
+  ]
+}

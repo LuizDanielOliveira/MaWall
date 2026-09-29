@@ -1,0 +1,652 @@
+[
+  {
+    "phase": "bench:gestures:rolar",
+    "events": [
+      {
+        "type": "transitionstart",
+        "n": 15,
+        "totalMs": 1.009,
+        "maxMs": 0.14
+      },
+      {
+        "type": "pointerout",
+        "n": 13,
+        "totalMs": 3.072,
+        "maxMs": 0.334
+      },
+      {
+        "type": "pointerover",
+        "n": 13,
+        "totalMs": 0.656,
+        "maxMs": 0.069
+      },
+      {
+        "type": "mouseout",
+        "n": 13,
+        "totalMs": 0.885,
+        "maxMs": 0.147
+      },
+      {
+        "type": "mouseover",
+        "n": 13,
+        "totalMs": 0.526,
+        "maxMs": 0.072
+      },
+      {
+        "type": "transitionend",
+        "n": 13,
+        "totalMs": 0.862,
+        "maxMs": 0.129
+      },
+      {
+        "type": "wheel",
+        "n": 12,
+        "totalMs": 1.828,
+        "maxMs": 0.417
+      },
+      {
+        "type": "scroll",
+        "n": 12,
+        "totalMs": 0.282,
+        "maxMs": 0.034
+      },
+      {
+        "type": "scrollend",
+        "n": 12,
+        "totalMs": 0.233,
+        "maxMs": 0.027
+      },
+      {
+        "type": "transitionrun",
+        "n": 8,
+        "totalMs": 0.79,
+        "maxMs": 0.207
+      },
+      {
+        "type": "animationstart",
+        "n": 2,
+        "totalMs": 0.077,
+        "maxMs": 0.041
+      },
+      {
+        "type": "pointermove",
+        "n": 1,
+        "totalMs": 0.051,
+        "maxMs": 0.051
+      },
+      {
+        "type": "mousemove",
+        "n": 1,
+        "totalMs": 0.061,
+        "maxMs": 0.061
+      },
+      {
+        "type": "animationiteration",
+        "n": 1,
+        "totalMs": 0.1,
+        "maxMs": 0.1
+      },
+      {
+        "type": "animationend",
+        "n": 1,
+        "totalMs": 0.137,
+        "maxMs": 0.137
+      }
+    ]
+  },
+  {
+    "phase": "bench:gestures:selecionar",
+    "events": [
+      {
+        "type": "transitionstart",
+        "n": 23,
+        "totalMs": 0.778,
+        "maxMs": 0.044
+      },
+      {
+        "type": "transitionrun",
+        "n": 22,
+        "totalMs": 1.083,
+        "maxMs": 0.102
+      },
+      {
+        "type": "transitionend",
+        "n": 21,
+        "totalMs": 1.591,
+        "maxMs": 0.176
+      },
+      {
+        "type": "animationstart",
+        "n": 10,
+        "totalMs": 0.687,
+        "maxMs": 0.141
+      },
+      {
+        "type": "animationcancel",
+        "n": 8,
+        "totalMs": 0.027,
+        "maxMs": 0.006
+      },
+      {
+        "type": "pointerout",
+        "n": 5,
+        "totalMs": 1.005,
+        "maxMs": 0.237
+      },
+      {
+        "type": "pointerover",
+        "n": 5,
+        "totalMs": 0.231,
+        "maxMs": 0.06
+      },
+      {
+        "type": "mouseout",
+        "n": 5,
+        "totalMs": 0.298,
+        "maxMs": 0.078
+      },
+      {
+        "type": "mouseover",
+        "n": 5,
+        "totalMs": 0.176,
+        "maxMs": 0.038
+      },
+      {
+        "type": "pointermove",
+        "n": 5,
+        "totalMs": 0.168,
+        "maxMs": 0.035
+      },
+      {
+        "type": "mousemove",
+        "n": 5,
+        "totalMs": 0.339,
+        "maxMs": 0.071
+      },
+      {
+        "type": "pointerdown",
+        "n": 5,
+        "totalMs": 13.919,
+        "maxMs": 4.651
+      },
+      {
+        "type": "mousedown",
+        "n": 5,
+        "totalMs": 0.407,
+        "maxMs": 0.109
+      },
+      {
+        "type": "blur",
+        "n": 5,
+        "totalMs": 0.023,
+        "maxMs": 0.006
+      },
+      {
+        "type": "focusout",
+        "n": 5,
+        "totalMs": 0.646,
+        "maxMs": 0.189
+      },
+      {
+        "type": "DOMFocusOut",
+        "n": 5,
+        "totalMs": 0.016,
+        "maxMs": 0.004
+      },
+      {
+        "type": "focus",
+        "n": 5,
+        "totalMs": 0.019,
+        "maxMs": 0.006
+      },
+      {
+        "type": "focusin",
+        "n": 5,
+        "totalMs": 0.264,
+        "maxMs": 0.063
+      },
+      {
+        "type": "DOMFocusIn",
+        "n": 5,
+        "totalMs": 0.011,
+        "maxMs": 0.003
+      },
+      {
+        "type": "pointerup",
+        "n": 5,
+        "totalMs": 11.034,
+        "maxMs": 2.664
+      },
+      {
+        "type": "mouseup",
+        "n": 5,
+        "totalMs": 0.328,
+        "maxMs": 0.074
+      },
+      {
+        "type": "click",
+        "n": 5,
+        "totalMs": 41.824,
+        "maxMs": 11.179
+      },
+      {
+        "type": "DOMActivate",
+        "n": 5,
+        "totalMs": 0.031,
+        "maxMs": 0.009
+      },
+      {
+        "type": "transitioncancel",
+        "n": 5,
+        "totalMs": 0.454,
+        "maxMs": 0.124
+      },
+      {
+        "type": "scroll",
+        "n": 4,
+        "totalMs": 0.164,
+        "maxMs": 0.073
+      },
+      {
+        "type": "scrollend",
+        "n": 4,
+        "totalMs": 0.083,
+        "maxMs": 0.028
+      },
+      {
+        "type": "animationend",
+        "n": 1,
+        "totalMs": 0.167,
+        "maxMs": 0.167
+      },
+      {
+        "type": "animationiteration",
+        "n": 1,
+        "totalMs": 0.051,
+        "maxMs": 0.051
+      }
+    ]
+  },
+  {
+    "phase": "bench:gestures:digitar",
+    "events": [
+      {
+        "type": "selectionchange",
+        "n": 10,
+        "totalMs": 0.496,
+        "maxMs": 0.204
+      },
+      {
+        "type": "transitionrun",
+        "n": 9,
+        "totalMs": 0.677,
+        "maxMs": 0.125
+      },
+      {
+        "type": "transitionstart",
+        "n": 9,
+        "totalMs": 0.405,
+        "maxMs": 0.132
+      },
+      {
+        "type": "transitionend",
+        "n": 9,
+        "totalMs": 1.06,
+        "maxMs": 0.223
+      },
+      {
+        "type": "keydown",
+        "n": 8,
+        "totalMs": 5.07,
+        "maxMs": 0.981
+      },
+      {
+        "type": "keypress",
+        "n": 8,
+        "totalMs": 53.13,
+        "maxMs": 17.802
+      },
+      {
+        "type": "beforeinput",
+        "n": 8,
+        "totalMs": 0.027,
+        "maxMs": 0.004
+      },
+      {
+        "type": "textInput",
+        "n": 8,
+        "totalMs": 52.32,
+        "maxMs": 17.722
+      },
+      {
+        "type": "input",
+        "n": 8,
+        "totalMs": 24.193,
+        "maxMs": 6.628
+      },
+      {
+        "type": "keyup",
+        "n": 8,
+        "totalMs": 1.057,
+        "maxMs": 0.238
+      },
+      {
+        "type": "pointerout",
+        "n": 3,
+        "totalMs": 0.789,
+        "maxMs": 0.371
+      },
+      {
+        "type": "pointerover",
+        "n": 3,
+        "totalMs": 0.177,
+        "maxMs": 0.071
+      },
+      {
+        "type": "mouseout",
+        "n": 3,
+        "totalMs": 0.204,
+        "maxMs": 0.071
+      },
+      {
+        "type": "mouseover",
+        "n": 3,
+        "totalMs": 0.127,
+        "maxMs": 0.052
+      },
+      {
+        "type": "blur",
+        "n": 2,
+        "totalMs": 0.003,
+        "maxMs": 0.002
+      },
+      {
+        "type": "focusout",
+        "n": 2,
+        "totalMs": 0.179,
+        "maxMs": 0.143
+      },
+      {
+        "type": "DOMFocusOut",
+        "n": 2,
+        "totalMs": 0.009,
+        "maxMs": 0.007
+      },
+      {
+        "type": "focus",
+        "n": 2,
+        "totalMs": 0.009,
+        "maxMs": 0.005
+      },
+      {
+        "type": "focusin",
+        "n": 2,
+        "totalMs": 1.704,
+        "maxMs": 1.614
+      },
+      {
+        "type": "DOMFocusIn",
+        "n": 2,
+        "totalMs": 0.005,
+        "maxMs": 0.003
+      },
+      {
+        "type": "click",
+        "n": 2,
+        "totalMs": 3.046,
+        "maxMs": 2.973
+      },
+      {
+        "type": "DOMActivate",
+        "n": 2,
+        "totalMs": 0.007,
+        "maxMs": 0.004
+      },
+      {
+        "type": "animationend",
+        "n": 2,
+        "totalMs": 0.194,
+        "maxMs": 0.152
+      },
+      {
+        "type": "animationiteration",
+        "n": 2,
+        "totalMs": 0.139,
+        "maxMs": 0.101
+      },
+      {
+        "type": "pointermove",
+        "n": 1,
+        "totalMs": 0.033,
+        "maxMs": 0.033
+      },
+      {
+        "type": "mousemove",
+        "n": 1,
+        "totalMs": 0.078,
+        "maxMs": 0.078
+      },
+      {
+        "type": "pointerdown",
+        "n": 1,
+        "totalMs": 0.436,
+        "maxMs": 0.436
+      },
+      {
+        "type": "mousedown",
+        "n": 1,
+        "totalMs": 0.064,
+        "maxMs": 0.064
+      },
+      {
+        "type": "selectstart",
+        "n": 1,
+        "totalMs": 0.004,
+        "maxMs": 0.004
+      },
+      {
+        "type": "pointerup",
+        "n": 1,
+        "totalMs": 0.056,
+        "maxMs": 0.056
+      },
+      {
+        "type": "mouseup",
+        "n": 1,
+        "totalMs": 0.043,
+        "maxMs": 0.043
+      },
+      {
+        "type": "scroll",
+        "n": 1,
+        "totalMs": 0.112,
+        "maxMs": 0.112
+      },
+      {
+        "type": "animationstart",
+        "n": 1,
+        "totalMs": 0.116,
+        "maxMs": 0.116
+      },
+      {
+        "type": "animationcancel",
+        "n": 1,
+        "totalMs": 0.003,
+        "maxMs": 0.003
+      }
+    ]
+  },
+  {
+    "phase": "bench:gestures:mapa",
+    "events": [
+      {
+        "type": "transitionrun",
+        "n": 1409,
+        "totalMs": 40.277,
+        "maxMs": 0.215
+      },
+      {
+        "type": "transitionstart",
+        "n": 1409,
+        "totalMs": 39.354,
+        "maxMs": 0.153
+      },
+      {
+        "type": "transitioncancel",
+        "n": 1116,
+        "totalMs": 35.962,
+        "maxMs": 0.318
+      },
+      {
+        "type": "transitionend",
+        "n": 267,
+        "totalMs": 30.403,
+        "maxMs": 11.859
+      },
+      {
+        "type": "error",
+        "n": 131,
+        "totalMs": 9.375,
+        "maxMs": 0.345
+      },
+      {
+        "type": "load",
+        "n": 122,
+        "totalMs": 1.148,
+        "maxMs": 0.07
+      },
+      {
+        "type": "pointermove",
+        "n": 13,
+        "totalMs": 1.596,
+        "maxMs": 0.182
+      },
+      {
+        "type": "mousemove",
+        "n": 13,
+        "totalMs": 2.782,
+        "maxMs": 0.486
+      },
+      {
+        "type": "wheel",
+        "n": 4,
+        "totalMs": 0.841,
+        "maxMs": 0.386
+      },
+      {
+        "type": "pointerout",
+        "n": 3,
+        "totalMs": 0.629,
+        "maxMs": 0.291
+      },
+      {
+        "type": "pointerover",
+        "n": 3,
+        "totalMs": 0.135,
+        "maxMs": 0.051
+      },
+      {
+        "type": "mouseout",
+        "n": 3,
+        "totalMs": 0.225,
+        "maxMs": 0.092
+      },
+      {
+        "type": "mouseover",
+        "n": 3,
+        "totalMs": 0.476,
+        "maxMs": 0.29
+      },
+      {
+        "type": "animationcancel",
+        "n": 3,
+        "totalMs": 0.007,
+        "maxMs": 0.005
+      },
+      {
+        "type": "blur",
+        "n": 2,
+        "totalMs": 0.146,
+        "maxMs": 0.141
+      },
+      {
+        "type": "focusout",
+        "n": 2,
+        "totalMs": 0.127,
+        "maxMs": 0.073
+      },
+      {
+        "type": "DOMFocusOut",
+        "n": 2,
+        "totalMs": 0.004,
+        "maxMs": 0.002
+      },
+      {
+        "type": "focus",
+        "n": 2,
+        "totalMs": 0.277,
+        "maxMs": 0.222
+      },
+      {
+        "type": "focusin",
+        "n": 2,
+        "totalMs": 0.088,
+        "maxMs": 0.057
+      },
+      {
+        "type": "DOMFocusIn",
+        "n": 2,
+        "totalMs": 0.004,
+        "maxMs": 0.002
+      },
+      {
+        "type": "animationstart",
+        "n": 2,
+        "totalMs": 0.066,
+        "maxMs": 0.039
+      },
+      {
+        "type": "pointerdown",
+        "n": 1,
+        "totalMs": 0.502,
+        "maxMs": 0.502
+      },
+      {
+        "type": "mousedown",
+        "n": 1,
+        "totalMs": 4.073,
+        "maxMs": 4.073
+      },
+      {
+        "type": "change",
+        "n": 1,
+        "totalMs": 0.076,
+        "maxMs": 0.076
+      },
+      {
+        "type": "pointerup",
+        "n": 1,
+        "totalMs": 0.131,
+        "maxMs": 0.131
+      },
+      {
+        "type": "mouseup",
+        "n": 1,
+        "totalMs": 5.892,
+        "maxMs": 5.892
+      },
+      {
+        "type": "click",
+        "n": 1,
+        "totalMs": 8.325,
+        "maxMs": 8.325
+      },
+      {
+        "type": "DOMActivate",
+        "n": 1,
+        "totalMs": 0.006,
+        "maxMs": 0.006
+      }
+    ]
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "startedAt": "2026-09-29T17:50:11.496Z",
+  "args": [
+    ".tmp/bench-delivery-dock.loaf.mjs",
+    "--profiles=estresse",
+    "--idle-ms=10000",
+    "--runs=5",
+    "--warmup=1",
+    "--seed=7",
+    "--gpu=hardware",
+    "--dist=.tmp/central-v4-3935f6a9-dist",
+    "--out=docs/reviews/entregas-v4-2026-09-29/evidencias/perf-depois/windows-gpu-3935f6a9/dock"
+  ],
+  "method": "Explicit new output directories preserve all previous attempts. Primary LoAF method unchanged on both artifacts; valid frozen-main primary dock baseline is reused. Exact command matrix and cold presentation supplement use the reviewed new instruments on immutable snapshots. Smoke is separate from acceptance. Five retained samples per cell, one prior discarded warmup; unknown presentation stays unknown.",
+  "harnessSha256": "a413440effb746eb883f8a0652ef711ee385e3770b3c8c46252c217f57c9c8b0",
+  "indexSha256": "f0a8ab2a89c6a65b29b7eb151ab791214e5950ed43a85654fbea5de488b67e5d",
+  "endedAt": "2026-09-29T17:53:06.848Z",
+  "exitCode": 0,
+  "indexUnchanged": true
+}

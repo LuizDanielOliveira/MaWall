@@ -1,0 +1,233 @@
+{
+  "environment": {
+    "capturedAt": "2026-09-29T10:39:54.550Z",
+    "gitSha": "45eb428e7059fa58bef8bd0a46b62d7eb8f09303",
+    "gitDirty": true,
+    "node": "v22.23.2",
+    "platform": "win32 10.0.26200 x64",
+    "cpuModel": "AMD Ryzen 7 5700G with Radeon Graphics",
+    "cpuCount": 16,
+    "memoryTotalBytes": 16525840384
+  },
+  "browser": "Chrome/154.0.8037.58",
+  "fixtureSha256": "d007bd0fae778b3a69da5c8fabf380bde82cffd22515e3d9b2624bc28d69c6b2",
+  "artifacts": {
+    "before": {
+      "commit": "ccd7f6d10762b8fa447a485fa88ac2891c94b6f4",
+      "builtAt": "2026-09-29T09:06:47.485Z"
+    },
+    "after": {
+      "commit": "45eb428e7059fa58bef8bd0a46b62d7eb8f09303",
+      "builtAt": "2026-09-29T10:14:08.395Z"
+    }
+  },
+  "tracingEnabled": false,
+  "method": "median and nearest-rank p95 over five independent task pages per latency; p95 equals max with n=5. Presentation uses one maximum EventTiming duration per human gesture; no duplicate pointer/click counting. DOM feedback is not paint.",
+  "rows": [
+    {
+      "build": "Antes",
+      "latency": 0,
+      "action": "verify",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 9.199999988079071,
+        "p95": 15
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 40
+      }
+    },
+    {
+      "build": "Antes",
+      "latency": 0,
+      "action": "deliver",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 6.399999976158142,
+        "p95": 8.600000023841858
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 16,
+        "p95": 24
+      }
+    },
+    {
+      "build": "Antes",
+      "latency": 800,
+      "action": "verify",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 10.300000011920929,
+        "p95": 12.800000011920929
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 32
+      }
+    },
+    {
+      "build": "Antes",
+      "latency": 800,
+      "action": "deliver",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 6.100000023841858,
+        "p95": 7
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 16,
+        "p95": 16
+      }
+    },
+    {
+      "build": "Antes",
+      "latency": 3000,
+      "action": "verify",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 11.599999964237213,
+        "p95": 13.699999988079071
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 24,
+        "p95": 32
+      }
+    },
+    {
+      "build": "Antes",
+      "latency": 3000,
+      "action": "deliver",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 6.300000011920929,
+        "p95": 8.5
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 16,
+        "p95": 24
+      }
+    },
+    {
+      "build": "Depois",
+      "latency": 0,
+      "action": "complete",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 11.100000023841858,
+        "p95": 13.699999988079071
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 32,
+        "p95": 32
+      }
+    },
+    {
+      "build": "Depois",
+      "latency": 800,
+      "action": "complete",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 13.099999964237213,
+        "p95": 13.700000047683716
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 40,
+        "p95": 40
+      }
+    },
+    {
+      "build": "Depois",
+      "latency": 3000,
+      "action": "complete",
+      "dom": {
+        "n": 5,
+        "missing": 0,
+        "median": 16,
+        "p95": 21.200000047683716
+      },
+      "presentation": {
+        "n": 5,
+        "missing": 0,
+        "median": 40,
+        "p95": 48
+      }
+    }
+  ],
+  "before": {
+    "runs": 15,
+    "humanSubmits": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "codeCommands": 15,
+    "deliveryCommands": 15,
+    "errors": 0,
+    "longTasks": 0,
+    "nextAddress": true,
+    "maxOverflow": 0
+  },
+  "after": {
+    "runs": 15,
+    "humanSubmits": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "codeCommands": 15,
+    "deliveryCommands": 15,
+    "errors": 0,
+    "longTasks": 0,
+    "nextAddress": true,
+    "maxOverflow": 0
+  }
+}

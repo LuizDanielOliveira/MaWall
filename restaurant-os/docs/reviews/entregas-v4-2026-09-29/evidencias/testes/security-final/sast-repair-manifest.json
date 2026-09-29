@@ -1,0 +1,36 @@
+{
+  "writtenAt": "2026-09-29T18:19:07.6460084Z",
+  "sourceHead": "3935f6a969f3df0a00d224a4bc8095d83e8a6c24",
+  "originalHelperSHA256": "76ceb1b65fef736d3fa2b89b526b92018b3b9f715c3ab4d710902b0f3cac0d79",
+  "repairedHelperSHA256": "f04eb9a91c69cf17b807c73f2a2549b112ab603f031dea957b23886723672233",
+  "originalHelperArchive": "verify-courier-catalog-move.pre-sast.mjs.txt",
+  "historicalResult": "../courier-catalog-move.json",
+  "historicalResultUnchanged": true,
+  "newResult": "courier-catalog-move-static-recheck.json",
+  "changedFiles": [
+    {
+      "sha256": "a96f2d2524ea7f9719efdb46d3ab596d2318e2332fee5366f867b35a11fe8a21",
+      "path": "apps/menu/src/courier/render-builder.test.ts"
+    },
+    {
+      "sha256": "0408a8fdfb060924410b3a968418e5bf43bcd6f4699a2ddaa76f7403f893f603",
+      "path": "apps/web/src/lib/delivery-session-boundary.contract.test.mjs"
+    },
+    {
+      "sha256": "f04eb9a91c69cf17b807c73f2a2549b112ab603f031dea957b23886723672233",
+      "path": "docs/reviews/entregas-v4-2026-09-29/evidencias/tools/central-v4/verify-courier-catalog-move.mjs"
+    }
+  ],
+  "validation": {
+    "localeValuesPreserved": true,
+    "failed": 0,
+    "localeNoDuplicateLeaves": true,
+    "focusedTests": 6,
+    "localeLeavesEach": 499,
+    "staticLocaleRejectionControls": 6,
+    "passed": 6
+  },
+  "SASTAtRepairTime": "Pending rerun after all security changes; initial scan failed3findings",
+  "subsequentSASTProof": "semgrep-final-retry/manifest.json",
+  "safety": "No suppression, rule exclusion, dynamic execution substitute, product code or performance changes"
+}

@@ -1,0 +1,17 @@
+[inspetor] execucao 1: 20/20 ciclos · heap 14.0 MiB -> 14.1 MiB -> 14.1 MiB · nos 1986 -> 1875 -> 1982 · ouvintes 705 -> 705 -> 711
+[aba-oculta] 30 s oculta
+[aba-oculta] 60 s oculta
+[aba-oculta] 90 s oculta
+[aba-oculta] 120 s oculta
+[aba-oculta] 150 s oculta
+[aba-oculta] 180 s oculta
+[aba-oculta] 210 s oculta
+[aba-oculta] 240 s oculta
+[aba-oculta] 270 s oculta
+[aba-oculta] 300 s oculta
+
+relatorios:
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\lifecycle-focus-final\cenario-inspetor.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\lifecycle-focus-final\cenario-inspetor.md
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\lifecycle-focus-final\cenario-aba-oculta.json
+  C:\Users\Luiz\Documents\GitHub\MaWall\restaurant-os\docs\reviews\entregas-v4-2026-09-29\evidencias\perf-depois\lifecycle-focus-final\cenario-aba-oculta.md

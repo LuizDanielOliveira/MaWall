@@ -1,0 +1,456 @@
+{
+  "status": "complete-visible-feedback-measurements",
+  "source": "docs/reviews/entregas-v4-2026-09-29/evidencias/portal-retorno-feedback-final/resultados.json",
+  "startedAt": "2026-09-29T15:50:25.195Z",
+  "finishedAt": "2026-09-29T15:51:25.889Z",
+  "rows": [
+    {
+      "latency": 0,
+      "n": 5,
+      "visibleDomMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 9.199999988079071,
+        "p95": 10.599999964237213,
+        "max": 10.599999964237213
+      },
+      "rafChannelProxyMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 16.600000023841858,
+        "p95": 17.299999952316284,
+        "max": 17.299999952316284
+      },
+      "feedbackPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 19.549,
+        "p95": 19.932999938964844,
+        "max": 19.932999938964844
+      },
+      "kinds": [
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response"
+      ],
+      "traceEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 19.537,
+        "p95": 19.983,
+        "max": 19.983
+      },
+      "responseBodyToDomMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 6,
+        "p95": 6.600000023841858,
+        "max": 6.600000023841858
+      },
+      "counts": [
+        {
+          "snapshot": 2,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 2,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 2,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 2,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 2,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        }
+      ],
+      "effects": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "latency": 800,
+      "n": 5,
+      "visibleDomMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 10.100000023841858,
+        "p95": 11.199999988079071,
+        "max": 11.199999988079071
+      },
+      "rafChannelProxyMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 17.19999998807907,
+        "p95": 18.69999998807907,
+        "max": 18.69999998807907
+      },
+      "feedbackPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 19.448,
+        "p95": 20.544999938964843,
+        "max": 20.544999938964843
+      },
+      "kinds": [
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response"
+      ],
+      "traceEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 19.433,
+        "p95": 20.504,
+        "max": 20.504
+      },
+      "responseBodyToDomMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 5,
+        "p95": 6.300000011920929,
+        "max": 6.300000011920929
+      },
+      "counts": [
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        }
+      ],
+      "effects": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "latency": 3000,
+      "n": 5,
+      "visibleDomMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 10.800000011920929,
+        "p95": 12,
+        "max": 12
+      },
+      "rafChannelProxyMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 17.19999998807907,
+        "p95": 18.399999976158142,
+        "max": 18.399999976158142
+      },
+      "feedbackPresentationMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 19.144,
+        "p95": 21.084999938964845,
+        "max": 21.084999938964845
+      },
+      "kinds": [
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response",
+        "visible-sending-before-response"
+      ],
+      "traceEndpointMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 19.173,
+        "p95": 21.126,
+        "max": 21.126
+      },
+      "responseBodyToDomMs": {
+        "n": 5,
+        "nulls": 0,
+        "median": 4.699999988079071,
+        "p95": 6.5,
+        "max": 6.5
+      },
+      "counts": [
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        },
+        {
+          "snapshot": 1,
+          "changes": 2,
+          "runs": 0,
+          "receipt": 2,
+          "post": 1,
+          "return": 1,
+          "delivery": 0,
+          "code": 0,
+          "other": 0
+        }
+      ],
+      "effects": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "traceCoverage": {
+    "retained": 15,
+    "presentationConfirmed": 15,
+    "valueChangePresented": 0,
+    "notAllEndpointsPresented": 0,
+    "gestureMeasurementComplete": 15,
+    "allGesturesMeasured": true,
+    "allRetainedPresented": true,
+    "feedbackDomComplete": 15,
+    "feedbackPaintComplete": 15
+  },
+  "rawTraces": [
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-0-0.json",
+      "bytes": 1246917,
+      "sha256": "ee3e7ce5357bb8cb71a3e5dccfd287ae8eed52088e80bf296cdffb2da52307ea"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-0-1.json",
+      "bytes": 1104702,
+      "sha256": "be1dabfcf78fd85600150eded4efbc2e708a9cc194c0b6c9136050011f73df8d"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-0-2.json",
+      "bytes": 1241861,
+      "sha256": "36e6629ebe42aade9fe2ee5cad38c68c245b76bd98353969b556cdb00492a0e2"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-0-3.json",
+      "bytes": 1192922,
+      "sha256": "bd0235b447788dee2473e993c362200acc695ea3a9841b51bad0dbdb67da0612"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-0-4.json",
+      "bytes": 1078820,
+      "sha256": "cb8c0760c83671f4dfe1132cc836951a67418b9de102669b03f48fa901911260"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-0-5.json",
+      "bytes": 1206149,
+      "sha256": "3dd47a616a7c3a4c22a01296ff1ab03fcd0d1ff0fc726056b3981de03623cc91"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-800-0.json",
+      "bytes": 1246259,
+      "sha256": "7746ddd2edcd803b7ba06f511f2eddbf2d2d111292528ce1f6edba92fadda9e4"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-800-1.json",
+      "bytes": 1231802,
+      "sha256": "2b8b6130b9707cfe8b53ea5898757d95a275263556cd95e619d44a5a0891c8fe"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-800-2.json",
+      "bytes": 1225273,
+      "sha256": "d0a5c00e880b728bc639ec492376ccc4a374276774a233ac37668161487ac9ec"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-800-3.json",
+      "bytes": 1260457,
+      "sha256": "2cf547cebd638178ec7a9066da185dcd8ec7f707686e28561b27f751eac9ba44"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-800-4.json",
+      "bytes": 1230904,
+      "sha256": "1cb3834287a5ff1c87b0d1c4ac4c6bcf1b8d835b219741ca68d70fcd8aa4bebe"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-800-5.json",
+      "bytes": 1237576,
+      "sha256": "f05667d3001e7488aff615ef6d48462eb352b0f99c8ac9bfd0e2254b918336cc"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-3000-0.json",
+      "bytes": 3516345,
+      "sha256": "111d94cd7641e256d87d741464798d5867fb36b20dc5f69a60a02692d65d2c00"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-3000-1.json",
+      "bytes": 3468912,
+      "sha256": "fefe8c7cf57b6ea8beb84339f636374e344dcd931739f46b25739e49bea22679"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-3000-2.json",
+      "bytes": 3523738,
+      "sha256": "c3f52ffeb1e2d36cab8f30b9799b6d697f391f9add378996d2257c1028255291"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-3000-3.json",
+      "bytes": 3532049,
+      "sha256": "c94e4526d026af2a035b4f8526c2386aadb2bdc89feb2f864a2245ce6074d2b8"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-3000-4.json",
+      "bytes": 3468835,
+      "sha256": "7268bacbf097ebbe852dad80614996bc5e9500de6beec1596212485d4c61c66b"
+    },
+    {
+      "path": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\.tmp\\portal-v4-return-feedback-traces-final\\return-3000-5.json",
+      "bytes": 3512641,
+      "sha256": "d0c75afcdcf957ea7dbe5a7b32f997e2ca77e08aa071b6c742b3a70e1493eb9f"
+    }
+  ],
+  "rawBytes": 35526162,
+  "cleanup": [
+    {
+      "name": "browser",
+      "status": "passed"
+    },
+    {
+      "name": "fixture-server",
+      "status": "passed"
+    },
+    {
+      "name": "owned-workspace",
+      "status": "passed"
+    }
+  ]
+}

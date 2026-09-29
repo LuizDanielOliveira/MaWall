@@ -1,0 +1,16 @@
+{
+  "preparedAt": "2026-09-29T16:41:03.550Z",
+  "base": {
+    "path": "scripts/bench-delivery-scenarios.mjs",
+    "sha256": "5b8ab4c4ea3a2cf0d81ea840816218a0b5025b9f034328d1c68e6aa567659c6a"
+  },
+  "helper": {
+    "path": ".tmp/central-command-targets-source.mjs",
+    "sha256": "dca366646f91ebe8ca878d32d9b6c0804165a75c1f6caa28f6a145bd5b7ef3c4"
+  },
+  "generated": {
+    "path": ".tmp/bench-delivery-scenarios.comandos.mjs",
+    "sha256": "eb18f41ed83e510ab0de543bd405eeff2a0e2eec5e957bfbe88d9d9c7e867f64"
+  },
+  "method": "New command-target instrument, not a rewrite of executed evidence. Same ID-sorted canonical targets and native full-code search prep on both builds; full snapshot retained and map footprint invariant. Unique exact target hit-test plus trusted pointerdown; exact route-options/dispatch/collect counts, bodies, If-Match and key presence. No timing outcome selects targets. Full CLI unchanged; use scenarios=comandos only. Smoke both immutable artifacts before a new complete matrix. Preparation excluded from gesture timing; trace/EventTiming limitations unchanged."
+}

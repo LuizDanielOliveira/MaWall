@@ -1,0 +1,492 @@
+{
+  "schema": "mawall-menu-native-equivalence/1",
+  "sourceSha": "033b90db5339b1075b65c54fa58e30bd5f61bb11",
+  "startedAt": "2026-09-29T13:39:46.798Z",
+  "proof": "Compiled storefront, production SPA server, existing journeys in Chromium. Backend/PSP are controlled doubles; no real provider writes. Functional equivalence only, no latency certification during concurrent soak.",
+  "results": [],
+  "artifact": {
+    "version": {
+      "service": "restaurant-os-menu",
+      "commit": "033b90db5339b1075b65c54fa58e30bd5f61bb11",
+      "builtAt": "2026-09-29T13:38:00.017Z",
+      "configFingerprint": "sha256:05763f816a1492da"
+    },
+    "files": {
+      "3ds.html": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487",
+      "3ds.js": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d",
+      "assets/AddressStep-_7XA7MY-.js": "5379a2a6734a0d5c9ceb0fdbb9df5eeb0c5f0b821af908047d21e53c97a7d7ed",
+      "assets/CardPaymentForm-DJQDrZvj.js": "581f9328f1eadf56730455cb3cf967d42ef2487e9c9d9cbdcdc626cee5539fe6",
+      "assets/CheckoutScreen-irvmxMaO.js": "7f12153d983482e2505abf8068bfc85efe7617b2198c3d23e7926f3191d5b02c",
+      "assets/DoneScreen-1v9QaxW_.js": "cbec6aa7e366804aa317453192696208cecb3364119e51fe34cbafd0f0bb52e7",
+      "assets/courier-C2IwISO0.js": "9abb743caccedee8a23391f91ef9615307d6d5b15afdf39ee3e191f9382f1815",
+      "assets/courier-CRRp40SR.css": "ae5db19836d0026d29ebf0ec7f538c64f242f7d8fcde5c859ae184027e4ba551",
+      "assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2": "768af2923e0ab1549f1dfba0a5c8ea749c4c01f01d8e77ffaf7fcd12f57a0a24",
+      "assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2": "e9201eddf1d41d0b62253295d869ce3cf65768f7102b797f02c7f8c876b4a9d5",
+      "assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2": "992b5d147edde9d637ce22e7bb9cc9e6909c05410226b36a2e581ada9877eb4a",
+      "assets/index-B5ViI8jP.css": "fc9bf5199d49ba91ac61bd35e3301b6f17e6455c1743bdd2578a0046390c3066",
+      "assets/index-DrQY-CZ7.js": "31fde5b82853ff808b1a34842d96075b96bf922cf6a732f2d961ee0c25f147f2",
+      "assets/jsx-runtime-CbxdSO5t.js": "a6e0256872b8785702b0cc6c87c035e807f9fb15d61a80bb0c926ad9fee92f75",
+      "assets/schedule-C0i16kj7.js": "b49a0ac0289624fc42e4fcea4c888a30b3837841f5b4e2e5a13e0c70b3f1c19f",
+      "assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166",
+      "assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d",
+      "assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71",
+      "courier.html": "bf45e40d9dca05d6a646a09ea4588772694c75de3fbd8a023d9b098b3eed6204",
+      "index.html": "448ed55d2c3455ef798932442ac032a108ad4f14835b7c810c48c398107272e8",
+      "version.json": "86ebb8fb19d2807fb053edb3039e644cf29e813fb33a069f635b966dcd603ac7"
+    }
+  },
+  "browser": "Chrome/154.0.8037.58",
+  "ratchet": {
+    "mode": "not-requested",
+    "failures": []
+  },
+  "threeDs": {
+    "kind": "compiled-card-checkout-to-challenge-page",
+    "status": "PASS",
+    "limits": "Backend/PSP/issuer are local doubles. The compiled click creates its one-use registry and invokes window.open; that URL is captured and opened through CDP to attach interception before the issuer POST. Native popup blockers and physical Safari are not covered. No real provider writes.",
+    "checkout": {
+      "steps": 14,
+      "typedFields": 8,
+      "interactions": [
+        {
+          "order": 1,
+          "kind": "tap",
+          "label": "Adicionar item ao pedido (+ do card)",
+          "selector": ".shop-card__add",
+          "target": {
+            "tag": "button",
+            "class": "shop-card__add",
+            "text": ""
+          }
+        },
+        {
+          "order": 2,
+          "kind": "tap",
+          "label": "Ver pedido (barra do celular)",
+          "selector": ".shop-orderbar__btn",
+          "target": {
+            "tag": "button",
+            "class": "shop-orderbar__btn",
+            "text": "1Ver sacolaR$ 32,00R$ 32,00"
+          }
+        },
+        {
+          "order": 3,
+          "kind": "tap",
+          "label": "Continuar",
+          "selector": ".shop-sheet .shop-order__cta",
+          "target": {
+            "tag": "button",
+            "class": "shop-btn shop-btn--primary shop-order__cta",
+            "text": "Continuar→"
+          }
+        },
+        {
+          "order": 4,
+          "kind": "tap",
+          "label": "Pagar com cartao agora",
+          "selector": ".shop-pay__card",
+          "target": {
+            "tag": "label",
+            "class": "shop-pay__card",
+            "text": "Cartão de créditoCrédito pelo site, em a"
+          }
+        },
+        {
+          "order": 5,
+          "kind": "type",
+          "label": "Numero do cartao (campo do provedor)",
+          "selector": "#card-secure-number",
+          "characters": 16,
+          "provider": true
+        },
+        {
+          "order": 6,
+          "kind": "type",
+          "label": "Validade (campo do provedor)",
+          "selector": "#card-secure-expiry",
+          "characters": 4,
+          "provider": true
+        },
+        {
+          "order": 7,
+          "kind": "type",
+          "label": "Codigo de seguranca (campo do provedor)",
+          "selector": "#card-secure-cvc",
+          "characters": 3,
+          "provider": true
+        },
+        {
+          "order": 8,
+          "kind": "type",
+          "label": "Nome impresso no cartao",
+          "selector": ".shop-cardpay input[autocomplete='cc-name']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 17
+        },
+        {
+          "order": 9,
+          "kind": "type",
+          "label": "CPF do titular",
+          "selector": ".shop-cardpay input[inputmode='numeric']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 11
+        },
+        {
+          "order": 10,
+          "kind": "type",
+          "label": "E-mail do pagador",
+          "selector": ".shop-cardpay input[type='email']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 19
+        },
+        {
+          "order": 11,
+          "kind": "type",
+          "label": "Telefone com DDD",
+          "selector": ".shop-co__block input[type='tel']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 11
+        },
+        {
+          "order": 12,
+          "kind": "type",
+          "label": "Nome",
+          "selector": ".shop-co__block input[type='text']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 17
+        },
+        {
+          "order": 13,
+          "kind": "tap",
+          "label": "Aceitar o aviso de privacidade",
+          "selector": ".shop-co__consent",
+          "target": {
+            "tag": "label",
+            "class": "shop-field shop-co__consent",
+            "text": "Li e aceito o aviso de privacidade acima"
+          }
+        },
+        {
+          "order": 14,
+          "kind": "tap",
+          "label": "Enviar pedido",
+          "selector": ".shop-bar button[type='submit']",
+          "target": {
+            "tag": "button",
+            "class": "shop-btn shop-btn--primary",
+            "text": "Pagar·R$ 32,00R$ 32,00"
+          }
+        },
+        {
+          "order": 15,
+          "kind": "tap",
+          "label": "Confirmar com o banco",
+          "selector": ".shop-note.is-action button",
+          "target": {
+            "tag": "button",
+            "class": "shop-btn",
+            "text": "Confirmar com o banco"
+          }
+        }
+      ],
+      "derived": {
+        "cspBlockedResources": 0,
+        "secureFieldsMissing": 0
+      },
+      "network": {
+        "store": 2,
+        "menu": 7,
+        "status": 3,
+        "orders": 1,
+        "track": 3
+      },
+      "quoteCalls": 0,
+      "confirmation": {
+        "visible": true,
+        "title": "Aguardando a confirmação da loja",
+        "total": "R$ 32,00"
+      },
+      "shadowAccepted": false,
+      "pinAdjust": null,
+      "foldChecks": [],
+      "reachChecks": [],
+      "neutralizedLongTimers": [
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 310000,
+          "origin": "at http://127.0.0.1:64819/assets/index-DrQY-CZ7.js:11:690"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:64819/assets/index-DrQY-CZ7.js:10:120077)"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 310000,
+          "origin": "at http://127.0.0.1:64819/assets/index-DrQY-CZ7.js:11:690"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:64819/assets/index-DrQY-CZ7.js:10:120077)"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/CardPaymentForm-DJQDrZvj.js:1:3450"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/CardPaymentForm-DJQDrZvj.js:1:916"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/CardPaymentForm-DJQDrZvj.js:1:916"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 6000,
+          "origin": "at http://127.0.0.1:64819/assets/CheckoutScreen-irvmxMaO.js:1:8300"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/CardPaymentForm-DJQDrZvj.js:1:916"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:64819/assets/index-DrQY-CZ7.js:10:120077)"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:64819/assets/schedule-C0i16kj7.js:1:646"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:64819/assets/index-DrQY-CZ7.js:10:120077)"
+        }
+      ],
+      "clockOffsetMs": 4000,
+      "runtimeErrors": [],
+      "cspViolations": [
+        {
+          "blockedURI": "inline",
+          "directive": "script-src-elem",
+          "disposition": "enforce"
+        }
+      ],
+      "provider": {
+        "sdkLoaded": true,
+        "constructed": {
+          "publicKey": "APP_USR-quality-storefront-public-key",
+          "locale": "pt-BR",
+          "advancedFraudPrevention": true,
+          "trackingDisabled": true
+        },
+        "preflight": "cache",
+        "fieldsMounted": [
+          "cardNumber",
+          "expirationDate",
+          "securityCode"
+        ],
+        "fieldsReady": [
+          "cardNumber",
+          "expirationDate",
+          "securityCode"
+        ],
+        "fieldsFocused": [
+          "cardNumber",
+          "expirationDate",
+          "securityCode"
+        ],
+        "keys": {
+          "cardNumber": 16,
+          "expirationDate": 4,
+          "securityCode": 3
+        },
+        "typed": {
+          "cardNumber": 16,
+          "expirationDate": 4,
+          "securityCode": 3
+        },
+        "bins": [
+          "503143"
+        ],
+        "lastBin": "503143",
+        "paymentMethodQueries": 2,
+        "tokenRequests": 1,
+        "deviceProfile": "armor.a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3",
+        "chargedCard": {
+          "token": "quality-card-token",
+          "paymentMethodId": "master",
+          "issuerId": "24",
+          "installments": 1,
+          "deviceId": "armor.a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3",
+          "payerDocumentDigits": 11,
+          "keys": [
+            "deviceId",
+            "installments",
+            "issuerId",
+            "payerDocument",
+            "payerEmail",
+            "paymentMethodId",
+            "token"
+          ]
+        },
+        "servedByDouble": [
+          "GET https://www.mercadopago.com/v2/security.js",
+          "GET https://www.mercadolibre.com/jms/lgz/background/etid",
+          "GET https://www.mercadolibre.com/jms/lgz/background?dps=armor",
+          "GET https://sdk.mercadopago.com/js/v2",
+          "GET https://secure-fields.mercadopago.com/",
+          "GET https://secure-fields.mercadopago.com/secure-fields?kind=cardNumber",
+          "GET https://secure-fields.mercadopago.com/secure-fields?kind=expirationDate",
+          "GET https://secure-fields.mercadopago.com/secure-fields?kind=securityCode",
+          "GET https://api.mercadopago.com/v1/payment_methods/search?public_key=APP_USR-quality-storefront-public-key&bins=503143",
+          "GET https://api.mercadopago.com/v1/payment_methods/search?public_key=APP_USR-quality-storefront-public-key&bins=503143",
+          "POST https://api.mercadopago.com/v1/card_tokens?public_key=APP_USR-quality-storefront-public-key"
+        ]
+      },
+      "abandonment": {
+        "deadControls": [
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "unmeasurableContrast": 0
+      },
+      "hardFailures": []
+    },
+    "compiledClick": {
+      "oneOpaqueLink": true,
+      "oneRegistry": true,
+      "exactIssuerAndChallenge": true,
+      "expiring": true,
+      "destinationPathname": "/3ds.html"
+    },
+    "accepted": {
+      "singleExactIssuerPost": true,
+      "exactChallengeBody": true,
+      "visibleFrame": true,
+      "consumedRegistry": true,
+      "fragmentRemoved": true
+    },
+    "refusals": {
+      "consumedLink": true,
+      "unregisteredDestination": true,
+      "noAdditionalPost": true
+    },
+    "cleanupFailures": []
+  },
+  "failures": [],
+  "status": "PASS",
+  "cleanup": {
+    "status": "PASS",
+    "failures": []
+  },
+  "finishedAt": "2026-09-29T13:39:53.157Z"
+}
