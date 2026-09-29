@@ -1,5 +1,5 @@
 /**
- * O que o portal guarda NO APARELHO — duas coisas, e so duas.
+ * O que o portal guarda NO APARELHO — preferencias e contato da filial.
  *
  *   1. A escolha de compartilhar posicao ("ligado"/"desligado"). E o
  *      consentimento do entregador; sem ele gravado como "on", nenhuma
@@ -7,6 +7,7 @@
  *   2. Nome e telefone da FILIAL da ultima abertura valida, para a tela de
  *      link vencido poder dizer para quem ligar — o 404 e uniforme e nao
  *      traz nada. Nada da rota, nenhum cliente, nenhum token.
+ *   3. O aplicativo de navegacao preferido: google ou waze, sem destino.
  *
  * `localStorage` pode nao existir (aba anonima, armazenamento bloqueado) ou
  * lancar ao escrever: toda leitura e escrita e cercada, e a pagina funciona
@@ -14,11 +15,36 @@
  */
 
 import type { BranchCache } from "./state.ts";
+import { navigationApp, type NavigationApp } from "./navigation.ts";
 
 export type MemoryStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export const CONSENT_KEY = "courier:position:v1";
 export const BRANCH_KEY = "courier:branch:v1";
+export const NAVIGATION_KEY = "courier:navigation:v1";
+
+/** Only the app preference, never the destination, credential or current run. */
+export function readNavigationApp(
+  store: MemoryStore | null,
+): NavigationApp | null {
+  try {
+    return navigationApp(store?.getItem(NAVIGATION_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function writeNavigationApp(
+  store: MemoryStore | null,
+  app: NavigationApp | null,
+): void {
+  try {
+    if (app) store?.setItem(NAVIGATION_KEY, app);
+    else store?.removeItem(NAVIGATION_KEY);
+  } catch {
+    // The application keeps the preference in memory when storage is unavailable.
+  }
+}
 
 /** O cache da filial vence junto com o link (30 dias). */
 export const BRANCH_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -60,12 +86,18 @@ export function readBranchCache(
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Record<string, unknown>;
     if (typeof record.name !== "string" || !record.name.trim()) return null;
-    if (typeof record.savedAt !== "number" || nowMs - record.savedAt > BRANCH_CACHE_TTL_MS) {
+    if (
+      typeof record.savedAt !== "number" ||
+      nowMs - record.savedAt > BRANCH_CACHE_TTL_MS
+    ) {
       return null;
     }
     return {
       name: record.name,
-      phone: typeof record.phone === "string" && record.phone.trim() ? record.phone : null,
+      phone:
+        typeof record.phone === "string" && record.phone.trim()
+          ? record.phone
+          : null,
     };
   } catch {
     return null;
@@ -80,7 +112,11 @@ export function writeBranchCache(
   try {
     store?.setItem(
       BRANCH_KEY,
-      JSON.stringify({ name: branch.name, phone: branch.phone, savedAt: nowMs }),
+      JSON.stringify({
+        name: branch.name,
+        phone: branch.phone,
+        savedAt: nowMs,
+      }),
     );
   } catch {
     /* sem armazenamento: a tela de vencido fica sem telefone, como previsto */

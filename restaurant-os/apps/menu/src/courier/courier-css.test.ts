@@ -88,13 +88,16 @@ test("a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa", 
    * `aria-busy` volta a forca total, e o anel do pulso — o mesmo keyframe do
    * ponto vivo da posicao — entra para quem aceita movimento.
    */
-  assert.match(css, /\.crun \[aria-busy='true'\]\s*\{\s*opacity:\s*1;\s*\}/);
+  assert.match(
+    css,
+    /\.crun \[aria-busy=["']true["']\]\s*\{\s*opacity:\s*1;\s*\}/,
+  );
   const motion = css.slice(
     css.indexOf("@media (prefers-reduced-motion: no-preference)"),
   );
   assert.match(
     motion.slice(0, motion.indexOf("@keyframes")),
-    /\.crun \[aria-busy='true'\]\s*\{\s*animation:\s*crun-pulso /,
+    /\.crun \[aria-busy=["']true["']\]\s*\{\s*animation:\s*crun-pulso /,
   );
 });
 

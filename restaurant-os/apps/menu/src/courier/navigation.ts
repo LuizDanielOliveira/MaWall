@@ -1,4 +1,15 @@
 /** Navigation destinations only; the courier credential never enters these URLs. */
+export type NavigationApp = "google" | "waze";
+
+export const NAVIGATION_APPS: Readonly<Record<NavigationApp, string>> = {
+  google: "Google Maps",
+  waze: "Waze",
+};
+
+export function navigationApp(value: unknown): NavigationApp | null {
+  return value === "google" || value === "waze" ? value : null;
+}
+
 export type NavigationPlace = Readonly<{
   lat: number | null;
   lng: number | null;

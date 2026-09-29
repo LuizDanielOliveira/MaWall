@@ -44,7 +44,7 @@ const text = (node: Element | null | undefined) =>
 const LIVE =
   '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
 
-const OUTCOME = "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros";
+const OUTCOME = "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros";
 
 const view = (): CourierRunView => parseRunView(structuredClone(fixture));
 
@@ -521,8 +521,8 @@ test("V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao vem 
     ".crun-stop__addr",
     ".crun-navigate",
     ".crun-stop__pay",
-    '[data-action="arrive"]',
     '[data-action="deliver"]',
+    '[data-action="arrive"]',
     'details[data-detail="items:del-1042"]',
   ].map((selector) => {
     const node = card.querySelector(selector);
@@ -675,7 +675,9 @@ test("V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junt
   );
   // O Maps e o Waze levam ao endereco novo.
   assert.ok(
-    card.querySelector('[aria-label="Google Maps até Rua Corrigida, 99"]'),
+    card.querySelector(
+      '[aria-label="Navegar com Google Maps até Rua Corrigida, 99"]',
+    ),
   );
 });
 

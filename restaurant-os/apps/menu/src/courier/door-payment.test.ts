@@ -80,12 +80,16 @@ test("V3-PAY05: o DOM nunca diz 'Já pago' fora do estado PAID do servidor", () 
     ready(viewWith(door("ONLINE_PENDING", 7000))),
     env(),
   ).replace(/\u00a0/g, " ");
-  assert.ok(pendente.includes("<b>Pagamento online não confirmado</b> · R$ 70,00"));
+  assert.ok(pendente.includes("<b>Pagamento online não confirmado</b>"));
+  assert.ok(
+    pendente.includes('<strong class="crun-payment-value">R$ 70,00</strong>'),
+  );
   // A cortesia e cortesia, nao "pago".
   assert.ok(
-    renderApp(ready(viewWith(door("COURTESY", null, "COURTESY"))), env()).includes(
-      "<b>Cortesia</b>",
-    ),
+    renderApp(
+      ready(viewWith(door("COURTESY", null, "COURTESY"))),
+      env(),
+    ).includes("<b>Cortesia</b>"),
   );
 });
 
@@ -105,8 +109,9 @@ test("a porta do servidor 4.2 e lida inteira; campos ausentes (API anterior) vir
       correctable: true,
     },
   });
-  const payment = nova.run.stops.find((stop) => stop.deliveryId === "del-1042")
-    ?.payment;
+  const payment = nova.run.stops.find(
+    (stop) => stop.deliveryId === "del-1042",
+  )?.payment;
   assert.deepEqual(
     {
       state: payment?.state,
@@ -288,7 +293,15 @@ test("V3-PAY08 no portal: dinheiro com nota combinada — o botao diz o que decl
   );
   try {
     const button = h.root.querySelector(DELIVER);
-    assert.equal(text(button), "Concluir · recebi R$ 70,00 em dinheiro");
+    assert.equal(text(button), "Concluir entrega");
+    assert.equal(
+      text(h.card()?.querySelector(".crun-payment-commit")),
+      "Ao concluir, você informa: recebeu R$ 70,00 em dinheiro.",
+    );
+    assert.match(
+      (button?.getAttribute("aria-label") ?? "").replaceAll("\u00a0", " "),
+      /Concluir entrega.*recebi R\$ 70,00 em dinheiro/,
+    );
     // A nota combinada vem preenchida E identificada: nao e prova de nada.
     assert.match(text(h.card()), /combinada no pedido: R\$ 100,00/);
     h.click(DELIVER);
@@ -297,7 +310,9 @@ test("V3-PAY08 no portal: dinheiro com nota combinada — o botao diz o que decl
     const [call] = h.calls;
     assert.match(
       call!.key,
-      new RegExp(`^courier\\.v2\\.deliver\\.${RUN}\\.del-1042\\.1\\.[0-9a-f]{32}$`),
+      new RegExp(
+        `^courier\\.v2\\.deliver\\.${RUN}\\.del-1042\\.1\\.[0-9a-f]{32}$`,
+      ),
     );
     assert.deepEqual(call!.body, {
       runId: RUN,
@@ -326,8 +341,8 @@ test("V3-PAY10: a base mudou entre encostar e soltar — nenhum POST e a tela di
     assert.equal(h.calls.length, 0, "nada saiu do aparelho");
     assert.match(text(h.card()), /O valor mudou — confira/);
     assert.equal(
-      text(h.root.querySelector(DELIVER)),
-      "Concluir · recebi R$ 60,00 em dinheiro",
+      text(h.card()?.querySelector(".crun-payment-commit")),
+      "Ao concluir, você informa: recebeu R$ 60,00 em dinheiro.",
     );
     // O gesto seguinte: intencao nova, com a base que ele esta vendo.
     h.press(DELIVER)();
@@ -395,21 +410,27 @@ test("V3-PAY01 no portal: so as formas aceitas aparecem, cartao oferece so as ba
     }),
   );
   try {
-    // Cartao na porta: um botao por bandeira ACEITA — credito nao existe aqui.
+    // Card subtype is selected before the single finish action. Credit is not allowed.
     const buttons = [...h.root.querySelectorAll(DELIVER)].map(text);
-    assert.deepEqual(buttons, ["Concluir · Débito"]);
+    assert.deepEqual(buttons, ["Concluir entrega"]);
+    assert.equal(
+      (h.root.querySelector(DELIVER) as HTMLButtonElement).disabled,
+      true,
+    );
+    assert.ok(h.root.querySelector(pay("method:DEBIT_MACHINE")));
+    assert.equal(h.root.querySelector(pay("method:CREDIT_MACHINE")), null);
     const chips = [
       ...h.root.querySelectorAll('[data-action="pay"][data-method^="method:"]'),
     ].map((node) => node.getAttribute("data-method"));
     assert.deepEqual(chips, [
-      "method:CASH",
       "method:DEBIT_MACHINE",
+      "method:CASH",
       "method:PIX_EXTERNAL",
     ]);
     h.click(pay("method:PIX_EXTERNAL"));
     assert.equal(
-      text(h.root.querySelector(DELIVER)),
-      "Concluir · recebi R$ 70,00 em Pix",
+      text(h.card()?.querySelector(".crun-payment-commit")),
+      "Ao concluir, você informa: recebeu R$ 70,00 em Pix.",
     );
     h.click(DELIVER);
     await tick();
@@ -431,8 +452,8 @@ test("V3-PAY02 no portal: dividir em duas formas — valor, nota, a outra forma,
     h.type('input[data-action="declare-tendered"][data-id="del-1042"]', "50");
     h.click(pay("method2:DEBIT_MACHINE"));
     assert.equal(
-      text(h.root.querySelector(DELIVER)),
-      "Concluir · R$ 30,00 dinheiro + R$ 40,00 débito",
+      text(h.card()?.querySelector(".crun-payment-commit")),
+      "Ao concluir, você informa: R$ 30,00 dinheiro + R$ 40,00 débito.",
     );
     assert.match(text(h.card()), /R\$ 30,00 \+ R\$ 40,00 = R\$ 70,00 ✓/);
     h.click(DELIVER);
@@ -455,7 +476,11 @@ test("V3-PAY04 no portal: nao recebi — motivo, 'Concluir sem receber' em perig
     h.click(pay("mode:none"));
     h.click(pay("reason:CUSTOMER_REFUSED"));
     const button = h.root.querySelector(DELIVER);
-    assert.equal(text(button), "Concluir sem receber");
+    assert.equal(text(button), "Concluir entrega");
+    assert.equal(
+      text(h.card()?.querySelector(".crun-payment-commit")),
+      "Ao concluir, você informa: não recebeu o pagamento.",
+    );
     assert.match(button?.getAttribute("class") ?? "", /crun-btn--danger/);
     assert.match(
       text(h.card()),
@@ -481,7 +506,11 @@ test("V3-PAY05/D4 no portal: pago e 'Concluir entrega' sem pagamento no corpo; P
     assert.deepEqual(paga.calls[0]!.body, {
       runId: RUN,
       attempt: 1,
-      paymentBasis: { dueCents: null, state: "PAID", declarationRevision: null },
+      paymentBasis: {
+        dueCents: null,
+        state: "PAID",
+        declarationRevision: null,
+      },
       intentId: paga.calls[0]!.key.split(".").at(-1),
     });
   } finally {
@@ -490,7 +519,11 @@ test("V3-PAY05/D4 no portal: pago e 'Concluir entrega' sem pagamento no corpo; P
   const online = await mount(v2(door("ONLINE_PENDING", 7000)));
   try {
     const button = online.root.querySelector(DELIVER) as HTMLButtonElement;
-    assert.equal(text(button), "Escolha como o cliente pagou");
+    assert.equal(text(button), "Concluir entrega");
+    assert.equal(
+      text(online.card()?.querySelector(".crun-payment-commit")),
+      "Escolha como o cliente pagou",
+    );
     assert.equal(button.disabled, true);
     online.click(pay("mode:none"));
     online.click(pay("reason:CUSTOMER_CLAIMS_PAID_ONLINE"));
@@ -505,7 +538,7 @@ test("V3-PAY05/D4 no portal: pago e 'Concluir entrega' sem pagamento no corpo; P
   }
 });
 
-test("V3-CMD04: codigo certo e a conclusao sem resposta — 'Código conferido · conclusão pendente', o Conferir envio leva o MESMO envelope e o codigo nao e gasto de novo", async () => {
+test("V3-CMD04/V4: um submit confere codigo e conclui; resultado incerto reconcilia o mesmo envelope sem segunda verificacao", async () => {
   const pedindo = v2(door("PAID", null), { stop: { requiresCode: true } });
   const liberada = v2(door("PAID", null), { revision: 11 });
   let drop = true;
@@ -532,12 +565,14 @@ test("V3-CMD04: codigo certo e a conclusao sem resposta — 'Código conferido �
         new h.window.Event("submit", { bubbles: true, cancelable: true }),
       );
     await tick();
-    assert.deepEqual(h.codes, ["482915"]);
-    assert.match(text(h.card()), /Código conferido · conclusão pendente/);
-    h.click(DELIVER);
     await tick();
+    assert.deepEqual(h.codes, ["482915"]);
+    assert.equal(calls.length, 1, "o primeiro submit ja enviou a conclusao");
     // A conclusao ficou sem resposta: o estado intermediario continua dito.
-    assert.match(text(h.card()), /Código conferido · conclusão pendente/);
+    assert.match(
+      text(h.card()),
+      /Código conferido · falta confirmar a entrega/,
+    );
     assert.match(text(h.card()), /Sem confirmação do envio/);
     assert.equal(h.root.querySelector('input[data-action="code"]'), null);
     h.click('[data-action="reconcile"]');

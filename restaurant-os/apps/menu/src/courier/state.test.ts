@@ -142,7 +142,10 @@ test("a view do servidor e a unica coisa que poe a tela em 'ready' — e guarda 
   const state = reduce(initialState(), lida(view, 42));
   assert.equal(state.phase, "ready");
   assert.equal(state.receivedAt, 42);
-  assert.deepEqual(state.goneBranch, { name: "Cantina da Vila · Pinheiros", phone: "(11) 3815-2040" });
+  assert.deepEqual(state.goneBranch, {
+    name: "Cantina da Vila · Pinheiros",
+    phone: "(11) 3815-2040",
+  });
 });
 
 test("404 vira a tela 'Vencido' e apaga a rota da memoria", () => {
@@ -156,10 +159,17 @@ test("404 vira a tela 'Vencido' e apaga a rota da memoria", () => {
 });
 
 test("429 na primeira leitura: tela de falha com a frase honesta de espera", () => {
-  const state = reduce(initialState(), { type: "load-failed", kind: "rate", retryAfterSeconds: 60 });
+  const state = reduce(initialState(), {
+    type: "load-failed",
+    kind: "rate",
+    retryAfterSeconds: 60,
+  });
   assert.equal(state.phase, "failed");
   assert.equal(state.failure, "rate");
-  assert.equal(failureMessage(state.failure), "Muitas tentativas. Espere um minuto e tente de novo.");
+  assert.equal(
+    failureMessage(state.failure),
+    "Muitas tentativas. Espere um minuto e tente de novo.",
+  );
 });
 
 test("falha de rede COM leitura anterior mantem a tela e avisa que ela envelheceu", () => {
@@ -239,7 +249,10 @@ test("acao que falha: a tela fica como estava, com o aviso certo", () => {
   );
   assert.equal(network.notice, null, "nenhuma faixa afirma o que nao se sabe");
   const rate = reduce(busy, falhou("arrive", "del-1042", { kind: "rate" }));
-  assert.equal(rate.notice?.text, "Muitas tentativas. Espere um minuto e tente de novo.");
+  assert.equal(
+    rate.notice?.text,
+    "Muitas tentativas. Espere um minuto e tente de novo.",
+  );
 });
 
 test("409 de parada pendente no Voltei diz o que falta; outro conflito nao inventa motivo", () => {
@@ -270,9 +283,20 @@ test("409 de parada pendente no Voltei diz o que falta; outro conflito nao inven
 });
 
 test("desligar a posicao zera o estado dela; ligar nao envia nada por si", () => {
-  const on = reduce(initialState(), { type: "position-consent", consent: true });
-  assert.equal(on.position.status, "off", "ligar so registra a escolha; quem envia e o app, e so visivel");
-  const sent = reduce(on, { type: "position-status", status: "sent", at: 5000 });
+  const on = reduce(initialState(), {
+    type: "position-consent",
+    consent: true,
+  });
+  assert.equal(
+    on.position.status,
+    "off",
+    "ligar so registra a escolha; quem envia e o app, e so visivel",
+  );
+  const sent = reduce(on, {
+    type: "position-status",
+    status: "sent",
+    at: 5000,
+  });
   assert.equal(sent.position.lastSentAt, 5000);
   const off = reduce(sent, { type: "position-consent", consent: false });
   assert.equal(off.position.status, "off");
@@ -282,7 +306,10 @@ test("desligar a posicao zera o estado dela; ligar nao envia nada por si", () =>
 test("abas conhecidas e periodo: transicoes idempotentes", () => {
   const state = initialState();
   assert.equal(reduce(state, { type: "tab", tab: "agora" }), state);
-  assert.equal(reduce(state, { type: "period", period: "days7" }).period, "days7");
+  assert.equal(
+    reduce(state, { type: "period", period: "days7" }).period,
+    "days7",
+  );
   assert.equal(isTab("posicao"), true);
   assert.equal(isTab("carrinho"), false);
 });
@@ -322,8 +349,16 @@ test("codigo errado: a frase conta as tentativas que o SERVIDOR mandou, e limpa 
     locked: false,
   });
   assert.deepEqual(errado.commands, []);
-  assert.equal(errado.codeDraft, null, "quem errou seis digitos redigita os seis");
-  assert.equal(errado.view, pedeCodigo, "a rota continua exatamente como estava");
+  assert.equal(
+    errado.codeDraft,
+    null,
+    "quem errou seis digitos redigita os seis",
+  );
+  assert.equal(
+    errado.view,
+    pedeCodigo,
+    "a rota continua exatamente como estava",
+  );
   // Uma so restante fala no singular; sem contagem, a frase curta — a tela
   // nunca inventa um numero que o servidor nao disse.
   const uma = comCodigo(
@@ -333,11 +368,15 @@ test("codigo errado: a frase conta as tentativas que o SERVIDOR mandou, e limpa 
   const semContagem = comCodigo(
     recusaDoCodigo({ kind: "other", code: DELIVERY_CODE_WRONG }),
   );
-  assert.equal(semContagem.codeError?.text, "Código errado. Confira com o cliente.");
+  assert.equal(
+    semContagem.codeError?.text,
+    "Código errado. Confira com o cliente.",
+  );
 });
 
 test("travado: a frase manda ligar para a loja e NAO promete outra tentativa", () => {
-  const paraLoja = "As tentativas acabaram. Ligue para a loja liberar esta entrega.";
+  const paraLoja =
+    "As tentativas acabaram. Ligue para a loja liberar esta entrega.";
   const travado = comCodigo(
     recusaDoCodigo({ kind: "conflict", code: DELIVERY_CODE_LOCKED }),
   );
@@ -364,10 +403,13 @@ test("tentativa nao cobrada e falha de rede PRESERVAM o que ele digitou", () => 
   ]);
   assert.equal(
     naoCobrada.codeError?.text,
-    "Não deu para registrar a tentativa. Toque em Conferir de novo.",
+    "Não deu para registrar a tentativa. Toque em Concluir entrega de novo.",
   );
   assert.equal(naoCobrada.codeError?.locked, false);
-  assert.deepEqual(naoCobrada.codeDraft, { stopId: "del-1042", value: "482915" });
+  assert.deepEqual(naoCobrada.codeDraft, {
+    stopId: "del-1042",
+    value: "482915",
+  });
   // A rede que nao chegou nao e erro do que ele digitou: redigitar seria
   // castigo por um erro alheio. Desde Entregas V3 3.3 ela tambem nao e
   // recusa: o "Conferir" fica INCERTO, sem frase de erro inventada.
@@ -384,7 +426,7 @@ test("campo vazio nem chega a sair: o aviso e da tela, e nenhuma tentativa e gas
   const vazio = comCodigo([{ type: "code-blank", stopId: "del-1042" }]);
   assert.deepEqual(vazio.codeError, {
     stopId: "del-1042",
-    text: "Digite os 6 dígitos antes de conferir.",
+    text: "Digite os 6 dígitos para concluir a entrega.",
     locked: false,
   });
 });
@@ -405,7 +447,11 @@ test("o codigo como o cliente o le chega inteiro: o espaco sai, os seis ficam", 
   // Um setimo digito continua impossivel, como era com o teto de seis: o
   // corte no fim e que faz o teto maior do campo nao virar um POST de sete.
   assert.equal(normalizarCodigoDigitado("4829155"), "482915");
-  assert.equal(normalizarCodigoDigitado("abc"), "", "sem digito nao ha o que mandar");
+  assert.equal(
+    normalizarCodigoDigitado("abc"),
+    "",
+    "sem digito nao ha o que mandar",
+  );
   assert.equal(CODE_DIGITS, 6);
   // E o teto do campo cabe o codigo formatado da tela do cliente.
   assert.ok(CODE_FIELD_MAXLENGTH >= "482 915".length);
@@ -425,7 +471,7 @@ test("Enter com o portal ocupado responde: o caminho ocupado nao e mudo", () => 
   ]);
   assert.deepEqual(ocupado.codeError, {
     stopId: "del-1042",
-    text: "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+    text: "Ainda estou enviando o toque anterior. Espere antes de concluir a entrega.",
     locked: false,
   });
   // O aviso nao trava nada e nao come o que ele digitou: o envio anterior
@@ -508,7 +554,11 @@ test("um toque escolhe a forma; a nota fica com a parada; a mesma tecla nao gera
   });
   assert.equal(escolhido.notice, null, "a escolha nao vira faixa de aviso");
   assert.equal(
-    reduce(escolhido, { type: "declare-method", stopId: "del-1042", method: "CASH" }),
+    reduce(escolhido, {
+      type: "declare-method",
+      stopId: "del-1042",
+      method: "CASH",
+    }),
     escolhido,
   );
   const digitado = reduce(escolhido, {
@@ -522,19 +572,29 @@ test("um toque escolhe a forma; a nota fica com a parada; a mesma tecla nao gera
     tendered: "100",
   });
   assert.equal(
-    reduce(digitado, { type: "declare-tendered", stopId: "del-1042", value: "100" }),
+    reduce(digitado, {
+      type: "declare-tendered",
+      stopId: "del-1042",
+      value: "100",
+    }),
     digitado,
   );
   // Trocar de forma na MESMA parada preserva a nota digitada; em OUTRA parada
   // a nota era da outra conta, e nasce vazia.
   assert.deepEqual(
-    reduce(digitado, { type: "declare-method", stopId: "del-1042", method: "PIX_EXTERNAL" })
-      .declarationDraft,
+    reduce(digitado, {
+      type: "declare-method",
+      stopId: "del-1042",
+      method: "PIX_EXTERNAL",
+    }).declarationDraft,
     { stopId: "del-1042", method: "PIX_EXTERNAL", tendered: "100" },
   );
   assert.deepEqual(
-    reduce(digitado, { type: "declare-method", stopId: "del-1045", method: "CASH" })
-      .declarationDraft,
+    reduce(digitado, {
+      type: "declare-method",
+      stopId: "del-1045",
+      method: "CASH",
+    }).declarationDraft,
     { stopId: "del-1045", method: "CASH", tendered: null },
   );
 });
@@ -565,7 +625,11 @@ test("a falha do toque NAO apaga a escolha: a retentativa manda a MESMA declarac
 test("a view que nao pede mais (toque aceito, `declared` chegou) apaga escolha e recusa", () => {
   const escolhido = comForma([
     { type: "declare-method", stopId: "del-1042", method: "DEBIT_MACHINE" },
-    { type: "declare-invalid", stopId: "del-1042", text: "Confira a nota recebida: só números, em reais." },
+    {
+      type: "declare-invalid",
+      stopId: "del-1042",
+      text: "Confira a nota recebida: só números, em reais.",
+    },
   ]);
   assert.ok(escolhido.declarationError);
   // A fixture original: del-1042 e dinheiro com nota combinada, nada a pedir.
@@ -579,7 +643,11 @@ test("a view que nao pede mais (toque aceito, `declared` chegou) apaga escolha e
 
 test("a nota ilegivel e recusa DA TELA, presa a parada — e sai no proximo toque no seletor", () => {
   const erro = comForma([
-    { type: "declare-invalid", stopId: "del-1042", text: "Confira a nota recebida: só números, em reais." },
+    {
+      type: "declare-invalid",
+      stopId: "del-1042",
+      text: "Confira a nota recebida: só números, em reais.",
+    },
   ]);
   assert.deepEqual(erro.declarationError, {
     stopId: "del-1042",
@@ -608,7 +676,7 @@ test("o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'", () =
    */
   assert.equal(
     failureMessage("conflict", { code: DELIVERY_CODE_REQUIRED }),
-    "Esta entrega pede o código do cliente antes do “Entreguei”.",
+    "Esta entrega pede o código do cliente para concluir a entrega.",
   );
   const barrado = comCodigo([
     toque(baseCodigo, "deliver", "del-1042"),
@@ -619,7 +687,7 @@ test("o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'", () =
   ]);
   assert.equal(
     barrado.notice?.text,
-    "Esta entrega pede o código do cliente antes do “Entreguei”.",
+    "Esta entrega pede o código do cliente para concluir a entrega.",
   );
 });
 
@@ -893,10 +961,7 @@ test("Entregas V3 3.6: a faixa de conexao — 'Conectado' so com revisao; o cana
   );
   // Vencido: o canal nao mexe em nada.
   const gone = reduce(live, { type: "gone" });
-  assert.equal(
-    reduce(gone, { type: "connection", connection: "live" }),
-    gone,
-  );
+  assert.equal(reduce(gone, { type: "connection", connection: "live" }), gone);
 });
 
 test("Entregas V3 3.6: com revisao, a leitura NAO apaga o desfecho do toque — a leitura que o proprio toque acorda chegaria logo depois dele", () => {
@@ -912,9 +977,15 @@ test("Entregas V3 3.6: com revisao, a leitura NAO apaga o desfecho do toque — 
   });
   // O aviso do canal (revisao 11, a do proprio toque) e depois outra mudanca
   // (12): o desfecho continua na tela ate o proximo toque ou o "fechar".
-  const lida11 = reduce(ok, lida(comRevisao(view, 11), 3, ok.sync.commandEpoch));
+  const lida11 = reduce(
+    ok,
+    lida(comRevisao(view, 11), 3, ok.sync.commandEpoch),
+  );
   assert.deepEqual(lida11.notice, ok.notice);
-  const lida12 = reduce(lida11, lida(comRevisao(view, 12), 4, ok.sync.commandEpoch));
+  const lida12 = reduce(
+    lida11,
+    lida(comRevisao(view, 12), 4, ok.sync.commandEpoch),
+  );
   assert.deepEqual(lida12.notice, ok.notice);
   assert.equal(reduce(lida12, { type: "notice", notice: null }).notice, null);
 });
@@ -939,9 +1010,9 @@ test("V3-CMD07: a resposta fala do alvo ORIGINAL, mesmo com outra parada ativa n
   assert.deepEqual(ok.commands, []);
   assert.equal(
     ok.notice?.text,
-    "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
+    "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
   );
-  assert.doesNotMatch(ok.notice?.text ?? "", /#D-1045 relatada/);
+  assert.doesNotMatch(ok.notice?.text ?? "", /#D-1045 registrada/);
   // Nada foi disparado na parada nova, e o que ele ja escolheu nela fica.
   assert.equal(commandFor(ok, "deliver", "del-1045"), null);
   assert.equal(ok.declarationDraft, voo.declarationDraft);
@@ -1089,7 +1160,7 @@ test("roteiro V3 15.1: faixa, erro no cartao e anunciador tem ciclos proprios �
   const ok = respondeu(denovo, entregue(view), 4);
   assert.equal(
     ok.announce,
-    "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
+    "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
   );
   // O codigo tem faixa propria no cartao (`codeError`): sem duplicata.
   const codigo = comCodigo(
@@ -1118,7 +1189,10 @@ const comTentativa = (
     ...base,
     run: {
       ...base.run,
-      stops: base.run.stops.map((stop) => ({ ...stop, attempt: { runId, no } })),
+      stops: base.run.stops.map((stop) => ({
+        ...stop,
+        attempt: { runId, no },
+      })),
     },
   };
 };
@@ -1163,7 +1237,10 @@ test("envelope v2 so quando a view anuncia a tentativa: chave da intencao, corpo
   assert.equal(legado.key, "courier.arrived.del-1042");
   assert.equal(legado.json, null);
   // A view V3 cuja parada ainda nao tem tentativa tambem fica no legado.
-  const semTentativa = reduce(initialState(), lida(comRevisao(pedeCodigo, 3), 1));
+  const semTentativa = reduce(
+    initialState(),
+    lida(comRevisao(pedeCodigo, 3), 1),
+  );
   assert.equal(
     buildEnvelope(
       semTentativa,
@@ -1191,7 +1268,11 @@ test("o que e incerto e o que e recusa: so a resposta do servidor recusa", () =>
     ["other", null, 400],
     ["gone", null, 404],
   ] as const)
-    assert.equal(uncertainFailure(kind, code, status), false, `${kind} ${code}`);
+    assert.equal(
+      uncertainFailure(kind, code, status),
+      false,
+      `${kind} ${code}`,
+    );
   assert.equal(
     failureMessage("conflict", { code: "COURIER_STOP_ATTEMPT_STALE" }),
     "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
@@ -1223,29 +1304,51 @@ test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou r
   assert.equal(incerto.commands[0]?.envelope, envelope);
   // Incerto nao trava a pagina: outra parada pode receber um toque...
   assert.equal(
-    canStart(incerto, "arrive", commandTarget(incerto.view, "arrive", "del-1045")),
+    canStart(
+      incerto,
+      "arrive",
+      commandTarget(incerto.view, "arrive", "del-1045"),
+    ),
     true,
   );
   // ...mas o alvo nao recebe outra intencao por cima, e o "Voltei" espera.
   assert.equal(
-    canStart(incerto, "deliver", commandTarget(incerto.view, "deliver", "del-1042")),
+    canStart(
+      incerto,
+      "deliver",
+      commandTarget(incerto.view, "deliver", "del-1042"),
+    ),
     false,
   );
   assert.equal(
-    canStart(incerto, "return", commandTarget(incerto.view, "return", "del-1045")),
+    canStart(
+      incerto,
+      "return",
+      commandTarget(incerto.view, "return", "del-1045"),
+    ),
     false,
   );
   // Uma leitura de rotina nao mexe no incerto (V3-SYN02 vale aqui tambem).
-  const lido = reduce(incerto, lida(comTentativa(view, 10), 11, incerto.sync.commandEpoch));
+  const lido = reduce(
+    incerto,
+    lida(comTentativa(view, 10), 11, incerto.sync.commandEpoch),
+  );
   assert.equal(lido.commands, incerto.commands);
 
-  const conferindo = reduce(incerto, { type: "command-reconcile", intentId: HEX });
+  const conferindo = reduce(incerto, {
+    type: "command-reconcile",
+    intentId: HEX,
+  });
   assert.equal(conferindo.commands[0]?.phase, "reconciling");
   assert.equal(conferindo.commands[0]?.tries, 2);
   assert.equal(conferindo.commands[0]?.envelope, envelope);
   // Conferindo, nada mais comeca.
   assert.equal(
-    canStart(conferindo, "arrive", commandTarget(conferindo.view, "arrive", "del-1045")),
+    canStart(
+      conferindo,
+      "arrive",
+      commandTarget(conferindo.view, "arrive", "del-1045"),
+    ),
     false,
   );
   // O recibo chega: confirmado, com a frase do alvo.
@@ -1257,7 +1360,10 @@ test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou r
     receivedAt: 12,
   });
   assert.deepEqual(ok.commands, []);
-  assert.equal(ok.announce, "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros");
+  assert.equal(
+    ok.announce,
+    "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
+  );
 
   // POR OBSERVACAO: a view admitida ja mostra o efeito na mesma tentativa.
   assert.equal(observeCommand(incerto.view, envelope), "unknown");
@@ -1281,7 +1387,9 @@ test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou r
         ...view,
         run: {
           ...view.run,
-          stops: view.run.stops.filter((stop) => stop.deliveryId !== "del-1042"),
+          stops: view.run.stops.filter(
+            (stop) => stop.deliveryId !== "del-1042",
+          ),
         },
       },
       envelope,

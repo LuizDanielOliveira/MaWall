@@ -125,7 +125,10 @@ export type CodeError = Readonly<{
  * cartao esconderia. Some quando a proxima tentativa responde ou quando a
  * parada deixa de pedir declaracao.
  */
-export type DeclarationError = Readonly<{ stopId: string; text: string }> | null;
+export type DeclarationError = Readonly<{
+  stopId: string;
+  text: string;
+}> | null;
 
 /**
  * A LEITURA QUE A TELA MOSTRA — e a regua que ordena as proximas.
@@ -171,7 +174,8 @@ export type CommandTarget = Readonly<{
  * envelope v2, a tentativa junto (`runId`, `attempt`).
  */
 export type CommandBody =
-  | (CourierDeliveredDeclaration & Partial<Readonly<{ runId: string; attempt: number }>>)
+  | (CourierDeliveredDeclaration &
+      Partial<Readonly<{ runId: string; attempt: number }>>)
   /** A porta v2 (4.3): a base vista no toque e o pagamento declarado. */
   | Readonly<{ paymentBasis: unknown; payment?: unknown }>
   | Readonly<{ code: string; runId?: string; attempt?: number }>
@@ -229,6 +233,12 @@ export type AppState = Readonly<{
   receivedAt: number;
   failure: CourierRunFailureKind | null;
   tab: Tab;
+  navigationApp: "google" | "waze" | null;
+  /** Presentation of the active completion; server commands remain authoritative. */
+  completion: Readonly<{
+    stopId: string;
+    phase: "verifying" | "delivering" | "paused";
+  }> | null;
   period: Period;
   sync: SyncState;
   /**
@@ -349,6 +359,8 @@ export type Action =
       connection: "live" | "reconnecting" | "polling";
     }>
   | Readonly<{ type: "tab"; tab: Tab }>
+  | Readonly<{ type: "navigation-app"; app: "google" | "waze" | null }>
+  | Readonly<{ type: "completion"; completion: AppState["completion"] }>
   | Readonly<{ type: "period"; period: Period }>
   | Readonly<{ type: "command-start"; envelope: CommandEnvelope }>
   | Readonly<{
@@ -400,6 +412,7 @@ export type Action =
 export function initialState(
   input: Readonly<{
     tab?: Tab;
+    navigationApp?: "google" | "waze" | null;
     consent?: boolean;
     goneBranch?: BranchCache | null;
   }> = {},
@@ -412,6 +425,8 @@ export function initialState(
     receivedAt: 0,
     failure: null,
     tab: input.tab ?? "agora",
+    navigationApp: input.navigationApp ?? null,
+    completion: null,
     period: "today",
     sync: {
       generation: 0,
@@ -569,6 +584,7 @@ export function reduce(state: AppState, action: Action): AppState {
     case "journey-open":
       return {
         ...state,
+        completion: null,
         journey: {
           id: action.id,
           data: null,
@@ -654,6 +670,7 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         phase: "gone",
+        completion: null,
         journey: null,
         trackingBusy: false,
         view: null,
@@ -721,7 +738,17 @@ export function reduce(state: AppState, action: Action): AppState {
       };
     }
     case "tab":
-      return state.tab === action.tab ? state : { ...state, tab: action.tab };
+      return state.tab === action.tab
+        ? state
+        : { ...state, tab: action.tab, completion: null };
+    case "navigation-app":
+      return state.navigationApp === action.app
+        ? state
+        : { ...state, navigationApp: action.app };
+    case "completion":
+      return state.completion === action.completion
+        ? state
+        : { ...state, completion: action.completion };
     case "period":
       return state.period === action.period
         ? state
@@ -771,15 +798,24 @@ export function reduce(state: AppState, action: Action): AppState {
        * anuncia a entrega dessa outra (V3-CMD07).
        */
       const text = successText(cmd.envelope, next.view);
+      const continuing =
+        cmd.envelope.kind === "code" &&
+        state.completion?.stopId === cmd.envelope.target.deliveryId;
       return {
         ...next,
         commands: next.commands.filter((entry) => entry !== cmd),
         sync: { ...next.sync, commandEpoch: next.sync.commandEpoch + 1 },
-        notice: { tone: "info", text },
+        notice: continuing ? null : { tone: "info", text },
         cardError: null,
-        announce: text,
+        announce: continuing ? "" : text,
         codeOk:
-          cmd.envelope.kind === "code"
+          cmd.envelope.kind === "code" &&
+          observeCommand(next.view, cmd.envelope) === "applied" &&
+          next.view?.run.stops.some(
+            (stop) =>
+              stop.deliveryId === cmd.envelope.target.deliveryId &&
+              stop.canDeliver,
+          )
             ? { stopId: cmd.envelope.target.deliveryId ?? "" }
             : next.codeOk,
         // O relato aceito sai do rascunho: o cartao passa a acompanhar a
@@ -822,12 +858,25 @@ export function reduce(state: AppState, action: Action): AppState {
          * de sucesso aparece uma vez, como teria aparecido na resposta.
          */
         const text = successText(cmd.envelope, state.view);
+        const continuing =
+          cmd.envelope.kind === "code" &&
+          state.completion?.stopId === cmd.envelope.target.deliveryId;
         return {
           ...state,
           commands: rest,
-          notice: { tone: "info", text },
+          notice: continuing ? null : { tone: "info", text },
           cardError: null,
-          announce: text,
+          announce: continuing ? "" : text,
+          codeOk:
+            cmd.envelope.kind === "code" &&
+            observeCommand(state.view, cmd.envelope) === "applied" &&
+            state.view?.run.stops.some(
+              (stop) =>
+                stop.deliveryId === cmd.envelope.target.deliveryId &&
+                stop.canDeliver,
+            )
+              ? { stopId }
+              : state.codeOk,
         };
       }
       if (
@@ -959,7 +1008,8 @@ export function reduce(state: AppState, action: Action): AppState {
        * tentativa e outra.
        */
       const same = state.declarationDraft?.stopId === action.stopId;
-      if (same && state.declarationDraft?.method === action.method) return state;
+      if (same && state.declarationDraft?.method === action.method)
+        return state;
       return {
         ...state,
         declarationDraft: {
@@ -978,7 +1028,8 @@ export function reduce(state: AppState, action: Action): AppState {
       // `quietly` em `app.ts`), entao a recusa anterior fica onde esta, como no
       // rascunho do codigo.
       const same = state.declarationDraft?.stopId === action.stopId;
-      if (same && state.declarationDraft?.tendered === action.value) return state;
+      if (same && state.declarationDraft?.tendered === action.value)
+        return state;
       return {
         ...state,
         declarationDraft: {
@@ -1008,7 +1059,11 @@ export function reduce(state: AppState, action: Action): AppState {
         state.declarationDraft?.stopId === action.stopId
           ? state.declarationDraft
           : null;
-      const draft = own ?? { stopId: action.stopId, method: null, tendered: null };
+      const draft = own ?? {
+        stopId: action.stopId,
+        method: null,
+        tendered: null,
+      };
       const held = (draft as Readonly<Record<string, unknown>>)[action.field];
       return {
         ...state,
@@ -1490,7 +1545,9 @@ export function observeCommand(
         : view.run.id !== target.runId
           ? "stale"
           : "unknown";
-    const said = all.find((entry) => entry.id === target.deliveryId)?.instruction;
+    const said = all.find(
+      (entry) => entry.id === target.deliveryId,
+    )?.instruction;
     return said?.seq !== sent?.instructionSeq
       ? "stale"
       : said?.acked

@@ -16,20 +16,22 @@
  * objeto literal nao consegue se referir a si mesmo enquanto nasce.
  */
 function nextLine(code: string, neighborhood: string | null): string {
-  return neighborhood ? `Próxima: ${code} · ${neighborhood}` : `Próxima: ${code}`;
+  return neighborhood
+    ? `Próxima: ${code} · ${neighborhood}`
+    : `Próxima: ${code}`;
 }
 
 /** "Entrega #D-1042 relatada." — o alvo do toque, quando a tela o conhecia. */
 function delivered(target: string): string {
-  return target ? `Entrega ${target} relatada.` : "Entrega relatada.";
+  return target ? `Entrega ${target} registrada.` : "Entrega registrada.";
 }
 
 export const ct = {
   nav: {
     label: "Seções do portal",
     now: "Agora",
-    today: "Hoje",
-    position: "Posição",
+    today: "Corridas",
+    position: "Ajustes",
   },
 
   header: {
@@ -64,7 +66,7 @@ export const ct = {
     onTheWay: "A caminho",
     atDoor: "Na porta",
     closed: "Encerrada",
-    reported: (time: string) => `Entreguei ${time}`,
+    reported: (time: string) => `Entrega registrada ${time}`,
     confirmed: (time: string) => `Entregue ${time}`,
     /*
      * OS DOIS EIXOS DA PARADA ENTREGUE (V3-UX08): a entrega fechou no toque; o
@@ -72,7 +74,7 @@ export const ct = {
      * (`settled`), a confirmacao e financeira e continua legitima.
      */
     restaurantConfirms: "aguardando recolhimento",
-    restaurantConfirmed: "confirmada pelo restaurante",
+    restaurantConfirmed: "acerto confirmado pela loja",
     call: "Ligar",
     callTo: (name: string) => `Ligar para ${name}`,
     items: "Itens para conferir",
@@ -96,14 +98,14 @@ export const ct = {
     atDoorSince: (time: string) => `Na porta desde ${time}`,
     /** "Cheguei 20:02" na linha de nota da parada ja relatada. */
     arrivedShort: (time: string) => `Cheguei ${time}`,
-    deliver: "Entreguei",
+    deliver: "Concluir entrega",
     /** A parada que virou ativa depois do toque: codigo e bairro, nada mais. */
     nextLine,
     ariaReported: (position: number) =>
       `Parada ${position}, relatada como entregue`,
     ariaOpen: (position: number, state: string) =>
       `Parada ${position}, ${state}`,
-    none: "Nenhuma parada na sua rota agora.",
+    none: "Aguardando nova corrida",
     noneHint: "Quando o restaurante despachar, ela aparece aqui.",
     /** A reserva da proxima saida (3.4): nao e parada desta corrida. */
     reservation: "Próxima saída — retirar na loja",
@@ -245,22 +247,22 @@ export const ct = {
    * `aria-label`: e o segredo que a porta prova, e quem o guarda e o servidor.
    */
   code: {
-    title: "Código da porta",
+    title: "Código da entrega",
     hint: "Peça os 6 dígitos ao cliente e digite aqui.",
     /** O rotulo do campo — o que o leitor de tela anuncia. */
     label: "Código de entrega, 6 dígitos",
-    confirm: "Conferir",
+    confirm: "Concluir entrega",
     /** O rotulo do botao enquanto o POST viaja. */
     checking: "Conferindo…",
     /** Campo vazio: a tela nem chega a mandar. */
-    empty: "Digite os 6 dígitos antes de conferir.",
+    empty: "Digite os 6 dígitos para concluir a entrega.",
     /**
      * ENTER COM O PORTAL OCUPADO. O botao "Conferir" fica apagado enquanto ha
      * um toque em voo, mas o Enter do teclado numerico manda o formulario do
      * mesmo jeito — e ate 19/09/2026 esse caminho voltava calado. A frase diz
      * o que esta acontecendo e o que fazer; nao acusa ninguem de nada.
      */
-    busy: "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+    busy: "Ainda estou enviando o toque anterior. Espere antes de concluir a entrega.",
     /** 400 DELIVERY_CODE_WRONG sem contagem: o servidor nao disse quantas faltam. */
     wrong: "Código errado. Confira com o cliente.",
     /**
@@ -273,7 +275,8 @@ export const ct = {
         ? "Código errado. Resta 1 tentativa."
         : `Código errado. Restam ${restantes} tentativas.`,
     /** 409 DELIVERY_CODE_RETRY: nada foi gasto, e tocar de novo resolve. */
-    retry: "Não deu para registrar a tentativa. Toque em Conferir de novo.",
+    retry:
+      "Não deu para registrar a tentativa. Toque em Concluir entrega de novo.",
     /**
      * 409 DELIVERY_CODE_LOCKED. NAO diz "tente de novo" — seria mentira, e ele
      * ficaria tentando na calcada. A saida e a loja, e a frase e so isso.
@@ -290,9 +293,9 @@ export const ct = {
     lockedNoPhone:
       "Não tenho o telefone da loja aqui. Peça pelo WhatsApp que mandou o link.",
     /** 409 DELIVERY_CODE_REQUIRED no "Entreguei": a guarda do servidor. */
-    required: "Esta entrega pede o código do cliente antes do “Entreguei”.",
+    required: "Esta entrega pede o código do cliente para concluir a entrega.",
     /** A view voltou sem `requiresCode`: o botao nasceu, e ele precisa ve-lo. */
-    ok: "Código conferido. Agora toque em “Entreguei”.",
+    ok: "Código conferido.",
   },
 
   /*
@@ -306,7 +309,7 @@ export const ct = {
    */
   declare: {
     title: "Como o cliente pagou",
-    hint: "Toque na forma antes de Entreguei. Se não souber, pode pular.",
+    hint: "Informe a forma recebida. Se não souber, a loja confere na volta.",
     method: (method: string) =>
       DECLARED_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
     cash: "Dinheiro",
@@ -334,7 +337,8 @@ export const ct = {
     card: (method: string) => `Concluir · ${method}`,
     split: (a: string, m: string, b: string, n: string) =>
       `Concluir · ${a} ${m} + ${b} ${n}`,
-    part: (value: string, due: string) => `Concluir · recebi ${value} de ${due}`,
+    part: (value: string, due: string) =>
+      `Concluir · recebi ${value} de ${due}`,
     none: "Concluir sem receber",
     noneHint: "A entrega fica registrada; a loja trata o pagamento.",
     unknown: "Concluir · forma não informada",
@@ -349,7 +353,7 @@ export const ct = {
     changed: "O valor mudou — confira.",
     refused: "A loja não aceita este pagamento. Confira a forma e o valor.",
     /** V3-CMD04: o codigo passou e a conclusao ainda nao. */
-    code: "Código conferido · conclusão pendente",
+    code: "Código conferido · falta confirmar a entrega",
     /*
      * A CORRECAO DA DECLARACAO (4.3, D2; tela no 4.7): o que ele informou fica
      * dito no cartao, e o botao da correcao diz o que a nova revisao declara
@@ -407,7 +411,7 @@ export const ct = {
       neighborhood
         ? `${minutes} min da última parada (${neighborhood}) até a loja`
         : `${minutes} min da última parada até a loja`,
-    back: "Voltei",
+    back: "Cheguei à loja",
     /**
      * ANTES do toque em "Voltei" a nota nao pode dizer "Relatado": era a mesma
      * primeira palavra do depois, e o toque parecia nao ter feito nada. Aqui
@@ -416,7 +420,7 @@ export const ct = {
     notYet: "Toque quando chegar na loja",
     reportedAt: (time: string) =>
       `Retorno informado às ${time} · aguardando recolhimento`,
-    confirmed: (time: string) => `Retorno confirmado às ${time}`,
+    confirmed: (time: string) => `Corrida recolhida às ${time}`,
   },
 
   today: {
@@ -509,7 +513,8 @@ export const ct = {
     keptTitle: "O que fica guardado",
     kept: "A última posição e a hora dela. Para guardar o trajeto, ative separadamente o registro abaixo.",
     stopsTitle: "Quando para",
-    stops: "Ao fechar esta página, ao desligar aqui ou quando o link vencer.",
+    stops:
+      "Ao ocultar ou fechar esta página, ao desligar aqui ou quando o link vencer. Outro app ou tela bloqueada podem interromper a localização.",
     fine: "O restaurante também vê a hora em que você abriu este link pela última vez — com a posição ligada ou não.",
   },
 
@@ -580,7 +585,7 @@ export const ct = {
     ) => `${delivered(target)} ${nextLine(code, neighborhood)}`,
     deliverOkLast: (target: string, canReturn: boolean) =>
       canReturn
-        ? `${delivered(target)} Foi a última parada — toque em Voltei ao chegar na loja.`
+        ? `${delivered(target)} Foi a última parada — use Cheguei à loja ao chegar.`
         : `${delivered(target)} Foi a última parada.`,
     returnOk: "Retorno informado. Aguardando recolhimento.",
     /**

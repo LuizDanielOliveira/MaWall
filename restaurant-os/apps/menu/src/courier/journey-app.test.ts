@@ -340,7 +340,9 @@ test("accepted delivery advances focus to the next stop and then to the return c
 function withPayment(
   view: CourierRunView,
   id: string,
-  payment: Partial<NonNullable<CourierRunView["run"]["stops"][number]["payment"]>> & {
+  payment: Partial<
+    NonNullable<CourierRunView["run"]["stops"][number]["payment"]>
+  > & {
     method: string;
   },
 ): CourierRunView {
@@ -386,7 +388,10 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
     const debit = '[data-action="declare"][data-method="DEBIT_MACHINE"]';
     (h.root.querySelector(debit) as HTMLElement).focus();
     h.click(debit);
-    assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      h.root.querySelector(debit)?.getAttribute("aria-pressed"),
+      "true",
+    );
     assert.equal(
       h.window.document.activeElement?.getAttribute("data-method"),
       "DEBIT_MACHINE",
@@ -404,9 +409,14 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
       h.root.querySelector(".crun-unsettled span")?.textContent,
       "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
     );
-    assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
     assert.equal(
-      h.root.querySelector('.crun-stop[data-state="active"]')?.getAttribute("data-stop"),
+      h.root.querySelector(debit)?.getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.equal(
+      h.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
       "del-1042",
     );
     offline = false;
@@ -436,7 +446,11 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
 test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link foi revogado recebe 404 — o rascunho e descartado com mensagem clara e nada e reenviado ao link novo", async () => {
   const view = withPayment(makeView(), "del-1042", { method: "UNKNOWN" });
   const NEW_TOKEN = "private-portal-credential-20260927-reissued";
-  const deliveredCalls: Array<{ token: string; id: string; declaration: unknown }> = [];
+  const deliveredCalls: Array<{
+    token: string;
+    id: string;
+    declaration: unknown;
+  }> = [];
   const runReads: string[] = [];
   const server = { offline: true, revoked: new Set<string>() };
   const api = {
@@ -467,7 +481,10 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     // Offline: o comando ficou pendente na tela, com a escolha guardada.
     assert.equal(deliveredCalls.length, 1);
     assert.ok(h.root.querySelector('[role="alert"]'));
-    assert.equal(h.root.querySelector(debit)?.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      h.root.querySelector(debit)?.getAttribute("aria-pressed"),
+      "true",
+    );
     assert.deepEqual(h.app.state().declarationDraft, {
       stopId: "del-1042",
       method: "DEBIT_MACHINE",
@@ -497,7 +514,11 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     const screen = h.root.textContent ?? "";
     assert.match(screen, /Este link não vale mais/);
     assert.match(screen, /Ele venceu ou o restaurante gerou outro/);
-    assert.equal(h.root.querySelector(deliver), null, "nao ha mais 'Entreguei' para tocar");
+    assert.equal(
+      h.root.querySelector(deliver),
+      null,
+      "nao ha mais 'Entreguei' para tocar",
+    );
     assert.equal(h.root.querySelector(debit), null);
     // Nada reenvia sozinho: nem a recarga, nem os 60 s, nem voltar a aba.
     await h.app.refresh();
@@ -507,7 +528,10 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     assert.equal(deliveredCalls.length, 2, "nenhuma retentativa depois do 404");
     // O aparelho nao guardou o comando: so a filial (para a tela de vencido).
     assert.deepEqual([...stored.keys()], ["courier:branch:v1"]);
-    assert.doesNotMatch([...stored.values()].join(" "), /DEBIT_MACHINE|del-1042|delivered/);
+    assert.doesNotMatch(
+      [...stored.values()].join(" "),
+      /DEBIT_MACHINE|del-1042|delivered/,
+    );
   } finally {
     h.close();
   }
@@ -519,7 +543,11 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
   try {
     assert.equal(runReads.length, reads + 1);
     assert.equal(runReads.at(-1), NEW_TOKEN);
-    assert.equal(deliveredCalls.length, 2, "o link novo nao recebeu o 'Entreguei' antigo");
+    assert.equal(
+      deliveredCalls.length,
+      2,
+      "o link novo nao recebeu o 'Entreguei' antigo",
+    );
     assert.equal(fresh.app.state().declarationDraft, null);
     assert.equal(
       fresh.root.querySelector(debit)?.getAttribute("aria-pressed"),
@@ -527,7 +555,9 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
       "a escolha da pagina velha nao reaparece pre-marcada",
     );
     assert.equal(
-      fresh.root.querySelector('.crun-stop[data-state="active"]')?.getAttribute("data-stop"),
+      fresh.root
+        .querySelector('.crun-stop[data-state="active"]')
+        ?.getAttribute("data-stop"),
       "del-1042",
       "a parada continua a da vez: so um toque novo, no link novo, a entrega",
     );
@@ -537,7 +567,9 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
 });
 
 test("Entreguei without a choice still goes out with no body, names the next stop and moves focus without scrolling to the top", async () => {
-  const view = withPayment(makeView(), "del-1042", { method: "CARD_ON_DELIVERY" });
+  const view = withPayment(makeView(), "del-1042", {
+    method: "CARD_ON_DELIVERY",
+  });
   const sent: unknown[] = [];
   const after: CourierRunView = {
     ...view,
@@ -545,7 +577,11 @@ test("Entreguei without a choice still goes out with no body, names the next sto
       ...view.run,
       stops: view.run.stops.map((stop) =>
         stop.deliveryId === "del-1042"
-          ? { ...stop, courierReportedDeliveredAt: view.serverNow, canDeliver: false }
+          ? {
+              ...stop,
+              courierReportedDeliveredAt: view.serverNow,
+              canDeliver: false,
+            }
           : stop.deliveryId === "del-1045"
             ? { ...stop, canArrive: true, canDeliver: true }
             : stop,
@@ -562,17 +598,32 @@ test("Entreguei without a choice still goes out with no body, names the next sto
     },
   });
   try {
-    assert.ok(h.root.querySelector('[data-action="declare"][data-method="CREDIT_MACHINE"]'));
+    assert.ok(
+      h.root.querySelector(
+        '[data-action="declare"][data-method="CREDIT_MACHINE"]',
+      ),
+    );
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
-    assert.deepEqual(sent, [null], "no choice, no body — the declaration never blocks");
+    assert.deepEqual(
+      sent,
+      [null],
+      "no choice, no body — the declaration never blocks",
+    );
     // V3-CMD07: a frase nomeia a entrega TOCADA (#D-1042) e aponta a próxima.
     assert.equal(
       h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
+      "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
     );
-    assert.equal(h.window.document.activeElement?.getAttribute("data-stop"), "del-1045");
-    assert.deepEqual(h.scrolls, [], "no scrollTo(top): the list updates in place");
+    assert.equal(
+      h.window.document.activeElement?.getAttribute("data-stop"),
+      "del-1045",
+    );
+    assert.deepEqual(
+      h.scrolls,
+      [],
+      "no scrollTo(top): the list updates in place",
+    );
     assert.equal(h.app.state().declarationDraft, null);
   } finally {
     h.close();
@@ -633,7 +684,10 @@ test("cash without a combined note: Entreguei sends CASH with the prefilled tota
   try {
     plain.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
-    assert.deepEqual(sent.at(-1), { paymentMethod: "CASH", tenderedCents: 8490 });
+    assert.deepEqual(sent.at(-1), {
+      paymentMethod: "CASH",
+      tenderedCents: 8490,
+    });
   } finally {
     plain.close();
   }
@@ -671,7 +725,7 @@ test("after the last stop the success line points to the return and the return c
     await tick();
     assert.equal(
       h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega #D-1042 relatada. Foi a última parada — toque em Voltei ao chegar na loja.",
+      "Entrega #D-1042 registrada. Foi a última parada — use Cheguei à loja ao chegar.",
     );
     assert.equal(h.window.document.activeElement?.className, "crun-ret");
     assert.equal(
@@ -1322,7 +1376,12 @@ function deliveredFirstStop(view: CourierRunView): CourierRunView {
               canDeliver: false,
             }
           : stop.deliveryId === "del-1045"
-            ? { ...stop, canArrive: true, canDeliver: true, requiresCode: false }
+            ? {
+                ...stop,
+                canArrive: true,
+                canDeliver: true,
+                requiresCode: false,
+              }
             : stop,
       ),
     },
@@ -1548,7 +1607,7 @@ test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA ch
     assert.deepEqual(codes, ["482915"], "o segundo Enter nao sai");
     assert.equal(
       c.root.querySelector(".crun-code__err")?.textContent,
-      "Ainda estou enviando o toque anterior. Espere e toque em “Conferir”.",
+      "Ainda estou enviando o toque anterior. Espere antes de concluir a entrega.",
       "e ele nao e mudo",
     );
     check.resolve(structuredClone(view));
@@ -1912,7 +1971,8 @@ const RUN_A = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
 const RUN_B = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
 const UNCERTAIN =
   "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.";
-const DELIVERED_NEXT = "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros";
+const DELIVERED_NEXT =
+  "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros";
 const STALE =
   "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.";
 
@@ -1996,7 +2056,9 @@ test("V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao
     // O envelope v2: chave da intencao, corpo com a tentativa.
     assert.match(
       sent[0]!.key,
-      new RegExp(`^courier\\.v2\\.deliver\\.${RUN_A}\\.del-1042\\.1\\.[0-9a-f]{32}$`),
+      new RegExp(
+        `^courier\\.v2\\.deliver\\.${RUN_A}\\.del-1042\\.1\\.[0-9a-f]{32}$`,
+      ),
     );
     assert.deepEqual(JSON.parse(sent[0]!.body!), { runId: RUN_A, attempt: 1 });
 
@@ -2045,7 +2107,11 @@ test("V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a 
     h.click('[data-action="declare"][data-method="PIX_EXTERNAL"]');
     h.click(deliver);
     await tick();
-    assert.equal(unsettledText(h.root), UNCERTAIN, "503 nao prova que nao gravou");
+    assert.equal(
+      unsettledText(h.root),
+      UNCERTAIN,
+      "503 nao prova que nao gravou",
+    );
     // Mudar de ideia depois do toque nao muda o que esta em voo, e um toque
     // que escape do `disabled` nao vira outra intencao.
     h.click('[data-action="declare"][data-method="CASH"]');
@@ -2152,7 +2218,9 @@ test("V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa
     assert.notEqual(sent[2]!.key, sent[0]!.key);
     assert.match(
       sent[2]!.key,
-      new RegExp(`^courier\\.v2\\.code\\.${RUN_A}\\.del-1042\\.1\\.[0-9a-f]{32}$`),
+      new RegExp(
+        `^courier\\.v2\\.code\\.${RUN_A}\\.del-1042\\.1\\.[0-9a-f]{32}$`,
+      ),
     );
     assert.deepEqual(JSON.parse(sent[2]!.body!), {
       runId: RUN_A,
@@ -2191,7 +2259,15 @@ test("V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada 
     const field = h.root.querySelector(
       'input[data-action="code"][data-id="del-1042"]',
     ) as HTMLInputElement;
-    for (const typed of ["4", "48", "482", "4829", "48291", "482915", "482 915"]) {
+    for (const typed of [
+      "4",
+      "48",
+      "482",
+      "4829",
+      "48291",
+      "482915",
+      "482 915",
+    ]) {
       field.value = typed;
       field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
     }
@@ -2301,8 +2377,7 @@ test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a 
     assert.equal(sent.length, 1, "a intencao velha nao sai de novo");
     assert.deepEqual(h.app.state().commands, []);
     assert.equal(
-      h.root
-        .querySelector('.crun-stop[data-stop="del-1042"] .crun-stop__err')
+      h.root.querySelector('.crun-stop[data-stop="del-1042"] .crun-stop__err')
         ?.textContent,
       STALE,
     );
@@ -2529,7 +2604,9 @@ test("V3-SYN04: a mudanca entre a leitura e a escuta volta pelo cursor — o can
       fetchRun: async () => {
         reads += 1;
         return structuredClone(
-          serverRevision === 10 ? channelView(10) : channelView(11, arrived1042),
+          serverRevision === 10
+            ? channelView(10)
+            : channelView(11, arrived1042),
         );
       },
       fetchChanges: server.fetchChanges,
@@ -2902,7 +2979,7 @@ test("um aviso do canal rele a vista E confere o comando incerto — com a mesma
     assert.equal(h.app.state().sync.revision, 11);
     assert.equal(
       h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
-      "Entrega #D-1042 relatada. Próxima: #D-1045 · Pinheiros",
+      "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
     );
   } finally {
     h.close();
@@ -2950,7 +3027,9 @@ test("5.7: a revisao nova manda o recebido sozinho e e anunciada; carimbada, nad
       fetchRun: async () => structuredClone(current),
       stampPlan: async (token, kind, plan) => {
         stamps.push(`${token}:${kind}:${plan.runId}:${plan.revision}`);
-        current = withPlan(makeView(), { receivedAt: "2026-09-18T23:10:02.000Z" });
+        current = withPlan(makeView(), {
+          receivedAt: "2026-09-18T23:10:02.000Z",
+        });
         return structuredClone(current);
       },
     },
@@ -2964,11 +3043,17 @@ test("5.7: a revisao nova manda o recebido sozinho e e anunciada; carimbada, nad
     );
     assert.ok(h.root.querySelector(`[data-key="plan:${PLAN_RUN}:2"]`));
     // "Cheguei" continua na parada ativa: a ciencia nunca e condicao.
-    assert.ok(h.root.querySelector('[data-action="arrive"][data-id="del-1042"]'));
+    assert.ok(
+      h.root.querySelector('[data-action="arrive"][data-id="del-1042"]'),
+    );
 
     await h.app.refresh();
     await tick();
-    assert.equal(stamps.length, 1, "carimbada, a leitura seguinte nao manda outro");
+    assert.equal(
+      stamps.length,
+      1,
+      "carimbada, a leitura seguinte nao manda outro",
+    );
     assert.equal(
       h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
       "",
@@ -3004,7 +3089,9 @@ test("5.7: o recebido que falhou sai de novo na proxima leitura, com a MESMA rev
 });
 
 test("5.7: Entendi manda a ciencia da revisao e rele; o botao sai com a resposta do servidor", async () => {
-  let current = withPlan(makeView(), { receivedAt: "2026-09-18T23:10:02.000Z" });
+  let current = withPlan(makeView(), {
+    receivedAt: "2026-09-18T23:10:02.000Z",
+  });
   const stamps: string[] = [];
   let reads = 0;
   const h = await mount({
@@ -3032,7 +3119,11 @@ test("5.7: Entendi manda a ciencia da revisao e rele; o botao sai com a resposta
     await tick();
     await tick();
     assert.deepEqual(stamps, [`ack:${PLAN_RUN}:2`]);
-    assert.equal(reads, readsBefore + 1, "a ciencia e seguida de UMA releitura");
+    assert.equal(
+      reads,
+      readsBefore + 1,
+      "a ciencia e seguida de UMA releitura",
+    );
     assert.equal(h.root.querySelector('[data-action="plan-ack"]'), null);
     assert.ok(h.root.querySelector(`[data-key="plan:${PLAN_RUN}:2"]`));
   } finally {

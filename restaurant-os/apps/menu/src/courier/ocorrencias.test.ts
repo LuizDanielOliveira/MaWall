@@ -19,7 +19,9 @@ import { initialState, reduce } from "./state.ts";
 const SP = "America/Sao_Paulo";
 const RUN = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
 const KEY = (kind: string, target: string, attempt: number) =>
-  new RegExp(`^courier\\.v2\\.${kind}\\.${RUN}\\.${target}\\.${attempt}\\.[0-9a-f]{32}$`);
+  new RegExp(
+    `^courier\\.v2\\.${kind}\\.${RUN}\\.${target}\\.${attempt}\\.[0-9a-f]{32}$`,
+  );
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 const text = (node: Element | null | undefined) =>
   (node?.textContent ?? "").replace(/ /g, " ");
@@ -125,11 +127,16 @@ async function mount(
   window.scrollTo = () => undefined;
   let view = initial;
   const calls: Call[] = [];
-  const record = async (path: string, deps?: { idempotencyKey?: string; body?: string | null }) => {
+  const record = async (
+    path: string,
+    deps?: { idempotencyKey?: string; body?: string | null },
+  ) => {
     const call = {
       path,
       key: deps?.idempotencyKey ?? "",
-      body: deps?.body ? (JSON.parse(deps.body) as Record<string, unknown>) : null,
+      body: deps?.body
+        ? (JSON.parse(deps.body) as Record<string, unknown>)
+        : null,
     };
     calls.push(call);
     return structuredClone(await post(call));
@@ -143,8 +150,11 @@ async function mount(
       reportReturn: async () => structuredClone(view),
       verifyDeliveryCode: async () => structuredClone(view),
       sendPosition: async () => null,
-      postCommand: async (_token: string, path: string, deps?: { idempotencyKey?: string; body?: string | null }) =>
-        record(path, deps),
+      postCommand: async (
+        _token: string,
+        path: string,
+        deps?: { idempotencyKey?: string; body?: string | null },
+      ) => record(path, deps),
       ...api,
     } as NonNullable<CourierAppDeps["api"]>,
     store: null,
@@ -192,7 +202,11 @@ const inc = (id: string, value: string) =>
 const REPORT = '[data-action="report"][data-id="del-1042"]';
 
 test("V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhamento fica NO CARTAO, de 'Enviado' a 'Em analise', a cada leitura", async () => {
-  const sent = (stage: string, revision: number, extra: Record<string, unknown> = {}) =>
+  const sent = (
+    stage: string,
+    revision: number,
+    extra: Record<string, unknown> = {},
+  ) =>
     v3(
       (raw) => {
         stopOf(raw, "del-1042").incidents = [
@@ -208,12 +222,17 @@ test("V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhament
   });
   try {
     // O painel e uma divulgacao dentro do cartao ativo, nunca um modal.
-    const panel = h.control('[data-stop="del-1042"] details[data-detail="inc:del-1042"]');
+    const panel = h.control(
+      '[data-stop="del-1042"] details[data-detail="inc:del-1042"]',
+    );
     assert.match(text(panel.querySelector("summary")), /Tive um problema/);
     // Sem tipo escolhido, "Enviar a loja" nao sai.
     assert.equal((h.control(REPORT) as HTMLButtonElement).disabled, true);
     h.click(inc("del-1042", "kind:CUSTOMER_ABSENT"));
-    h.type('input[data-action="inc-note"][data-id="del-1042"]', "Portão fechado");
+    h.type(
+      'input[data-action="inc-note"][data-id="del-1042"]',
+      "Portão fechado",
+    );
     h.click(REPORT);
     // Duplo toque: um POST so.
     h.click(REPORT);
@@ -309,11 +328,14 @@ test("V3-INC05 no portal: relato sem resposta fica incerto no cartao, com o pain
     assert.match(text(h.card()), /Sem confirmação do envio/);
     // Travado no que saiu: outro tipo agora seria outra intencao por cima.
     assert.equal(
-      (h.control(inc("del-1042", "kind:CUSTOMER_ABSENT")) as HTMLButtonElement).disabled,
+      (h.control(inc("del-1042", "kind:CUSTOMER_ABSENT")) as HTMLButtonElement)
+        .disabled,
       true,
     );
     assert.equal(
-      h.control(inc("del-1042", "kind:WRONG_ADDRESS")).getAttribute("aria-pressed"),
+      h
+        .control(inc("del-1042", "kind:WRONG_ADDRESS"))
+        .getAttribute("aria-pressed"),
       "true",
     );
     h.click('[data-stop="del-1042"] [data-action="reconcile"]');
@@ -348,7 +370,11 @@ test("V3-INC05 no portal: a leitura que ja mostra a intencao confirma o relato i
       v3(
         (raw) => {
           stopOf(raw, "del-1042").incidents = [
-            incident({ intentId: intent, kind: "ACCESS_BLOCKED", stage: "NOTIFIED" }),
+            incident({
+              intentId: intent,
+              kind: "ACCESS_BLOCKED",
+              stage: "NOTIFIED",
+            }),
           ];
         },
         { revision: 11 },
@@ -385,7 +411,9 @@ test("V3-INC04 no portal: a instrucao da loja aparece no cartao com 'Entendi'; o
       },
       { revision },
     );
-  const h = await mount(withInstruction(false, 10), () => withInstruction(true, 11));
+  const h = await mount(withInstruction(false, 10), () =>
+    withInstruction(true, 11),
+  );
   try {
     const strip = () => h.card()?.querySelector('[data-key="i:inc-1"]');
     // Tres fatos, tres frases: a analise da loja, a instrucao, e (depois) a
@@ -399,7 +427,10 @@ test("V3-INC04 no portal: a instrucao da loja aparece no cartao com 'Entendi'; o
     assert.equal(h.calls.length, 1);
     const [call] = h.calls;
     assert.equal(call!.path, "/incidents/inc-1/ack");
-    assert.match(call!.key, /^courier\.v2\.ack\.[A-Za-z0-9._:-]+\.[0-9a-f]{32}$/);
+    assert.match(
+      call!.key,
+      /^courier\.v2\.ack\.[A-Za-z0-9._:-]+\.[0-9a-f]{32}$/,
+    );
     assert.deepEqual(call!.body, {
       instructionSeq: 1,
       intentId: call!.key.split(".").at(-1),
@@ -449,7 +480,9 @@ test("V3-INC04 / V3-UX06: a instrucao que chega enquanto ele digita a observacao
     assert.equal(field.selectionStart, 5);
     // O sub-motivo do pedido continua escolhivel e o rascunho foi mantido.
     assert.equal(
-      h.control(inc("del-1042", "kind:ORDER_PROBLEM")).getAttribute("aria-pressed"),
+      h
+        .control(inc("del-1042", "kind:ORDER_PROBLEM"))
+        .getAttribute("aria-pressed"),
       "true",
     );
     assert.ok(h.root.querySelector(inc("del-1042", "reason:ITEM_MISSING")));
@@ -611,7 +644,11 @@ test("correcao da declaracao (D2): a parada relatada diz o que foi informado, e 
     assert.match(text(card()), /Informado: R\$ 70,00 em dinheiro/);
     assert.ok(card()?.querySelector('details[data-detail="fix:del-1041"]'));
     h.click(payChip("method:PIX_EXTERNAL"));
-    assert.equal(text(h.control(FIX)), "Corrigir · recebi R$ 70,00 em Pix");
+    assert.equal(text(h.control(FIX)), "Corrigir pagamento");
+    assert.equal(
+      text(card()?.querySelector(".crun-payment-commit")),
+      "Ao corrigir, você informa: recebeu R$ 70,00 em Pix.",
+    );
     h.click(FIX);
     await tick();
     await tick();
@@ -636,11 +673,20 @@ test("correcao da declaracao (D2): a parada relatada diz o que foi informado, e 
 
 test("correcao da declaracao: a base recusada (409) diz 'O valor mudou — confira' no cartao; sem `correctable` nao ha correcao", async () => {
   const h = await mount(declared(true), () => {
-    throw new CourierRunError("conflict", 409, null, "COURIER_PAYMENT_BASIS_CHANGED");
+    throw new CourierRunError(
+      "conflict",
+      409,
+      null,
+      "COURIER_PAYMENT_BASIS_CHANGED",
+    );
   });
   try {
     h.click(payChip("mode:none"));
-    assert.equal(text(h.control(FIX)), "Corrigir sem receber");
+    assert.equal(text(h.control(FIX)), "Corrigir pagamento");
+    assert.equal(
+      text(h.card("del-1041")?.querySelector(".crun-payment-commit")),
+      "Ao corrigir, você informa: não recebeu o pagamento.",
+    );
     h.click(FIX);
     await tick();
     await tick();
@@ -664,7 +710,11 @@ test("correcao da declaracao: a base recusada (409) diz 'O valor mudou — confi
 test("correcao da declaracao: depois do 'Concluir', a correcao comeca do zero — a escolha feita para concluir nao vira a correcao", async () => {
   const active = v3((raw) => {
     Object.assign(stopOf(raw, "del-1042"), {
-      payment: { ...DOOR, basis: { ...DOOR.basis, declarationRevision: null }, declaration: null },
+      payment: {
+        ...DOOR,
+        basis: { ...DOOR.basis, declarationRevision: null },
+        declaration: null,
+      },
     });
   });
   const reported = v3(
@@ -680,7 +730,13 @@ test("correcao da declaracao: depois do 'Concluir', a correcao comeca do zero �
             revision: 1,
             outcome: "RECEIVED",
             reasonCode: null,
-            parts: [{ method: "PIX_EXTERNAL", amountCents: 7000, tenderedCents: null }],
+            parts: [
+              {
+                method: "PIX_EXTERNAL",
+                amountCents: 7000,
+                tenderedCents: null,
+              },
+            ],
             receivedCents: 7000,
             changeCents: 0,
             at: "2026-09-18T23:06:00.000Z",
@@ -693,14 +749,16 @@ test("correcao da declaracao: depois do 'Concluir', a correcao comeca do zero �
   );
   const h = await mount(active, () => reported);
   try {
-    h.click('[data-action="pay"][data-id="del-1042"][data-method="method:PIX_EXTERNAL"]');
+    h.click(
+      '[data-action="pay"][data-id="del-1042"][data-method="method:PIX_EXTERNAL"]',
+    );
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     await tick();
     assert.match(text(h.card()), /Informado: R\$ 70,00 em Pix/);
     assert.equal(
-      text(h.control('[data-action="payment"][data-id="del-1042"]')),
-      "Corrigir · recebi R$ 70,00 em dinheiro",
+      text(h.card()?.querySelector(".crun-payment-commit")),
+      "Ao corrigir, você informa: recebeu R$ 70,00 em dinheiro.",
       "a forma esperada da porta, nao a escolha do Concluir",
     );
   } finally {
@@ -725,7 +783,7 @@ test("V3-UX08: a entrega relatada nao pede confirmacao do restaurante; a volta d
   const rota = draw(v3());
   assert.doesNotMatch(rota, /o restaurante confirma|aguardando o restaurante/);
   assert.match(rota, /Em rota · 2 a entregar · 1 entregue/);
-  assert.match(rota, /Entreguei 19:51 · aguardando recolhimento/);
+  assert.match(rota, /Entrega registrada 19:51 · aguardando recolhimento/);
   const voltou = draw(
     v3((raw) => {
       for (const stop of raw.run.stops) {

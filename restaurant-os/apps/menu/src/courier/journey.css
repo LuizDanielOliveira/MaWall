@@ -654,7 +654,8 @@
      Andando, o que ele le e para onde ir; o nome e para a porta. O nome desce
      a texto de apoio (continua o titulo do cartao para o leitor de tela) e o
      endereco ganha peso. */
-  .crun-stop:is([data-state="active"], [data-state="arrived"]) .crun-stop__name {
+  .crun-stop:is([data-state="active"], [data-state="arrived"])
+    .crun-stop__name {
     font-family: var(--store-font-ui);
     font-size: var(--store-text-support);
     font-weight: 600;
@@ -662,7 +663,8 @@
     line-height: var(--store-lh-body);
   }
 
-  .crun-stop:is([data-state="active"], [data-state="arrived"]) .crun-stop__addr {
+  .crun-stop:is([data-state="active"], [data-state="arrived"])
+    .crun-stop__addr {
     margin-top: var(--store-space-1);
     font-family: var(--store-font-display);
     font-size: var(--store-text-item);
@@ -1226,6 +1228,455 @@
 
     .crun-stop-details > summary::after {
       transition: transform var(--store-dur-standard) var(--store-ease);
+    }
+  }
+
+  /* V4: a continuous task surface. Operational content remains in flow;
+     only the three destinations are fixed, with an explicit keyboard fallback. */
+  .crun[data-phase="ready"] {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  .crun-hd {
+    padding: var(--store-space-3) var(--store-space-5) var(--store-space-2);
+  }
+
+  .crun-hd__store {
+    font-size: var(--store-text-body);
+    color: var(--store-text);
+    line-height: var(--store-lh-title);
+    overflow-wrap: break-word;
+  }
+
+  .crun-hd__store::before {
+    content: none;
+  }
+
+  .crun-hd__row {
+    gap: var(--store-space-1) var(--store-space-3);
+    margin-top: var(--store-space-1);
+  }
+
+  .crun-hd__name {
+    font-weight: 500;
+    color: var(--store-text-muted);
+  }
+
+  .crun-hd .crun-pill {
+    min-height: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: var(--store-text-label);
+    font-weight: 500;
+  }
+
+  .crun-conn {
+    margin-block: 0 var(--store-space-2);
+  }
+
+  .crun-nav {
+    position: fixed;
+    z-index: 5;
+    inset: auto 0 0;
+    inline-size: min(100%, var(--crun-max-width));
+    margin: 0 auto;
+    padding: var(--store-space-2) var(--store-space-4)
+      max(var(--store-space-2), env(safe-area-inset-bottom));
+    gap: var(--store-space-2);
+    border-top: 1px solid var(--store-border);
+    border-radius: 0;
+    background: var(--store-surface);
+  }
+
+  .crun-nav a {
+    min-height: 3.5rem;
+    gap: var(--store-space-1);
+    padding: var(--store-space-1);
+    font-size: var(--store-text-label);
+    color: var(--store-text-muted);
+  }
+
+  .crun-nav a[aria-current] {
+    background: var(--store-brand-soft);
+    color: var(--store-brand-strong);
+    box-shadow: none;
+  }
+
+  .crun-route-overview {
+    margin: 0 var(--store-space-5) var(--store-space-3);
+    gap: var(--store-space-1) var(--store-space-3);
+  }
+
+  .crun-route-overview h2 {
+    font-size: var(--store-text-support);
+    font-weight: 500;
+  }
+  .crun-route-contact {
+    inline-size: 3rem;
+    block-size: 3rem;
+    border: 0;
+    background: transparent;
+  }
+  .crun-route-progress {
+    margin: 0;
+  }
+  .crun-route-progress-label {
+    font-size: var(--store-text-label);
+  }
+
+  .crun-stop {
+    margin: 0 var(--store-space-4) var(--store-space-3);
+    padding: var(--store-space-4);
+    border: 1px solid var(--store-border);
+    border-radius: var(--store-radius-lg);
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .crun-stop::before {
+    content: none;
+  }
+
+  .crun-stop[data-state="active"],
+  .crun-stop[data-state="arrived"] {
+    background: var(--store-surface);
+    box-shadow: none;
+  }
+
+  .crun-stop__meta {
+    gap: var(--store-space-1);
+    font-size: var(--store-text-label);
+  }
+  .crun-stop__state {
+    font-size: var(--store-text-label);
+  }
+  .crun-stop__body {
+    margin-top: var(--store-space-3);
+  }
+  .crun-stop__name {
+    margin-top: var(--store-space-2);
+    font-weight: 500;
+    color: var(--store-text-muted);
+  }
+  .crun-stop__hood {
+    font-size: var(--store-text-support);
+    font-weight: 500;
+  }
+  .crun-stop__addr {
+    margin: 0;
+  }
+
+  .crun-stop--done .crun-stop__meta > span {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .crun-stop[data-state="next"],
+  .crun-stop--done {
+    background: transparent;
+  }
+  .crun-stop[data-state="next"] .crun-stop__addr {
+    font-size: var(--store-text-item);
+  }
+  .crun-next-details {
+    margin-top: var(--store-space-1);
+    border: 0;
+  }
+  .crun-next-details > summary {
+    padding-block: var(--store-space-2);
+  }
+
+  .crun-navigate,
+  .crun-navigate--contact {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    margin-top: var(--store-space-3);
+  }
+
+  .crun-navigation-choice {
+    min-inline-size: 0;
+  }
+  .crun-navigation-choice > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .crun-navigation-choice > summary::-webkit-details-marker {
+    display: none;
+  }
+  .crun-navigation-choice > p {
+    margin-top: var(--store-space-3);
+    color: var(--store-text-muted);
+    font-size: var(--store-text-support);
+  }
+
+  .crun-navigate .crun-navigation-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--store-space-2);
+    min-block-size: 3.5rem;
+    padding: var(--store-space-3);
+    border: 1px solid transparent;
+    border-radius: var(--store-radius-md);
+    background: var(--store-brand);
+    color: var(--store-brand-contrast);
+    font-size: var(--store-text-body);
+    font-weight: 700;
+    line-height: var(--store-lh-title);
+    text-align: center;
+  }
+
+  .crun-navigation-main small {
+    font-size: inherit;
+    font-weight: 500;
+  }
+  .crun-navigation-options {
+    display: grid;
+    gap: var(--store-space-2);
+    margin-top: var(--store-space-2);
+  }
+  .crun-navigation-option {
+    display: flex;
+    gap: var(--store-space-2);
+    align-items: center;
+    min-height: 3rem;
+    padding: var(--store-space-2) var(--store-space-3);
+    border: 1px solid var(--store-border-strong);
+    border-radius: var(--store-radius-sm);
+    background: var(--store-surface);
+    font-weight: 600;
+  }
+
+  .crun-navigation-swap > summary,
+  .crun-navigate > button,
+  .crun-navigate--contact > .crun-call {
+    min-block-size: 3rem;
+    padding: var(--store-space-2);
+    font-size: var(--store-text-label);
+    text-align: start;
+  }
+
+  .crun-navigate > button {
+    grid-column: auto;
+    justify-content: flex-end;
+  }
+  .crun-navigation-swap {
+    grid-column: 1;
+  }
+  .crun-navigate--contact > .crun-call {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 3.5rem;
+  }
+  .crun-navigate:not(.crun-navigate--contact) > .crun-navigation-main,
+  .crun-navigate:not(.crun-navigate--contact)
+    > .crun-navigation-choice:not(.crun-navigation-swap) {
+    grid-column: 1 / -1;
+  }
+
+  .crun-stop__pay {
+    align-items: flex-start;
+    padding: var(--store-space-3) 0;
+    background: transparent;
+    border-block: 1px solid var(--store-border);
+    border-radius: 0;
+    font-size: var(--store-text-support);
+  }
+
+  .crun-stop__pay > .crun-ic {
+    margin-top: var(--store-space-1);
+  }
+  .crun-payment-caption {
+    margin-bottom: var(--store-space-1);
+    color: var(--store-text-muted);
+    font-size: var(--store-text-label);
+  }
+  .crun-payment-value {
+    display: block;
+    font-size: var(--store-text-title);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--store-lh-title);
+  }
+
+  .crun-completion,
+  .crun-code.crun-completion {
+    display: grid;
+    gap: var(--store-space-3);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .crun-completion .crun-declare {
+    gap: var(--store-space-3);
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .crun-completion .crun-stop-details {
+    margin-top: 0;
+  }
+  .crun-code-fields {
+    padding-top: var(--store-space-2);
+  }
+  .crun-code__title {
+    display: block;
+    font-size: var(--store-text-body);
+  }
+  .crun-code__row {
+    display: block;
+  }
+  .crun-code__field {
+    width: 100%;
+    min-width: 0;
+    min-height: 3.5rem;
+    font-size: var(--store-text-title);
+    letter-spacing: 0.18em;
+  }
+  .crun-code__hint {
+    margin-block: var(--store-space-1) var(--store-space-2);
+    font-size: var(--store-text-label);
+  }
+  .crun-payment-commit {
+    font-size: var(--store-text-support);
+    line-height: var(--store-lh-body);
+    color: var(--store-text);
+  }
+  .crun-completion .crun-declare__field {
+    font-size: var(--store-text-body);
+  }
+  .crun-stop__actions > [data-action="arrive"] {
+    min-height: 3rem;
+    border-color: transparent;
+    font-size: var(--store-text-support);
+    font-weight: 500;
+  }
+  .crun-completion-cancel,
+  .crun-settings-reset {
+    min-height: 3rem;
+    padding: var(--store-space-2);
+    color: var(--store-text-muted);
+    text-decoration: underline;
+    font-size: var(--store-text-support);
+  }
+
+  .crun-stop[data-state="active"] .crun-completion .crun-btn--primary {
+    background: var(--store-surface);
+    border-color: var(--store-border-strong);
+    color: var(--store-text);
+  }
+
+  .crun-stop[data-state="arrived"] .crun-navigation-main,
+  .crun-stop:has(.crun-completion:focus-within) .crun-navigation-main {
+    background: var(--store-field);
+    color: var(--store-text);
+  }
+
+  .crun-stop .crun-completion:focus-within .crun-btn--primary {
+    background: var(--store-brand);
+    border-color: transparent;
+    color: var(--store-brand-contrast);
+  }
+
+  .crun-declare__seg button {
+    min-height: 3rem;
+    padding: var(--store-space-2) var(--store-space-3);
+  }
+  .crun-stop-details > summary {
+    min-block-size: 3rem;
+  }
+  .crun-report {
+    border: 1px solid var(--store-border);
+    border-radius: var(--store-radius-md);
+    padding: 0 var(--store-space-3);
+  }
+  .crun-report[open] {
+    padding-bottom: var(--store-space-3);
+  }
+  .crun-report > summary {
+    font-size: var(--store-text-body);
+  }
+  .crun-ret {
+    border: 1px solid var(--store-border);
+    box-shadow: none;
+  }
+  .crun-ret::before {
+    content: none;
+  }
+  .crun-return-directions h2 {
+    font-size: var(--store-text-title);
+    line-height: var(--store-lh-title);
+    overflow-wrap: break-word;
+  }
+  .crun-kicker {
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .crun-section-head {
+    padding: var(--store-space-3) var(--store-space-5) var(--store-space-5);
+  }
+  .crun-section-head h2 {
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-title);
+    margin-block: var(--store-space-1) var(--store-space-2);
+  }
+  .crun-section-head > p:last-child {
+    font-size: var(--store-text-support);
+    color: var(--store-text-muted);
+  }
+  .crun-settings h3 {
+    margin: 0;
+    font-size: var(--store-text-item);
+  }
+  .crun-settings > p {
+    margin-block: var(--store-space-2) var(--store-space-3);
+    color: var(--store-text-muted);
+  }
+  .crun-runs > h2 {
+    font-size: var(--store-text-item);
+  }
+
+  /* Focused fields and short viewports use document flow, so the keyboard
+     cannot trap an error or submit action behind fixed chrome. */
+  .crun:has(input:focus, textarea:focus, select:focus) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .crun:has(input:focus, textarea:focus, select:focus) .crun-nav {
+    position: static;
+  }
+
+  @media (max-height: 520px) {
+    .crun[data-phase="ready"] {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .crun-nav {
+      position: static;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .crun-navigation-main,
+    .crun-completion .crun-btn {
+      transition:
+        background-color 120ms,
+        color 120ms,
+        border-color 120ms;
+    }
+    .crun-stop-details[open] > :not(summary),
+    .crun-navigation-options {
+      animation: crun-reveal 180ms ease-out;
+    }
+    @keyframes crun-reveal {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
     }
   }
 

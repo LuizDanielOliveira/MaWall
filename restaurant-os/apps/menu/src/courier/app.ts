@@ -59,6 +59,12 @@ import {
 } from "./position.ts";
 import { patch } from "./patch.ts";
 import { createSync } from "./sync.ts";
+import {
+  captureCompletion,
+  completionCompatibility,
+  completionContext,
+  type CompletionIntent,
+} from "./completion.ts";
 import { focusSelectors, renderApp, renderAppFragment } from "./render.ts";
 import {
   buildEnvelope,
@@ -79,8 +85,10 @@ import {
   defaultStore,
   readBranchCache,
   readConsent,
+  readNavigationApp,
   writeBranchCache,
   writeConsent,
+  writeNavigationApp,
   type MemoryStore,
 } from "./storage.ts";
 import {
@@ -100,7 +108,9 @@ const LIVE_TICK_MS = 1_000;
  * (`IDEMPOTENCY_COMMAND_PENDING`): o MESMO envelope sai de novo depois de 1, 2,
  * 4 e 8 s — cinco envios no maximo — e, sem desfecho, volta a incerto.
  */
-export const RECONCILE_BACKOFF_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000];
+export const RECONCILE_BACKOFF_MS: readonly number[] = [
+  1_000, 2_000, 4_000, 8_000,
+];
 
 export type CourierAppDeps = Readonly<{
   api?: Readonly<{
@@ -142,6 +152,8 @@ export type CourierApp = Readonly<{
 
 function tabFromHash(hash: string): "agora" | "hoje" | "posicao" {
   const candidate = hash.replace(/^#/, "");
+  if (candidate === "corridas") return "hoje";
+  if (candidate === "ajustes") return "posicao";
   return isTab(candidate) ? candidate : "agora";
 }
 
@@ -178,9 +190,11 @@ export function mountCourierApp(
   let state = initialState({
     tab: tabFromHash(location.hash),
     consent: readConsent(store),
+    navigationApp: readNavigationApp(store),
     goneBranch: readBranchCache(store),
   });
   let lastHtml = "";
+  let ownedSurface: Element | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let liveTimer: ReturnType<typeof setInterval> | null = null;
   /** A leitura em voo (uma so) e o pedido de reler que chegou durante ela. */
@@ -189,6 +203,17 @@ export function mountCourierApp(
   /** Tudo o que esta em voo nesta geracao; `gone`/`destroy` cancelam. */
   let requests = new AbortController();
   let destroyed = false;
+  let completion: {
+    intent: CompletionIntent;
+    proofAccepted: boolean;
+    startedDelivery: boolean;
+  } | null = null;
+  let composingCode = false;
+  let interactionEpoch = 0;
+  const focusTickets = new Map<
+    string,
+    { epoch: number; element: Element | null }
+  >();
   let journeyRequest = 0;
   let journeyScroll = 0;
   let journeyTrigger: string | null = null;
@@ -200,7 +225,13 @@ export function mountCourierApp(
    * ENCOSTOU no "Concluir". Se a tela mudou antes de ele soltar, o toque nao
    * sai — ele confere o valor novo primeiro.
    */
-  let armed: Readonly<{ id: string; basis: string }> | null = null;
+  let armed: Readonly<{
+    id: string;
+    basis: string;
+    identity: string;
+    payment: string;
+    generation: number;
+  }> | null = null;
   const basisOf = (id: string) =>
     JSON.stringify(
       state.view?.run.stops.find((entry) => entry.deliveryId === id)?.payment
@@ -286,6 +317,8 @@ export function mountCourierApp(
     )
       patch(shown, incoming);
     else root.replaceChildren(next);
+    ownedSurface = root.firstElementChild;
+    if (!root.querySelector('input[data-action="code"]')) composingCode = false;
     root
       .querySelectorAll<HTMLDetailsElement>("details[data-detail]")
       .forEach((node) => {
@@ -328,6 +361,13 @@ export function mountCourierApp(
   };
 
   const dispatch = (action: Action) => {
+    if (destroyed) return;
+    if (
+      action.type === "gone" ||
+      action.type === "journey-open" ||
+      (action.type === "tab" && action.tab !== state.tab)
+    )
+      completion = null;
     const next = reduce(state, action);
     if (next === state) return;
     state = next;
@@ -346,6 +386,7 @@ export function mountCourierApp(
    * nao apagar os digitos; a tela de agora nao precisa dele.
    */
   const quietly = (action: Action) => {
+    if (destroyed) return;
     const next = reduce(state, action);
     if (next === state) return;
     state = next;
@@ -464,12 +505,17 @@ export function mountCourierApp(
     for (const command of [...state.commands]) {
       if (command.phase !== "uncertain") continue;
       const verdict = observeCommand(state.view, command.envelope);
-      if (verdict !== "unknown")
+      if (verdict !== "unknown") {
+        focusTickets.delete(command.envelope.intentId);
         dispatch({
           type: verdict === "applied" ? "command-observed" : "command-stale",
           intentId: command.envelope.intentId,
         });
+        if (verdict === "applied") completionAccepted(command.envelope);
+        else completionRefused(command.envelope);
+      }
     }
+    continueCompletion();
   }
 
   /**
@@ -518,8 +564,7 @@ export function mountCourierApp(
         receipt: {
           runId,
           revision,
-          data:
-            state.receipt?.runId === runId ? state.receipt.data : undefined,
+          data: state.receipt?.runId === runId ? state.receipt.data : undefined,
         },
       },
     });
@@ -538,7 +583,9 @@ export function mountCourierApp(
     if (state.runs?.busy) return;
     dispatch({
       type: "fin",
-      patch: { runs: { ...before, items: before?.items ?? [], next: null, busy: true } },
+      patch: {
+        runs: { ...before, items: before?.items ?? [], next: null, busy: true },
+      },
     });
     try {
       const page = parseRuns(
@@ -575,6 +622,7 @@ export function mountCourierApp(
 
   function gone(): void {
     if (destroyed) return;
+    focusTickets.clear();
     sharer.stop();
     channel.stop();
     journeyRequest++;
@@ -725,6 +773,171 @@ export function mountCourierApp(
     }
   }
 
+  function cancelCompletion(): void {
+    completion = null;
+    dispatch({ type: "completion", completion: null });
+  }
+
+  function completionRefused(envelope: CommandEnvelope): void {
+    if (
+      completion &&
+      (completion.intent.verification?.intentId === envelope.intentId ||
+        completion.intent.delivery.intentId === envelope.intentId)
+    )
+      cancelCompletion();
+  }
+
+  function completionAccepted(envelope: CommandEnvelope): void {
+    if (!completion) return;
+    if (completion.intent.delivery.intentId === envelope.intentId) {
+      cancelCompletion();
+      return;
+    }
+    if (completion.intent.verification?.intentId !== envelope.intentId) return;
+    completion.proofAccepted = true;
+    // The code has served its purpose. Drop its envelope as soon as accepted;
+    // a delivery retry carries only the approved declaration, never the code.
+    completion.intent = { ...completion.intent, verification: null };
+    continueCompletion();
+  }
+
+  function continueCompletion(): void {
+    const held = completion;
+    if (!held || held.startedDelivery || destroyed) return;
+    const compatible = completionCompatibility(state, held.intent);
+    if (compatible !== "same") {
+      const stopId = held.intent.delivery.target.deliveryId ?? "";
+      completion = null;
+      quietly({ type: "completion", completion: null });
+      if (compatible === "inactive") render();
+      else
+        dispatch({
+          type: "declare-invalid",
+          stopId,
+          text: compatible === "payment" ? ct.pay.changed : ct.command.stale,
+        });
+      return;
+    }
+    if (!held.proofAccepted) return;
+    const envelope = held.intent.delivery;
+    const stop = state.view?.run.stops.find(
+      (entry) => entry.deliveryId === envelope.target.deliveryId,
+    );
+    // A command receipt alone never grants permission: the admitted view
+    // must also show the proof accepted and this same stop still deliverable.
+    if (!stop || stop.requiresCode || !stop.canDeliver) {
+      completion = null;
+      quietly({ type: "completion", completion: null });
+      dispatch({
+        type: "declare-invalid",
+        stopId: envelope.target.deliveryId ?? "",
+        text: ct.command.stale,
+      });
+      return;
+    }
+    if (!canStart(state, "deliver", envelope.target)) return;
+    held.startedDelivery = true;
+    quietly({
+      type: "completion",
+      completion: { stopId: stop.deliveryId, phase: "delivering" },
+    });
+    dispatch({ type: "command-start", envelope });
+    void sendEnvelope(envelope);
+  }
+
+  /** Approve the visible declaration once, before sending either subcommand. */
+  function beginCompletion(
+    stopId: string,
+    picked: string | null = null,
+    typed?: string,
+  ): void {
+    const stop = state.view?.run.stops.find(
+      (entry) => entry.deliveryId === stopId,
+    );
+    if (
+      destroyed ||
+      !stop?.canDeliver ||
+      state.tab !== "agora" ||
+      state.journey
+    )
+      return;
+    if (
+      completion ||
+      !canStart(
+        state,
+        stop.requiresCode ? "code" : "deliver",
+        commandTarget(state.view, "deliver", stopId),
+      )
+    ) {
+      if (stop.requiresCode) dispatch({ type: "code-busy", stopId });
+      return;
+    }
+    const locked = state.codeError?.stopId === stopId && state.codeError.locked;
+    if (stop.requiresCode && (typed?.length !== 6 || locked)) {
+      if (!locked) dispatch({ type: "code-blank", stopId });
+      return;
+    }
+    const gesture = armed?.id === stopId ? armed : null;
+    armed = null;
+    const currentContext = completionContext(state.view, stopId);
+    if (
+      gesture &&
+      (gesture.generation !== state.sync.generation ||
+        gesture.identity !== currentContext.identity)
+    ) {
+      dispatch({ type: "declare-invalid", stopId, text: ct.command.stale });
+      return;
+    }
+    if (gesture && gesture.payment !== currentContext.payment) {
+      dispatch({ type: "declare-invalid", stopId, text: ct.pay.changed });
+      return;
+    }
+    const seen = gesture?.basis ?? null;
+    const basis = basisOf(stopId);
+    let body: CommandBody;
+    if (state.view?.doorV2) {
+      const choice = payChoice(stop, state.declarationDraft, picked);
+      const error =
+        seen !== null && seen !== basis
+          ? ct.pay.changed
+          : (choice.error ?? (choice.wait ? ct.pay.choose : null));
+      if (error) {
+        dispatch({ type: "declare-invalid", stopId, text: error });
+        return;
+      }
+      body = {
+        paymentBasis: JSON.parse(basis) as unknown,
+        ...(choice.payment ? { payment: choice.payment } : {}),
+      };
+    } else {
+      const request = declarationRequest(stop, state.declarationDraft);
+      if (!request.ok) {
+        dispatch({ type: "declare-invalid", stopId, text: request.error });
+        return;
+      }
+      body = request.declaration;
+    }
+    const intent = captureCompletion(
+      state,
+      stopId,
+      body,
+      stop.requiresCode ? typed! : null,
+      { delivery: newIntentId(), verification: newIntentId() },
+    );
+    completion = {
+      intent,
+      proofAccepted: !intent.verification,
+      startedDelivery: false,
+    };
+    if (!intent.verification) {
+      continueCompletion();
+      return;
+    }
+    quietly({ type: "completion", completion: { stopId, phase: "verifying" } });
+    dispatch({ type: "command-start", envelope: intent.verification });
+    void sendEnvelope(intent.verification);
+  }
+
   /**
    * O GESTO VIRA COMANDO: o envelope nasce aqui (intencao nova, alvo, chave e
    * corpo congelados) e so entao sai. `false` = nao podia comecar agora — ha
@@ -767,6 +980,11 @@ export function mountCourierApp(
     reconciling = false,
   ): Promise<"done" | "uncertain" | "pending"> {
     const { kind, target, generation } = envelope;
+    const focusTicket = focusTickets.get(envelope.intentId) ?? {
+      epoch: interactionEpoch,
+      element: document.activeElement,
+    };
+    focusTickets.set(envelope.intentId, focusTicket);
     const id = target.deliveryId ?? "";
     const deps = {
       signal: requests.signal,
@@ -809,6 +1027,24 @@ export function mountCourierApp(
                   deps,
                 ));
       if (destroyed || generation !== state.sync.generation) return "done";
+      const focused = document.activeElement;
+      const focusStop =
+        focused instanceof HTMLElement
+          ? focused.closest<HTMLElement>("[data-stop]")
+          : null;
+      const advancesFocus =
+        interactionEpoch === focusTicket.epoch &&
+        (focused === focusTicket.element ||
+          (kind === "return" &&
+            focused instanceof HTMLElement &&
+            focused.dataset.action === "return") ||
+          (focusStop?.dataset.stop === id &&
+            (focused === focusStop ||
+              (focused instanceof HTMLElement &&
+                ["deliver", "code-go"].includes(
+                  focused.dataset.action ?? "",
+                )))));
+      focusTickets.delete(envelope.intentId);
       const shown = withTracking(view, revision);
       dispatch({
         type: "command-response",
@@ -817,6 +1053,7 @@ export function mountCourierApp(
         receivedAt: now(),
       });
       admitted(shown);
+      completionAccepted(envelope);
       // Advance only after the server accepts this action. The completed card
       // moves below the remaining stops; leaving its old scroll offset would
       // hide the next destination (or the return card) above the viewport.
@@ -824,6 +1061,7 @@ export function mountCourierApp(
         state.tab === "agora" &&
         !state.journey &&
         visible() &&
+        advancesFocus &&
         (kind === "deliver" || kind === "return")
       ) {
         const nextStep = root.querySelector<HTMLElement>(
@@ -843,7 +1081,8 @@ export function mountCourierApp(
         gone();
         return "done";
       }
-      if (reconciling && failure.code === COMMAND_PENDING_CODE) return "pending";
+      if (reconciling && failure.code === COMMAND_PENDING_CODE)
+        return "pending";
       dispatch({
         type: "command-failed",
         intentId: envelope.intentId,
@@ -858,8 +1097,19 @@ export function mountCourierApp(
        * respondido. So a conferencia (foco, aba visivel, "Conferir envio")
        * resolve.
        */
-      if (uncertainFailure(failure.kind, failure.code, failure.status))
+      if (uncertainFailure(failure.kind, failure.code, failure.status)) {
+        if (completion)
+          dispatch({
+            type: "completion",
+            completion: {
+              stopId: completion.intent.delivery.target.deliveryId ?? "",
+              phase: "paused",
+            },
+          });
         return "uncertain";
+      }
+      completionRefused(envelope);
+      focusTickets.delete(envelope.intentId);
       /*
        * O CODIGO ERRADO LIMPA O CAMPO — a unica escrita de `value` num campo
        * que pode estar focado, e ela e o desfecho do proprio Enter dele. O
@@ -917,10 +1167,13 @@ export function mountCourierApp(
       return;
     const verdict = observeCommand(state.view, command.envelope);
     if (verdict !== "unknown") {
+      focusTickets.delete(intentId);
       dispatch({
         type: verdict === "applied" ? "command-observed" : "command-stale",
         intentId,
       });
+      if (verdict === "applied") completionAccepted(command.envelope);
+      else completionRefused(command.envelope);
       return;
     }
     const { envelope } = command;
@@ -1014,6 +1267,7 @@ export function mountCourierApp(
   /* ── eventos ────────────────────────────────────────────────────────── */
 
   const onClick = (event: Event) => {
+    interactionEpoch++;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const period = target.closest<HTMLElement>("[data-period]");
@@ -1028,6 +1282,26 @@ export function mountCourierApp(
     const action = control.getAttribute("data-action");
     const id = control.getAttribute("data-id") ?? "";
     switch (action) {
+      case "completion-cancel":
+        cancelCompletion();
+        return;
+      case "navigation-reset":
+        writeNavigationApp(store, null);
+        dispatch({ type: "navigation-app", app: null });
+        return;
+      case "navigation-preference":
+      case "navigate": {
+        const provider = control.getAttribute("data-provider");
+        if (provider === "google" || provider === "waze") {
+          writeNavigationApp(store, provider);
+          // Keep the clicked anchor connected until native activation opens
+          // its destination. Returning focus/refresh paints the preference.
+          if (action === "navigate")
+            quietly({ type: "navigation-app", app: provider });
+          else dispatch({ type: "navigation-app", app: provider });
+        }
+        return;
+      }
       case "journey":
         void openJourney(id);
         return;
@@ -1111,6 +1385,8 @@ export function mountCourierApp(
         startCommand("arrive", id);
         return;
       case "deliver":
+        beginCompletion(id, control.getAttribute("data-method"));
+        return;
       case "payment": {
         /*
          * O CORPO DO TOQUE NASCE DO PLANO E DO RASCUNHO (`declarationRequest`):
@@ -1126,14 +1402,28 @@ export function mountCourierApp(
         const stop = state.view?.run.stops.find(
           (entry) => entry.deliveryId === id,
         );
-        if (stop && (state.view?.doorV2 || action === "payment")) {
+        if (stop) {
           /*
            * A PORTA v2 (4.3): o corpo leva a base vista no toque e o
            * pagamento que o botao DIZ. A base mudou entre encostar e soltar,
            * ou falta escolher: nada sai, e o cartao diz o que fazer.
            */
-          const seen = armed?.id === id ? armed.basis : null;
+          const gesture = armed?.id === id ? armed : null;
           armed = null;
+          const context = completionContext(state.view, id);
+          if (
+            gesture &&
+            (gesture.generation !== state.sync.generation ||
+              gesture.identity !== context.identity)
+          ) {
+            dispatch({
+              type: "declare-invalid",
+              stopId: id,
+              text: ct.command.stale,
+            });
+            return;
+          }
+          const seen = gesture?.basis ?? null;
           const basis = basisOf(id);
           const choice = payChoice(
             stop,
@@ -1149,20 +1439,12 @@ export function mountCourierApp(
             return;
           }
           // A correcao (4.7) e o mesmo gesto: outro comando, mesma base.
-          startCommand(action, id, {
+          startCommand("payment", id, {
             paymentBasis: JSON.parse(basis) as unknown,
             ...(choice.payment ? { payment: choice.payment } : {}),
           });
           return;
         }
-        const request = stop
-          ? declarationRequest(stop, state.declarationDraft)
-          : { ok: true as const, declaration: null };
-        if (!request.ok) {
-          dispatch({ type: "declare-invalid", stopId: id, text: request.error });
-          return;
-        }
-        startCommand("deliver", id, request.declaration);
         return;
       }
       case "pay":
@@ -1170,14 +1452,15 @@ export function mountCourierApp(
         // A porta v2 e "Tive um problema" (4.7): o campo e o valor vem do
         // proprio botao, e so os campos de escolha de cada painel — o DOM nao
         // e fonte de chave livre.
-        const [field, value] = (control.getAttribute("data-method") ?? "").split(
-          ":",
-        );
+        const [field, value] = (
+          control.getAttribute("data-method") ?? ""
+        ).split(":");
         if (
           value &&
-          (action === "pay" ? /^(method2?|mode|reason)$/ : /^(kind|reason)$/).test(
-            field ?? "",
-          )
+          (action === "pay"
+            ? /^(method2?|mode|reason)$/
+            : /^(kind|reason)$/
+          ).test(field ?? "")
         )
           dispatch({ type: action, stopId: id, field: field!, value });
         return;
@@ -1198,7 +1481,9 @@ export function mountCourierApp(
         // "Entendi": a instrucao que a tela mostra (o numero entra no CAS).
         const said = [
           ...(state.view?.run.incidents ?? []),
-          ...(state.view?.run.stops ?? []).flatMap((stop) => stop.incidents ?? []),
+          ...(state.view?.run.stops ?? []).flatMap(
+            (stop) => stop.incidents ?? [],
+          ),
         ].find((entry) => entry.id === id)?.instruction;
         if (said) startCommand("ack", id, { instructionSeq: said.seq });
         return;
@@ -1261,6 +1546,10 @@ export function mountCourierApp(
         return;
       }
       case "reconcile":
+        focusTickets.set(id, {
+          epoch: interactionEpoch,
+          element: document.activeElement,
+        });
         // "Conferir envio": o `data-id` e a intencao, nunca um alvo novo.
         void reconcile(id);
         return;
@@ -1285,6 +1574,7 @@ export function mountCourierApp(
    * ele digitou, e o estado guarda para o proximo redesenho nao apagar.
    */
   const onInput = (event: Event) => {
+    interactionEpoch++;
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
     if (target.getAttribute("data-action") === "pay-amount") {
@@ -1321,6 +1611,14 @@ export function mountCourierApp(
       return;
     }
     if (target.getAttribute("data-action") !== "code") return;
+    if (composingCode || ("isComposing" in event && event.isComposing)) {
+      quietly({
+        type: "code-draft",
+        stopId: target.getAttribute("data-id") ?? "",
+        value: target.value,
+      });
+      return;
+    }
     /*
      * O QUE ELE COLOU VIRA DIGITO AQUI, NO PROPRIO CAMPO.
      *
@@ -1334,8 +1632,11 @@ export function mountCourierApp(
      */
     const limpo = normalizarCodigoDigitado(target.value);
     if (target.value !== limpo) {
+      const caret = normalizarCodigoDigitado(
+        target.value.slice(0, target.selectionStart ?? target.value.length),
+      ).length;
       target.value = limpo;
-      target.setSelectionRange(limpo.length, limpo.length);
+      target.setSelectionRange(caret, caret);
     }
     quietly({
       type: "code-draft",
@@ -1360,7 +1661,11 @@ export function mountCourierApp(
     // Sem isto o navegador navegaria para a propria URL da pagina levando o
     // codigo na query string — e a query string vira log de proxy.
     event.preventDefault();
+    if (composingCode) return;
     const stopId = form.getAttribute("data-id") ?? "";
+    // A programmatic submit/Enter on an exhausted form cannot replace the
+    // server's lock with a local "empty" validation and reopen attempts.
+    if (state.codeError?.stopId === stopId && state.codeError.locked) return;
     const field = form.querySelector<HTMLInputElement>(
       'input[data-action="code"]',
     );
@@ -1373,7 +1678,26 @@ export function mountCourierApp(
       dispatch({ type: "code-blank", stopId });
       return;
     }
-    void verifyCode(stopId, typed);
+    if (form.hasAttribute("data-complete"))
+      beginCompletion(stopId, null, typed);
+    else verifyCode(stopId, typed);
+  };
+
+  const onCompositionStart = (event: Event) => {
+    if (
+      event.target instanceof HTMLInputElement &&
+      event.target.dataset.action === "code"
+    )
+      composingCode = true;
+  };
+  const onCompositionEnd = (event: Event) => {
+    if (
+      event.target instanceof HTMLInputElement &&
+      event.target.dataset.action === "code"
+    ) {
+      composingCode = false;
+      onInput(event);
+    }
   };
 
   const onHashChange = () =>
@@ -1387,6 +1711,7 @@ export function mountCourierApp(
   const onVisibility = () => {
     syncPosition();
     if (!visible()) {
+      cancelCompletion();
       channel.stop();
       return;
     }
@@ -1404,6 +1729,7 @@ export function mountCourierApp(
    * rele e religa, e o `start` guardado garante UM laco so (V3-SYN12).
    */
   const onPageHide = () => {
+    cancelCompletion();
     sharer.stop();
     channel.stop();
   };
@@ -1435,16 +1761,55 @@ export function mountCourierApp(
     const control =
       event.target instanceof Element
         ? event.target.closest<HTMLElement>(
-            '[data-action="deliver"],[data-action="payment"]',
+            '[data-action="deliver"],[data-action="payment"],[data-action="code-go"]',
           )
         : null;
     const id = control?.getAttribute("data-id") ?? "";
-    armed = control ? { id, basis: basisOf(id) } : null;
+    armed = control
+      ? {
+          id,
+          basis: basisOf(id),
+          ...completionContext(state.view, id),
+          generation: state.sync.generation,
+        }
+      : null;
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    interactionEpoch++;
+    if (
+      event.repeat ||
+      event.isComposing ||
+      (event.key !== "Enter" && event.key !== " ")
+    )
+      return;
+    const field = event.target;
+    if (
+      field instanceof HTMLElement &&
+      field.dataset.action === "code" &&
+      event.key === "Enter"
+    ) {
+      const id = field.dataset.id ?? "";
+      armed = {
+        id,
+        basis: basisOf(id),
+        ...completionContext(state.view, id),
+        generation: state.sync.generation,
+      };
+    } else onPointerDown(event);
+  };
+
+  const onFocusIn = () => {
+    interactionEpoch++;
   };
 
   root.addEventListener("click", onClick);
   root.addEventListener("pointerdown", onPointerDown);
+  root.addEventListener("keydown", onKeyDown);
+  document.addEventListener("focusin", onFocusIn);
   root.addEventListener("input", onInput);
+  root.addEventListener("compositionstart", onCompositionStart);
+  root.addEventListener("compositionend", onCompositionEnd);
   root.addEventListener("submit", onSubmit);
   root.addEventListener("error", onImageError, true);
   darkQuery?.addEventListener("change", render);
@@ -1476,13 +1841,27 @@ export function mountCourierApp(
     refresh: readSnapshot,
     destroy() {
       destroyed = true;
+      completion = null;
+      focusTickets.clear();
+      // Release private drafts/history without painting over another mount
+      // that may now own the same root. Late async readers are ignored above.
+      state = reduce(state, { type: "gone" });
+      lastHtml = "";
+      expandedDetails.clear();
+      armed = null;
+      if (root.firstElementChild === ownedSurface) root.replaceChildren();
+      ownedSurface = null;
       journeyRequest++;
       sharer.stop();
       channel.stop();
       requests.abort();
       root.removeEventListener("click", onClick);
       root.removeEventListener("pointerdown", onPointerDown);
+      root.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("focusin", onFocusIn);
       root.removeEventListener("input", onInput);
+      root.removeEventListener("compositionstart", onCompositionStart);
+      root.removeEventListener("compositionend", onCompositionEnd);
       root.removeEventListener("submit", onSubmit);
       root.removeEventListener("error", onImageError, true);
       darkQuery?.removeEventListener("change", render);
