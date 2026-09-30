@@ -9,6 +9,11 @@ export type StorefrontSectionId =
   | "visao"
   | "aparencia"
   | "vitrine"
+  | "clube"
+  | "avaliacoes"
+  | "cupons"
+  | "mesas"
+  | "contas"
   | "atendimento"
   | "acompanhamento"
   | "pagamento"
@@ -24,6 +29,7 @@ export function storefrontChecklist(
   data: StorefrontConfig,
   hours: StorefrontOpeningHours | undefined,
   published: StorefrontPublishedState | undefined,
+  configured?: { loyalty?: boolean; welcome?: boolean },
 ): StorefrontChecklistItem[] {
   return [
     { id: "logo", section: "aparencia", configured: Boolean(data.logoUrl) },
@@ -52,19 +58,21 @@ export function storefrontChecklist(
     },
     {
       id: "table",
-      section: "atendimento",
+      section: "mesas",
       configured: data.acceptsTable && data.activeTableQrCount > 0,
     },
     {
       id: "welcome",
-      section: "capacidade",
-      configured: published?.welcomeCoupon ? true : null,
+      section: "cupons",
+      configured:
+        configured?.welcome ?? (published?.welcomeCoupon ? true : null),
     },
-    { id: "reviews", section: "capacidade", configured: data.reviewsEnabled },
+    { id: "reviews", section: "avaliacoes", configured: data.reviewsEnabled },
     {
       id: "loyalty",
-      section: "capacidade",
-      configured: published?.capabilities.loyalty ? true : null,
+      section: "clube",
+      configured:
+        configured?.loyalty ?? (published?.capabilities.loyalty ? true : null),
     },
     {
       id: "login",

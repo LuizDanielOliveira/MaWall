@@ -1,6 +1,30 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    storefrontFields: {
+      publicNote: "Texto público da categoria (até 160 caracteres)",
+      isFeatured: "Destacar esta categoria",
+      featuredHint: "A categoria pode aparecer na seção Em destaque da loja.",
+      tags: "Etiquetas públicas (até 3, com 18 caracteres cada)",
+      addTag: "Adicionar etiqueta",
+      removeTag: "Remover etiqueta {{tag}}",
+      remove: "Remover",
+      pendingTag: "Adicione ou limpe a etiqueta digitada antes de salvar.",
+      identityTransition: "Confirmando a conta e a filial antes de continuar o cadastro…",
+      builderKind: "Apresentação na loja pública",
+      builderNone: "Produto comum",
+      builderHalf: "Montar meio a meio",
+      builderHint:
+        "Meio a meio exige um grupo vinculado com preço pela seleção mais cara e pelo menos duas opções selecionáveis. Confira os grupos após salvar.",
+      pricingMode: "Como cobrar as opções",
+      additive: "Somar todas as opções",
+      maxOfSelected: "Cobrar somente a opção mais cara",
+      pricingHint:
+        "A seleção mais cara exige máximo de pelo menos 2. As quantidades e regras de preço do servidor continuam valendo.",
+      modifierImage: "Imagem da opção",
+      imageHint:
+        "Use imagem hospedada no armazenamento autorizado. O envio só é concluído após confirmação do servidor; indisponibilidade aparece como erro.",
+    },
     common: {
       cancel: "Cancelar",
       saving: "Salvando...",

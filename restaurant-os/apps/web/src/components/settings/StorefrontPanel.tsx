@@ -28,9 +28,24 @@ import { StorefrontIdentityBlock } from "./StorefrontIdentityBlock";
 import { StorefrontVitrineBlock } from "./StorefrontVitrineBlock";
 import { StorefrontScheduleBlock } from "./StorefrontScheduleBlock";
 import { StorefrontTrackingBlock } from "./StorefrontTrackingBlock";
-import { StorefrontPreview } from "./StorefrontPreview";
+import {
+  StorefrontPreview,
+  type StorefrontCampaignPreview,
+} from "./StorefrontPreview";
 import { StorefrontChecklist } from "./StorefrontChecklist";
 import { StorefrontReadinessBlock } from "./StorefrontReadinessBlock";
+import { StorefrontCampaignsBlock } from "./StorefrontCampaignsBlock";
+import { StorefrontLoyaltyBlock } from "./StorefrontLoyaltyBlock";
+import { StorefrontReviewsBlock } from "./StorefrontReviewsBlock";
+import { StorefrontTablesQrBlock } from "./StorefrontTablesQrBlock";
+import { StorefrontAccountsBlock } from "./StorefrontAccountsBlock";
+import { storefrontAdminApi } from "../../lib/storefront-admin-api";
+import { useStorefrontCommand } from "./storefront-admin-command";
+import {
+  authenticationContextReady,
+  authenticationTransitionPending,
+  onAuthenticationTransition,
+} from "../../lib/authentication-transition";
 import {
   StorefrontToggleField,
   type StorefrontFieldState,
@@ -93,6 +108,11 @@ const SECTIONS = [
     icon: Palette,
   },
   { id: "vitrine", label: "storefrontV5.sections.vitrine", icon: LayoutGrid },
+  { id: "clube", label: "storefrontV5.admin.loyalty", icon: House },
+  { id: "avaliacoes", label: "storefrontV5.admin.reviews", icon: LayoutGrid },
+  { id: "cupons", label: "storefrontV5.admin.coupons", icon: LayoutGrid },
+  { id: "mesas", label: "storefrontV5.admin.tables", icon: LayoutGrid },
+  { id: "contas", label: "storefrontV5.admin.accounts", icon: Shield },
   {
     id: "atendimento",
     label: "settings.storefront.nav.service",
@@ -127,9 +147,15 @@ function normalize(raw: string) {
   );
 }
 
-export function StorefrontPanel({ token, canManage }: Props) {
+export function StorefrontPanel({
+  token,
+  canManage: authorizedToManage,
+}: Props) {
   const { t } = useTranslation();
-  const { user, sessionVersion, authorizationIdentity } = useAuth();
+  const { user } = useAuth();
+  const transition = useStorefrontCommand(token);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const canManage = authorizedToManage && !transition.blocked;
   const toast = useToast();
   const queryClient = useQueryClient();
   const [section, setSection] = useState<SectionId>("visao");
@@ -157,16 +183,38 @@ export function StorefrontPanel({ token, canManage }: Props) {
   );
   const branchId = user?.branchId ?? null;
   const queryKey = ["storefront-config", branchId] as const;
-  const saveIdentity = [
-    user?.tenantId,
-    user?.id,
-    branchId,
-    sessionVersion,
-    authorizationIdentity,
-  ].join(":");
+  const saveIdentity = transition.identity;
   const activeIdentity = useRef(saveIdentity);
   activeIdentity.current = saveIdentity;
+  const [campaignPreview, setCampaignPreview] = useState<{
+    identity: string;
+    banner?: StorefrontCampaignPreview | null;
+    story?: StorefrontCampaignPreview | null;
+  }>({ identity: saveIdentity });
+  const onCampaignPreview = useCallback(
+    (story: boolean, preview: StorefrontCampaignPreview | null) => {
+      if (activeIdentity.current !== saveIdentity) return;
+      const kind = story ? "story" : "banner";
+      setCampaignPreview((current) => {
+        const scoped: typeof current =
+          current.identity === saveIdentity
+            ? current
+            : { identity: saveIdentity };
+        if (scoped[kind] === preview) return current;
+        return { ...scoped, [kind]: preview };
+      });
+    },
+    [saveIdentity],
+  );
   const pendingSaves = useRef(new Set<AbortController>());
+  useEffect(
+    () =>
+      onAuthenticationTransition(() => {
+        if (authenticationTransitionPending())
+          for (const controller of pendingSaves.current) controller.abort();
+      }),
+    [],
+  );
   const context = { permissions: user?.permissions ?? [] };
   const canManageNetwork = sectionAllowsAction(
     "settings",
@@ -174,11 +222,18 @@ export function StorefrontPanel({ token, canManage }: Props) {
     context,
   );
   const canViewCatalog = sectionAllowsQuery("menu", "products", context);
+  const canManageCustomers =
+    user?.permissions.includes("customer.manage") === true;
+  const canViewTables =
+    canManage && user?.permissions.includes("table.view") === true;
+  const canManageTables =
+    canManage && user?.permissions.includes("table.manage") === true;
   const { settings: branchSettings } = useBranchSettingsContext();
   useEffect(() => {
     setDraft({});
     setStates({});
     setMediaPreview({});
+    setCampaignPreview({ identity: saveIdentity });
     setFailure(null);
     const pending = pendingSaves.current;
     return () => {
@@ -196,8 +251,23 @@ export function StorefrontPanel({ token, canManage }: Props) {
   } = useQuery({
     queryKey,
     queryFn: ({ signal }) => api.storefront.config(token as string, signal),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !transition.blocked,
   });
+  useEffect(() => {
+    const shell = shellRef.current;
+    const nav = shell?.querySelector<HTMLElement>(".sfp__nav");
+    if (!shell || !nav) return;
+    const measure = () =>
+      shell.style.setProperty(
+        "--ros-storefront-nav-h",
+        `${nav.getBoundingClientRect().height}px`,
+      );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [isLoading, data?.slug]);
 
   /**
    * O nome da filial e o que a loja publica mostra no cabecalho — e, sem logo,
@@ -208,27 +278,43 @@ export function StorefrontPanel({ token, canManage }: Props) {
   const branchQuery = useQuery({
     queryKey: ["branches", "current", branchId],
     queryFn: () => api.branchesCurrent(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !transition.blocked,
     staleTime: 300_000,
   });
 
   const published = useQuery({
     queryKey: ["storefront-v5-published", data?.slug],
     queryFn: ({ signal }) => api.storefront.publishedState(data!.slug!, signal),
-    enabled: Boolean(token && data?.enabled && data?.slug),
+    enabled:
+      Boolean(token && data?.enabled && data?.slug) && !transition.blocked,
     staleTime: 30_000,
   });
   const catalog = useQuery({
     queryKey: ["storefront-v5-products", branchId],
     queryFn: () => api.products(token as string, { isActive: true }),
-    enabled: Boolean(token && canViewCatalog),
+    enabled: Boolean(token && canViewCatalog) && !transition.blocked,
     staleTime: 60_000,
   });
   const hours = useQuery({
     queryKey: ["storefront-opening-hours", branchId],
     queryFn: ({ signal }) =>
       api.storefront.openingHours(token as string, signal),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !transition.blocked,
+  });
+  const loyaltyState = useQuery({
+    queryKey: ["storefront-admin", saveIdentity, "loyalty"],
+    queryFn: ({ signal }) => storefrontAdminApi.loyalty(token!, { signal }),
+    enabled: Boolean(token) && canManageNetwork && !transition.blocked,
+  });
+  const couponState = useQuery({
+    queryKey: ["storefront-coupons", saveIdentity, "ALL"],
+    queryFn: ({ signal }) =>
+      storefrontAdminApi.coupons(
+        token!,
+        { status: "ALL", limit: 100 },
+        { signal },
+      ),
+    enabled: Boolean(token) && canManage,
   });
 
   useEffect(() => {
@@ -341,6 +427,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
   /** Identidade capturada ANTES da fila; trocar cookie/sessao nao reatribui um comando antigo. */
   function captureSave(patch: Partial<StorefrontConfigInput>): StorefrontSave {
     const controller = new AbortController();
+    if (!authenticationContextReady(user)) controller.abort();
     pendingSaves.current.add(controller);
     return {
       patch,
@@ -459,7 +546,24 @@ export function StorefrontPanel({ token, canManage }: Props) {
     onDraft,
     onCommit,
   };
-  const checklist = storefrontChecklist(data, hours.data, published.data);
+  const configured = {
+    loyalty: loyaltyState.data?.enabled,
+    welcome: couponState.data
+      ? couponState.data.data.some(
+          (coupon) => coupon.isWelcome && coupon.active,
+        )
+        ? true
+        : couponState.data.total <= couponState.data.data.length
+          ? false
+          : undefined
+      : undefined,
+  };
+  const checklist = storefrontChecklist(
+    data,
+    hours.data,
+    published.data,
+    configured,
+  );
   function jump(next: SectionId) {
     setSection(next);
     requestAnimationFrame(() =>
@@ -483,7 +587,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
   }
 
   return (
-    <div className="sfp sfv-shell" data-sfp-active={section}>
+    <div className="sfp sfv-shell" data-sfp-active={section} ref={shellRef}>
       <header className="sfp__head">
         <h3>{t("settings.storefront.title")}</h3>
         <p>{t("settings.storefront.subtitle")}</p>
@@ -528,6 +632,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         data={data}
         hours={hours.data}
         published={published.data}
+        configured={configured}
         onJump={jump}
       />
       <button
@@ -544,81 +649,86 @@ export function StorefrontPanel({ token, canManage }: Props) {
         )}
       </button>
       <div className="sfv__layout">
-        <div className="sfv__content" key={saveIdentity}>
-          <section data-sfp-section="visao" className="sfp__block">
-            <label className="sfp__field">
-              <span className="sfp__label">
-                {t("settings.storefront.address.label")}
-              </span>
-              <div className="sfp__slug">
-                <span className="sfp__prefix">{STOREFRONT_ORIGIN}/pedir/</span>
-                <input
-                  type="text"
-                  value={slugDraft}
-                  onChange={(event) => setSlugDraft(event.target.value)}
-                  onBlur={() => setSlugDraft(normalize(slugDraft))}
-                  placeholder={t("settings.storefront.address.placeholder")}
-                  disabled={!canManage}
-                  spellCheck={false}
-                  autoCapitalize="off"
-                />
-              </div>
-              {/* O aviso mais importante da tela. Sem ele, o dono troca o endereco
+        {transition.blocked ? (
+          <p role="status">{t("storefrontV5.admin.authTransition")}</p>
+        ) : (
+          <div className="sfv__content" key={saveIdentity}>
+            <section data-sfp-section="visao" className="sfp__block">
+              <label className="sfp__field">
+                <span className="sfp__label">
+                  {t("settings.storefront.address.label")}
+                </span>
+                <div className="sfp__slug">
+                  <span className="sfp__prefix">
+                    {STOREFRONT_ORIGIN}/pedir/
+                  </span>
+                  <input
+                    type="text"
+                    value={slugDraft}
+                    onChange={(event) => setSlugDraft(event.target.value)}
+                    onBlur={() => setSlugDraft(normalize(slugDraft))}
+                    placeholder={t("settings.storefront.address.placeholder")}
+                    disabled={!canManage}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                  />
+                </div>
+                {/* O aviso mais importante da tela. Sem ele, o dono troca o endereco
               achando que e reversivel e descobre depois que o cartao impresso
               parou de funcionar. */}
-              <p className="sfp__hint">
-                {t("settings.storefront.address.hint")}
-              </p>
-            </label>
+                <p className="sfp__hint">
+                  {t("settings.storefront.address.hint")}
+                </p>
+              </label>
 
-            {slugChanged ? (
-              <button
-                type="button"
-                className="sfp__btn sfp__btn--primary"
-                disabled={!slugValid || claim.isPending || !canManage}
-                onClick={() => claim.mutate(normalized)}
-              >
-                {claim.isPending
-                  ? t("settings.storefront.address.saving")
-                  : t("settings.storefront.address.save")}
-              </button>
-            ) : null}
-          </section>
-
-          {data.slug ? (
-            <section
-              data-sfp-section="visao"
-              className="sfp__block sfp__block--link"
-            >
-              <div className="sfp__linkrow">
-                <Link2 size={16} />
-                <code className="sfp__url">{linkFor(data.slug)}</code>
-              </div>
-              <div className="sfp__actions">
+              {slugChanged ? (
                 <button
                   type="button"
-                  className="sfp__btn sfp__btn--ghost"
-                  onClick={() => void copyLink(data.slug as string)}
+                  className="sfp__btn sfp__btn--primary"
+                  disabled={!slugValid || claim.isPending || !canManage}
+                  onClick={() => claim.mutate(normalized)}
                 >
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
-                  {copied
-                    ? t("settings.storefront.link.copied")
-                    : t("settings.storefront.link.copy")}
+                  {claim.isPending
+                    ? t("settings.storefront.address.saving")
+                    : t("settings.storefront.address.save")}
                 </button>
-                <a
-                  className="sfp__btn sfp__btn--ghost"
-                  href={linkFor(data.slug)}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  <ExternalLink size={14} />
-                  {t("settings.storefront.link.open")}
-                </a>
-              </div>
+              ) : null}
             </section>
-          ) : null}
 
-          {/*
+            {data.slug ? (
+              <section
+                data-sfp-section="visao"
+                className="sfp__block sfp__block--link"
+              >
+                <div className="sfp__linkrow">
+                  <Link2 size={16} />
+                  <code className="sfp__url">{linkFor(data.slug)}</code>
+                </div>
+                <div className="sfp__actions">
+                  <button
+                    type="button"
+                    className="sfp__btn sfp__btn--ghost"
+                    onClick={() => void copyLink(data.slug as string)}
+                  >
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    {copied
+                      ? t("settings.storefront.link.copied")
+                      : t("settings.storefront.link.copy")}
+                  </button>
+                  <a
+                    className="sfp__btn sfp__btn--ghost"
+                    href={linkFor(data.slug)}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    <ExternalLink size={14} />
+                    {t("settings.storefront.link.open")}
+                  </a>
+                </div>
+              </section>
+            ) : null}
+
+            {/*
         A DEFESA VEM AQUI, E NAO NO FIM.
 
         Ela e a segunda coisa do painel de proposito: durante um ataque ninguem
@@ -627,7 +737,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         em que a loja fechava. Deixar isto abaixo do aviso do topo e da lista de
         enderecos antigos seria esconder o unico gesto que importa na pior hora.
       */}
-          {/*
+            {/*
         PIX ONLINE — o campo existia no banco e era lido em quatro pontos do
         servico de pedidos, sem NENHUMA tela que gravasse: so dava para ligar
         com SQL direto. Aqui ele passa a ser configuravel.
@@ -644,7 +754,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         "nao acontece nada" exatamente na frente do gesto que passou a
         acontecer.
       */}
-          {/*
+            {/*
         O FUNIL — a primeira vez que o dono consegue ver se o link VENDE.
         Antes so existiam contadores a partir do ticket criado: quantos abriram
         a loja e fecharam a aba era invisivel, e sem a metade de cima nao ha
@@ -654,7 +764,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         cento afirmaria que ninguem que entrou comprou, e o numero apareceria
         errado justamente na loja recem-publicada, que e quando o dono olha.
       */}
-          {/*
+            {/*
         O FUNIL E OPCIONAL NA RESPOSTA, E A TELA PRECISA HONRAR ISSO.
 
         No servidor o contador de visita entra como `@Optional()`: contar visita
@@ -665,75 +775,79 @@ export function StorefrontPanel({ token, canManage }: Props) {
         Configuracoes INTEIRA no ErrorBoundary, levando junto aparencia,
         atendimento, pagamento e capacidade, que nao dependem de funil nenhum.
       */}
-          {data.funnel ? (
-            <section data-sfp-section="visao" className="sfp__block">
+            {data.funnel ? (
+              <section data-sfp-section="visao" className="sfp__block">
+                <div className="sfp__section-head">
+                  <h4>{t("settings.storefront.funnel.title")}</h4>
+                  <p className="sfp__hint">
+                    {t("settings.storefront.funnel.window", {
+                      hours: data.funnel.windowHours,
+                    })}
+                  </p>
+                </div>
+                <dl className="sfp__funnel">
+                  <div>
+                    <dt>{t("settings.storefront.funnel.visits")}</dt>
+                    <dd>{data.funnel.visits}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("settings.storefront.funnel.orders")}</dt>
+                    <dd>{data.funnel.orders}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("settings.storefront.funnel.conversion")}</dt>
+                    <dd>
+                      {data.funnel.conversionPercent === null
+                        ? "—"
+                        : `${data.funnel.conversionPercent}%`}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            ) : null}
+
+            <section data-sfp-section="pagamento" className="sfp__block">
               <div className="sfp__section-head">
-                <h4>{t("settings.storefront.funnel.title")}</h4>
+                <h4>{t("settings.storefront.payment.title")}</h4>
                 <p className="sfp__hint">
-                  {t("settings.storefront.funnel.window", {
-                    hours: data.funnel.windowHours,
-                  })}
+                  {t("settings.storefront.payment.subtitle")}
                 </p>
               </div>
-              <dl className="sfp__funnel">
-                <div>
-                  <dt>{t("settings.storefront.funnel.visits")}</dt>
-                  <dd>{data.funnel.visits}</dd>
-                </div>
-                <div>
-                  <dt>{t("settings.storefront.funnel.orders")}</dt>
-                  <dd>{data.funnel.orders}</dd>
-                </div>
-                <div>
-                  <dt>{t("settings.storefront.funnel.conversion")}</dt>
-                  <dd>
-                    {data.funnel.conversionPercent === null
-                      ? "—"
-                      : `${data.funnel.conversionPercent}%`}
-                  </dd>
-                </div>
-              </dl>
-            </section>
-          ) : null}
 
-          <section data-sfp-section="pagamento" className="sfp__block">
-            <div className="sfp__section-head">
-              <h4>{t("settings.storefront.payment.title")}</h4>
-              <p className="sfp__hint">
-                {t("settings.storefront.payment.subtitle")}
-              </p>
-            </div>
+              <fieldset className="sfp__theme" disabled={!canManage}>
+                <legend className="sfp__label">
+                  {t("settings.storefront.payment.pixLabel")}
+                </legend>
+                <div className="sfp__theme-options">
+                  {(["DISABLED", "OFFERED", "REQUIRED"] as const).map(
+                    (mode) => (
+                      <label key={mode} className="sfp__theme-option">
+                        <input
+                          type="radio"
+                          name="storefront-pix"
+                          value={mode}
+                          checked={data.onlinePixMode === mode}
+                          onChange={() =>
+                            update.mutate({ onlinePixMode: mode })
+                          }
+                        />
+                        <span>
+                          {t(
+                            `settings.storefront.payment.pix.${mode.toLowerCase()}`,
+                          )}
+                        </span>
+                      </label>
+                    ),
+                  )}
+                </div>
+                <p className="sfp__hint">
+                  {t(
+                    `settings.storefront.payment.pixHint.${data.onlinePixMode.toLowerCase()}`,
+                  )}
+                </p>
+              </fieldset>
 
-            <fieldset className="sfp__theme" disabled={!canManage}>
-              <legend className="sfp__label">
-                {t("settings.storefront.payment.pixLabel")}
-              </legend>
-              <div className="sfp__theme-options">
-                {(["DISABLED", "OFFERED", "REQUIRED"] as const).map((mode) => (
-                  <label key={mode} className="sfp__theme-option">
-                    <input
-                      type="radio"
-                      name="storefront-pix"
-                      value={mode}
-                      checked={data.onlinePixMode === mode}
-                      onChange={() => update.mutate({ onlinePixMode: mode })}
-                    />
-                    <span>
-                      {t(
-                        `settings.storefront.payment.pix.${mode.toLowerCase()}`,
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <p className="sfp__hint">
-                {t(
-                  `settings.storefront.payment.pixHint.${data.onlinePixMode.toLowerCase()}`,
-                )}
-              </p>
-            </fieldset>
-
-            {/*
+              {/*
           VALE-REFEICAO NA PORTA.
 
           Fica ABAIXO do Pix online e nao dentro dele porque nao e a mesma
@@ -754,19 +868,19 @@ export function StorefrontPanel({ token, canManage }: Props) {
           O texto do lado desligado diz o custo, e nao so o estado: "esta
           desligado" nao informa nada a quem nunca soube que podia ligar.
         */}
-            <Toggle
-              label={t("settings.storefront.payment.voucher.label")}
-              hint={
-                data.acceptsVoucher
-                  ? t("settings.storefront.payment.voucher.on")
-                  : t("settings.storefront.payment.voucher.off")
-              }
-              checked={data.acceptsVoucher}
-              disabled={!canManage}
-              onChange={(acceptsVoucher) => update.mutate({ acceptsVoucher })}
-            />
+              <Toggle
+                label={t("settings.storefront.payment.voucher.label")}
+                hint={
+                  data.acceptsVoucher
+                    ? t("settings.storefront.payment.voucher.on")
+                    : t("settings.storefront.payment.voucher.off")
+                }
+                checked={data.acceptsVoucher}
+                disabled={!canManage}
+                onChange={(acceptsVoucher) => update.mutate({ acceptsVoucher })}
+              />
 
-            {/*
+              {/*
           CARTAO PAGO NO SITE.
 
           Fica ao lado do vale e nao dentro do bloco do Pix: sao formas que
@@ -780,79 +894,81 @@ export function StorefrontPanel({ token, canManage }: Props) {
           mesma regra do limiar de Pix logo abaixo: controle inerte na tela e
           um controle que ensina errado.
         */}
-            <Toggle
-              label={t("settings.storefront.payment.card.label")}
-              hint={
-                data.acceptsOnlineCard
-                  ? t("settings.storefront.payment.card.on")
-                  : t("settings.storefront.payment.card.off")
-              }
-              checked={data.acceptsOnlineCard}
-              disabled={!canManage}
-              onChange={(acceptsOnlineCard) =>
-                update.mutate({ acceptsOnlineCard })
-              }
-            />
+              <Toggle
+                label={t("settings.storefront.payment.card.label")}
+                hint={
+                  data.acceptsOnlineCard
+                    ? t("settings.storefront.payment.card.on")
+                    : t("settings.storefront.payment.card.off")
+                }
+                checked={data.acceptsOnlineCard}
+                disabled={!canManage}
+                onChange={(acceptsOnlineCard) =>
+                  update.mutate({ acceptsOnlineCard })
+                }
+              />
 
-            {data.acceptsOnlineCard ? (
-              <>
-                <div className="sfp__pair">
-                  <NumberField
-                    label={t("settings.storefront.payment.card.installments")}
-                    unit={t(
-                      "settings.storefront.payment.card.installmentsUnit",
-                    )}
-                    value={data.cardMaxInstallments}
-                    step={1}
-                    // O teto de 12 e o piso de 1 sao os MESMOS do DTO e do CHECK
-                    // do banco. Antes o valor fora da faixa era RECORTADO em
-                    // silencio (digitar 20 gravava 12 sem aviso); agora ele vira
-                    // erro no campo — o servidor continua sendo a autoridade.
-                    min={1}
-                    max={12}
-                    disabled={!canManage}
-                    onCommit={(cardMaxInstallments) =>
-                      update.mutate({ cardMaxInstallments })
-                    }
-                  />
-                  <MoneyField
-                    label={t("settings.storefront.payment.card.minInstallment")}
-                    valueCents={data.cardMinInstallmentCents}
-                    // O teto proprio deste campo e o maior pedido que o LINK
-                    // aceita, nao o teto da plataforma (R$ 100 mil): um piso por
-                    // parcela acima da maior sacola possivel nao configura nada —
-                    // ele so apaga o parcelamento inteiro sem dizer por que.
-                    maxCents={data.maxOrderCents}
-                    disabled={!canManage}
-                    onCommit={(cardMinInstallmentCents) =>
-                      update.mutate({ cardMinInstallmentCents })
-                    }
-                  />
-                </div>
-                <p className="sfp__hint">
-                  {t("settings.storefront.payment.card.installmentsHint")}{" "}
-                  {t("settings.storefront.payment.card.minInstallmentHint")}
-                </p>
-                <p className="sfp__note">
-                  <TriangleAlert size={14} aria-hidden="true" />
-                  {t("settings.storefront.payment.card.releaseNotice")}
-                </p>
-              </>
-            ) : null}
+              {data.acceptsOnlineCard ? (
+                <>
+                  <div className="sfp__pair">
+                    <NumberField
+                      label={t("settings.storefront.payment.card.installments")}
+                      unit={t(
+                        "settings.storefront.payment.card.installmentsUnit",
+                      )}
+                      value={data.cardMaxInstallments}
+                      step={1}
+                      // O teto de 12 e o piso de 1 sao os MESMOS do DTO e do CHECK
+                      // do banco. Antes o valor fora da faixa era RECORTADO em
+                      // silencio (digitar 20 gravava 12 sem aviso); agora ele vira
+                      // erro no campo — o servidor continua sendo a autoridade.
+                      min={1}
+                      max={12}
+                      disabled={!canManage}
+                      onCommit={(cardMaxInstallments) =>
+                        update.mutate({ cardMaxInstallments })
+                      }
+                    />
+                    <MoneyField
+                      label={t(
+                        "settings.storefront.payment.card.minInstallment",
+                      )}
+                      valueCents={data.cardMinInstallmentCents}
+                      // O teto proprio deste campo e o maior pedido que o LINK
+                      // aceita, nao o teto da plataforma (R$ 100 mil): um piso por
+                      // parcela acima da maior sacola possivel nao configura nada —
+                      // ele so apaga o parcelamento inteiro sem dizer por que.
+                      maxCents={data.maxOrderCents}
+                      disabled={!canManage}
+                      onCommit={(cardMinInstallmentCents) =>
+                        update.mutate({ cardMinInstallmentCents })
+                      }
+                    />
+                  </div>
+                  <p className="sfp__hint">
+                    {t("settings.storefront.payment.card.installmentsHint")}{" "}
+                    {t("settings.storefront.payment.card.minInstallmentHint")}
+                  </p>
+                  <p className="sfp__note">
+                    <TriangleAlert size={14} aria-hidden="true" />
+                    {t("settings.storefront.payment.card.releaseNotice")}
+                  </p>
+                </>
+              ) : null}
 
-            {/* O limiar so faz sentido quando a exigencia e POR VALOR. Mostra-lo
+              {/* O limiar so faz sentido quando a exigencia e POR VALOR. Mostra-lo
             nos outros dois modos seria oferecer um controle inerte. */}
-            {data.onlinePixMode === "REQUIRED" ? (
-              <>
-                <MoneyField
-                  label={t("settings.storefront.payment.prepayAbove")}
-                  valueCents={data.prepayAboveCents}
-                  disabled={!canManage}
-                  onCommit={(prepayAboveCents) =>
-                    update.mutate({ prepayAboveCents })
-                  }
-                />
-                {/*
+              {data.onlinePixMode === "REQUIRED" ? (
+                <>
+                  <MoneyField
+                    label={t("settings.storefront.payment.prepayAbove")}
+                    valueCents={data.prepayAboveCents}
+                    disabled={!canManage}
+                    onCommit={(prepayAboveCents) =>
+                      update.mutate({ prepayAboveCents })
+                    }
+                  />
+                  {/*
               PISO ZERO JA E "SO ONLINE" — e ninguem tinha como saber disso.
 
               A comparacao e `total > piso` dos dois lados, entao um piso zero
@@ -867,15 +983,15 @@ export function StorefrontPanel({ token, canManage }: Props) {
               e as duas divergiriam no primeiro ajuste — marcada "so online" e
               com piso em R$ 50, ninguem saberia dizer qual vale.
             */}
-                {data.prepayAboveCents === 0 ? (
-                  <p className="sfp__hint" role="note">
-                    {t("settings.storefront.payment.onlineOnly")}
-                  </p>
-                ) : null}
-              </>
-            ) : null}
+                  {data.prepayAboveCents === 0 ? (
+                    <p className="sfp__hint" role="note">
+                      {t("settings.storefront.payment.onlineOnly")}
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
 
-            {/*
+              {/*
           RETENCAO DE PAGAMENTO ONLINE — invariante, nao preferencia.
 
           O campo antigo segue no contrato da API para compatibilidade com
@@ -883,25 +999,25 @@ export function StorefrontPanel({ token, canManage }: Props) {
           recebe um pedido sem liquidacao. Exibir um interruptor gravavel aqui
           seria prometer uma escolha que o backend corretamente ignora.
         */}
-            <div className="sfp__toggle" role="note">
-              <div className="sfp__toggle-text">
-                <span className="sfp__label">
-                  {t("settings.storefront.payment.paymentFirst.label")}
-                </span>
-                <p className="sfp__hint">
-                  {t("settings.storefront.payment.paymentFirst.enforced")}
-                </p>
+              <div className="sfp__toggle" role="note">
+                <div className="sfp__toggle-text">
+                  <span className="sfp__label">
+                    {t("settings.storefront.payment.paymentFirst.label")}
+                  </span>
+                  <p className="sfp__hint">
+                    {t("settings.storefront.payment.paymentFirst.enforced")}
+                  </p>
+                </div>
+                <Check size={18} aria-hidden="true" />
               </div>
-              <Check size={18} aria-hidden="true" />
-            </div>
 
-            <p className="sfp__note">
-              <TriangleAlert size={14} aria-hidden="true" />
-              {t("settings.storefront.payment.releaseNotice")}
-            </p>
-          </section>
+              <p className="sfp__note">
+                <TriangleAlert size={14} aria-hidden="true" />
+                {t("settings.storefront.payment.releaseNotice")}
+              </p>
+            </section>
 
-          {/*
+            {/*
         O QUE SE PAGA NA PORTA — bloco proprio, e nao mais uma linha no de cima.
 
         As duas coisas nao sao a mesma: a secao anterior descreve dinheiro que
@@ -915,7 +1031,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
         nenhuma forma de pagamento fica no ar mostrando uma lista vazia ao
         cliente que ja montou a sacola inteira.
       */}
-          {/*
+            {/*
         `data-sfp-section="pagamento"`, o MESMO valor da secao de cima e nao um
         terceiro: o seletor de abas casa com `~=` (lista de palavras separadas
         por espaco), entao um valor proprio como "pagamento-na-porta" nao
@@ -923,107 +1039,109 @@ export function StorefrontPanel({ token, canManage }: Props) {
         em todas elas. Sao dois blocos do mesmo assunto para quem opera, e uma
         aba so para quem procura.
       */}
-          <section data-sfp-section="pagamento" className="sfp__block">
-            <h3 className="sfp__title">
-              {t("settings.storefront.onDelivery.title")}
-            </h3>
-            <p className="sfp__hint">
-              {t("settings.storefront.onDelivery.hint")}
-            </p>
+            <section data-sfp-section="pagamento" className="sfp__block">
+              <h3 className="sfp__title">
+                {t("settings.storefront.onDelivery.title")}
+              </h3>
+              <p className="sfp__hint">
+                {t("settings.storefront.onDelivery.hint")}
+              </p>
 
-            <Toggle
-              label={t("settings.storefront.onDelivery.cash.label")}
-              hint={
-                data.acceptsCashOnDelivery
-                  ? t("settings.storefront.onDelivery.cash.on")
-                  : t("settings.storefront.onDelivery.cash.off")
-              }
-              checked={data.acceptsCashOnDelivery}
-              disabled={!canManage}
-              onChange={(acceptsCashOnDelivery) =>
-                update.mutate({ acceptsCashOnDelivery })
-              }
-            />
-            <Toggle
-              label={t("settings.storefront.onDelivery.card.label")}
-              hint={
-                data.acceptsCardOnDelivery
-                  ? t("settings.storefront.onDelivery.card.on")
-                  : t("settings.storefront.onDelivery.card.off")
-              }
-              checked={data.acceptsCardOnDelivery}
-              disabled={!canManage}
-              onChange={(acceptsCardOnDelivery) =>
-                update.mutate({ acceptsCardOnDelivery })
-              }
-            />
-            <Toggle
-              label={t("settings.storefront.onDelivery.pix.label")}
-              hint={
-                data.acceptsPixOnDelivery
-                  ? t("settings.storefront.onDelivery.pix.on")
-                  : t("settings.storefront.onDelivery.pix.off")
-              }
-              checked={data.acceptsPixOnDelivery}
-              disabled={!canManage}
-              onChange={(acceptsPixOnDelivery) =>
-                update.mutate({ acceptsPixOnDelivery })
-              }
-            />
-          </section>
+              <Toggle
+                label={t("settings.storefront.onDelivery.cash.label")}
+                hint={
+                  data.acceptsCashOnDelivery
+                    ? t("settings.storefront.onDelivery.cash.on")
+                    : t("settings.storefront.onDelivery.cash.off")
+                }
+                checked={data.acceptsCashOnDelivery}
+                disabled={!canManage}
+                onChange={(acceptsCashOnDelivery) =>
+                  update.mutate({ acceptsCashOnDelivery })
+                }
+              />
+              <Toggle
+                label={t("settings.storefront.onDelivery.card.label")}
+                hint={
+                  data.acceptsCardOnDelivery
+                    ? t("settings.storefront.onDelivery.card.on")
+                    : t("settings.storefront.onDelivery.card.off")
+                }
+                checked={data.acceptsCardOnDelivery}
+                disabled={!canManage}
+                onChange={(acceptsCardOnDelivery) =>
+                  update.mutate({ acceptsCardOnDelivery })
+                }
+              />
+              <Toggle
+                label={t("settings.storefront.onDelivery.pix.label")}
+                hint={
+                  data.acceptsPixOnDelivery
+                    ? t("settings.storefront.onDelivery.pix.on")
+                    : t("settings.storefront.onDelivery.pix.off")
+                }
+                checked={data.acceptsPixOnDelivery}
+                disabled={!canManage}
+                onChange={(acceptsPixOnDelivery) =>
+                  update.mutate({ acceptsPixOnDelivery })
+                }
+              />
+            </section>
 
-          <div data-sfp-section="capacidade">
-            <StorefrontDefenseBlock
-              data={data}
-              disabled={!canManage}
-              pending={update.isPending}
-              branchId={user?.branchId ?? null}
-              onCommit={(patch) => update.mutate(patch)}
-            />
-          </div>
+            <div data-sfp-section="capacidade">
+              <StorefrontDefenseBlock
+                data={data}
+                disabled={!canManage}
+                pending={update.isPending}
+                branchId={user?.branchId ?? null}
+                onCommit={(patch) => update.mutate(patch)}
+              />
+            </div>
 
-          <section data-sfp-section="visao" className="sfp__block">
-            <Toggle
-              label={t("settings.storefront.published.label")}
-              hint={
-                data.enabled
-                  ? t("settings.storefront.published.on")
-                  : t("settings.storefront.published.off")
-              }
-              checked={data.enabled}
-              disabled={!canManage || !data.slug}
-              onChange={(enabled) => update.mutate({ enabled })}
-            />
+            <section data-sfp-section="visao" className="sfp__block">
+              <Toggle
+                label={t("settings.storefront.published.label")}
+                hint={
+                  data.enabled
+                    ? t("settings.storefront.published.on")
+                    : t("settings.storefront.published.off")
+                }
+                checked={data.enabled}
+                disabled={!canManage || !data.slug}
+                onChange={(enabled) => update.mutate({ enabled })}
+              />
 
-            {/* As duas modalidades decidem o que o cliente ve na primeira tela do
+              {/* As duas modalidades decidem o que o cliente ve na primeira tela do
             link. Elas moram no banco desde o comeco, mas nao tinham como ser
             mudadas: a loja nascia so com retirada e a entrega inteira ficava
             inalcancavel. */}
-            <Toggle
-              label={t("settings.storefront.pickup.label")}
-              hint={
-                data.acceptsPickup
-                  ? t("settings.storefront.pickup.on")
-                  : t("settings.storefront.pickup.off")
-              }
-              checked={data.acceptsPickup}
-              disabled={!canManage}
-              onChange={(acceptsPickup) => update.mutate({ acceptsPickup })}
-            />
+              <Toggle
+                label={t("settings.storefront.pickup.label")}
+                hint={
+                  data.acceptsPickup
+                    ? t("settings.storefront.pickup.on")
+                    : t("settings.storefront.pickup.off")
+                }
+                checked={data.acceptsPickup}
+                disabled={!canManage}
+                onChange={(acceptsPickup) => update.mutate({ acceptsPickup })}
+              />
 
-            <Toggle
-              label={t("settings.storefront.delivery.label")}
-              hint={
-                data.acceptsDelivery
-                  ? t("settings.storefront.delivery.on")
-                  : t("settings.storefront.delivery.off")
-              }
-              checked={data.acceptsDelivery}
-              disabled={!canManage}
-              onChange={(acceptsDelivery) => update.mutate({ acceptsDelivery })}
-            />
+              <Toggle
+                label={t("settings.storefront.delivery.label")}
+                hint={
+                  data.acceptsDelivery
+                    ? t("settings.storefront.delivery.on")
+                    : t("settings.storefront.delivery.off")
+                }
+                checked={data.acceptsDelivery}
+                disabled={!canManage}
+                onChange={(acceptsDelivery) =>
+                  update.mutate({ acceptsDelivery })
+                }
+              />
 
-            {/*
+              {/*
           O INTERRUPTOR VOLTOU A FUNCIONAR.
 
           Ele passou um tempo desligado e rotulado como "ainda nao esta em
@@ -1040,30 +1158,30 @@ export function StorefrontPanel({ token, canManage }: Props) {
           O texto assume os dois lados da escolha, porque os dois sao legitimos
           e dependem de haver alguem olhando a tela.
         */}
-            <Toggle
-              label={t("settings.storefront.autoAccept.label")}
-              hint={
-                data.autoAccept
-                  ? t("settings.storefront.autoAccept.on")
-                  : t("settings.storefront.autoAccept.off")
-              }
-              checked={data.autoAccept}
-              disabled={!canManage}
-              onChange={(autoAccept) => update.mutate({ autoAccept })}
-            />
-          </section>
+              <Toggle
+                label={t("settings.storefront.autoAccept.label")}
+                hint={
+                  data.autoAccept
+                    ? t("settings.storefront.autoAccept.on")
+                    : t("settings.storefront.autoAccept.off")
+                }
+                checked={data.autoAccept}
+                disabled={!canManage}
+                onChange={(autoAccept) => update.mutate({ autoAccept })}
+              />
+            </section>
 
-          <section
-            data-sfp-section="atendimento"
-            className="sfp__block sfp__grid"
-          >
-            <MoneyField
-              label={t("settings.storefront.minOrder")}
-              valueCents={data.minOrderCents}
-              disabled={!canManage}
-              onCommit={(minOrderCents) => update.mutate({ minOrderCents })}
-            />
-            {/*
+            <section
+              data-sfp-section="atendimento"
+              className="sfp__block sfp__grid"
+            >
+              <MoneyField
+                label={t("settings.storefront.minOrder")}
+                valueCents={data.minOrderCents}
+                disabled={!canManage}
+                onCommit={(minOrderCents) => update.mutate({ minOrderCents })}
+              />
+              {/*
           OS DOIS TEMPOS VIAJAM NO MESMO PUT — e este e o conserto de um furo
           real, nao um capricho.
 
@@ -1075,53 +1193,53 @@ export function StorefrontPanel({ token, canManage }: Props) {
           frente. Cada commit agora leva o irmao LIDO DO ESTADO GRAVADO, e o
           `validate` barra o par invertido aqui mesmo, apontando o campo.
         */}
-            <NumberField
-              label={t("settings.storefront.prepMin")}
-              unit={t("settings.storefront.unitMinutes")}
-              value={data.prepMinutesMin}
-              step={5}
-              min={1}
-              max={240}
-              disabled={!canManage}
-              validate={(value) =>
-                value > data.prepMinutesMax
-                  ? t("settings.storefront.prepOrder.minAboveMax", {
-                      max: data.prepMinutesMax,
-                    })
-                  : null
-              }
-              onCommit={(prepMinutesMin) =>
-                update.mutate({
-                  prepMinutesMin,
-                  prepMinutesMax: data.prepMinutesMax,
-                })
-              }
-            />
-            <NumberField
-              label={t("settings.storefront.prepMax")}
-              unit={t("settings.storefront.unitMinutes")}
-              value={data.prepMinutesMax}
-              step={5}
-              min={1}
-              max={240}
-              disabled={!canManage}
-              validate={(value) =>
-                value < data.prepMinutesMin
-                  ? t("settings.storefront.prepOrder.maxBelowMin", {
-                      min: data.prepMinutesMin,
-                    })
-                  : null
-              }
-              onCommit={(prepMinutesMax) =>
-                update.mutate({
-                  prepMinutesMin: data.prepMinutesMin,
-                  prepMinutesMax,
-                })
-              }
-            />
-          </section>
+              <NumberField
+                label={t("settings.storefront.prepMin")}
+                unit={t("settings.storefront.unitMinutes")}
+                value={data.prepMinutesMin}
+                step={5}
+                min={1}
+                max={240}
+                disabled={!canManage}
+                validate={(value) =>
+                  value > data.prepMinutesMax
+                    ? t("settings.storefront.prepOrder.minAboveMax", {
+                        max: data.prepMinutesMax,
+                      })
+                    : null
+                }
+                onCommit={(prepMinutesMin) =>
+                  update.mutate({
+                    prepMinutesMin,
+                    prepMinutesMax: data.prepMinutesMax,
+                  })
+                }
+              />
+              <NumberField
+                label={t("settings.storefront.prepMax")}
+                unit={t("settings.storefront.unitMinutes")}
+                value={data.prepMinutesMax}
+                step={5}
+                min={1}
+                max={240}
+                disabled={!canManage}
+                validate={(value) =>
+                  value < data.prepMinutesMin
+                    ? t("settings.storefront.prepOrder.maxBelowMin", {
+                        min: data.prepMinutesMin,
+                      })
+                    : null
+                }
+                onCommit={(prepMinutesMax) =>
+                  update.mutate({
+                    prepMinutesMin: data.prepMinutesMin,
+                    prepMinutesMax,
+                  })
+                }
+              />
+            </section>
 
-          {/*
+            {/*
         HORARIO DE FUNCIONAMENTO (C1) — a UI que faltava para um backend
         completo. Sem faixa cadastrada a loja publica cai no fallback de turno
         do PDV: abre e fecha junto com o CAIXA, num horario que nenhum cliente
@@ -1132,96 +1250,140 @@ export function StorefrontPanel({ token, canManage }: Props) {
         Dois wrappers, e nao um: cada filho direto de `.sfp` recebe o `gap` do
         grid — dentro de um wrapper so, os dois blocos ficariam colados.
       */}
-          <div data-sfp-section="atendimento">
-            <StorefrontHoursBlock
-              token={token}
-              canManage={canManage}
-              branchId={branchId}
-            />
-          </div>
-          <div data-sfp-section="atendimento">
-            <StorefrontPauseBlock
-              token={token}
-              canManage={canManage}
-              branchId={branchId}
-            />
-          </div>
+            <div data-sfp-section="atendimento">
+              <StorefrontHoursBlock
+                token={token}
+                canManage={canManage}
+                branchId={branchId}
+              />
+            </div>
+            <div data-sfp-section="atendimento">
+              <StorefrontPauseBlock
+                token={token}
+                canManage={canManage}
+                branchId={branchId}
+              />
+            </div>
 
-          {/* PROMOCOES. Cinco rotas de CRUD de cupom existiam, testadas, e nenhuma
+            {/* PROMOCOES. Cinco rotas de CRUD de cupom existiam, testadas, e nenhuma
           tela do admin as chamava — o modulo prometia uma administracao que
           nunca nasceu. Mora aqui e nao em aba propria porque e onde o SERVIDOR
           ja disse que cupom mora: `v1/storefront/coupons`, ao lado de `config`,
           com `branch.manage` — a mesma permissao que este painel inteiro exige,
           e por isso `canManage` serve sem prop nova. */}
-          <CouponsBlock token={token} canManage={canManage} />
-
-          <div data-sfp-section="aparencia">
-            <StorefrontIdentityBlock
-              {...blockProps}
-              storeName={storeName}
-              canManageNetwork={canManageNetwork}
-              onMediaPreview={onMediaPreview}
-            />
-          </div>
-          <div data-sfp-section="vitrine">
-            <StorefrontVitrineBlock
-              {...blockProps}
-              token={token}
-              canViewCatalog={canViewCatalog}
-              branchId={branchId}
-            />
-          </div>
-          <div data-sfp-section="atendimento">
-            <StorefrontScheduleBlock
-              {...blockProps}
-              token={token}
-              onFreeDeliverySaved={() => {
-                void invalidate();
-                void queryClient.invalidateQueries({
-                  queryKey: ["storefront-v5-published"],
-                });
-              }}
-            />
-          </div>
-          <div data-sfp-section="acompanhamento">
-            <StorefrontTrackingBlock {...blockProps} />
-          </div>
-          <div data-sfp-section="pagamento">
-            <section className="sfp__block sfv__block">
-              <StorefrontToggleField
-                {...blockProps}
-                field="acceptsDebitOnDelivery"
+            <CouponsBlock token={token} canManage={canManage} />
+            <div data-sfp-section="vitrine">
+              <StorefrontCampaignsBlock
+                token={token}
+                canManage={canManage}
+                canViewCatalog={canViewCatalog}
+                storageConfigured={data.imageStorageActive}
+                onPreview={onCampaignPreview}
               />
-            </section>
-          </div>
-          <div data-sfp-section="capacidade">
-            <StorefrontReadinessBlock
-              data={data}
-              published={published.data}
-              failed={published.isError}
-              pending={published.isFetching}
-              onRetry={() => void published.refetch()}
-            />
-          </div>
+              <StorefrontCampaignsBlock
+                token={token}
+                canManage={canManage}
+                canViewCatalog={canViewCatalog}
+                storageConfigured={data.imageStorageActive}
+                story
+                onPreview={onCampaignPreview}
+              />
+            </div>
+            <div data-sfp-section="clube">
+              <StorefrontLoyaltyBlock
+                token={token}
+                canManageNetwork={canManageNetwork}
+                canViewCatalog={canViewCatalog}
+                storageConfigured={data.imageStorageActive}
+              />
+            </div>
+            <div data-sfp-section="avaliacoes">
+              <StorefrontReviewsBlock {...blockProps} token={token} />
+            </div>
+            <div data-sfp-section="mesas">
+              <StorefrontTablesQrBlock
+                token={token}
+                publicLink={data.slug ? linkFor(data.slug) : null}
+                storeName={storeName}
+                canView={canViewTables}
+                canManage={canManageTables}
+              />
+            </div>
+            <div data-sfp-section="contas">
+              <StorefrontAccountsBlock
+                token={token}
+                canManage={canManageCustomers}
+              />
+            </div>
 
-          {data.retiredSlugs.length > 0 ? (
-            <section data-sfp-section="visao" className="sfp__block">
-              <span className="sfp__label">
-                {t("settings.storefront.retired.label")}
-              </span>
-              <p className="sfp__hint">
-                {t("settings.storefront.retired.hint")}
-              </p>
-              <ul className="sfp__retired">
-                {data.retiredSlugs.map((slug) => (
-                  <li key={slug}>
-                    <code>/pedir/{slug}</code>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
+            <div data-sfp-section="aparencia">
+              <StorefrontIdentityBlock
+                {...blockProps}
+                storeName={storeName}
+                canManageNetwork={canManageNetwork}
+                onMediaPreview={onMediaPreview}
+              />
+            </div>
+            <div data-sfp-section="vitrine">
+              <StorefrontVitrineBlock
+                {...blockProps}
+                token={token}
+                canViewCatalog={canViewCatalog}
+                branchId={branchId}
+              />
+            </div>
+            <div data-sfp-section="atendimento">
+              <StorefrontScheduleBlock
+                {...blockProps}
+                token={token}
+                onFreeDeliverySaved={() => {
+                  void invalidate();
+                  void queryClient.invalidateQueries({
+                    queryKey: ["storefront-v5-published"],
+                  });
+                }}
+              />
+            </div>
+            <div data-sfp-section="acompanhamento">
+              <StorefrontTrackingBlock {...blockProps} />
+            </div>
+            <div data-sfp-section="pagamento">
+              <section className="sfp__block sfv__block">
+                <StorefrontToggleField
+                  {...blockProps}
+                  field="acceptsDebitOnDelivery"
+                />
+              </section>
+            </div>
+            <div data-sfp-section="capacidade">
+              <StorefrontReadinessBlock
+                data={data}
+                published={published.data}
+                failed={published.isError}
+                pending={published.isFetching}
+                onRetry={() => void published.refetch()}
+              />
+            </div>
+
+            {data.retiredSlugs.length > 0 ? (
+              <section data-sfp-section="visao" className="sfp__block">
+                <span className="sfp__label">
+                  {t("settings.storefront.retired.label")}
+                </span>
+                <p className="sfp__hint">
+                  {t("settings.storefront.retired.hint")}
+                </p>
+                <ul className="sfp__retired">
+                  {data.retiredSlugs.map((slug) => (
+                    <li key={slug}>
+                      <code>/pedir/{slug}</code>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+        )}
         <div
           id="sfv-preview-column"
           className={
@@ -1235,10 +1397,18 @@ export function StorefrontPanel({ token, canManage }: Props) {
             storeName={storeName}
             publicLink={data.slug ? linkFor(data.slug) : null}
             publicState={published.data}
+            campaignDraft={
+              !transition.blocked && campaignPreview.identity === saveIdentity
+                ? campaignPreview
+                : undefined
+            }
             products={catalog.data}
             draft={
               Object.keys(draft).length > 0 ||
-              Object.keys(mediaPreview).length > 0
+              Object.keys(mediaPreview).length > 0 ||
+              (!transition.blocked &&
+                campaignPreview.identity === saveIdentity &&
+                Boolean(campaignPreview.banner || campaignPreview.story))
             }
             accentColor={
               branchSettings?.accentColor ??

@@ -14,6 +14,7 @@ import type {
   Product,
   StorefrontConfig,
   StorefrontPublishedState,
+  StorefrontGradientKey,
 } from "../../lib/api";
 import {
   STOREFRONT_GRADIENTS,
@@ -23,6 +24,15 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/hanken-grotesk";
 import "./storefront-preview.css";
 
+export type StorefrontCampaignPreview = {
+  id: string;
+  title?: string;
+  label?: string;
+  eyebrow?: string | null;
+  imageUrl?: string | null;
+  gradientKey?: StorefrontGradientKey | null;
+  emoji?: string | null;
+};
 type Props = {
   data: StorefrontConfig;
   storeName: string;
@@ -31,6 +41,10 @@ type Props = {
   products?: Product[];
   draft: boolean;
   accentColor?: string;
+  campaignDraft?: {
+    banner?: StorefrontCampaignPreview | null;
+    story?: StorefrontCampaignPreview | null;
+  };
 };
 export function StorefrontPreview({
   data,
@@ -40,6 +54,7 @@ export function StorefrontPreview({
   products = [],
   draft,
   accentColor,
+  campaignDraft,
 }: Props) {
   const { t } = useTranslation();
   const [dark, setDark] = useState(false);
@@ -72,6 +87,9 @@ export function StorefrontPreview({
     "--ros-sfv-muted": colors.muted,
     "--ros-sfv-surface": colors.surface,
     "--ros-sfv-border": colors.border,
+    // Arte da loja mantém contraste próprio, sem inverter os tokens do painel escuro.
+    "--ros-sfv-white": STOREFRONT_PREVIEW_COLORS.light.surface,
+    "--ros-sfv-scrim": STOREFRONT_PREVIEW_COLORS.light.ink,
     "--ros-sfv-accent":
       accentColor && /^#[0-9a-f]{6}$/i.test(accentColor)
         ? accentColor
@@ -86,7 +104,15 @@ export function StorefrontPreview({
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const banner = publicState?.banners[0];
+  const banner = campaignDraft?.banner ?? publicState?.banners[0];
+  const stories = campaignDraft?.story
+    ? [
+        campaignDraft.story,
+        ...(publicState?.stories ?? []).filter(
+          (item) => item.id !== campaignDraft.story?.id,
+        ),
+      ]
+    : (publicState?.stories ?? []);
   const bannerArt = banner?.gradientKey
     ? STOREFRONT_GRADIENTS[banner.gradientKey]
     : STOREFRONT_GRADIENTS.ember;
@@ -175,7 +201,7 @@ export function StorefrontPreview({
               {t("storefrontV5.preview.minutes")}
             </span>
             {data.showRating &&
-          data.rating?.average != null &&
+            data.rating?.average != null &&
             data.rating.count >= data.ratingMinReviews ? (
               <span>
                 <Star size={12} />
@@ -198,7 +224,7 @@ export function StorefrontPreview({
           </div>
           {data.notice ? (
             <p className="sfv-phone__notice">{data.notice}</p>
-        ) : data.freeDeliveryAboveCents != null ? (
+          ) : data.freeDeliveryAboveCents != null ? (
             <p className="sfv-phone__notice">
               {t("storefrontV5.preview.freeDelivery", {
                 amount: formatCurrency(data.freeDeliveryAboveCents),
@@ -224,9 +250,9 @@ export function StorefrontPreview({
               </div>
             </div>
           ) : null}
-          {publicState?.stories.length ? (
+          {stories.length ? (
             <div className="sfv-phone__stories">
-              {publicState.stories.map((story) => (
+              {stories.map((story) => (
                 <div key={story.id}>
                   <span
                     style={{

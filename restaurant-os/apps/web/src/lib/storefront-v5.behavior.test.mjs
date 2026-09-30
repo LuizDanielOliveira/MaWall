@@ -53,9 +53,9 @@ test("public availability lookup omits operator credentials and wires cancellati
   assert.equal(calls[0][2].signal, controller.signal); assert.equal(calls[0][2].timeoutMs, 20000);
 });
 
-async function panel({ save, permissions = ["branch.manage"], branching = false, realHours = false, hoursSave, strict = false } = {}) {
+async function panel({ save, permissions = ["branch.manage"], branching = false, realHours = false, hoursSave, strict = false, realCampaigns = false } = {}) {
   const savedByBranch = new Map([['branch-1', config()], ['branch-2', { ...config(), slug: 'branch-2', branchLabel: 'Segunda filial' }]]); const calls = []; const signals = []; const toasts = [];
-  const auth = { user: { branchId: "branch-1", permissions }, sessionVersion: 1, authorizationIdentity: 1 };
+  const auth = { user: { id: "operator", tenantId: "tenant", branchId: "branch-1", roles: ["owner"], permissions }, sessionVersion: 1, authorizationIdentity: 1 };
   const hoursCalls = []; const hoursByBranch = new Map(['branch-1', 'branch-2'].map((id) => [id, { windows: (branching || realHours) && id === 'branch-1' ? [{ weekday: 0, opensAt: '10:00', closesAt: '20:00' }] : [], exceptions: [], pause: null, timezone: 'America/Sao_Paulo' }]));
   const api = { branchesCurrent: async () => ({ name: "Filial real" }), products: async () => [], categories: async () => [], storefront: {
     config: async () => savedByBranch.get(auth.user.branchId), openingHours: async () => hoursByBranch.get(auth.user.branchId), publishedState: async () => publicState,
@@ -63,19 +63,66 @@ async function panel({ save, permissions = ["branch.manage"], branching = false,
     pause: async (_token, minutes, reason, signal) => { const origin = auth.user.branchId; hoursCalls.push({ origin, minutes, signal }); if (hoursSave) await hoursSave(); const snapshot = { ...hoursByBranch.get(origin), pause: minutes ? { until: '2026-10-01T12:00:00Z', reason: reason ?? null } : null }; hoursByBranch.set(origin, snapshot); return snapshot; },
   } };
   const Empty = () => null;
-  const { StorefrontPanel } = loadComponent("components/settings/StorefrontPanel.tsx", { ...commonStubs, "../../lib/api": { api }, "../../auth/use-auth": { useAuth: () => auth }, "../../ui/components": { useToast: () => ({ success(message) { toasts.push(message); }, danger(message) { toasts.push(message); } }) }, "../../lib/storefront-origin": { STOREFRONT_ORIGIN: "https://store.example.com" }, "../../app/use-branch-settings-context": { useBranchSettingsContext: () => ({ settings: null }) }, "./CouponsBlock": { CouponsBlock: Empty }, "./StorefrontDefenseBlock": { StorefrontDefenseBlock: Empty }, ...(realHours ? {} : { "./StorefrontHoursBlock": { StorefrontHoursBlock: Empty, StorefrontPauseBlock: Empty } }) });
+  const campaignWrites = [];
+  const adminStubs = { "../../lib/storefront-admin-api": { storefrontAdminApi: {loyalty:async()=>({enabled:false,rewards:[]}),coupons:async()=>({data:[]})} }, "./StorefrontCampaignsBlock":{StorefrontCampaignsBlock:Empty}, "./StorefrontLoyaltyBlock":{StorefrontLoyaltyBlock:Empty}, "./StorefrontReviewsBlock":{StorefrontReviewsBlock:Empty}, "./StorefrontTablesQrBlock":{StorefrontTablesQrBlock:Empty}, "./StorefrontAccountsBlock":{StorefrontAccountsBlock:Empty} };
+  if (realCampaigns) {
+    delete adminStubs["./StorefrontCampaignsBlock"];
+    Object.assign(adminStubs["../../lib/storefront-admin-api"].storefrontAdminApi, { banners:async()=>[],stories:async()=>[],createBanner:async(_token,body)=>{campaignWrites.push({branch:auth.user.branchId,body});return{id:"new",...body};} });
+  }
+  const { StorefrontPanel } = loadComponent("components/settings/StorefrontPanel.tsx", { ...commonStubs, ...adminStubs, "../../lib/api": { api }, "../../auth/use-auth": { useAuth: () => auth }, "../../ui/components": { useToast: () => ({ success(message) { toasts.push(message); }, danger(message) { toasts.push(message); } }) }, "../../lib/storefront-origin": { STOREFRONT_ORIGIN: "https://store.example.com" }, "../../app/use-branch-settings-context": { useBranchSettingsContext: () => ({ settings: null }) }, "./CouponsBlock": { CouponsBlock: Empty }, "./StorefrontDefenseBlock": { StorefrontDefenseBlock: Empty }, ...(realHours ? {} : { "./StorefrontHoursBlock": { StorefrontHoursBlock: Empty, StorefrontPauseBlock: Empty } }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: branching ? 10000 : 0 }, mutations: { retry: false, gcTime: 0 } } });
   const app = await mount(StorefrontPanel, { token: "cookie", canManage: true }, (child) => React.createElement(QueryClientProvider, { client }, strict ? React.createElement(React.StrictMode, null, child) : child));
   await waitFor(() => app.element.querySelector('.sfv-shell'));
-  return { ...app, calls, hoursCalls, signals, toasts, client, async changeBranch(branchId) { auth.user = { ...auth.user, branchId }; auth.authorizationIdentity += 1; await app.render({ token: 'cookie', canManage: true }); await waitFor(() => field(app.element, 'branchLabel')?.value === savedByBranch.get(branchId).branchLabel); }, async unmount() { await app.unmount(); client.clear(); } };
+  return { ...app, calls, hoursCalls, signals, toasts, client, campaignWrites, async changePermissions(permissions) { auth.user = { ...auth.user, permissions }; await app.render({ token:'cookie',canManage:true }); }, async changeBranch(branchId) { auth.user = { ...auth.user, branchId }; auth.authorizationIdentity += 1; await app.render({ token: 'cookie', canManage: true }); await waitFor(() => field(app.element, 'branchLabel')?.value === savedByBranch.get(branchId).branchLabel); }, async unmount() { await app.unmount(); client.clear(); } };
 }
 const field = (element, key) => [...element.querySelectorAll('.sfv__field')].find((node) => node.querySelector('label')?.textContent === `storefrontV5.fields.${key}`)?.querySelector('input');
+
+test("campaign drafts reach the global phone preview without rewriting published cache and disappear on cancel or identity replacement", async () => {
+  const app = await panel({ realCampaigns: true });
+  const add = () => [...app.element.querySelectorAll('[data-sfp-section="vitrine"] button')].find(e => e.textContent === 'storefrontV5.admin.add');
+  const title = () => [...app.element.querySelectorAll('[data-sfp-section="vitrine"] label')].find(e => e.querySelector('span')?.textContent === 'storefrontV5.admin.title')?.querySelector('input');
+  try {
+    await waitFor(() => add() && !add().disabled);
+    await click([...app.element.querySelectorAll('.sfv-preview__tools button')].find(e => e.textContent === 'storefrontV5.options.PROMO'));
+    await click(add()); await input(title(), 'Campanha só em rascunho');
+    assert.equal(app.element.querySelector('.sfv-phone__promo strong').textContent, 'Campanha só em rascunho');
+    assert.ok(app.element.querySelector('.sfv-preview').textContent.includes('storefrontV5.preview.draft'));
+    assert.deepEqual(app.client.getQueryData(['storefront-v5-published', 'demo']).banners, []);
+    assert.equal(app.campaignWrites.length, 0);
+    await click([...app.element.querySelectorAll('[data-sfp-section="vitrine"] form button')].find(e => e.textContent === 'storefrontV5.admin.cancel'));
+    assert.equal(app.element.querySelector('.sfv-phone__promo strong').textContent, 'storefrontV5.preview.noBanner');
+    await click(add()); await input(title(), 'Filial anterior');
+    await app.changeBranch('branch-2');
+    assert.equal(app.element.querySelector('.sfv-preview').textContent.includes('Filial anterior'), false);
+    assert.equal(app.campaignWrites.length, 0);
+  } finally { await app.unmount(); }
+});
+test("real panel discards a campaign draft when branch identity changes instead of admitting it in another branch", async()=>{
+  const app=await panel({branching:true,realCampaigns:true});
+  const add=()=>[...app.element.querySelectorAll('[data-sfp-section="vitrine"] button')].find(e=>e.textContent==='storefrontV5.admin.add');
+  const title=()=>[...app.element.querySelectorAll('[data-sfp-section="vitrine"] label')].find(e=>e.querySelector('span')?.textContent==='storefrontV5.admin.title')?.querySelector('input');
+  try{
+    await waitFor(()=>add()&&!add().disabled);await click(add());await input(title(),'Rascunho da filial A');
+    await app.changeBranch('branch-2');assert.equal(app.element.querySelector('[data-sfp-section="vitrine"] form'),null);assert.equal(app.campaignWrites.length,0);
+    await waitFor(()=>add()&&!add().disabled);await click(add());assert.equal(title().value,'');await input(title(),'Novo na filial B');
+    await act(async()=>app.element.querySelector('[data-sfp-section="vitrine"] form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})));
+    await waitFor(()=>app.campaignWrites.length===1);assert.equal(app.campaignWrites[0].branch,'branch-2');assert.equal(app.campaignWrites[0].body.title,'Novo na filial B');
+  }finally{await app.unmount();}
+});
+test("same-branch permission fingerprint fences campaign drafts even without a session or identity counter advance", async()=>{
+  const app=await panel({realCampaigns:true});
+  try {
+    const add=[...app.element.querySelectorAll('[data-sfp-section="vitrine"] button')].find(e=>e.textContent==='storefrontV5.admin.add');
+    await click(add);const title=[...app.element.querySelectorAll('[data-sfp-section="vitrine"] label')].find(e=>e.querySelector('span')?.textContent==='storefrontV5.admin.title')?.querySelector('input');await input(title,'Permissão anterior');
+    await app.changePermissions(['branch.manage','customer.manage']);assert.equal(app.element.querySelector('[data-sfp-section="vitrine"] form'),null);assert.equal(app.campaignWrites.length,0);
+  }finally{await app.unmount();}
+});
 async function blur(element) { await act(async () => element.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))); await flush(); }
 
 test("shell nav/checklist jumps and mobile preview expansion do not write config", async () => {
   const app = await panel(); const previous = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = () => {};
   try {
-    assert.equal(app.element.querySelectorAll('.sfp__nav button').length, 7);
+    assert.equal(app.element.querySelectorAll('.sfp__nav button').length, 12);
     await click([...app.element.querySelectorAll('.sfp__nav button')].find((node) => node.textContent.includes('storefrontV5.sections.vitrine')));
     assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'vitrine');
     await click(app.element.querySelector('.sfv-checklist__items button'));

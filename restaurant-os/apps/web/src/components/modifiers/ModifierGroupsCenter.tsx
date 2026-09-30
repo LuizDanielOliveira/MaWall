@@ -21,6 +21,11 @@ import {
 import { formatMenuMoney, getMenuErrorMessage } from "../menu/menu.utils";
 import { ModifierForm } from "./ModifierForm";
 import { ModifierGroupForm } from "./ModifierGroupForm";
+import {
+  catalogFormApi,
+  useCatalogFormRequests,
+} from "../menu/catalog-form-request";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
 import { Modal } from "../../ui/components";
 import "./modifier-dialog.css";
 
@@ -35,6 +40,7 @@ export function ModifierGroupsCenter({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const formRequests = useCatalogFormRequests();
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<
     "ALL" | "ACTIVE" | "INACTIVE"
@@ -93,17 +99,25 @@ export function ModifierGroupsCenter({
   }
 
   async function saveGroup(input: ModifierGroupInput) {
+    const signal = formRequests.current.signal;
+    if (signal.aborted || authenticationTransitionPending()) return false;
     setSaving(true);
     setMessage(null);
     try {
+      await catalogFormApi.group(
+        token,
+        editingGroup?.id ?? null,
+        input,
+        signal,
+      );
+      if (signal.aborted) return false;
       if (editingGroup) {
-        await api.updateModifierGroup(token, editingGroup.id, input);
         setMessage(t("modifiers.center.toasts.groupUpdated"));
       } else {
-        await api.createModifierGroup(token, input);
         setMessage(t("modifiers.center.toasts.groupCreated"));
       }
       await refresh();
+      if (signal.aborted) return false;
       return true;
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
@@ -114,23 +128,27 @@ export function ModifierGroupsCenter({
   }
 
   async function saveModifier(input: ModifierInput) {
-    if (!editingModifier) return false;
+    const signal = formRequests.current.signal;
+    if (!editingModifier || signal.aborted || authenticationTransitionPending())
+      return false;
     setSaving(true);
     setMessage(null);
     try {
+      await catalogFormApi.modifier(
+        token,
+        editingModifier.group.id,
+        editingModifier.modifier?.id ?? null,
+        input,
+        signal,
+      );
+      if (signal.aborted) return false;
       if (editingModifier.modifier) {
-        await api.updateModifier(
-          token,
-          editingModifier.group.id,
-          editingModifier.modifier.id,
-          input,
-        );
         setMessage(t("modifiers.center.toasts.optionUpdated"));
       } else {
-        await api.createModifier(token, editingModifier.group.id, input);
         setMessage(t("modifiers.center.toasts.optionCreated"));
       }
       await refresh();
+      if (signal.aborted) return false;
       return true;
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
@@ -238,7 +256,10 @@ export function ModifierGroupsCenter({
       </div>
 
       <div className="modifier-workspace">
-        <section className="modifier-groups-list" aria-labelledby="modifier-groups-list-title">
+        <section
+          className="modifier-groups-list"
+          aria-labelledby="modifier-groups-list-title"
+        >
           <h2 id="modifier-groups-list-title" className="ros-sr-only">
             {t("modifiers.center.listTitle")}
           </h2>

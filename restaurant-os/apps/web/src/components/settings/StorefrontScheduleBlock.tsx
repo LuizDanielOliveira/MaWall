@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import {
+  authenticationTransitionPending,
+  onAuthenticationTransition,
+} from "../../lib/authorization-session";
+import {
   MAX_PUBLIC_ORDER_CENTS,
   formatCurrency,
   parseMoneyInput,
@@ -29,7 +33,18 @@ export function StorefrontScheduleBlock(
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeState, setFreeState] = useState<string | null>(null);
   const freeController = useRef<AbortController | null>(null);
-  useEffect(() => () => freeController.current?.abort(), []);
+  useEffect(() => {
+    const unsubscribe = onAuthenticationTransition(() => {
+      if (authenticationTransitionPending()) {
+        freeController.current?.abort();
+        setFreeBusy(false);
+      }
+    });
+    return () => {
+      unsubscribe();
+      freeController.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     setFreeDraft(freeValue === null ? "" : formatCurrency(freeValue));
     setFreeDirty(false);

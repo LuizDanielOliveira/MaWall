@@ -1,6 +1,174 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
 export default {
   storefrontV5: {
+    admin: {
+      destinationSearch: "Buscar destino",
+      savedDestination: "Destino salvo indisponível na lista",
+      savedProduct: "Produto salvo indisponível na lista",
+      gradientfry: "Fritura dourada",
+      gradientember: "Brasa",
+      gradientshrimp: "Camarão",
+      gradientbeer: "Cerveja",
+      gradientsoda: "Refrigerante",
+      gradientbroth: "Caldo",
+      gradientflan: "Pudim",
+      gradientmand: "Mandioca",
+      gradientsea: "Mar",
+      authTransition: "Confirmando a sessão e a filial antes de continuar…",
+      failed:
+        "Não foi possível confirmar a alteração. Confira o estado salvo antes de tentar novamente.",
+      loadFailed: "Não foi possível carregar os dados.",
+      retry: "Tentar novamente",
+      loading: "Carregando…",
+      save: "Salvar",
+      cancel: "Cancelar",
+      add: "Adicionar",
+      edit: "Editar",
+      remove: "Remover",
+      confirm: "Confirmar",
+      confirmRemove:
+        "Remover este item? Esta ação não altera pedidos existentes.",
+      moveUp: "Mover para cima",
+      moveDown: "Mover para baixo",
+      active: "Ativo",
+      paused: "Pausado",
+      enabled: "Habilitar Clube",
+      name: "Nome",
+      title: "Título",
+      label: "Rótulo",
+      eyebrow: "Chamada curta",
+      subtitle: "Subtítulo",
+      image: "Imagem",
+      gradient: "Arte de fundo",
+      emoji: "Emoji",
+      focalX: "Enquadramento horizontal da imagem",
+      focalY: "Enquadramento vertical da imagem",
+      destination: "Ao tocar, abrir",
+      destinationItem: "Buscar destino pelo nome e selecionar a referência",
+      targetPRODUCT: "Produto",
+      targetCATEGORY: "Categoria",
+      targetCOUPON: "Cupom",
+      targetBUILDER: "Montar meio a meio",
+      targetSCREEN: "Tela da loja",
+      targetNONE: "Sem ação",
+      startsAt: "Início (horário local)",
+      endsAt: "Fim (horário local)",
+      dateOrder: "O fim precisa ocorrer depois do início.",
+      artRequired: "Escolha uma imagem ou uma arte de fundo com emoji.",
+      draftPreview: "Prévia do rascunho — salve para publicar.",
+      campaignHint:
+        "Até {{max}} itens por filial. Arraste para ordenar ou use as setas. Imagem e arte de fundo são alternativas.",
+      banners: "Banners",
+      stories: "Stories",
+      coupons: "Cupons",
+      orders: "Pedidos",
+      loyalty: "Clube de pontos",
+      reviews: "Avaliações",
+      tables: "Mesas e QR",
+      accounts: "Contas e privacidade",
+      networkOnly:
+        "O Clube pertence à rede. Somente quem administra a rede pode consultar e alterar este programa.",
+      loyaltyHint:
+        "Os pontos nascem em pedidos entregues, sobre produtos menos descontos, sem frete. Pedidos pagos na entrega amadurecem após 24 horas; cancelamentos e estornos revertem os pontos.",
+      pointsRate: "{{points}} pontos por R$ 1",
+      verifiedPrerequisite:
+        "Ativar o Clube exige login com telefone verificado disponível no servidor. O perfil local por telefone não prova posse nem dá acesso a contas sincronizadas.",
+      pointsPerReal: "Pontos por R$ 1",
+      ratingBonusPoints: "Bônus por avaliação",
+      maxPointsPerDay: "Máximo de pontos por cliente por dia",
+      pointsExpireMonths: "Meses sem ganho de pontos para expirar (0 = nunca)",
+      expiryHint:
+        "A expiração considera inatividade desde o último ganho de pontos. Zero mantém os pontos sem expiração.",
+      levels: "Níveis (até 5)",
+      levelName: "Nome do nível",
+      minPoints: "Pontos mínimos",
+      levelOrder:
+        "Preencha os nomes e informe limites de pontos inteiros, positivos ou zero, em ordem crescente.",
+      removeLevel: "Remover nível {{name}}",
+      addLevel: "Adicionar nível",
+      rewards: "Recompensas",
+      addReward: "Adicionar recompensa",
+      rewardCost: "{{points}} pontos",
+      costPoints: "Custo em pontos",
+      product: "Produto da recompensa",
+      choose: "Selecione",
+      sortOrder: "Posição na lista",
+      reviewPrivacy:
+        "A lista usa códigos públicos, sem nome ou telefone. Os comentários permanecem como enviados; esta tela não permite editar avaliações.",
+      reviewSummary:
+        "Nota {{average}} · {{count}} avaliações · janela de {{days}} dias",
+      noAverage: "ainda indisponível",
+      reviewRating: "{{rating}} de 5 estrelas",
+      reviewTagSABOR: "Sabor",
+      reviewTagTEMPERATURA: "Temperatura",
+      reviewTagEMBALAGEM: "Embalagem",
+      reviewTagRAPIDEZ: "Rapidez",
+      reviewTagPORCAO: "Porção",
+      reviewTagDEMOROU: "Demorou",
+      reviewTagFRIO: "Frio",
+      reviewTagFALTOU_ITEM: "Faltou item",
+      previous: "Anterior",
+      next: "Próxima",
+      isPublic: "Mostrar na vitrine de cupons",
+      isWelcome: "Cupom de boas-vindas da filial",
+      firstOrderOnly: "Somente primeiro pedido",
+      headline: "Chamada pública",
+      description: "Descrição pública",
+      publicCouponRules:
+        "Cupom público exige chamada, data final, teto global maior que zero e ao menos 1 uso permitido por telefone. Boas-vindas exige cupom público e primeiro pedido; há apenas um ativo por filial.",
+      firstOrderWarning:
+        "Sem login verificado, primeiro pedido é conferido pelo telefone digitado e pode ser contornado. Um perfil local não transforma esse telefone em uma conta autenticada.",
+      tablePermissions:
+        "Consultar mesas exige acesso às mesas e à configuração da filial. Emitir QR exige também permissão para administrar mesas.",
+      qrHint:
+        "Emitir outro QR invalida a folha anterior. O segredo aparece uma única vez e não pode ser recuperado na lista. O link da mesa usa fragmento. Para aceitar pedidos, habilite Na mesa em Atendimento e confira a disponibilidade em Capacidade e segurança. Pré-pagamento obrigatório pode impedir esse serviço.",
+      qrNeedsSlug:
+        "Reserve o endereço público da loja antes de emitir uma folha.",
+      refresh: "Atualizar estado",
+      qrUnknown:
+        "A resposta da emissão não foi confirmada. O QR anterior pode já ter sido invalidado. Atualize a lista; se precisar de outra folha, confirme explicitamente uma nova emissão.",
+      qrActive: "QR ativo",
+      qrMissing: "Sem QR ativo",
+      rotateQr: "Substituir QR",
+      issueQr: "Emitir QR",
+      rotateConfirm:
+        "Substituir o QR desta mesa? Todas as folhas anteriores deixarão de funcionar.",
+      issueConfirm: "Emitir a primeira folha desta mesa?",
+      noTables: "Nenhuma mesa cadastrada nesta filial.",
+      secretLifetime:
+        "O segredo fica nesta tela por até 5 minutos, até imprimir ou fechar. Esse prazo limpa a tela; o QR impresso continua válido até ser substituído.",
+      tableQrAlt: "QR para pedir na {{table}}",
+      qrInstructions:
+        "Leia o QR com a câmera, escolha seus itens e faça o pedido nesta mesa.",
+      print: "Imprimir folha A4",
+      forgetSecret: "Fechar e esquecer segredo",
+      qrFailed:
+        "Não foi possível preparar o QR. Feche esta folha e confirme outra emissão se precisar.",
+      customerPermission:
+        "Ações de privacidade exigem permissão para administrar clientes.",
+      accountScope:
+        "Busca exata por telefone, nas contas verificadas da rede. Os resultados ficam apenas nesta tela. Exportações e exclusões são registradas pelo servidor.",
+      localProfileBoundary:
+        "O perfil temporário por telefone fica no aparelho do cliente e não aparece como conta verificada aqui. SMS e contas sincronizadas dependem do provedor pronto.",
+      exactPhone: "Telefone exato do titular",
+      search: "Buscar conta",
+      noAccounts: "Nenhuma conta verificada encontrada para esse telefone.",
+      export: "Exportar dados pessoais",
+      exportReady:
+        "Arquivo de dados preparado para download. Guarde-o somente para atender ao titular.",
+      revokeSessions: "Revogar sessões",
+      erase: "Apagar dados pessoais",
+      confirmationPhone:
+        "Confirme o telefone completo ou seus últimos 4 dígitos",
+      reason: "Motivo (3 a 280 caracteres)",
+      erasureWarning:
+        "Confirme a identidade do titular antes de apagar. Endereços, sessões e dados pessoais serão apagados ou anonimizados. Registros necessários por obrigação legal podem permanecer. O servidor pode impedir a exclusão durante pedidos em andamento.",
+      revokeWarning:
+        "Revogar todas as sessões desta conta? O titular precisará verificar seu telefone novamente.",
+      erasureReady:
+        "Exclusão confirmada pelo servidor. Retenções legais podem permanecer conforme a política de privacidade.",
+      sessionsRevoked: "Sessões revogadas pelo servidor.",
+    },
     saving: "Salvando…",
     dirty: "Não salvo",
     saved: "Salvo",
@@ -219,6 +387,13 @@ export default {
         "Mapas e posição do entregador dependem de disponibilidade do serviço e consentimento válido. Cadastro não substitui essa conferência.",
     },
     media: {
+      wait: "Aguarde a confirmação da imagem ou cancele o envio antes de salvar.",
+      draftReady:
+        "Imagem anexada ao rascunho. Salve o formulário para publicar.",
+      removeDraftQuestion:
+        "Remover a imagem do rascunho? Salve o formulário para publicar a alteração.",
+      removeDraftConfirm: "Sim, remover do rascunho",
+      savingDraft: "Atualizando imagem no rascunho…",
       choose: "Escolher ou arrastar imagem",
       limits:
         "JPEG, PNG, WebP ou AVIF; origem até 20 MB. Preparada em WebP com até {{pixels}} px e {{megabytes}} MB.",

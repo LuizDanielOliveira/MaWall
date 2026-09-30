@@ -84,7 +84,7 @@ test("a tela usa a autoridade unica e nao improvisa a decisao no JSX", () => {
   assert.match(center, /const target = productSaveTarget\(panel\);/);
   assert.match(
     center,
-    /target\.action === "update"\s*\?\s*await api\.updateProduct\(token, target\.productId, input\)\s*:\s*await api\.createProduct\(token, input\)/,
+    /catalogFormApi\.product\(\s*token,\s*target\.action === "update"\s*\?\s*target\.productId\s*:\s*null,\s*input,\s*signal,?\s*\)/,
   );
   // As tres aberturas passam pelos construtores do painel.
   assert.match(center, /setPanel\(newProductPanel\(\)\)/);
@@ -108,7 +108,7 @@ test("o formulario nao deduz existencia a partir dos valores", () => {
   assert.match(form, /editing: boolean;/);
   assert.match(
     form,
-    /editing\s*\?\s*t\('menu\.productForm\.editTitle'\)\s*:\s*t\('menu\.productForm\.newTitle'\)/,
+    /editing\s*\?\s*t\(["']menu\.productForm\.editTitle["']\)\s*:\s*t\(["']menu\.productForm\.newTitle["']\)/,
   );
   // O tipo do painel proibe identidade dentro dos valores.
   assert.match(types, /export type ProductFormValues = Omit<Product, 'id'>;/);

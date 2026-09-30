@@ -1,8 +1,9 @@
-import { Save, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { Category } from '../../lib/api';
-import { menuFormShellRef } from './menu-form-shell';
+import { Save, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
+import type { Category } from "../../lib/api";
+import { menuFormShellRef } from "./menu-form-shell";
 
 export function CategoryForm({
   category,
@@ -16,34 +17,41 @@ export function CategoryForm({
     name: string;
     sortOrder: number;
     isActive: boolean;
+    publicNote: string | null;
+    isFeatured: boolean;
   }) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [sortOrder, setSortOrder] = useState('0');
+  const [name, setName] = useState("");
+  const [sortOrder, setSortOrder] = useState("0");
   const [isActive, setIsActive] = useState(true);
+  const [publicNote, setPublicNote] = useState("");
+  const [isFeatured, setIsFeatured] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setName(category?.name ?? '');
+    setName(category?.name ?? "");
     setSortOrder(String(category?.sortOrder ?? 0));
     setIsActive(category?.isActive ?? true);
+    setPublicNote(category?.publicNote ?? "");
+    setIsFeatured(category?.isFeatured ?? false);
     setError(null);
   }, [category]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (authenticationTransitionPending()) return;
     setError(null);
     const order = Number(sortOrder);
 
     if (name.trim().length < 2) {
-      setError(t('menu.categoryForm.errors.nameRequired'));
+      setError(t("menu.categoryForm.errors.nameRequired"));
       return;
     }
 
     if (!Number.isInteger(order) || order < 0) {
-      setError(t('menu.categoryForm.errors.sortInvalid'));
+      setError(t("menu.categoryForm.errors.sortInvalid"));
       return;
     }
 
@@ -51,28 +59,33 @@ export function CategoryForm({
       name: name.trim(),
       sortOrder: order,
       isActive,
+      publicNote: publicNote.trim() || null,
+      isFeatured,
     });
 
     if (!saved) {
-      setError(t('menu.categoryForm.errors.saveFailed'));
+      setError(t("menu.categoryForm.errors.saveFailed"));
     }
   }
 
   return (
-    <aside className="menu-form-panel menu-category-form-panel" ref={menuFormShellRef}>
+    <aside
+      className="menu-form-panel menu-category-form-panel"
+      ref={menuFormShellRef}
+    >
       <header>
         <div>
           <span>
             {category
-              ? t('menu.categoryForm.editTitle')
-              : t('menu.categoryForm.newTitle')}
+              ? t("menu.categoryForm.editTitle")
+              : t("menu.categoryForm.newTitle")}
           </span>
-          <h3>{category?.name ?? t('menu.categoryForm.fallbackTitle')}</h3>
+          <h3>{category?.name ?? t("menu.categoryForm.fallbackTitle")}</h3>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          aria-label={t('menu.common.closeForm')}
+          aria-label={t("menu.common.closeForm")}
         >
           <X size={17} />
         </button>
@@ -80,17 +93,39 @@ export function CategoryForm({
 
       <form onSubmit={submit} className="menu-category-form">
         <label>
-          {t('menu.categoryForm.name')}
+          {t("menu.storefrontFields.publicNote")}
+          <textarea
+            rows={3}
+            maxLength={160}
+            value={publicNote}
+            disabled={saving}
+            onChange={(event) => setPublicNote(event.target.value)}
+          />
+        </label>
+        <label className="menu-category-active">
+          <input
+            type="checkbox"
+            checked={isFeatured}
+            disabled={saving}
+            onChange={(event) => setIsFeatured(event.target.checked)}
+          />
+          <span>
+            <strong>{t("menu.storefrontFields.isFeatured")}</strong>
+            <small>{t("menu.storefrontFields.featuredHint")}</small>
+          </span>
+        </label>
+        <label>
+          {t("menu.categoryForm.name")}
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder={t('menu.categoryForm.namePlaceholder')}
+            placeholder={t("menu.categoryForm.namePlaceholder")}
             autoFocus
           />
         </label>
 
         <label>
-          {t('menu.categoryForm.sortOrder')}
+          {t("menu.categoryForm.sortOrder")}
           <input
             value={sortOrder}
             onChange={(event) => setSortOrder(event.target.value)}
@@ -107,14 +142,14 @@ export function CategoryForm({
             onChange={(event) => setIsActive(event.target.checked)}
           />
           <span>
-            <strong>{t('menu.categoryForm.activeLabel')}</strong>
-            <small>{t('menu.categoryForm.activeHint')}</small>
+            <strong>{t("menu.categoryForm.activeLabel")}</strong>
+            <small>{t("menu.categoryForm.activeHint")}</small>
           </span>
         </label>
 
         {!isActive && (
           <div className="menu-form-warning">
-            {t('menu.categoryForm.inactiveWarning')}
+            {t("menu.categoryForm.inactiveWarning")}
           </div>
         )}
 
@@ -122,11 +157,11 @@ export function CategoryForm({
 
         <footer>
           <button type="button" onClick={onCancel}>
-            {t('menu.common.cancel')}
+            {t("menu.common.cancel")}
           </button>
           <button type="submit" className="is-primary" disabled={saving}>
             <Save size={16} />
-            {saving ? t('menu.common.saving') : t('menu.categoryForm.save')}
+            {saving ? t("menu.common.saving") : t("menu.categoryForm.save")}
           </button>
         </footer>
       </form>

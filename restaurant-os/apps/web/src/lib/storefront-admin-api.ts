@@ -1,3 +1,7 @@
+export type StorefrontAdminRequest = {
+  signal?: AbortSignal;
+  idempotencyKey?: string;
+};
 import {
   apiFetch,
   type StorefrontAccount,
@@ -15,6 +19,11 @@ import {
   type StorefrontStoryInput,
   type StorefrontTableQrIssue,
   type StorefrontTableQrList,
+  type CouponInput,
+  type CouponSummary,
+  type CouponDetail,
+  type CouponListPage,
+  type CouponQuery,
 } from "./api";
 
 /** Importar somente nas secoes sob demanda de Loja publica (A2/A3).
@@ -22,11 +31,70 @@ import {
  * Os editores de conta e QR nao devem persistir respostas privadas nem tokens de QR.
  */
 export const storefrontAdminApi = {
-  banners(token: string) {
-    return apiFetch<StorefrontBanner[]>("/v1/storefront/banners", { token });
+  coupons(
+    token: string,
+    query: CouponQuery,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<CouponListPage>("/v1/storefront/coupons", {
+      token,
+      query: { ...query },
+      ...options,
+    });
   },
-  createBanner(token: string, body: StorefrontBannerInput) {
+  coupon(token: string, id: string, options: StorefrontAdminRequest = {}) {
+    return apiFetch<CouponDetail>(
+      `/v1/storefront/coupons/${encodeURIComponent(id)}`,
+      { token, ...options },
+    );
+  },
+  createCoupon(
+    token: string,
+    body: CouponInput,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<CouponSummary>("/v1/storefront/coupons", {
+      token,
+      method: "POST",
+      body,
+      ...options,
+    });
+  },
+  updateCoupon(
+    token: string,
+    id: string,
+    body: Partial<CouponInput>,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<CouponSummary>(
+      `/v1/storefront/coupons/${encodeURIComponent(id)}`,
+      { token, method: "PATCH", body, ...options },
+    );
+  },
+  setCouponActive(
+    token: string,
+    id: string,
+    active: boolean,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<CouponSummary>(
+      `/v1/storefront/coupons/${encodeURIComponent(id)}/active`,
+      { token, method: "PUT", body: { active }, ...options },
+    );
+  },
+  banners(token: string, options: StorefrontAdminRequest = {}) {
+    return apiFetch<StorefrontBanner[]>("/v1/storefront/banners", {
+      ...options,
+      token,
+    });
+  },
+  createBanner(
+    token: string,
+    body: StorefrontBannerInput,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontBanner>("/v1/storefront/banners", {
+      ...options,
       token,
       method: "POST",
       body: body,
@@ -36,72 +104,113 @@ export const storefrontAdminApi = {
     token: string,
     id: string,
     body: Partial<StorefrontBannerInput>,
+    options: StorefrontAdminRequest = {},
   ) {
     return apiFetch<StorefrontBanner>(
       `/v1/storefront/banners/${encodeURIComponent(id)}`,
-      { token, method: "PATCH", body: body },
+      { ...options, token, method: "PATCH", body: body },
     );
   },
-  deleteBanner(token: string, id: string) {
+  deleteBanner(
+    token: string,
+    id: string,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<{ id: string }>(
       `/v1/storefront/banners/${encodeURIComponent(id)}`,
-      { token, method: "DELETE" },
+      { ...options, token, method: "DELETE" },
     );
   },
-  reorderBanners(token: string, ids: string[]) {
+  reorderBanners(
+    token: string,
+    ids: string[],
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontBanner[]>("/v1/storefront/banners/order", {
+      ...options,
       token,
       method: "PUT",
       body: { ids },
     });
   },
-  stories(token: string) {
-    return apiFetch<StorefrontStory[]>("/v1/storefront/stories", { token });
+  stories(token: string, options: StorefrontAdminRequest = {}) {
+    return apiFetch<StorefrontStory[]>("/v1/storefront/stories", {
+      ...options,
+      token,
+    });
   },
-  createStory(token: string, body: StorefrontStoryInput) {
+  createStory(
+    token: string,
+    body: StorefrontStoryInput,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontStory>("/v1/storefront/stories", {
+      ...options,
       token,
       method: "POST",
       body: body,
     });
   },
-  updateStory(token: string, id: string, body: Partial<StorefrontStoryInput>) {
+  updateStory(
+    token: string,
+    id: string,
+    body: Partial<StorefrontStoryInput>,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontStory>(
       `/v1/storefront/stories/${encodeURIComponent(id)}`,
-      { token, method: "PATCH", body: body },
+      { ...options, token, method: "PATCH", body: body },
     );
   },
-  deleteStory(token: string, id: string) {
+  deleteStory(token: string, id: string, options: StorefrontAdminRequest = {}) {
     return apiFetch<{ id: string }>(
       `/v1/storefront/stories/${encodeURIComponent(id)}`,
-      { token, method: "DELETE" },
+      { ...options, token, method: "DELETE" },
     );
   },
-  reorderStories(token: string, ids: string[]) {
+  reorderStories(
+    token: string,
+    ids: string[],
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontStory[]>("/v1/storefront/stories/order", {
+      ...options,
       token,
       method: "PUT",
       body: { ids },
     });
   },
-  loyalty(token: string) {
-    return apiFetch<StorefrontLoyalty>("/v1/storefront/loyalty", { token });
-  },
-  updateLoyalty(token: string, body: Partial<StorefrontLoyaltyInput>) {
+  loyalty(token: string, options: StorefrontAdminRequest = {}) {
     return apiFetch<StorefrontLoyalty>("/v1/storefront/loyalty", {
+      ...options,
+      token,
+    });
+  },
+  updateLoyalty(
+    token: string,
+    body: Partial<StorefrontLoyaltyInput>,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StorefrontLoyalty>("/v1/storefront/loyalty", {
+      ...options,
       token,
       method: "PUT",
       body: body,
     });
   },
-  loyaltyRewards(token: string) {
+  loyaltyRewards(token: string, options: StorefrontAdminRequest = {}) {
     return apiFetch<StorefrontLoyaltyReward[]>(
       "/v1/storefront/loyalty/rewards",
-      { token },
+      { ...options, token },
     );
   },
-  createLoyaltyReward(token: string, body: StorefrontLoyaltyRewardInput) {
+  createLoyaltyReward(
+    token: string,
+    body: StorefrontLoyaltyRewardInput,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontLoyaltyReward>("/v1/storefront/loyalty/rewards", {
+      ...options,
       token,
       method: "POST",
       body: body,
@@ -111,67 +220,97 @@ export const storefrontAdminApi = {
     token: string,
     id: string,
     body: Partial<StorefrontLoyaltyRewardInput>,
+    options: StorefrontAdminRequest = {},
   ) {
     return apiFetch<StorefrontLoyaltyReward>(
       `/v1/storefront/loyalty/rewards/${encodeURIComponent(id)}`,
-      { token, method: "PATCH", body: body },
+      { ...options, token, method: "PATCH", body: body },
     );
   },
-  deleteLoyaltyReward(token: string, id: string) {
+  deleteLoyaltyReward(
+    token: string,
+    id: string,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<{ deleted: true }>(
       `/v1/storefront/loyalty/rewards/${encodeURIComponent(id)}`,
-      { token, method: "DELETE" },
+      { ...options, token, method: "DELETE" },
     );
   },
-  reviews(token: string, page = 1, limit = 20) {
+  reviews(
+    token: string,
+    page = 1,
+    limit = 20,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontReviews>("/v1/storefront/reviews", {
+      ...options,
       token,
       query: { page, limit },
     });
   },
-  reviewsSummary(token: string) {
+  reviewsSummary(token: string, options: StorefrontAdminRequest = {}) {
     return apiFetch<StorefrontReviewSummary>("/v1/storefront/reviews/summary", {
+      ...options,
       token,
     });
   },
-  accounts(token: string, search: string) {
+  accounts(
+    token: string,
+    search: string,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<{ accounts: StorefrontAccount[] }>(
       "/v1/storefront/accounts",
-      { token, query: { search }, cache: "no-store" },
+      { ...options, token, query: { search }, cache: "no-store" },
     );
   },
-  accountPersonalData(token: string, id: string) {
+  accountPersonalData(
+    token: string,
+    id: string,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontAccountExport>(
       `/v1/storefront/accounts/${encodeURIComponent(id)}/personal-data`,
-      { token, cache: "no-store" },
+      { ...options, token, cache: "no-store" },
     );
   },
   eraseAccount(
     token: string,
     id: string,
     body: { confirmation: string; reason: string },
+    options: StorefrontAdminRequest = {},
   ) {
     return apiFetch<StorefrontAccountErasure>(
       `/v1/storefront/accounts/${encodeURIComponent(id)}`,
-      { token, method: "DELETE", body: body },
+      { ...options, token, method: "DELETE", body: body },
     );
   },
-  revokeAccountSessions(token: string, id: string) {
+  revokeAccountSessions(
+    token: string,
+    id: string,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<{ accountId: string; revoked: number; at: string }>(
       `/v1/storefront/accounts/${encodeURIComponent(id)}/sessions/revoke`,
-      { token, method: "POST" },
+      { ...options, token, method: "POST" },
     );
   },
-  tableQrList(token: string) {
+  tableQrList(token: string, options: StorefrontAdminRequest = {}) {
     return apiFetch<StorefrontTableQrList>("/v1/storefront/tables/qr", {
+      ...options,
       token,
       cache: "no-store",
     });
   },
-  issueTableQr(token: string, tableId: string) {
+  issueTableQr(
+    token: string,
+    tableId: string,
+    options: StorefrontAdminRequest = {},
+  ) {
     return apiFetch<StorefrontTableQrIssue>(
       `/v1/storefront/tables/${encodeURIComponent(tableId)}/qr`,
-      { token, method: "POST" },
+      { ...options, token, method: "POST" },
     );
   },
 };

@@ -38,7 +38,7 @@
   display: grid;
   gap: 18px;
   padding: 24px 16px 20px;
-  color: var(--ros-color-ivory-50);
+  color: var(--ros-sfv-white);
   min-height: 230px;
   overflow: hidden;
   isolation: isolate;
@@ -66,6 +66,15 @@
   border-radius: 999px;
   padding: 7px 10px;
   font-size: 12px;
+  color: var(--ros-sfv-white);
+  background: color-mix(in srgb, var(--ros-sfv-scrim) 42%, transparent);
+}
+.sfv-phone__top > svg {
+  color: var(--ros-sfv-white);
+  border-radius: 50%;
+  padding: 6px;
+  box-sizing: content-box;
+  background: color-mix(in srgb, var(--ros-sfv-scrim) 42%, transparent);
 }
 .sfv-phone__identity {
   display: flex;
@@ -81,11 +90,13 @@
   letter-spacing: -0.035em;
   line-height: 1.1;
   overflow-wrap: anywhere;
+  color: var(--ros-sfv-white);
 }
 .sfv-phone__identity small {
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--ros-sfv-white);
 }
 .sfv-phone__logo {
   display: grid;
@@ -115,14 +126,11 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: color-mix(
-    in srgb,
-    var(--ros-color-graphite-950) 42%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--ros-sfv-scrim) 42%, transparent);
   padding: 6px 9px;
   border-radius: 999px;
   font-size: 10px;
+  color: var(--ros-sfv-white);
 }
 .sfv-phone__body {
   padding: 0 14px 18px;
@@ -176,7 +184,7 @@
   border-radius: 18px;
   overflow: hidden;
   padding: 16px;
-  color: var(--ros-color-ivory-50);
+  color: var(--ros-sfv-white);
   isolation: isolate;
 }
 .sfv-phone__promo > span {
@@ -194,11 +202,7 @@
 .sfv-phone__promo > div {
   display: grid;
   gap: 5px;
-  background: color-mix(
-    in srgb,
-    var(--ros-color-graphite-950) 55%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--ros-sfv-scrim) 55%, transparent);
   border-radius: 10px;
   padding: 8px;
 }

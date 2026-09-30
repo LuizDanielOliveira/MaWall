@@ -2,6 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ImagePlus, X, Upload, Trash2 } from "lucide-react";
 import {
+  authenticationTransitionPending,
+  onAuthenticationTransition,
+} from "../../lib/authorization-session";
+import {
   STORE_MEDIA_ACCEPT,
   uploadStoreMedia,
   validateStoreMedia,
@@ -21,6 +25,8 @@ type Props = {
   label: string;
   disabled?: boolean;
   storageConfigured: boolean;
+  draftOnly?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 };
 export function StoreMediaField({
   kind,
@@ -33,6 +39,8 @@ export function StoreMediaField({
   label,
   disabled = false,
   storageConfigured,
+  draftOnly = false,
+  onBusyChange,
 }: Props) {
   const { t } = useTranslation();
   const id = useId();
@@ -55,6 +63,10 @@ export function StoreMediaField({
     stage === "uploading" ||
     stage === "confirming" ||
     stage === "saving";
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   useEffect(() => setUrlDraft(value ?? ""), [value]);
   useEffect(() => {
     if (!file) {
@@ -68,7 +80,19 @@ export function StoreMediaField({
   useEffect(() => {
     onPreview?.(preview);
   }, [onPreview, preview]);
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    const unsubscribe = onAuthenticationTransition(() => {
+      if (authenticationTransitionPending()) {
+        controller.current?.abort();
+        setFile(null);
+        setStage(null);
+      }
+    });
+    return () => {
+      unsubscribe();
+      controller.current?.abort();
+    };
+  }, []);
   function choose(candidate?: File) {
     if (!candidate || disabled || !storageConfigured || busy) return;
     try {
@@ -262,7 +286,11 @@ export function StoreMediaField({
       {busy ? (
         <div role="status">
           <p>
-            {t(`storefrontV5.media.stages.${stage}`)}
+            {t(
+              draftOnly && stage === "saving"
+                ? "storefrontV5.media.savingDraft"
+                : `storefrontV5.media.stages.${stage}`,
+            )}
             {stage === "uploading" ? ` ${progress}%` : ""}
           </p>
           {stage !== "saving" ? (
@@ -274,7 +302,9 @@ export function StoreMediaField({
       ) : null}
       {stage === "saved" ? (
         <p className="sfv__saved" role="status">
-          {t("storefrontV5.saved")}
+          {t(
+            draftOnly ? "storefrontV5.media.draftReady" : "storefrontV5.saved",
+          )}
         </p>
       ) : null}
       {error ? (
@@ -301,14 +331,24 @@ export function StoreMediaField({
       {value && !busy ? (
         removeConfirm ? (
           <div className="sfv__notice">
-            <p>{t("storefrontV5.media.removeQuestion")}</p>
+            <p>
+              {t(
+                draftOnly
+                  ? "storefrontV5.media.removeDraftQuestion"
+                  : "storefrontV5.media.removeQuestion",
+              )}
+            </p>
             <div className="sfv__actions">
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => void remove()}
               >
-                {t("storefrontV5.media.removeConfirm")}
+                {t(
+                  draftOnly
+                    ? "storefrontV5.media.removeDraftConfirm"
+                    : "storefrontV5.media.removeConfirm",
+                )}
               </button>
               <button type="button" onClick={() => setRemoveConfirm(false)}>
                 {t("common.cancel")}

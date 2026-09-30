@@ -21,6 +21,10 @@ import {
   formatDateWithWeekday,
 } from "../../ui/formatters";
 import { useToast } from "../../ui/components";
+import {
+  authenticationTransitionPending,
+  onAuthenticationTransition,
+} from "../../lib/authorization-session";
 
 /**
  * HORARIO DE FUNCIONAMENTO DA LOJA PUBLICA (C1) — a tela que faltava.
@@ -52,7 +56,13 @@ function useHoursLifetimeSignal() {
   useEffect(() => {
     const active = new AbortController();
     controller.current = active;
-    return () => active.abort();
+    const unsubscribe = onAuthenticationTransition(() => {
+      if (authenticationTransitionPending()) controller.current.abort();
+    });
+    return () => {
+      unsubscribe();
+      active.abort();
+    };
   }, []);
   return controller;
 }

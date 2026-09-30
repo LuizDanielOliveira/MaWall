@@ -14,15 +14,17 @@ export function StorefrontChecklist({
   data,
   hours,
   published,
+  configured,
   onJump,
 }: {
   data: StorefrontConfig;
   hours?: StorefrontOpeningHours;
   published?: StorefrontPublishedState;
+  configured?: { loyalty?: boolean; welcome?: boolean };
   onJump: (section: StorefrontSectionId) => void;
 }) {
   const { t } = useTranslation();
-  const items = storefrontChecklist(data, hours, published);
+  const items = storefrontChecklist(data, hours, published, configured);
   const ready = items.filter((item) => item.configured).length;
   return (
     <section className="sfv-checklist" aria-labelledby="sfv-checklist-title">

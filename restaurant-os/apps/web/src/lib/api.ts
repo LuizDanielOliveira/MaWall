@@ -3652,6 +3652,8 @@ export type User = {
 };
 
 export type Category = {
+  publicNote?: string | null;
+  isFeatured?: boolean;
   id: string;
   tenantId: string;
   branchId: string;
@@ -3814,6 +3816,8 @@ export type TableStatusHistory = {
 };
 
 export type Product = {
+  tags?: string[];
+  builderKind?: "NONE" | "HALF_AND_HALF";
   id: string;
   tenantId: string;
   branchId: string;
@@ -3864,6 +3868,7 @@ export type Product = {
 };
 
 export type Modifier = {
+  imageUrl?: string | null;
   id: string;
   tenantId: string;
   branchId: string;
@@ -3878,6 +3883,7 @@ export type Modifier = {
 };
 
 export type ModifierGroup = {
+  pricingMode?: "ADDITIVE" | "MAX_OF_SELECTED";
   id: string;
   tenantId: string;
   branchId: string;
@@ -3909,6 +3915,7 @@ export type ProductModifierGroup = {
 };
 
 export type ModifierGroupInput = {
+  pricingMode?: "ADDITIVE" | "MAX_OF_SELECTED";
   name: string;
   description?: string | null;
   minSelected: number;
@@ -3919,6 +3926,7 @@ export type ModifierGroupInput = {
 };
 
 export type ModifierInput = {
+  imageUrl?: string | null;
   name: string;
   description?: string | null;
   priceCents?: number;
@@ -3941,6 +3949,8 @@ export type ProductsQuery = QueryParams & {
 };
 
 export type ProductInput = {
+  tags?: string[];
+  builderKind?: "NONE" | "HALF_AND_HALF";
   categoryId?: string | null;
   kitchenStationId?: string | null;
   type?: ProductType;
@@ -9062,6 +9072,8 @@ export const api = {
   createCategory(
     token: string,
     body: {
+      publicNote?: string | null;
+      isFeatured?: boolean;
       name: string;
       sortOrder?: number;
       isActive?: boolean;
@@ -9078,6 +9090,8 @@ export const api = {
     token: string,
     id: string,
     body: Partial<{
+      publicNote?: string | null;
+      isFeatured?: boolean;
       name: string;
       sortOrder: number;
       isActive: boolean;
