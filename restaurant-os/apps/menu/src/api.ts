@@ -1517,7 +1517,7 @@ export const api = {
 
   track: (slug: string, token: string, options?: { signal?: AbortSignal }) =>
     request<TrackedOrder>(
-      `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}`,
+      `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}?view=v5`,
       undefined,
       { ...READ, ...options, schema: trackedOrderResponseV1 },
     ),

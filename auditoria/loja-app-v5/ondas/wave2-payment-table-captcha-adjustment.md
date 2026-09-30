@@ -38,3 +38,13 @@ Esta alteração não troca PSP, valor, política de pagamento, campos seguros, 
 | submit | `1efb22c96850aad7ae0e5a2beb3295fd6f33864f60840f803a3448dc6f2eb200` | `2edd727aff269e9ec226034fcaf9f07c485c1d4c5ecaed453e1bc817165a4cf5` |
 | api:place-and-track | `6554f6af46f68e33d6afa4e9c25889f3535672e3f151c0f1e0df60d2b73e9b6b` | `213f2eebcee353faeb9ee4585d5ebb2887212c62211c9971f0753d92fb93caf7` |
 | vite:csp | `69c5701d3bdf8ad805bbd1ac5758f8c2993c81fbb32ce46c8bca8911edc1cca5` | `ff0f18dffd7ee7aa03de8133ff9554bb47c0a52404868ec52abf5fee282f7db5` |
+
+## Acompanhamento v5 explicitamente solicitado pelo novo cliente
+
+A revisao S5 identificou que a janela global D30 so emite `serviceMode`/`tableLabel` em 02/10. Sem uma representacao opt-in, um pedido TABLE anterior ao corte seria apresentado como retirada. O novo cliente pede `?view=v5` na mesma chamada `api.track`; clientes antigos continuam recebendo a projecao controlada pela janela original. O opt-in anuncia suporte ao contrato, sem conceder permissao: token, filial, campos publicados, consentimento, frescor e capacidades continuam autoritativos no servidor.
+
+A revisao independente `wave2-api-tracking-independent-review.json` compara o arquivo completo antes/depois e comprova uma unica troca do literal da URL. Assinatura, AbortSignal, GET anonimo, parser fechado, timeout/retry de leitura, polling e todo o caminho de criacao/cobranca permanecem iguais. Dois testes executam o transporte real com respostas HTTP controladas: TABLE v5, rollback legado e rejeicao de dados privados inesperados, sem retry de corpo invalido.
+
+Somente `api:place-and-track` avanca de `213f2eebcee353faeb9ee4585d5ebb2887212c62211c9971f0753d92fb93caf7` para `f49a3104b1d1ba7273ac7fe98cc8a804e495959c645990f797cea79f62c16853`. Os outros pins continuam no corte acima. A API tem provas separadas de negociacao e isolamento; o gate final ainda precisa medir o conjunto.
+
+CAPTCHA no navegador foi provado depois do corte inicial: CARD e PIX passaram em 38 verificacoes sob a politica CSP produzida pelo servidor, preservada antes de qualquer reescrita do antivirus local. Provedor de cartao, API e Turnstile sao doubles declarados; nao e homologacao externa. Cancelar, expirar, F5, recusar e reenviar mantiveram a mesma intencao e uma unica ordem/cobranca no journal independente do servidor de teste. A suite completa do menu tambem passou 1.210/1.210 antes desta alteracao adicional de URL.

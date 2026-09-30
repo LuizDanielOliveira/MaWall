@@ -21,9 +21,11 @@ import { TrackingMapService } from './tracking-map';
  *   - a vontade do TRABALHADOR: `Courier.shareWithCustomersConsentVersion/At`
  *     — sem as duas, `courier`, `courierPosition` e `mapImageUrl` saem `null`,
  *     mesmo com a posicao conhecida (D14 / S-04 (3));
- *   - o interruptor D30: com `TRACKING_V5_KEYS_EMIT_AFTER` ausente ou no
- *     futuro, NADA e lido — o poll de 25 s nao pode pagar dez consultas por um
- *     bloco que a projecao vai deixar de fora.
+ *   - o interruptor D30 para callers sem opt-in: com
+ *     `TRACKING_V5_KEYS_EMIT_AFTER` ausente ou no futuro, NADA e lido;
+ *   - o caller `view=v5` declara expressamente que seu parser aceita o bloco.
+ *     A leitura usa exatamente as mesmas vontades e a mesma projecao, sem
+ *     antecipar emissao para bundles antigos nem conceder autoridade nova.
  *
  * TODA consulta leva `tenantId` E `branchId` literais e nenhuma usa `include`
  * (gate de baseline zero do modulo). Cruzamos em memoria.
@@ -50,6 +52,7 @@ export type TrackingV5Input = {
   channel: OrderChannel;
   step: JourneyStep;
   now: Date;
+  clientView?: 'v5';
 };
 
 export type TrackingV5Result = {
@@ -82,7 +85,9 @@ export class TrackingV5EnrichmentService {
   }
 
   async enrich(input: TrackingV5Input): Promise<TrackingV5Result> {
-    if (!this.emitsV5Keys(input.now)) return { emitV5Keys: false, v5: null };
+    if (input.clientView !== 'v5' && !this.emitsV5Keys(input.now)) {
+      return { emitV5Keys: false, v5: null };
+    }
     try {
       return { emitV5Keys: true, v5: await this.build(input) };
     } catch (error) {

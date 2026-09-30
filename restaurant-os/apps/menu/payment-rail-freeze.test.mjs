@@ -178,7 +178,7 @@ const FROZEN_BLOCKS = {
       "de8f12ee5d9fcc45a1c13943fb3ffd5a7b356a577a51922512c72472b3f9957b",
     // 31 linhas — api.placeOrderSnapshot e api.track
     "api:place-and-track":
-      "213f2eebcee353faeb9ee4585d5ebb2887212c62211c9971f0753d92fb93caf7",
+      "f49a3104b1d1ba7273ac7fe98cc8a804e495959c645990f797cea79f62c16853",
     // 58 linhas — sealCardIntoSnapshot e newClientRequestId
     "api:seal-and-request-id":
       "531969dff03223e134b97023cb0885eea8eddccfd4a7f7eaa8853c27a351b7fe",

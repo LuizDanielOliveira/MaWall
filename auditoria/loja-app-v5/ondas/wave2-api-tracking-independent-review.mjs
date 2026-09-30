@@ -1,0 +1,13 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../../../', import.meta.url)), file = 'restaurant-os/apps/menu/src/api.ts';
+const old = execFileSync('git', ['show', 'HEAD:' + file], { cwd: root, encoding: 'utf8' }).replaceAll('\r\n', '\n');
+const now = (await readFile(root + file, 'utf8')).replaceAll('\r\n', '\n');
+const before = '`/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}`', after = '`/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}?view=v5`';
+const sha = value => createHash('sha256').update(value).digest('hex');
+const onlyUrl = old.split(before).length === 2 && old.replace(before, after) === now;
+if (!onlyUrl) throw Error('The API diff is not exactly one tracking representation URL change');
+const report = { head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), independentReview: true, pinWrites: false, releaseProof: false, onlyTrackingUrlOptIn: onlyUrl, normalizedBefore: sha(old), normalizedAfter: sha(now), change: { before, after }, preserved: ['existing GET anonymous read transport and credentials omit', 'slug/token encoded independently before fixed view=v5 query', 'options and AbortSignal, polling, timeout/read retry policy', 'closed response parser and legacy rollback compatibility', 'payment request, canonical snapshot, PSP, amount, idempotency and recovery'] };
+await writeFile(new URL('./wave2-api-tracking-independent-review.json', import.meta.url), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));

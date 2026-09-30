@@ -112,6 +112,7 @@ import {
   PublicOrderProtocolBoundary,
 } from './public-order-context';
 import { TrackingV5EnrichmentService } from './tracking-v5-enrichment.service';
+import { readPublicTrackingView } from './public-tracking-view';
 
 const PUBLIC_ORDER_IDEMPOTENCY = {
   create: {
@@ -269,9 +270,9 @@ export class PublicStoreController {
      * aplicada pelo verificador da onda 1b).
      *
      * `GET /t/:token` ganha onze chaves opcionais (itens, entregador, mapa,
-     * avaliacao, mesa) que SO saem com o interruptor D30
-     * (`TRACKING_V5_KEYS_EMIT_AFTER`) ligado — e quem le o banco para elas e
-     * este servico, nunca o controller. POR ULTIMO e `@Optional()` pela regra
+     * avaliacao, mesa) com o interruptor D30 (`TRACKING_V5_KEYS_EMIT_AFTER`)
+     * ou opt-in expresso `view=v5` de um parser capaz — e quem le o banco para
+     * elas e este servico, nunca o controller. POR ULTIMO e `@Optional()` pela regra
      * dos parametros acima: um controller montado a mao sem ele publica o
      * corpo historico de treze chaves, byte-identico ao de antes desta frente,
      * que e tambem o que a API publica em producao ate o dono fixar a data.
@@ -1413,7 +1414,11 @@ export class PublicStoreController {
   async track(
     @CurrentStore() store: ResolvedStore,
     @Param('trackingToken') trackingToken: string,
+    @Query('view') requestedView?: unknown,
   ) {
+    // String unica fechada; arrays de query repetida nao sao opt-in. Validar
+    // antes de qualquer leitura impede confundir caller antigo com v5.
+    const clientView = readPublicTrackingView(requestedView);
     // A loja entra na URL de acompanhamento de propósito. Sem ela a consulta
     // seria só pelo hash do token: correta (o hash é único global), porém sem
     // escopo de tenant — e este módulo não abre exceção para isso. Com o slug,
@@ -1620,6 +1625,7 @@ export class PublicStoreController {
           channel: ticket.channel,
           step: journeyStepOf(retrato),
           now,
+          ...(clientView ? { clientView } : {}),
         })
       : { emitV5Keys: false, v5: null };
 

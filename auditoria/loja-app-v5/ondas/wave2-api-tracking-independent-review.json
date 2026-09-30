@@ -1,0 +1,20 @@
+{
+  "head": "4f11f2841cc8cdf1275ab5327562633f3d1c95f7",
+  "independentReview": true,
+  "pinWrites": false,
+  "releaseProof": false,
+  "onlyTrackingUrlOptIn": true,
+  "normalizedBefore": "4b68f7dbb25e2c6f6419d8720aa569d318e792f837ad53e5f5aa8579458a47a9",
+  "normalizedAfter": "e0f12daab9241b0daf72ca0c8e018e85b276b72996165db83c168048fc45643b",
+  "change": {
+    "before": "`/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}`",
+    "after": "`/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}?view=v5`"
+  },
+  "preserved": [
+    "existing GET anonymous read transport and credentials omit",
+    "slug/token encoded independently before fixed view=v5 query",
+    "options and AbortSignal, polling, timeout/read retry policy",
+    "closed response parser and legacy rollback compatibility",
+    "payment request, canonical snapshot, PSP, amount, idempotency and recovery"
+  ]
+}
