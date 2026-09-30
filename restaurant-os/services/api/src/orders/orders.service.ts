@@ -8,6 +8,7 @@ import {
 import {
   BillStatus,
   KitchenTicketStatus,
+  OrderChannel,
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
@@ -57,6 +58,7 @@ import {
 } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
+import { resolveModifiers } from './modifier-selection';
 
 type OrderReadFilters = {
   status?: OrderStatus;
@@ -162,6 +164,60 @@ const CHANNEL_LINK_SELECT = {
   connectionId: true,
   externalId: true,
 } as const;
+
+/**
+ * UM PEDIDO INTEIRO, JA ENVIADO, PARA UMA MESA ABERTA (Loja App v5, D5).
+ *
+ * E a entrada do pedido do link publico feito pelo QR da mesa: os itens ja
+ * foram escolhidos e conferidos pelo cliente, o operador (ou o sistema) aceita,
+ * e o pedido precisa nascer ENVIADO — comanda na praca, linhas na conta da
+ * mesa, estoque baixado — numa transacao so. O fluxo do PDV (rascunho →
+ * item a item → enviar) nao serve aqui por dois motivos concretos: `create`
+ * devolve o RASCUNHO que o garcom ja tem aberto na mesma sessao (o pedido do
+ * link entraria no meio dos itens que ele ainda nao enviou), e tres transacoes
+ * separadas deixariam o ticket publico sem como reivindicar o pedido no mesmo
+ * commit que o materializa.
+ *
+ * `notes` por item e texto do cliente: quem chama ja o sanitizou na entrada
+ * (`public-store/sanitize.ts`), e a impressora ainda o passa por
+ * `printableText` na saida.
+ */
+export type SessionOrderInput = {
+  tableSessionId: string;
+  origin?: OrderOrigin;
+  originRef?: string;
+  customerName?: string;
+  customerPhone?: string;
+  fulfillmentNote?: string;
+  /** Desconto ja decidido por quem tem autoridade sobre a promocao (cupom). */
+  discountCents?: number;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    notes?: string | null;
+    modifiers?: Array<{ modifierId: string; quantity: number }>;
+  }>;
+};
+
+export type SessionOrderCreated = {
+  orderId: string;
+  /** A conta da MESA — o pedido nao abre conta propria. */
+  billId: string;
+  tableSessionId: string;
+  tableId: string;
+  code: string;
+  subtotalCents: number;
+  /** `subtotal − desconto`, com piso em zero: o mesmo total que o cliente viu. */
+  totalCents: number;
+  lines: Array<{
+    orderItemId: string;
+    productId: string;
+    name: string;
+    quantity: number;
+    unitPriceCents: number;
+    kitchenStationId: string | null;
+  }>;
+};
 
 @Injectable()
 export class OrdersService {
@@ -945,6 +1001,576 @@ export class OrdersService {
     );
 
     return fullOrder;
+  }
+
+  /**
+   * CRIA E ENVIA UM PEDIDO INTEIRO NA MESA ABERTA, NUMA TRANSACAO SO.
+   *
+   * Ver `SessionOrderInput` para o porque de nao reusar `create` + `addItem` +
+   * `send`. O que este metodo faz e o que os tres fazem juntos, com as MESMAS
+   * regras (produto ativo e disponivel, praca obrigatoria fora de servico,
+   * complementos validados, estoque, conta aberta, portao comercial), e mais
+   * uma coisa que nenhum deles oferece: `extend(tx, created)` roda na MESMA
+   * transacao, depois de tudo materializado — e o que permite ao ticket do
+   * link reivindicar o pedido no mesmo commit, como `DirectOrderService.create`
+   * ja permite para retirada e entrega. Um `throw` dentro dele desfaz comanda,
+   * linhas da conta e baixa de estoque juntos.
+   *
+   * OS COMPLEMENTOS SAO PRECIFICADOS POR `resolveModifiers`, e nao pelo
+   * `validateModifierSelections` do PDV: e a MESMA funcao que montou o preco do
+   * ticket publico (`PublicOrderService`) e que o `DirectOrderService` usa no
+   * aceite de retirada/entrega. Ela conhece o `pricingMode` do grupo (D6: a
+   * meia a meia cobra so o sabor mais caro), e o PDV nao — com duas regras o
+   * total interno divergiria do que o cliente confirmou em todo pedido de mesa
+   * com pizza meia a meia, e o aceite recusaria para sempre com "o total nao
+   * bate". Uma regra so, nos tres caminhos.
+   *
+   * O PEDIDO ENTRA NA CONTA DA MESA. Diferente do canal sem mesa, aqui nao
+   * nasce `Bill` nova: cada item vira `BillItem` da conta da sessao e o total e
+   * recalculado por `recalculateBill`, como o `send` faz. O desconto (cupom do
+   * link) soma em `Bill.discountCents` — o campo que a formula do total ja
+   * subtrai, e nunca uma linha negativa (ver o comentario homologo em
+   * `DirectOrderService`).
+   *
+   * As leituras e escritas de escopo repetem `tenantId` E `branchId` em cada
+   * chamada porque as catracas (`check-tenant-query-scoping`) leem o argumento,
+   * nao o metodo — e `updateMany` no lugar de `update` pela mesma razao: a
+   * chave composta aninhada esconderia o escopo do gate.
+   */
+  async createSentForSession<T = undefined>(
+    user: JwtPayload,
+    input: SessionOrderInput,
+    extend?: (
+      tx: Prisma.TransactionClient,
+      created: SessionOrderCreated,
+    ) => Promise<T>,
+  ) {
+    const branchId = this.getBranchId(user);
+    if (input.items.length === 0) {
+      throw new BadRequestException('Pedido sem itens para enviar');
+    }
+    for (const requested of input.items) {
+      if (!Number.isInteger(requested.quantity) || requested.quantity < 1) {
+        throw new BadRequestException('Quantidade inválida no pedido');
+      }
+    }
+
+    const session = await this.ensureSessionOpen(
+      user.tenantId,
+      branchId,
+      input.tableSessionId,
+    );
+    await this.ensureOrderingAllowed(session, user.tenantId, branchId);
+    if (!session.bill) {
+      throw new ConflictException(
+        'A conta da sessao nao existe. Atualize a mesa antes de aceitar o pedido.',
+      );
+    }
+    const expectedBillId = session.bill.id;
+
+    const productIds = [...new Set(input.items.map((item) => item.productId))];
+    const products = await this.prisma.product.findMany({
+      where: {
+        id: { in: productIds },
+        tenantId: user.tenantId,
+        branchId,
+        isActive: true,
+      },
+      include: {
+        category: true,
+        kitchenStation: true,
+        recipe: {
+          include: { items: { include: { ingredient: true } } },
+        },
+        modifierGroups: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          include: {
+            modifierGroup: {
+              include: {
+                modifiers: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (products.length !== productIds.length) {
+      throw new BadRequestException(
+        'Um ou mais produtos não existem ou não pertencem a esta filial.',
+      );
+    }
+    const productById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+
+    // Resolucao por LINHA, e nao por produto: o mesmo hamburguer pode aparecer
+    // duas vezes com pontos diferentes, e cada linha carrega o seu preco.
+    const resolved = input.items.map((requested) => {
+      const product = productById.get(requested.productId)!;
+      if (!product.isAvailable) {
+        throw new BadRequestException(`Produto indisponível: ${product.name}.`);
+      }
+      if (product.category && !product.category.isActive) {
+        throw new BadRequestException(`Categoria inativa: ${product.name}.`);
+      }
+      if (product.kitchenStation && !product.kitchenStation.isActive) {
+        throw new BadRequestException(`Praça inativa para ${product.name}.`);
+      }
+      if (product.type !== ProductType.SERVICE && !product.kitchenStationId) {
+        throw new BadRequestException(
+          `${product.name} precisa de uma praça de produção.`,
+        );
+      }
+      this.assertRecipeStockAvailable(
+        settings.blockSaleWithoutStock,
+        product,
+        requested.quantity,
+      );
+      // A MESMA regra de preco do ticket publico e do `DirectOrderService`
+      // (ver o cabecalho do metodo): o `pricingMode` do grupo vem da propria
+      // linha do banco, e o retrato dos complementos ja sai com o preco cobrado
+      // (o sabor mais barato da meia a meia a zero), que e o que a conta da
+      // mesa e a comanda gravam.
+      const resolution = resolveModifiers({
+        productName: product.name,
+        groups: product.modifierGroups.map(
+          ({ modifierGroup }) => modifierGroup,
+        ),
+        options: product.modifierGroups.flatMap(({ modifierGroup }) =>
+          modifierGroup.modifiers.map((modifier) => ({
+            id: modifier.id,
+            modifierGroupId: modifierGroup.id,
+            name: modifier.name,
+            priceCents: modifier.priceCents,
+            isActive: modifier.isActive,
+          })),
+        ),
+        selections: (requested.modifiers ?? []).map((modifier) => ({
+          modifierId: modifier.modifierId,
+          quantity: modifier.quantity,
+        })),
+      });
+      if (!resolution.ok) throw new BadRequestException(resolution.error);
+      const unitPriceCents = product.priceCents + resolution.extraCents;
+      return {
+        product,
+        requested,
+        modifiers: resolution.modifiers,
+        unitPriceCents,
+      };
+    });
+
+    const subtotalCents = resolved.reduce(
+      (total, line) => total + line.unitPriceCents * line.requested.quantity,
+      0,
+    );
+    const discountCents = Math.max(0, input.discountCents ?? 0);
+    const totalCents = Math.max(0, subtotalCents - discountCents);
+    const hasProduction = resolved.some((line) =>
+      Boolean(line.product.kitchenStationId),
+    );
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      // O portao comercial PRIMEIRO, com o mesmo `tx` da escrita — como em
+      // `create`: uma suspensao gravada entre a leitura e o INSERT nao pode
+      // deixar passar o pedido que esta transacao ja deveria recusar.
+      await this.posCoreGate.assertCanStartWithin(
+        tx,
+        user.tenantId,
+        'ORDER_OPEN',
+      );
+      const lockedBill = await lockBillForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        expectedBillId,
+      );
+      if (!lockedBill) {
+        throw new ConflictException(
+          'A conta mudou. Atualize a mesa antes de aceitar o pedido.',
+        );
+      }
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A mesa mudou. Atualize o salão antes de aceitar o pedido.',
+        );
+      }
+
+      // Re-leitura DEPOIS da trava: as checagens antes da transacao dao a
+      // resposta rapida; estas sao as que valem sob concorrencia.
+      const currentSession = await tx.tableSession.findFirst({
+        where: {
+          id: input.tableSessionId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: { table: true, bill: true },
+      });
+      if (
+        !currentSession ||
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.tableId !== session.tableId ||
+        currentSession.table.currentSessionId !== input.tableSessionId ||
+        currentSession.bill?.id !== expectedBillId
+      ) {
+        throw new ConflictException(
+          'O atendimento mudou. Atualize a mesa antes de aceitar o pedido.',
+        );
+      }
+      await this.ensureOrderingAllowed(currentSession, user.tenantId, branchId);
+
+      const sentAt = new Date();
+      const order = await tx.order.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: input.tableSessionId,
+          channel: OrderChannel.DINE_IN,
+          origin: input.origin ?? OrderOrigin.INTERNAL,
+          originRef: input.originRef ?? null,
+          customerName: input.customerName?.trim() || null,
+          customerPhone: input.customerPhone?.trim() || null,
+          fulfillmentNote: input.fulfillmentNote?.trim() || null,
+          subtotalCents,
+          totalCents,
+          status: hasProduction
+            ? OrderStatus.IN_PREPARATION
+            : OrderStatus.DELIVERED,
+          createdBy: user.sub,
+          sentAt,
+        },
+      });
+      // `M` de mesa, ao lado do `R` de retirada e do `D` de entrega que o canal
+      // sem mesa ja usa: a comanda impressa e o KDS mostram de onde veio.
+      const code = `#M-${order.id.slice(0, 6).toUpperCase()}`;
+      await tx.order.updateMany({
+        where: { tenantId: user.tenantId, branchId, id: order.id },
+        data: { code },
+      });
+
+      const lines: SessionOrderCreated['lines'] = [];
+      const byStation = new Map<string, string[]>();
+      const immediateItemIds: string[] = [];
+      for (const line of resolved) {
+        const hasStation = Boolean(line.product.kitchenStationId);
+        const item = await tx.orderItem.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            orderId: order.id,
+            productId: line.product.id,
+            kitchenStationId: line.product.kitchenStationId,
+            quantity: line.requested.quantity,
+            unitPriceCents: line.unitPriceCents,
+            notes: line.requested.notes?.trim() || null,
+            status: hasStation
+              ? OrderItemStatus.IN_PREPARATION
+              : OrderItemStatus.DELIVERED,
+            sentAt,
+            startedAt: hasStation ? sentAt : null,
+            deliveredAt: hasStation ? null : sentAt,
+          },
+        });
+        if (line.modifiers.length > 0) {
+          await tx.orderItemModifier.createMany({
+            data: line.modifiers.map((modifier) => ({
+              tenantId: user.tenantId,
+              branchId,
+              orderItemId: item.id,
+              modifierId: modifier.modifierId,
+              groupNameSnapshot: modifier.groupName,
+              nameSnapshot: modifier.name,
+              priceCents: modifier.priceCents,
+              quantity: modifier.quantity,
+            })),
+          });
+        }
+        // A linha da CONTA DA MESA, como o `send` cria para cada item enviado.
+        await this.createBillItemFromOrderItem(
+          tx,
+          user.tenantId,
+          branchId,
+          expectedBillId,
+          {
+            id: item.id,
+            product: { name: line.product.name },
+            quantity: line.requested.quantity,
+            unitPriceCents: line.unitPriceCents,
+            modifiers: line.modifiers.map((modifier) => ({
+              nameSnapshot: modifier.name,
+              priceCents: modifier.priceCents,
+              quantity: modifier.quantity,
+            })),
+          },
+        );
+        if (hasStation) {
+          const stationId = line.product.kitchenStationId as string;
+          const stationItems = byStation.get(stationId) ?? [];
+          stationItems.push(item.id);
+          byStation.set(stationId, stationItems);
+        } else {
+          immediateItemIds.push(item.id);
+        }
+        lines.push({
+          orderItemId: item.id,
+          productId: line.product.id,
+          name: line.product.name,
+          quantity: line.requested.quantity,
+          unitPriceCents: line.unitPriceCents,
+          kitchenStationId: line.product.kitchenStationId,
+        });
+      }
+
+      for (const [kitchenStationId, orderItemIds] of byStation) {
+        const ticket = await tx.kitchenTicket.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            orderId: order.id,
+            kitchenStationId,
+            status: KitchenTicketStatus.IN_PREPARATION,
+            startedAt: sentAt,
+            priority: 0,
+          },
+        });
+        await tx.kitchenTicketItem.createMany({
+          data: orderItemIds.map((orderItemId) => ({
+            kitchenTicketId: ticket.id,
+            orderItemId,
+          })),
+        });
+      }
+
+      if (discountCents > 0) {
+        await tx.bill.updateMany({
+          where: { tenantId: user.tenantId, branchId, id: expectedBillId },
+          data: { discountCents: { increment: discountCents } },
+        });
+      }
+
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        lines.map((line) => line.orderItemId),
+        'ON_ORDER_SENT',
+      );
+      // Servico sem praca nasce entregue: atravessa pronto e entregue no mesmo
+      // instante, e a baixa (idempotente) escolhe o evento que a filial marcou.
+      if (immediateItemIds.length > 0) {
+        await this.stockService.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          immediateItemIds,
+          'ON_ITEM_READY',
+        );
+        await this.stockService.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          immediateItemIds,
+          'ON_ITEM_DELIVERED',
+        );
+      }
+
+      const totals = await this.recalculateBill(
+        tx,
+        expectedBillId,
+        user.tenantId,
+        branchId,
+      );
+
+      if (hasProduction) {
+        await tx.restaurantTable.updateMany({
+          where: { tenantId: user.tenantId, branchId, id: session.tableId },
+          data: { status: TableStatus.ORDER_IN_PROGRESS },
+        });
+        await tx.tableStatusHistory.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableId: session.tableId,
+            fromStatus: currentSession.table.status,
+            toStatus: TableStatus.ORDER_IN_PROGRESS,
+            reason: 'Pedido do link aceito na mesa',
+            createdBy: user.sub,
+          },
+        });
+      }
+
+      await tx.tableSessionEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: input.tableSessionId,
+          type: 'order.sent',
+          message: hasProduction
+            ? 'Pedido do link enviado para cozinha/bar'
+            : 'Pedido do link registrado na conta',
+          createdBy: user.sub,
+          metadata: this.toJson({
+            orderId: order.id,
+            origin: input.origin ?? OrderOrigin.INTERNAL,
+            itemsCount: lines.length,
+            billTotals: totals,
+          }),
+        },
+      });
+
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        correlationId: input.tableSessionId,
+        eventType: 'order.created',
+        payload: this.toJson({
+          orderId: order.id,
+          tableSessionId: input.tableSessionId,
+          channel: OrderChannel.DINE_IN,
+          origin: input.origin ?? OrderOrigin.INTERNAL,
+          status: OrderStatus.DRAFT,
+        }),
+        metadata: this.toJson({ source: 'OrdersService.createSentForSession' }),
+        createdBy: user.sub,
+      });
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        correlationId: input.tableSessionId,
+        eventType: 'order.sent',
+        payload: this.toJson({
+          orderId: order.id,
+          tableSessionId: input.tableSessionId,
+          billId: expectedBillId,
+          status: hasProduction
+            ? OrderStatus.IN_PREPARATION
+            : OrderStatus.DELIVERED,
+          itemsCount: lines.length,
+          hasProductionItems: hasProduction,
+          totals,
+          items: lines.map((line) => ({
+            orderItemId: line.orderItemId,
+            productId: line.productId,
+            status: line.kitchenStationId
+              ? OrderItemStatus.IN_PREPARATION
+              : OrderItemStatus.DELIVERED,
+          })),
+        }),
+        metadata: this.toJson({
+          source: 'OrdersService.createSentForSession',
+          tableSessionId: input.tableSessionId,
+        }),
+        createdBy: user.sub,
+      });
+
+      const created: SessionOrderCreated = {
+        orderId: order.id,
+        billId: expectedBillId,
+        tableSessionId: input.tableSessionId,
+        tableId: session.tableId,
+        code,
+        subtotalCents,
+        totalCents,
+        lines,
+      };
+      // A ultima fase da transacao: quem chamou reivindica o que foi criado, e
+      // um `throw` aqui reverte tudo o que este metodo escreveu.
+      const extension = extend ? await extend(tx, created) : undefined;
+      return { created, extension };
+    });
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'order.created',
+      entity: 'Order',
+      entityId: outcome.created.orderId,
+      after: this.toJson({
+        ...outcome.created,
+        channel: OrderChannel.DINE_IN,
+        origin: input.origin ?? OrderOrigin.INTERNAL,
+      }),
+      metadata: this.toJson({
+        source: 'OrdersService.createSentForSession',
+        itemsCount: outcome.created.lines.length,
+      }),
+    });
+
+    // Os MESMOS avisos do `send`, depois do commit: fila da cozinha e do bar,
+    // a mesa, a sessao e a conta. Sem eles o KDS so veria a comanda no proximo
+    // refresh, e o salao continuaria mostrando a mesa "ocupada" sem pedido.
+    const fullOrder = await this.findOne(user, outcome.created.orderId);
+    const stationTypes = new Set(
+      fullOrder.kitchenTickets.map((ticket) => ticket.kitchenStation.type),
+    );
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.sent', {
+      order: fullOrder,
+    });
+    if ([...stationTypes].some((type) => type !== StationType.BAR)) {
+      this.realtimeService.emitToKitchen(
+        user.tenantId,
+        branchId,
+        'kitchen.queue_updated',
+        { order: fullOrder },
+      );
+    }
+    if (stationTypes.has(StationType.BAR)) {
+      this.realtimeService.emitToBar(
+        user.tenantId,
+        branchId,
+        'bar.queue_updated',
+        { order: fullOrder },
+      );
+    }
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      input.tableSessionId,
+      'order.updated',
+      { order: fullOrder },
+    );
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'table_session.updated',
+      { tableSessionId: input.tableSessionId, orderId: fullOrder.id },
+    );
+    if (fullOrder.session) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'table.updated',
+        {
+          table: fullOrder.session.table,
+        },
+      );
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'bill.updated',
+        {
+          bill: fullOrder.session.bill,
+        },
+      );
+    }
+
+    return {
+      order: fullOrder,
+      created: outcome.created,
+      extension: outcome.extension as T,
+    };
   }
 
   async addItem(user: JwtPayload, orderId: string, dto: AddOrderItemDto) {

@@ -548,6 +548,25 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   User: [...USER_ANONYMIZATION_FIELDS],
   ProvisionAttempt: Object.keys(REDACT_PROVISION_ATTEMPT),
   EmailDeliveryAttempt: Object.keys(REDACT_EMAIL_DELIVERY_ATTEMPT),
+  // Loja App v5 (29/09/2026): a conta do cliente da loja publica. O telefone
+  // e redigido em SQL cru, como o e-mail do User — (tenantId, phoneE164) e
+  // unico, e um marcador repetido colidiria no segundo cliente.
+  StoreCustomerAccount: ['phoneE164', 'name'],
+  StoreCustomerOtp: ['phoneE164', 'sourceIpHash'],
+  StoreCustomerAddress: [
+    'label',
+    'postalCode',
+    'street',
+    'number',
+    'complement',
+    'district',
+    'city',
+    'state',
+    'reference',
+    'latitude',
+    'longitude',
+  ],
+  StoreOrderReview: ['comment'],
 };
 
 const MIN_REASON = 10;
@@ -1050,6 +1069,58 @@ export class TenantLifecycleService {
         data: REDACT_EMAIL_DELIVERY_ATTEMPT,
       })
     ).count;
+
+    /*
+     * A CONTA DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026). O que tem
+     * linha propria SAI (desafio de login, endereco salvo, avaliacao); a conta
+     * e REDIGIDA porque ticket, cupom e razao de pontos apontam para ela com
+     * RESTRICT. Ordem: filhas antes da mae, como nas outras.
+     */
+    rows.StoreCustomerOtp = (
+      await tx.storeCustomerOtp.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.StoreCustomerAddress = (
+      await tx.storeCustomerAddress.deleteMany({ where: { tenantId } })
+    ).count;
+    rows.StoreOrderReview = (
+      await tx.storeOrderReview.deleteMany({ where: { tenantId } })
+    ).count;
+    /*
+     * A SESSAO SAI ANTES DA CONTA SER REDIGIDA, na mesma transacao. Ela nao
+     * esta no plano (so o SHA-256 do bearer, nenhum dado pessoal), por isso
+     * nao entra em `rows` — mas um bearer vivo apontando para uma conta com
+     * lapide continuaria autenticando "Meus pedidos" de uma loja que fechou.
+     * Apagar, e nao so revogar: depois do encerramento nao ha investigacao de
+     * acesso indevido que precise da cadeia de rotacao.
+     */
+    await tx.storeCustomerSession.deleteMany({ where: { tenantId } });
+    /*
+     * `erasedAt: null` no filtro: a conta ja anonimizada (a pedido do titular
+     * ou por inatividade) guarda o instante ORIGINAL da anonimizacao — e a
+     * prova de quando o dado saiu. O SQL do telefone logo abaixo ja se protege
+     * com `NOT LIKE '#%'`; sem este filtro o updateMany re-carimbaria o que o
+     * SQL preserva.
+     */
+    rows.StoreCustomerAccount = (
+      await tx.storeCustomerAccount.updateMany({
+        where: { tenantId, erasedAt: null },
+        data: { name: null, marketingOptInAt: null, erasedAt: now },
+      })
+    ).count;
+    /*
+     * O TELEFONE EM SQL CRU, pelo mesmo motivo do e-mail do `User`:
+     * (tenantId, phoneE164) e unico e um marcador repetido colidiria no
+     * segundo cliente. A lapide e `#` + 15 hex do md5 do id — a UNICA forma
+     * fora do E.164 que o CHECK da tabela aceita, e so com `erasedAt`
+     * preenchido (gravado no updateMany acima, na mesma transacao). Uma conta
+     * ja anonimizada (lapide presente) nao e reescrita.
+     */
+    await tx.$executeRaw`
+      UPDATE "StoreCustomerAccount"
+         SET "phoneE164" = '#' || left(md5("id"), 15)
+       WHERE "tenantId" = ${tenantId}
+         AND "phoneE164" NOT LIKE '#%'
+    `;
 
     /*
      * `User` E A UNICA EM SQL CRU, e a razao e a coluna `email`, unica

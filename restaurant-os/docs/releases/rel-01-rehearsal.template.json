@@ -22,7 +22,9 @@
     "DELIVERY_ENABLED": "true",
     "PUBLIC_COUPON": "true",
     "PUBLIC_ADDRESS_MAP": "false",
-    "COURIER_LINK": "false"
+    "COURIER_LINK": "false",
+    "PUBLIC_CUSTOMER_LOGIN": "false",
+    "PUBLIC_TABLE": "false"
   },
   "runtimePrerequisites": {
     "PUBLIC_STORE_ENABLED": "true"

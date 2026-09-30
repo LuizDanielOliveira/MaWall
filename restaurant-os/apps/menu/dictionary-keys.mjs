@@ -52,6 +52,15 @@ const here = () => dirname(fileURLToPath(import.meta.url));
 export const DICTIONARIES = Object.freeze([
   Object.freeze({ file: "src/strings.ts", name: "t" }),
   Object.freeze({ file: "src/courier/strings.ts", name: "ct" }),
+  /*
+   * LOJA APP v5 (onda 0, 29/09/2026): tres dicionarios novos, um por familia
+   * de tela — casca do app (`ta`), catalogo (`tp`) e pessoa (`tu`). Nascem
+   * VAZIOS e registrados antes da primeira frase, para que nenhuma chave da
+   * v5 viaje inteira no bundle nem por uma PR.
+   */
+  Object.freeze({ file: "src/strings-app.ts", name: "ta" }),
+  Object.freeze({ file: "src/strings-catalog.ts", name: "tp" }),
+  Object.freeze({ file: "src/strings-account.ts", name: "tu" }),
 ]);
 
 /**

@@ -1,0 +1,17 @@
+/*
+ * A CASCA DO APP DA LOJA (Loja App v5, onda 0 — 29/09/2026).
+ *
+ * Folha da camada `screens`, reservada para o CHROME do aplicativo desenhado
+ * em `docs/mockups/loja-app-v5/Loja App.dc.html`: barra de abas inferior,
+ * cabecalho com a pilula de filial, o palco de tela cheia e as transicoes
+ * entre telas (§1.1 e §1.19 do plano). Nasce VAZIA de proposito: a onda 0 so
+ * registra a camada e a ordem de import, para que a primeira regra escrita
+ * na onda 2a ja entre dentro de camada — regra fora de camada vence TODAS as
+ * camadas (ver css-cascade.test.mjs).
+ *
+ * O que NAO mora aqui: tela (shop-catalog.css, shop-account.css), pagamento
+ * (shop-checkout.css, congelado com o trilho) e tokens (shop-tokens.css).
+ * `font-size` so por papel da escala (`var(--store-text-*)`), nunca numero.
+ */
+@layer screens {
+}

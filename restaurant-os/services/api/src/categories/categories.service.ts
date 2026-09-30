@@ -141,6 +141,8 @@ export class CategoriesService {
       sortOrder: dto.sortOrder ?? 0,
       isFeatured: dto.isFeatured ?? false,
       isActive: dto.isActive ?? true,
+      // Loja App v5: a nota da secao na vitrine. Vazio vira `null`, nunca "".
+      publicNote: dto.publicNote?.trim() || null,
     };
 
     const category = await this.prisma.category.create({ data });
@@ -193,6 +195,9 @@ export class CategoriesService {
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
+    if (dto.publicNote !== undefined) {
+      data.publicNote = dto.publicNote?.trim() || null;
+    }
 
     const category = await this.prisma.category.update({
       where: { id },

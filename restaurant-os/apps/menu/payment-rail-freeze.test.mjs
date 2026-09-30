@@ -1,0 +1,371 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+/**
+ * O TRILHO DE PAGAMENTO ESTA CONGELADO — E ESTE ARQUIVO E A PROVA (29/09/2026).
+ *
+ * A campanha "Loja App v5" (plano 09-plan-v1) reescreve a vitrine inteira —
+ * onze telas novas, App.tsx reorganizado em ondas, tres agentes editando o
+ * mesmo arquivo em semanas seguidas. O DONO APROVOU a campanha com uma
+ * condicao escrita em §4.1: o trilho de pagamento (Pix e cartao online, o
+ * envio idempotente congelado em `localStorage`, a recuperacao apos timeout, o
+ * desafio 3DS) NAO MUDA. Nem um byte. Ele custou o forense de 27/08 (pedido
+ * pago que sumiu), a campanha do Pix real e a homologacao do Mercado Pago, e
+ * "melhorar de passagem" e como se perde dinheiro de cliente sem ninguem ver.
+ *
+ * O QUE ESTE TESTE FAZ. Extrai o texto de cada bloco congelado pelos marcadores
+ * `// [freeze:<nome>:start]` / `// [freeze:<nome>:end]` (comentarios
+ * inseridos UMA vez na onda 0, e so eles), le inteiros os arquivos congelados
+ * do estado e da pagina do 3DS, normaliza CRLF para LF (um clone Windows sem o
+ * pino de `.gitattributes` entregaria os mesmos bytes com outro fim de linha)
+ * e compara o SHA-256 de cada um com a constante gravada abaixo. Um `\r`
+ * SOLTO (fora de `\r\n`) reprova em vez de ser normalizado: trocar um `\r`
+ * literal por `\n` dentro de um template string muda o runtime, e uma
+ * normalizacao que apagasse a diferenca esconderia exatamente isso.
+ *
+ * O QUE A REVISAO ADVERSARIAL DA ONDA 0 ACRESCENTOU (29/09/2026, achado M1 de
+ * `waves/wave0-1a-review.md`) — a prova cobria menos do que o plano §4.1
+ * congela:
+ *
+ *   - `api.ts`: a fatia de pagamento entra por CINCO blocos marcados (os
+ *     tipos de pagamento, `PlaceOrderResult`/`CardChallenge`, os codigos de
+ *     recusa, `api.placeOrderSnapshot`/`api.track`, `sealCardIntoSnapshot`/
+ *     `newClientRequestId`). Blocos, e nao o arquivo: as ondas 1b/2/3
+ *     alargam `Store`, `TrackedOrder` e os tipos da vitrine no MESMO arquivo.
+ *   - `public-response-schemas.ts`: o enum `paymentStatus` e o
+ *     `exactKeys(acao, ...)` do `paymentAction`, por marcador (mesmo motivo).
+ *   - `vite.config.ts`: `connectSources()` e o bloco das origens do provedor +
+ *     `buildCsp()`, por marcador.
+ *   - `state/card-form.ts`, `state/checkout-failure.ts`,
+ *     `state/checkout-rules.ts` inteiros; `state/lazy-screens.ts` so o bloco
+ *     `CardPaymentForm`/`prefetchCardForm` (a onda 2 acrescenta as telas
+ *     novas ao mesmo arquivo).
+ *   - A ORIGEM dos imports que os blocos de `App.tsx` chamam: apontar `./api`
+ *     ou `./state/public-order-transaction` para outro modulo preservava
+ *     todos os hashes e trocava o comportamento. Cada simbolo congelado tem o
+ *     modulo de origem conferido e nao pode ser redeclarado no arquivo.
+ *
+ * UM HASH DIFERENTE NAO E "ATUALIZE O TESTE". E a prova de que alguem mexeu
+ * no trilho. As duas saidas legitimas: (a) desfazer a mudanca; (b) o dono
+ * aprovar POR ESCRITO a mudanca especifica, e a PR que a traz regravar a
+ * constante citando a aprovacao (data e frase) neste cabecalho. Uma PR que
+ * regrava um hash sem essa citacao e recusada em revisao.
+ *
+ * O que fica FORA dos blocos de proposito, e por isso pode mudar: o
+ * inicializador de `openedAt` (S-10: boot-clock atravessa o F5 — a conta
+ * `performance.now() - openedAt.current` DENTRO de `submit` nao muda), a
+ * fiacao de props de `DoneScreen`/`CheckoutScreen` (re-skin), e tudo o que
+ * nao e dinheiro.
+ *
+ * Irmao do lado do servidor: `services/api/src/public-store/
+ * payment-rail-freeze.spec.ts`.
+ */
+
+const HERE = fileURLToPath(new URL("./", import.meta.url));
+
+/** So `\r\n` vira `\n`. Um `\r` sozinho e conteudo, e conteudo e hasheado. */
+const lf = (text) => text.replace(/\r\n/g, "\n");
+const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+const read = (relative) => lf(readFileSync(new URL(relative, import.meta.url), "utf8"));
+
+/**
+ * O texto entre os dois marcadores, SEM as linhas dos marcadores: da linha
+ * seguinte ao `:start` ate a linha anterior ao `:end`, inclusive o `\n` final.
+ * Marcador ausente ou fora de ordem e falha — um bloco que "sumiu" nao pode
+ * virar hash de string vazia passando em silencio.
+ */
+export function frozenBlock(source, name) {
+  const start = source.indexOf(`[freeze:${name}:start]`);
+  const end = source.indexOf(`[freeze:${name}:end]`);
+  assert.ok(start >= 0, `marcador [freeze:${name}:start] ausente`);
+  assert.ok(end > start, `marcador [freeze:${name}:end] ausente ou antes do inicio`);
+  assert.equal(
+    source.indexOf(`[freeze:${name}:start]`, start + 1),
+    -1,
+    `marcador [freeze:${name}:start] duplicado`,
+  );
+  const from = source.indexOf("\n", start) + 1;
+  const to = source.lastIndexOf("\n", end) + 1;
+  const body = source.slice(from, to);
+  assert.ok(body.trim().length > 0, `bloco ${name} vazio`);
+  return body;
+}
+
+/**
+ * De onde `symbol` e importado neste fonte: todas as declaracoes
+ * `import { ... } from "..."` (uma ou varias linhas, com `type` e `as`).
+ */
+export function importSourcesOf(source, symbol) {
+  const sources = [];
+  for (const match of source.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"([^"]+)";/g)) {
+    const names = match[1]
+      .split(",")
+      .map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop() ?? "")
+      .filter((name) => name.length > 0);
+    if (names.includes(symbol)) sources.push(match[2]);
+  }
+  return sources;
+}
+
+/**
+ * Uma declaracao local com o mesmo nome faria sombra ao import congelado.
+ * `type X,` dentro da LISTA de um import nao e declaracao — por isso o nome
+ * seguido de virgula ou de chave nao conta.
+ */
+export function declaredLocally(source, symbol) {
+  return new RegExp(
+    `^\\s*(?:export\\s+)?(?:const|let|var|function|class|enum|type|interface)\\s+${symbol}\\b(?!\\s*[,}])`,
+    "m",
+  ).test(source);
+}
+
+/*
+ * AS CONSTANTES. Gravadas em 29/09/2026 (onda 0 da Loja App v5) a partir da
+ * branch `feat/loja-app-v5` em `df8bfda7` + os marcadores desta onda; os
+ * blocos e arquivos acrescentados pela revisao adversarial (M1) foram gravados
+ * no mesmo dia, todos byte-identicos ao HEAD (`waves/wave0-1a-verification.md`,
+ * secao "Fixes after review"). O numero de linhas ao lado e so para o revisor
+ * localizar o bloco; quem decide e o hash.
+ */
+const FROZEN_BLOCKS = {
+  "src/App.tsx": {
+    // 85 linhas
+    completePlacement:
+      "5d2f3832a8a0502fdbc9c9a74e5648ab71bda17757a954f197892ea35ac7325e",
+    // 95 linhas
+    sendFrozen:
+      "bc8f01853702a07c52554c42822c71b31fd1c3e31852a2106945faf05427926c",
+    // 27 linhas
+    recoverOrder:
+      "2eab53373323cdd8813cc8715b09f50c4c66fef35d8cbc6ca7b6b37504b9304b",
+    // 238 linhas
+    submit: "21b92f9d0fde87a5b02fbd03f42e14b1d412dfef95225edb4a3e777ed6352657",
+  },
+  "src/api.ts": {
+    // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,
+    // OnDeliveryPayment, OnlineCharge, PaymentStatus
+    "api:payment-types":
+      "7d7c5e2c3307bd818910c33ded3d41f42fb930aab6a7fdd16192cfe8101dde00",
+    // 37 linhas — PlaceOrderResult e CardChallenge
+    "api:order-result":
+      "34d9dcca799f2aa531943aca720b2b704d3ee8e16e4dcb083d4c14b18a252462",
+    // 45 linhas — SHOP_REFUSED, CARD_CHALLENGE_CODE, CARD_DECLINED_CODE
+    "api:refusal-codes":
+      "de8f12ee5d9fcc45a1c13943fb3ffd5a7b356a577a51922512c72472b3f9957b",
+    // 31 linhas — api.placeOrderSnapshot e api.track
+    "api:place-and-track":
+      "6554f6af46f68e33d6afa4e9c25889f3535672e3f151c0f1e0df60d2b73e9b6b",
+    // 58 linhas — sealCardIntoSnapshot e newClientRequestId
+    "api:seal-and-request-id":
+      "531969dff03223e134b97023cb0885eea8eddccfd4a7f7eaa8853c27a351b7fe",
+  },
+  "src/public-response-schemas.ts": {
+    // 13 linhas — o enum paymentStatus do acompanhamento
+    "schemas:paymentStatus":
+      "5f99b6c989915c159e9bbe723e92cbd4bf6af14924136902c40e30e9425352c5",
+    // 30 linhas — exactKeys(acao, ...) do paymentAction
+    "schemas:acao-exactKeys":
+      "00bd3d3f242a1899bc67e4585f6a0be41d2c11628db58fdb23f80859d221560e",
+  },
+  "vite.config.ts": {
+    // 24 linhas — connect-src: 'self', as origens do provedor e a API
+    "vite:connect-sources":
+      "ee997181f9a55299374a1c20decc16d6fc023a313cd8213ba1674061117286df",
+    // 84 linhas — as origens CARD_*_ORIGIN e buildCsp()
+    "vite:csp":
+      "69c5701d3bdf8ad805bbd1ac5758f8c2993c81fbb32ce46c8bca8911edc1cca5",
+  },
+  "src/state/lazy-screens.ts": {
+    // 33 linhas — CardPaymentForm e prefetchCardForm
+    "lazy:card-form":
+      "3267b4fef1f477e9d7c224c23bf860da457f4274c33001aa1c996a2cbb312f89",
+  },
+};
+
+const FROZEN_FILES = {
+  // 808 linhas — cifra do cartao, CSP byte a byte com vite.config.ts
+  "src/state/card-tokenization.ts":
+    "98417c26c6e1c1b65fc41ffb26a077eab2eed08c0ca24dc1fbc8311c6f14ad2d",
+  // 432 linhas — politica das formas online (paymentCardsFor, paymentPolicy)
+  "src/state/online-payment.ts":
+    "bd38861860a24bcb2d8a009e8c655c97c497ccae82547442cb2f0b47eb9fd528",
+  // 885 linhas — o comando congelado em localStorage e a chave idempotente
+  "src/state/public-order-transaction.ts":
+    "d5bfdc679a3ad071d5dcf9509be7ddfca8af3c16db9d248c05997159509f622b",
+  // 49 linhas — o poll serial do acompanhamento
+  "src/state/serial-poll.ts":
+    "378bebc70ac7c9def0c128f4faf109a6b83b2bc268cd20a9a0e110fddcd5f36a",
+  // 299 linhas — o estado do formulario de cartao (bandeira, parcelas, titular)
+  "src/state/card-form.ts":
+    "db9ea65d4afb957453ee0bb309b8c96e8a6717f64775203255e81c9ec57e2498",
+  // 213 linhas — a leitura do desfecho do envio (veredito do servidor x rede)
+  "src/state/checkout-failure.ts":
+    "40daaf8cb3790112917973963754371b5b702468133eb428cdbde57675d20a62",
+  // 193 linhas — as regras do fechamento (teto de troco, pedir com a loja fechada)
+  "src/state/checkout-rules.ts":
+    "05641ea38d243c3463d2c9c1f0a9dce92c7ec5e33bf8d8a776f673f36794d779",
+  // 197 linhas — a pagina do desafio do banco
+  "public/3ds.js":
+    "6eb13ed9edeabc38888cf1ddbc6babbb5cf62576fc9ce322497c042fdff7448b",
+  // 74 linhas
+  "public/3ds.html":
+    "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487",
+  // 1224 linhas — o servidor estatico da loja (rotas /p/, cabecalhos, CSP)
+  "serve.mjs":
+    "b5d6dc5b684651b1c8a8f18c1f76ed7e753eaa62d0708a0bded31e5c6ec8d429",
+};
+
+/**
+ * A ORIGEM DE CADA SIMBOLO CONGELADO QUE OS BLOCOS DE App.tsx CHAMAM. Cada
+ * nome precisa vir de EXATAMENTE um import, o esperado, e nao pode ser
+ * redeclarado no arquivo (uma `const api = ...` local faria sombra ao import
+ * sem tocar em nenhuma linha hasheada).
+ */
+const APP_FROZEN_IMPORTS = [
+  ["api", "./api"],
+  ["newClientRequestId", "./api"],
+  ["SHOP_REFUSED", "./api"],
+  ["ShopError", "./api"],
+  ["SealedCard", "./api"],
+  ["PlaceOrderResult", "./api"],
+  ["PlaceOrderPayload", "./api"],
+  ["PaymentIntent", "./api"],
+  ["hasServerVerdict", "./state/checkout-failure"],
+  ["allowsOrderAtAvailability", "./state/checkout-rules"],
+  ["changeLimitFor", "./state/checkout-rules"],
+  ["paymentCardsFor", "./state/online-payment"],
+  ["paymentLabelOf", "./state/online-payment"],
+  ["paymentPolicy", "./state/online-payment"],
+  ["createOrderTransaction", "./state/public-order-transaction"],
+  ["forgetOrderTransaction", "./state/public-order-transaction"],
+  ["isReplayOrderTransaction", "./state/public-order-transaction"],
+  ["markAttempt", "./state/public-order-transaction"],
+  ["markConfirmed", "./state/public-order-transaction"],
+  ["markRejected", "./state/public-order-transaction"],
+  ["markUnknown", "./state/public-order-transaction"],
+  ["orderTransactionStorageKey", "./state/public-order-transaction"],
+  ["readConfirmedOrders", "./state/public-order-transaction"],
+  ["readOrderState", "./state/public-order-transaction"],
+  ["readOrderTransaction", "./state/public-order-transaction"],
+  ["settleConfirmedOrder", "./state/public-order-transaction"],
+  ["verifyOrderTransaction", "./state/public-order-transaction"],
+  ["withOrderSubmissionLock", "./state/public-order-transaction"],
+  ["writeOrderTransaction", "./state/public-order-transaction"],
+  ["startSerialPolling", "./state/serial-poll"],
+];
+
+const APPROVAL_HINT =
+  "O trilho de pagamento esta congelado por decisao do dono (plano §4.1/§4.4): " +
+  "desfaça a mudanca ou traga a aprovacao escrita e cite-a no cabecalho deste " +
+  "teste ao regravar a constante.";
+
+test("os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado", () => {
+  for (const [file, blocks] of Object.entries(FROZEN_BLOCKS)) {
+    const source = read(`./${file}`);
+    for (const [name, expected] of Object.entries(blocks)) {
+      const actual = sha256(frozenBlock(source, name));
+      assert.equal(
+        actual,
+        expected,
+        `${file} [freeze:${name}] mudou (sha256 ${actual}). ${APPROVAL_HINT}`,
+      );
+    }
+  }
+});
+
+test("os dez arquivos congelados do trilho tem exatamente o hash aprovado", () => {
+  for (const [relative, expected] of Object.entries(FROZEN_FILES)) {
+    const actual = sha256(read(`./${relative}`));
+    assert.equal(
+      actual,
+      expected,
+      `${relative} mudou (sha256 ${actual}). Arquivo congelado do trilho de pagamento ` +
+        "(plano §4.1): desfaça a mudanca ou traga a aprovacao escrita do dono.",
+    );
+  }
+});
+
+test("App.tsx importa cada simbolo congelado da origem congelada, e so dela", () => {
+  const app = read("./src/App.tsx");
+  for (const [symbol, from] of APP_FROZEN_IMPORTS) {
+    assert.deepEqual(
+      importSourcesOf(app, symbol),
+      [from],
+      `App.tsx: \`${symbol}\` precisa vir de exatamente um import, "${from}" — ` +
+        "redirecionar a origem preserva os hashes e troca o trilho",
+    );
+    assert.equal(
+      declaredLocally(app, symbol),
+      false,
+      `App.tsx redeclara \`${symbol}\` localmente, fazendo sombra ao import congelado`,
+    );
+  }
+});
+
+test("os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante", () => {
+  for (const [file, blocks] of Object.entries(FROZEN_BLOCKS)) {
+    const source = read(`./${file}`);
+    const marked = [...source.matchAll(/\[freeze:([A-Za-z:-]+):start\]/g)].map((m) => m[1]);
+    assert.deepEqual(
+      marked,
+      Object.keys(blocks),
+      `${file}: um bloco marcado como congelado sem hash gravado e um congelamento de mentira`,
+    );
+    // E o marcador so pode estar em comentario de linha: nunca dentro de codigo.
+    for (const line of source.split("\n").filter((l) => l.includes("[freeze:"))) {
+      assert.match(line, /^\s*\/\/ \[freeze:/, `${file}: marcador fora de comentario: ${line}`);
+    }
+  }
+  // Arquivo congelado inteiro nao carrega marcador: seria bloco redundante
+  // dentro de um hash que ja cobre tudo.
+  for (const relative of Object.keys(FROZEN_FILES)) {
+    assert.equal(read(`./${relative}`).includes("[freeze:"), false, `${relative} tem marcador`);
+  }
+  // A conta do honeypot continua DENTRO do bloco congelado — o S-10 mexe so
+  // no inicializador de `openedAt`, fora dele.
+  assert.match(
+    frozenBlock(read("./src/App.tsx"), "submit"),
+    /Math\.round\(performance\.now\(\) - openedAt\.current\)/,
+  );
+  assert.equal(HERE.length > 0, true);
+});
+
+test("nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)", () => {
+  const files = [...Object.keys(FROZEN_BLOCKS), ...Object.keys(FROZEN_FILES)];
+  for (const relative of files) {
+    assert.equal(/\r/.test(read(`./${relative}`)), false, `${relative} contem \\r solto`);
+  }
+});
+
+test("a extracao por marcadores nao depende do fim de linha do clone", () => {
+  const sample = "a\n// [freeze:x:start]\nlinha 1\nlinha 2\n// [freeze:x:end]\nb\n";
+  assert.equal(frozenBlock(sample, "x"), "linha 1\nlinha 2\n");
+  assert.equal(
+    sha256(lf(sample.replaceAll("\n", "\r\n"))),
+    sha256(sample),
+    "CRLF e LF tem de dar o mesmo hash depois da normalizacao",
+  );
+  // `\r` sozinho NAO e fim de linha: ele sobrevive a normalizacao e muda o hash.
+  assert.notEqual(sha256(lf("a\rb")), sha256("a\nb"));
+  assert.throws(() => frozenBlock("sem marcador", "x"), /ausente/);
+  assert.throws(
+    () => frozenBlock("// [freeze:x:start]\n// [freeze:x:start]\n// [freeze:x:end]\n", "x"),
+    /duplicado|vazio/,
+  );
+  assert.deepEqual(
+    importSourcesOf('import {\n  a,\n  type B,\n  c as d,\n} from "./x";\nimport type { e } from "./y";\n', "d"),
+    ["./x"],
+  );
+  assert.deepEqual(importSourcesOf('import { api } from "./api";\nimport { api } from "./api-v2";\n', "api"), [
+    "./api",
+    "./api-v2",
+  ]);
+  assert.equal(declaredLocally("const api = 1;", "api"), true);
+  assert.equal(declaredLocally("export type SealedCard = { token: string };", "SealedCard"), true);
+  assert.equal(declaredLocally("  api.track(slug);", "api"), false);
+  // O nome dentro da lista de um import nao e declaracao local.
+  assert.equal(declaredLocally('import {\n  type SealedCard,\n} from "./api";', "SealedCard"), false);
+});

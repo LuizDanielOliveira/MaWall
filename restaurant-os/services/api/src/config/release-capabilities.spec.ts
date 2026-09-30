@@ -1,7 +1,12 @@
+import { resolveCaptchaSetup } from '../antifraud/captcha.config';
 import {
+  PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE,
   RELEASE_CAPABILITY_KEYS,
+  captchaActiveFor,
+  customerLoginPrerequisitesMet,
   releaseCapabilityIssues,
   resolveReleaseCapabilities,
+  servesAnonymousRoutes,
 } from './release-capabilities';
 
 const explicitOff = Object.fromEntries(
@@ -87,6 +92,252 @@ describe('release capabilities', () => {
       PUBLIC_COUPON: false,
       PUBLIC_ADDRESS_MAP: false,
       COURIER_LINK: false,
+      PUBLIC_CUSTOMER_LOGIN: false,
+      PUBLIC_TABLE: false,
+    });
+  });
+
+  describe('Loja App v5: a conta do cliente e a mesa pelo QR (29/09/2026)', () => {
+    const storefront = {
+      ...explicitOff,
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+    };
+    const captchaAtivo = {
+      PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+      PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-do-siteverify',
+      PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'chave-publica-do-widget',
+    };
+    const canalReal = {
+      CUSTOMER_OTP_CHANNEL: 'whatsapp',
+      MESSAGING_PROVIDER_SECRET_REF: 'sealed:v1:bsp-whatsapp',
+    };
+
+    it('nasce fechado e cascateia do storefront, como toda superficie do link', () => {
+      for (const capability of [
+        'PUBLIC_CUSTOMER_LOGIN',
+        'PUBLIC_TABLE',
+      ] as const) {
+        expect(
+          resolveReleaseCapabilities({
+            ...explicitOff,
+            ...captchaAtivo,
+            ...canalReal,
+            [capability]: 'true',
+          })[capability],
+        ).toBe(false);
+        expect(
+          releaseCapabilityIssues({ ...explicitOff, [capability]: 'true' }),
+        ).toEqual(
+          expect.arrayContaining([
+            { code: 'PUBLIC_STOREFRONT_REQUIRED', name: capability },
+          ]),
+        );
+      }
+    });
+
+    it('a mesa pelo QR e decisao do dono: liga com o storefront, inclusive em producao', () => {
+      const ligado = { ...storefront, PUBLIC_TABLE: 'true' };
+      expect(resolveReleaseCapabilities(ligado)).toMatchObject({
+        PUBLIC_TABLE: true,
+        PUBLIC_CUSTOMER_LOGIN: false,
+      });
+      expect(releaseCapabilityIssues(ligado)).toEqual([]);
+      expect(
+        resolveReleaseCapabilities({ ...ligado, NODE_ENV: 'production' }),
+      ).toMatchObject({ PUBLIC_TABLE: true });
+    });
+
+    it('o login so resolve true com captcha ATIVO, canal REAL e credencial do COFRE', () => {
+      const pedido = { ...storefront, PUBLIC_CUSTOMER_LOGIN: 'true' };
+
+      // Tudo em ordem: liga, sem contradicao, tambem em producao (nao e
+      // parede de certificacao, e decisao do dono com as tres chaves).
+      const completo = { ...pedido, ...captchaAtivo, ...canalReal };
+      expect(customerLoginPrerequisitesMet(completo)).toBe(true);
+      expect(resolveReleaseCapabilities(completo)).toMatchObject({
+        PUBLIC_CUSTOMER_LOGIN: true,
+      });
+      expect(releaseCapabilityIssues(completo)).toEqual([]);
+      expect(
+        resolveReleaseCapabilities({ ...completo, NODE_ENV: 'production' }),
+      ).toMatchObject({ PUBLIC_CUSTOMER_LOGIN: true });
+      expect(
+        resolveReleaseCapabilities({
+          ...completo,
+          CUSTOMER_OTP_CHANNEL: 'sms',
+          MESSAGING_PROVIDER_SECRET_REF: 'scoped:v2:sms-provider',
+        }),
+      ).toMatchObject({ PUBLIC_CUSTOMER_LOGIN: true });
+
+      // Cada chave que falta derruba a capacidade E vira contradicao nomeada
+      // no preflight — nunca um `false` silencioso com `true` na Railway.
+      const faltando: Array<[string, Record<string, unknown>]> = [
+        ['sem captcha', { ...pedido, ...canalReal }],
+        [
+          'captcha pela metade',
+          {
+            ...pedido,
+            ...canalReal,
+            PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+          },
+        ],
+        [
+          'provedor de captcha invalido',
+          {
+            ...pedido,
+            ...canalReal,
+            ...captchaAtivo,
+            PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'hcaptcha',
+          },
+        ],
+        ['sem canal', { ...pedido, ...captchaAtivo }],
+        [
+          'canal fake',
+          {
+            ...pedido,
+            ...captchaAtivo,
+            ...canalReal,
+            CUSTOMER_OTP_CHANNEL: 'fake',
+          },
+        ],
+        [
+          'canal noop',
+          {
+            ...pedido,
+            ...captchaAtivo,
+            ...canalReal,
+            CUSTOMER_OTP_CHANNEL: 'noop',
+          },
+        ],
+        [
+          'credencial crua em vez de referencia do cofre',
+          {
+            ...pedido,
+            ...captchaAtivo,
+            ...canalReal,
+            MESSAGING_PROVIDER_SECRET_REF: 'EAAG-token-cru-do-meta',
+          },
+        ],
+        [
+          'referencia env: em vez de sealed:/scoped:',
+          {
+            ...pedido,
+            ...captchaAtivo,
+            ...canalReal,
+            MESSAGING_PROVIDER_SECRET_REF: 'env:WHATSAPP_TOKEN',
+          },
+        ],
+      ];
+      for (const [caso, values] of faltando) {
+        expect(customerLoginPrerequisitesMet(values)).toBe(false);
+        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(
+          false,
+        );
+        expect(releaseCapabilityIssues(values)).toEqual([
+          {
+            code: PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE,
+            name: 'PUBLIC_CUSTOMER_LOGIN',
+          },
+        ]);
+        expect(caso).toBeTruthy();
+      }
+    });
+
+    it('"captcha ativo" aqui e "captcha ativo" no CaptchaService: a mesma resposta em toda combinacao', () => {
+      // release-capabilities.ts nao pode importar captcha.config.ts (o ensaio
+      // de release o transpila sozinho numa sandbox sem `require`), entao a
+      // regra e copiada — e esta matriz e o que impede a copia de divergir.
+      const valores = ['', '   ', 'turnstile', 'recaptcha', 'hcaptcha', 'x'];
+      for (const provider of [undefined, ...valores]) {
+        for (const secret of [undefined, '', 'segredo-do-siteverify']) {
+          for (const siteKey of [undefined, '', 'chave-publica']) {
+            const env = {
+              PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: provider,
+              PUBLIC_CHECKOUT_CAPTCHA_SECRET: secret,
+              PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: siteKey,
+            };
+            const esperado =
+              resolveCaptchaSetup((key) => env[key as keyof typeof env])
+                .status === 'on';
+            expect(captchaActiveFor(env)).toBe(esperado);
+          }
+        }
+      }
+    });
+
+    it('com a env em false nada e cobrado, mesmo com captcha e canal prontos', () => {
+      const pronto = { ...storefront, ...captchaAtivo, ...canalReal };
+      expect(resolveReleaseCapabilities(pronto)).toMatchObject({
+        PUBLIC_CUSTOMER_LOGIN: false,
+        PUBLIC_TABLE: false,
+      });
+      expect(releaseCapabilityIssues(pronto)).toEqual([]);
+    });
+
+    it('a contradicao do login e cobrada SO no processo que serve a rota — matriz papel x pre-requisitos (M3)', () => {
+      // O inventario exige a CHAVE nos cinco servicos; o captcha e o canal
+      // so existem na API. Sem esta regra, `PUBLIC_CUSTOMER_LOGIN=true`
+      // derrubaria o deploy dos quatro workers (o vermelho de 18/09).
+      const pedido = { ...storefront, PUBLIC_CUSTOMER_LOGIN: 'true' };
+      const semCaptcha = { ...pedido, ...canalReal };
+      const completo = { ...pedido, ...captchaAtivo, ...canalReal };
+      const contradicao = {
+        code: PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE,
+        name: 'PUBLIC_CUSTOMER_LOGIN',
+      };
+
+      // Quem serve HTTP anonimo — e quem nao declara papel, ou declara um
+      // desconhecido, e tratado como se servisse (fail-closed no papel).
+      for (const role of [undefined, '', 'api', 'worker-critical', ' api ']) {
+        const values = { ...semCaptcha, FLEET_PROCESS_ROLE: role };
+        expect({ role, serves: servesAnonymousRoutes(values) }).toEqual({
+          role,
+          serves: true,
+        });
+        expect(releaseCapabilityIssues(values)).toEqual([contradicao]);
+        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(
+          false,
+        );
+        // Com os pre-requisitos, nada e cobrado em nenhum papel.
+        expect(
+          releaseCapabilityIssues({ ...completo, FLEET_PROCESS_ROLE: role }),
+        ).toEqual([]);
+      }
+
+      // Os quatro papeis que nao servem rota anonima: a resolucao continua
+      // fail-closed (false), mas o preflight NAO acusa contradicao.
+      for (const role of ['critical', 'outbound', 'analytics', 'kafka']) {
+        const values = { ...semCaptcha, FLEET_PROCESS_ROLE: role };
+        expect({ role, serves: servesAnonymousRoutes(values) }).toEqual({
+          role,
+          serves: false,
+        });
+        expect(releaseCapabilityIssues(values)).toEqual([]);
+        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(
+          false,
+        );
+        expect(
+          resolveReleaseCapabilities({ ...values, NODE_ENV: 'production' })
+            .PUBLIC_CUSTOMER_LOGIN,
+        ).toBe(false);
+        // A cascata do storefront continua sendo cobrada em todo papel: ela
+        // nao depende de env da API, so de outra capacidade.
+        expect(
+          releaseCapabilityIssues({
+            ...explicitOff,
+            PUBLIC_CUSTOMER_LOGIN: 'true',
+            FLEET_PROCESS_ROLE: role,
+          }),
+        ).toEqual(
+          expect.arrayContaining([
+            {
+              code: 'PUBLIC_STOREFRONT_REQUIRED',
+              name: 'PUBLIC_CUSTOMER_LOGIN',
+            },
+          ]),
+        );
+      }
     });
   });
 

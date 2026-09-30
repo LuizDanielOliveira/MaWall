@@ -1,0 +1,1061 @@
+import type { Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { Controller, Get, type INestApplication, Post } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import type { Request } from 'express';
+import request from 'supertest';
+import { AuditLogService } from '../../audit/audit.service';
+import type { CaptchaService } from '../../antifraud/captcha.service';
+import type { JwtPayload } from '../../auth/auth.types';
+import { MemoryQuoteQuotaStore } from '../../common/quota-window.store';
+import { CouponsService } from '../../coupons/coupons.service';
+import { DataSubjectService } from '../../customers/data-subject.service';
+import { PrismaService } from '../../database/prisma.service';
+import { TenantContextService } from '../../database/tenant-context.service';
+import type { RoutingProvider } from '../../delivery/routing-provider';
+import { FakeMessenger } from '../../messaging/fake.messenger';
+import type { PublicStorefrontSignalsService } from '../../observability/public-storefront-signals.service';
+import type { RealtimeService } from '../../realtime/realtime.service';
+import { BrowserOriginPolicy } from '../../security/browser-origin-policy';
+import { DeliveryQuoteService } from '../delivery-quote.service';
+import { derivedTrackingToken } from '../public-order.service';
+import type { ResolvedStore } from '../public-store-resolver.service';
+import { StoreCustomerAccountService } from './store-customer-account.service';
+import { StoreCustomerAddressService } from './store-customer-address.service';
+import { StoreCustomerOrdersService } from './store-customer-orders.service';
+import { StoreCustomerOtpService } from './store-customer-otp.service';
+import { STORE_CUSTOMER_CODES } from './store-customer.errors';
+import {
+  hashSessionToken,
+  StoreCustomerSessionResolver,
+} from './store-customer.guard';
+
+jest.setTimeout(60_000);
+
+const SECRET = 'ab'.repeat(32);
+const tenantIds = new Set<string>();
+
+function configService(databaseUrl: string): ConfigService {
+  const values: Record<string, unknown> = {
+    DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: 3,
+    NODE_ENV: 'test',
+    PUBLIC_STORE_TOKEN_SECRET: SECRET,
+    PUBLIC_STORE_IP_HASH_SALT: 's'.repeat(32),
+    CUSTOMER_OTP_CHANNEL: 'fake',
+    CUSTOMER_OTP_DAILY_BUDGET: 500,
+    CUSTOMER_SESSION_DAYS: 90,
+  };
+  return {
+    get: jest.fn((key: string, fallback?: unknown) =>
+      key in values ? values[key] : fallback,
+    ),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}
+
+/**
+ * A CONTA DO CLIENTE CONTRA BANCO REAL. Mock nao prova isolamento nem CHECK:
+ * aqui o telefone canonico bate no regex do banco, a lapide bate no regex da
+ * lapide, o `@@unique([tenantId, phoneE164])` e o CAS do consumo do codigo
+ * sao os de verdade, e o token da loja da esquina nao encontra a sessao.
+ */
+describe('conta do cliente da loja (integracao)', () => {
+  let prisma: PrismaService;
+  let tenantContext: TenantContextService;
+  let config: ConfigService;
+  let sessions: StoreCustomerSessionResolver;
+  let accounts: StoreCustomerAccountService;
+  let addresses: StoreCustomerAddressService;
+  let orders: StoreCustomerOrdersService;
+  let quotes: DeliveryQuoteService;
+  let messenger: FakeMessenger;
+  let otp: StoreCustomerOtpService;
+  let dataSubject: DataSubjectService;
+
+  function ti(name: string, callback: () => Promise<void>) {
+    it(name, () => tenantContext.runWithTenant(randomUUID(), callback));
+  }
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    tenantContext = new TenantContextService();
+    config = configService(databaseUrl);
+    prisma = new PrismaService(config, tenantContext);
+    await prisma.onModuleInit();
+
+    const routing = {
+      route: jest.fn().mockResolvedValue({
+        geometry: [] as [number, number][],
+        durationSec: 720,
+        distanceMeters: 2_000,
+        source: 'mapbox' as const,
+        liveTraffic: true,
+      }),
+    } as unknown as RoutingProvider;
+    quotes = new DeliveryQuoteService(
+      prisma,
+      routing,
+      config,
+      new CouponsService(prisma),
+    );
+    sessions = new StoreCustomerSessionResolver(prisma);
+    accounts = new StoreCustomerAccountService(prisma, config);
+    addresses = new StoreCustomerAddressService(prisma, quotes);
+    orders = new StoreCustomerOrdersService(prisma, config);
+    messenger = new FakeMessenger();
+    const signals = {
+      customerOtpBudgetExhausted: jest.fn(),
+    } as unknown as PublicStorefrontSignalsService;
+    const captcha = {
+      verify: jest.fn().mockResolvedValue('passed'),
+    } as unknown as CaptchaService;
+    otp = new StoreCustomerOtpService(
+      prisma,
+      config,
+      new MemoryQuoteQuotaStore(),
+      signals,
+      accounts,
+      sessions,
+      captcha,
+      messenger,
+    );
+    const realtime = {
+      emitToBranch: jest.fn(),
+      emitToTenant: jest.fn(),
+    } as unknown as RealtimeService;
+    dataSubject = new DataSubjectService(
+      prisma,
+      new AuditLogService(prisma),
+      realtime,
+    );
+  });
+
+  afterEach(async () => {
+    for (const tenantId of tenantIds) {
+      await tenantContext.runWithTenant(tenantId, async () => {
+        const scope = { tenantId };
+        // Ticket, cupom e razao prendem a conta por RESTRICT (checado na
+        // hora, e nao no fim do comando): saem antes do tenant.
+        await prisma.publicOrderTicket.deleteMany({ where: scope });
+        await prisma.loyaltyLedgerEntry.deleteMany({ where: scope });
+        await prisma.coupon.deleteMany({ where: scope });
+        await prisma.auditLog.deleteMany({ where: scope });
+        // Hold de retencao prende tenant e filial por RESTRICT.
+        await prisma.dataRetentionHold.deleteMany({ where: scope });
+        await prisma.tenant.deleteMany({ where: { id: tenantId } });
+      });
+    }
+    tenantIds.clear();
+    messenger.reset();
+  });
+
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+  });
+
+  describe('do codigo a conta, e da conta ao pedido', () => {
+    ti(
+      'request → verify (consentimento) → sessao → perfil → endereco do token → meus pedidos → logout',
+      async () => {
+        const store = await seedAccountStore(prisma, 'conta-flow');
+        const phone = '(98) 98877-0142';
+
+        // 1. O codigo sai pelo canal fake com o nome da rede.
+        const requested = await otp.request(store, {
+          phone,
+          captchaToken: 'ok',
+          ip: '203.0.113.7',
+        });
+        expect(requested.resendAfterSeconds).toBeGreaterThan(0);
+        expect(messenger.sentMessages).toHaveLength(1);
+        const code = messenger.sentMessages[0].code;
+        const challenge = await prisma.storeCustomerOtp.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: requested.challengeId,
+          },
+        });
+        expect(challenge).toMatchObject({
+          phoneE164: '+5598988770142',
+          channel: 'FAKE',
+          attempts: 0,
+        });
+        expect(JSON.stringify(challenge)).not.toContain(code);
+
+        // 2. Conta nova sem o aceite: 400 proprio e o desafio segue valendo.
+        await expect(
+          otp.verify(store, { challengeId: requested.challengeId, code }),
+        ).rejects.toMatchObject({
+          status: 400,
+          response: { code: STORE_CUSTOMER_CODES.PRIVACY_NOTICE_REQUIRED },
+        });
+
+        // 3. Com o aceite: sessao emitida, consumo por CAS, conta gravada.
+        const login = await otp.verify(store, {
+          challengeId: requested.challengeId,
+          code,
+          privacyNoticeVersion: '2026-09-29',
+        });
+        expect(login.account).toMatchObject({
+          isNew: true,
+          phoneMasked: '+55 98 •••••-0142',
+        });
+        const account = await prisma.storeCustomerAccount.findFirst({
+          where: { tenantId: store.tenantId, phoneE164: '+5598988770142' },
+        });
+        expect(account).toMatchObject({
+          privacyNoticeVersion: '2026-09-29',
+          preferredBranchId: store.branchId,
+        });
+        expect(account?.privacyConsentAt).toBeInstanceOf(Date);
+        expect(account?.lastLoginAt).toBeInstanceOf(Date);
+        const consumed = await prisma.storeCustomerOtp.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: requested.challengeId,
+          },
+        });
+        expect(consumed?.consumedAt).toBeInstanceOf(Date);
+        // O mesmo codigo de novo: consumido → 400 uniforme.
+        await expect(
+          otp.verify(store, {
+            challengeId: requested.challengeId,
+            code,
+            privacyNoticeVersion: '2026-09-29',
+          }),
+        ).rejects.toMatchObject({
+          response: { code: STORE_CUSTOMER_CODES.OTP_INVALID },
+        });
+
+        // 4. O Bearer resolve; o banco so tem o hash.
+        const bearer = `Bearer ${login.sessionToken}`;
+        const binding = await sessions.resolve(store, bearer);
+        expect(binding).toEqual({
+          accountId: account!.id,
+          sessionId: expect.any(String) as unknown,
+        });
+        const session = await prisma.storeCustomerSession.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            tokenHash: hashSessionToken(login.sessionToken),
+          },
+        });
+        expect(session?.accountId).toBe(account!.id);
+
+        // 5. Perfil.
+        await expect(
+          accounts.profile({
+            tenantId: store.tenantId,
+            accountId: account!.id,
+          }),
+        ).resolves.toMatchObject({
+          phoneMasked: '+55 98 •••••-0142',
+          preferredBranchSlug: store.slug,
+          loyalty: null,
+          notifications: { whatsapp: false, push: false },
+        });
+
+        // 6. Endereco copiado de um token de cotacao DESTA loja; mascarado na
+        //    lista, inteiro no "mostrar".
+        const quoteToken = quotes.issueQuoteToken({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          latitude: -2.5307,
+          longitude: -44.3068,
+          precisionSource: 'PIN_CONFIRMED',
+          precisionMeters: 10,
+          distanceMeters: 2_000,
+          feeCents: 700,
+          withinRange: true,
+          estimated: false,
+          address: {
+            street: 'Rua das Flores',
+            number: '120',
+            complement: 'Casa 2',
+            district: 'Centro',
+            city: 'Sao Luis',
+            state: 'MA',
+            postalCode: '65020000',
+            reference: 'Portao verde',
+          },
+          exp: Date.now() + 60_000,
+          fulfillment: 'DELIVERY',
+        });
+        await addresses.add({
+          store,
+          accountId: account!.id,
+          dto: { label: 'Casa', quoteToken },
+        });
+        const list = await addresses.list({
+          tenantId: store.tenantId,
+          accountId: account!.id,
+        });
+        expect(list).toHaveLength(1);
+        expect(list[0]).toMatchObject({
+          label: 'Casa',
+          complement: 'C••••',
+          reference: 'P••••',
+          precision: 'PIN_CONFIRMED',
+        });
+        await expect(
+          addresses.get({
+            tenantId: store.tenantId,
+            accountId: account!.id,
+            addressId: list[0].id,
+          }),
+        ).resolves.toMatchObject({
+          complement: 'Casa 2',
+          reference: 'Portao verde',
+        });
+        // Token de OUTRA loja nao vira endereco.
+        const other = await seedAccountStore(prisma, 'conta-outra');
+        await expect(
+          addresses.add({
+            store: other,
+            accountId: account!.id,
+            dto: { label: 'X', quoteToken },
+          }),
+        ).rejects.toMatchObject({
+          response: { code: STORE_CUSTOMER_CODES.ADDRESS_QUOTE_INVALID },
+        });
+
+        // 7. Um ticket ligado a conta aparece em "meus pedidos" com o token
+        //    derivado; um ticket do MESMO telefone sem vinculo NAO aparece (S-09).
+        const linkedId = randomUUID();
+        await prisma.publicOrderTicket.create({
+          data: ticketData(store, linkedId, {
+            storeCustomerAccountId: account!.id,
+            customerPhone: '98988770142',
+          }),
+        });
+        await prisma.publicOrderTicket.create({
+          data: ticketData(store, randomUUID(), {
+            storeCustomerAccountId: null,
+            customerPhone: '98988770142',
+          }),
+        });
+        const mine = await orders.listForAccount({
+          tenantId: store.tenantId,
+          accountId: account!.id,
+        });
+        expect(mine).toHaveLength(1);
+        expect(mine[0]).toMatchObject({
+          trackingToken: derivedTrackingToken(linkedId, SECRET).token,
+          branchSlug: store.slug,
+          fulfillment: 'PICKUP',
+          journeyStep: 'PENDING_REVIEW',
+          itemsText: '1x Coxinha',
+          phoneMasked: '+55 98 •••••-0142',
+        });
+
+        // 8. Logout revoga; o Bearer morre.
+        await accounts.revokeSession({
+          tenantId: store.tenantId,
+          sessionId: binding!.sessionId,
+        });
+        await expect(sessions.resolve(store, bearer)).resolves.toBeNull();
+      },
+    );
+
+    ti(
+      'o Bearer de uma loja NAO entra na loja de outro tenant (S-07)',
+      async () => {
+        const storeA = await seedAccountStore(prisma, 'conta-a');
+        const login = await loginDirect(storeA, '+5598988770001');
+        const bearer = `Bearer ${login.sessionToken}`;
+        await expect(sessions.resolve(storeA, bearer)).resolves.not.toBeNull();
+
+        const storeB = await seedAccountStore(prisma, 'conta-b');
+        // Sob o ESCOPO de B — e o que o `PublicStoreGuard` vincula numa
+        // requisicao a loja B. A consulta leva `tenantId: B` + o hash do token
+        // de A e nao encontra nada. (Sem trocar de escopo, o guard de runtime
+        // recusa a consulta antes, com TENANT_ISOLATION_VIOLATION — e a outra
+        // parede, provada em `tenant-guard.integration.spec.ts`.)
+        await tenantContext.runWithTenant(storeB.tenantId, async () => {
+          await expect(sessions.resolve(storeB, bearer)).resolves.toBeNull();
+          // E a loja B nao ganhou conta nenhuma por causa disso.
+          await expect(
+            prisma.storeCustomerAccount.count({
+              where: { tenantId: storeB.tenantId },
+            }),
+          ).resolves.toBe(0);
+        });
+      },
+    );
+
+    ti(
+      'dois numeros e uma rede: a segunda filial da MESMA rede enxerga a mesma conta',
+      async () => {
+        const storeA = await seedAccountStore(prisma, 'rede-1');
+        const login = await loginDirect(storeA, '+5598988770002');
+        const branch2 = randomUUID();
+        await prisma.branch.create({
+          data: {
+            id: branch2,
+            tenantId: storeA.tenantId,
+            name: 'Norte',
+            slug: 'norte',
+            publicOrderingEnabled: true,
+          },
+        });
+        const storeA2: ResolvedStore = {
+          ...storeA,
+          branchId: branch2,
+          slug: 'rede-2',
+        };
+        const binding = await sessions.resolve(
+          storeA2,
+          `Bearer ${login.sessionToken}`,
+        );
+        expect(binding).not.toBeNull();
+      },
+    );
+
+    /*
+     * O DESAFIO E DA PESSOA, NAO DA FILIAL (revisao adversarial 1b, M4a). Um
+     * pedido de codigo na filial Norte substitui o codigo vivo pedido no
+     * Centro: na rede so o mais novo vale, e o telefone nunca tem dois
+     * codigos vivos para um atacante somar as tentativas.
+     */
+    ti(
+      'M4a: pedir codigo em OUTRA filial da rede SUPERSEDE o codigo vivo da primeira',
+      async () => {
+        const storeA = await seedAccountStore(prisma, 'rede-super');
+        const storeA2 = await secondBranch(storeA, 'norte-super');
+        const phone = '(98) 98877-0142';
+
+        const first = await otp.request(storeA, {
+          phone,
+          captchaToken: 'ok',
+          ip: '203.0.113.1',
+        });
+        const second = await otp.request(storeA2, {
+          phone,
+          captchaToken: 'ok',
+          ip: '203.0.113.2',
+        });
+        expect(messenger.sentMessages).toHaveLength(2);
+        const [codeFirst, codeSecond] = messenger.sentMessages.map(
+          (m) => m.code,
+        );
+
+        const superseded = await prisma.storeCustomerOtp.findFirstOrThrow({
+          where: {
+            tenantId: storeA.tenantId,
+            branchId: storeA.branchId,
+            id: first.challengeId,
+          },
+        });
+        expect(superseded.supersededAt).toBeInstanceOf(Date);
+        // O codigo velho, mesmo certo, e 400 uniforme na filial onde nasceu...
+        await expect(
+          otp.verify(storeA, {
+            challengeId: first.challengeId,
+            code: codeFirst,
+            privacyNoticeVersion: '2026-09-29',
+          }),
+        ).rejects.toMatchObject({
+          response: { code: STORE_CUSTOMER_CODES.OTP_INVALID },
+        });
+        // ...e o novo entra na filial nova, criando a conta da REDE.
+        const login = await otp.verify(storeA2, {
+          challengeId: second.challengeId,
+          code: codeSecond,
+          privacyNoticeVersion: '2026-09-29',
+        });
+        expect(login.account.isNew).toBe(true);
+        await expect(
+          prisma.storeCustomerAccount.count({
+            where: { tenantId: storeA.tenantId, phoneE164: '+5598988770142' },
+          }),
+        ).resolves.toBe(1);
+      },
+    );
+
+    /*
+     * A CORRIDA DA CRIACAO CONTRA O POSTGRES DE VERDADE (revisao adversarial
+     * 1b, M4b). Dois logins provados para o mesmo telefone NOVO, em duas
+     * filiais, ao mesmo tempo: os dois leem "nao existe", o segundo `create`
+     * estoura o `@@unique([tenantId, phoneE164])` e a transacao dele ABORTA
+     * — o servico refaz a decisao uma vez e cai no ramo da conta existente.
+     * O que se mede: nenhum erro sobe, UMA conta, DUAS sessoes.
+     */
+    ti(
+      'M4b: dois loginVerified simultaneos para o mesmo telefone novo → uma conta, duas sessoes, zero 500',
+      async () => {
+        const storeA = await seedAccountStore(prisma, 'rede-corrida');
+        const storeA2 = await secondBranch(storeA, 'norte-corrida');
+        const phoneE164 = '+5598988770077';
+
+        const results = await Promise.allSettled([
+          loginDirect(storeA, phoneE164),
+          loginDirect(storeA2, phoneE164),
+        ]);
+        expect(results.map((r) => r.status)).toEqual([
+          'fulfilled',
+          'fulfilled',
+        ]);
+        const logins = results.map(
+          (r) =>
+            (
+              r as PromiseFulfilledResult<
+                Awaited<ReturnType<typeof loginDirect>>
+              >
+            ).value,
+        );
+        expect(new Set(logins.map((l) => l.sessionToken)).size).toBe(2);
+        // Um dos dois criou; o outro (se colidiu) entrou como existente. Como a
+        // colisao depende do escalonador, o que e provado sem sorteio e o
+        // resultado no banco.
+        expect(logins.some((l) => l.account.isNew)).toBe(true);
+
+        const accounts = await prisma.storeCustomerAccount.findMany({
+          where: { tenantId: storeA.tenantId, phoneE164 },
+          select: { id: true },
+        });
+        expect(accounts).toHaveLength(1);
+        await expect(
+          prisma.storeCustomerSession.count({
+            where: {
+              tenantId: storeA.tenantId,
+              accountId: accounts[0].id,
+              revokedAt: null,
+            },
+          }),
+        ).resolves.toBe(2);
+        for (const login of logins) {
+          await expect(
+            sessions.resolve(storeA, `Bearer ${login.sessionToken}`),
+          ).resolves.toMatchObject({
+            accountId: accounts[0].id,
+          });
+        }
+      },
+    );
+  });
+
+  describe('LGPD: anonimizacao por inatividade e eliminacao a pedido', () => {
+    ti(
+      'anonymizeInactiveAccounts: 730 d sem login vira lapide (CHECK do banco aceita), enderecos somem, sessoes morrem, ticket desliga; segunda passagem e no-op',
+      async () => {
+        const store = await seedAccountStore(prisma, 'conta-inativa');
+        const login = await loginDirect(store, '+5598988770003');
+        const account = await prisma.storeCustomerAccount.findFirstOrThrow({
+          where: { tenantId: store.tenantId, phoneE164: '+5598988770003' },
+        });
+        await prisma.storeCustomerAddress.create({
+          data: {
+            tenantId: store.tenantId,
+            accountId: account.id,
+            label: 'Casa',
+            postalCode: '65020000',
+            street: 'Rua',
+            number: '1',
+            district: 'Centro',
+            city: 'Sao Luis',
+            state: 'MA',
+            latitude: -2.5,
+            longitude: -44.3,
+            precision: 'GPS',
+          },
+        });
+        const ticketId = randomUUID();
+        await prisma.publicOrderTicket.create({
+          data: ticketData(store, ticketId, {
+            storeCustomerAccountId: account.id,
+            customerPhone: '98988770003',
+          }),
+        });
+        await prisma.storeCustomerAccount.updateMany({
+          where: { tenantId: store.tenantId, id: account.id },
+          data: {
+            lastLoginAt: new Date(Date.now() - 800 * 86_400_000),
+            pointsBalance: 40,
+          },
+        });
+
+        const first = await accounts.anonymizeInactiveAccounts({
+          tenantId: store.tenantId,
+        });
+        expect(first).toEqual({ scanned: 1, anonymized: 1, failures: 0 });
+
+        const after = await prisma.storeCustomerAccount.findFirstOrThrow({
+          where: { tenantId: store.tenantId, id: account.id },
+        });
+        expect(after.phoneE164).toMatch(/^#[0-9a-f]{15}$/);
+        expect(after.erasedAt).toBeInstanceOf(Date);
+        expect(after.name).toBeNull();
+        expect(after.pointsBalance).toBe(0);
+        await expect(
+          prisma.storeCustomerAddress.count({
+            where: { tenantId: store.tenantId, accountId: account.id },
+          }),
+        ).resolves.toBe(0);
+        await expect(
+          sessions.resolve(store, `Bearer ${login.sessionToken}`),
+        ).resolves.toBeNull();
+        const ticket = await prisma.publicOrderTicket.findFirstOrThrow({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: ticketId,
+          },
+        });
+        expect(ticket.storeCustomerAccountId).toBeNull();
+        const ledger = await prisma.loyaltyLedgerEntry.findMany({
+          where: { tenantId: store.tenantId, accountId: account.id },
+        });
+        expect(ledger).toHaveLength(1);
+        expect(ledger[0]).toMatchObject({ kind: 'EXPIRE', deltaPoints: -40 });
+
+        await expect(
+          accounts.anonymizeInactiveAccounts({ tenantId: store.tenantId }),
+        ).resolves.toEqual({ scanned: 0, anonymized: 0, failures: 0 });
+
+        // O telefone ficou LIVRE para uma conta nova (o `@@unique` nao colide
+        // com a lapide).
+        await expect(
+          loginDirect(store, '+5598988770003'),
+        ).resolves.toMatchObject({
+          account: { isNew: true },
+        });
+      },
+    );
+
+    ti(
+      'DataSubjectService: busca exata auditada, exportacao, eliminacao (ADJUST) e revogacao de sessoes',
+      async () => {
+        const store = await seedAccountStore(prisma, 'conta-lgpd');
+        await loginDirect(store, '+5598988770004');
+        const user = {
+          sub: randomUUID(),
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+        } as unknown as JwtPayload;
+
+        // Busca: so E.164 exato; prefixo nao vale; acerto auditado.
+        await expect(
+          dataSubject.searchStoreCustomerAccounts(user, '98988'),
+        ).rejects.toMatchObject({ status: 400 });
+        const found = await dataSubject.searchStoreCustomerAccounts(
+          user,
+          '(98) 98877-0004',
+        );
+        expect(found.accounts).toHaveLength(1);
+        expect(found.accounts[0]).toMatchObject({
+          phoneMasked: '+55 98 •••••-0004',
+          erased: false,
+        });
+        const accountId = found.accounts[0].id;
+        await expect(
+          prisma.auditLog.count({
+            where: {
+              tenantId: store.tenantId,
+              action: 'customer.account.searched',
+              entityId: accountId,
+            },
+          }),
+        ).resolves.toBe(1);
+
+        // Exportacao: o documento do titular, com o telefone inteiro, auditado.
+        const exported =
+          await dataSubject.exportStoreCustomerAccountPersonalData(
+            user,
+            accountId,
+          );
+        expect(exported.account.phone).toBe('+5598988770004');
+        expect(exported.sessions).toHaveLength(1);
+        await expect(
+          prisma.auditLog.count({
+            where: {
+              tenantId: store.tenantId,
+              action: 'customer.personal_data.exported',
+              entityId: accountId,
+            },
+          }),
+        ).resolves.toBe(1);
+
+        // Revogacao: a sessao morre.
+        const revoked = await dataSubject.revokeStoreCustomerAccountSessions(
+          user,
+          accountId,
+        );
+        expect(revoked.revoked).toBe(1);
+
+        // Eliminacao: confirmacao pelos 4 ultimos digitos, lapide, ADJUST.
+        await prisma.storeCustomerAccount.updateMany({
+          where: { tenantId: store.tenantId, id: accountId },
+          data: { pointsBalance: 12 },
+        });
+        await expect(
+          dataSubject.eraseStoreCustomerAccount(user, accountId, {
+            confirmation: '9999',
+            reason: 'titular pediu',
+          }),
+        ).rejects.toMatchObject({ status: 400 });
+        const report = await dataSubject.eraseStoreCustomerAccount(
+          user,
+          accountId,
+          {
+            confirmation: '0004',
+            reason: 'titular pediu',
+          },
+        );
+        expect(report.redactedRows.StoreCustomerAccount).toBe(1);
+        expect(report.loyalty.pointsZeroed).toBe(12);
+        const erased = await prisma.storeCustomerAccount.findFirstOrThrow({
+          where: { tenantId: store.tenantId, id: accountId },
+        });
+        expect(erased.phoneE164).toMatch(/^#[0-9a-f]{15}$/);
+        const ledger = await prisma.loyaltyLedgerEntry.findFirst({
+          where: { tenantId: store.tenantId, accountId },
+        });
+        expect(ledger).toMatchObject({ kind: 'ADJUST', deltaPoints: -12 });
+        await expect(
+          prisma.auditLog.count({
+            where: {
+              tenantId: store.tenantId,
+              action: 'customer.erased',
+              entityId: accountId,
+            },
+          }),
+        ).resolves.toBe(1);
+        // Segunda eliminacao: 409.
+        await expect(
+          dataSubject.eraseStoreCustomerAccount(user, accountId, {
+            confirmation: '0004',
+            reason: 'de novo',
+          }),
+        ).rejects.toMatchObject({ status: 409 });
+      },
+    );
+
+    /*
+     * A RETENCAO LEGAL DE UMA FILIAL BARRA A ELIMINACAO PEDIDA EM OUTRA
+     * (revisao adversarial 1b, M2). A eliminacao da conta redige `Order` da
+     * rede inteira; um hold pessoal preso a filial Norte precisa parar o
+     * encarregado logado no Centro — com 409, auditoria e a conta intacta.
+     */
+    ti(
+      'M2: hold pessoal preso a OUTRA filial bloqueia a eliminacao da conta (409 + auditoria, conta intacta)',
+      async () => {
+        const storeA = await seedAccountStore(prisma, 'conta-hold');
+        const storeA2 = await secondBranch(storeA, 'norte-hold');
+        await loginDirect(storeA, '+5598988770005');
+        const user = {
+          sub: randomUUID(),
+          tenantId: storeA.tenantId,
+          branchId: storeA.branchId,
+        } as unknown as JwtPayload;
+        await prisma.dataRetentionHold.create({
+          data: {
+            tenantId: storeA.tenantId,
+            branchId: storeA2.branchId,
+            dataClass: 'PERSONAL_REGISTRY',
+            reason: 'Processo trabalhista sobre pedidos de setembro',
+            legalReference: 'Oficio 77',
+            createdBy: 'juizo',
+          },
+        });
+        const found = await dataSubject.searchStoreCustomerAccounts(
+          user,
+          '(98) 98877-0005',
+        );
+        const accountId = found.accounts[0].id;
+
+        await expect(
+          dataSubject.eraseStoreCustomerAccount(user, accountId, {
+            confirmation: '0005',
+            reason: 'titular pediu',
+          }),
+        ).rejects.toMatchObject({
+          status: 409,
+          response: { code: 'CUSTOMER_ERASURE_BLOCKED_BY_LEGAL_HOLD' },
+        });
+        await expect(
+          prisma.auditLog.count({
+            where: {
+              tenantId: storeA.tenantId,
+              action: 'customer.erasure.blocked_by_legal_hold',
+              entityId: accountId,
+            },
+          }),
+        ).resolves.toBe(1);
+        const intact = await prisma.storeCustomerAccount.findFirstOrThrow({
+          where: { tenantId: storeA.tenantId, id: accountId },
+        });
+        expect(intact.phoneE164).toBe('+5598988770005');
+        expect(intact.erasedAt).toBeNull();
+      },
+    );
+  });
+
+  /**
+   * O CORS DE `/api/public/v1` ACEITA `Authorization` (plano §3.2, m9 — era
+   * UNVERIFIED). `api.bootstrap.ts` chama `app.enableCors` com a decisao de
+   * `BrowserOriginPolicy.corsDecision`, que nao declara `allowedHeaders`; o
+   * pacote `cors` entao REFLETE `Access-Control-Request-Headers` no preflight.
+   * Provado num app Nest real com a MESMA ligacao (prefixo `api`, mesma
+   * policy, mesmo callback), pelo socket: e o header que sai que conta.
+   */
+  describe('CORS da superficie publica', () => {
+    @Controller('public/v1/s/:storeSlug')
+    class EchoController {
+      @Get('me')
+      me() {
+        return { ok: true };
+      }
+
+      @Post('auth/otp/request')
+      otp() {
+        return { ok: true };
+      }
+    }
+
+    @Controller('v1/storefront/accounts')
+    class AdminEchoController {
+      @Get()
+      list() {
+        return { ok: true };
+      }
+    }
+
+    let app: INestApplication;
+    const publicOrigin = 'https://loja.exemplo.com.br';
+    const adminOrigin = 'https://painel.exemplo.com.br';
+
+    beforeAll(async () => {
+      const moduleRef = await Test.createTestingModule({
+        controllers: [EchoController, AdminEchoController],
+      }).compile();
+      const nest = moduleRef.createNestApplication<NestExpressApplication>();
+      nest.setGlobalPrefix('api');
+      // A MESMA ligacao de `api.bootstrap.ts`.
+      const policy = new BrowserOriginPolicy({
+        get: (key: string, fallback?: unknown) => {
+          if (key === 'PUBLIC_STORE_ORIGIN') return publicOrigin;
+          if (key === 'CORS_ORIGIN') return adminOrigin;
+          if (key === 'FRONTEND_URL') return '';
+          return fallback;
+        },
+      });
+      nest.enableCors((req: Request, callback) => {
+        callback(
+          null,
+          policy.corsDecision(req.originalUrl ?? req.url, req.headers.origin),
+        );
+      });
+      await nest.init();
+      app = nest;
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    it('o preflight de GET /me com Authorization e aceito para a origem da loja, sem credenciais', async () => {
+      const response = await request(app.getHttpServer() as Server)
+        .options('/api/public/v1/s/loja/me')
+        .set('Origin', publicOrigin)
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'authorization');
+      expect(response.status).toBeLessThan(300);
+      expect(response.headers['access-control-allow-origin']).toBe(
+        publicOrigin,
+      );
+      expect(
+        String(response.headers['access-control-allow-headers']).toLowerCase(),
+      ).toContain('authorization');
+      // Sem cookie: a loja nunca recebe CORS credenciado.
+      expect(
+        response.headers['access-control-allow-credentials'],
+      ).toBeUndefined();
+    });
+
+    it('o preflight da escrita (POST otp/request com Idempotency-Key e Authorization) tambem passa', async () => {
+      const response = await request(app.getHttpServer() as Server)
+        .options('/api/public/v1/s/loja/auth/otp/request')
+        .set('Origin', publicOrigin)
+        .set('Access-Control-Request-Method', 'POST')
+        .set(
+          'Access-Control-Request-Headers',
+          'authorization, content-type, idempotency-key',
+        );
+      expect(response.status).toBeLessThan(300);
+      const allowed = String(
+        response.headers['access-control-allow-headers'],
+      ).toLowerCase();
+      expect(allowed).toContain('authorization');
+      expect(allowed).toContain('idempotency-key');
+    });
+
+    it('a origem da loja NAO alcanca a rota administrativa, e uma origem estranha nao alcanca nada', async () => {
+      const admin = await request(app.getHttpServer() as Server)
+        .options('/api/v1/storefront/accounts')
+        .set('Origin', publicOrigin)
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'authorization');
+      expect(admin.headers['access-control-allow-origin']).toBeUndefined();
+
+      const estranha = await request(app.getHttpServer() as Server)
+        .options('/api/public/v1/s/loja/me')
+        .set('Origin', 'https://atacante.exemplo')
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'authorization');
+      expect(estranha.headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+
+  async function loginDirect(store: ResolvedStore, phoneE164: string) {
+    return accounts.loginVerified({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      phoneE164,
+      privacyNoticeVersion: '2026-09-29',
+    });
+  }
+
+  /** A segunda filial da MESMA rede, publicando (com settings, para o `request`). */
+  async function secondBranch(
+    store: ResolvedStore,
+    slug: string,
+  ): Promise<ResolvedStore> {
+    const branchId = randomUUID();
+    await prisma.branch.create({
+      data: {
+        id: branchId,
+        tenantId: store.tenantId,
+        name: 'Norte',
+        slug: `norte-${branchId.slice(0, 8)}`,
+        publicOrderingEnabled: true,
+      },
+    });
+    await prisma.branchSettings.create({
+      data: {
+        tenantId: store.tenantId,
+        branchId,
+        publicOrderAcceptsPickup: true,
+        publicCustomerLoginEnabled: true,
+        publicOtpHourlyCap: 30,
+      },
+    });
+    return { ...store, branchId, slug };
+  }
+
+  function ticketData(
+    store: ResolvedStore,
+    id: string,
+    extra: { storeCustomerAccountId: string | null; customerPhone: string },
+  ) {
+    return {
+      id,
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      clientRequestId: randomUUID(),
+      trackingTokenHash: derivedTrackingToken(id, SECRET).hash,
+      channel: 'TAKEAWAY' as const,
+      customerName: 'Ana',
+      customerPhone: extra.customerPhone,
+      paymentIntent: 'CASH_ON_DELIVERY' as const,
+      itemsSnapshot: [{ name: 'Coxinha', quantity: 1 }],
+      subtotalCents: 800,
+      totalCents: 800,
+      menuEtag: 'etag',
+      expiresAt: new Date(Date.now() + 6 * 3_600_000),
+      sourceIpHash: 'ab'.repeat(32),
+      storeCustomerAccountId: extra.storeCustomerAccountId,
+    };
+  }
+});
+
+async function seedAccountStore(
+  prisma: PrismaService,
+  slug: string,
+): Promise<ResolvedStore> {
+  const outerScope = new TenantContextService().current()?.scope;
+  const tenantId =
+    outerScope?.kind === 'tenant' && !tenantIds.has(outerScope.tenantId)
+      ? outerScope.tenantId
+      : randomUUID();
+  const branchId = randomUUID();
+  tenantIds.add(tenantId);
+  await new TenantContextService().runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Criar tenant global da fixture no banco descartavel',
+    },
+    () =>
+      prisma.tenant.create({
+        data: {
+          id: tenantId,
+          name: 'Restaurante',
+          slug: `t-${randomUUID()}`,
+          publicNetworkName: 'Rede Sabor',
+        },
+      }),
+  );
+  return new TenantContextService().runWithTenant(tenantId, async () => {
+    await prisma.branch.create({
+      data: {
+        id: branchId,
+        tenantId,
+        name: 'Centro',
+        slug: 'centro',
+        publicOrderingEnabled: true,
+      },
+    });
+    await prisma.branchSettings.create({
+      data: {
+        tenantId,
+        branchId,
+        publicOrderAcceptsPickup: true,
+        publicCustomerLoginEnabled: true,
+        publicOtpHourlyCap: 30,
+      },
+    });
+    await prisma.branchStorefrontSlug.create({
+      data: {
+        slug: `${slug}-${randomUUID().slice(0, 8)}`,
+        tenantId,
+        branchId,
+        createdBy: 'seed',
+      },
+    });
+    const slugRow = await prisma.branchStorefrontSlug.findFirstOrThrow({
+      where: { tenantId, branchId },
+    });
+    return {
+      tenantId,
+      branchId,
+      name: 'Centro',
+      slug: slugRow.slug,
+      logoUrl: null,
+      addressLabel: null,
+      contactPhone: null,
+      coverUrl: null,
+      description: null,
+      timezone: 'America/Sao_Paulo',
+      currency: 'BRL',
+      locale: 'pt-BR',
+    };
+  });
+}

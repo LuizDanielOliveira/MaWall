@@ -32,9 +32,11 @@ pnpm db:drill:audit   # não precisa de Docker: audita se a evidência ainda val
 7. restaura em um banco descartável de nome aleatório;
 8. compara tabelas, migrations, tenants, usuários e eventos **contra o
    manifesto daquele dump**, nunca contra uma leitura nova da origem;
-9. **compara o dinheiro** contra a referência do manifesto — 37 tabelas, 72
-   colunas de centavos, recorte por status/método/tipo e digest linha a linha,
-   com tolerância ZERO;
+9. **compara o dinheiro** contra a referência do manifesto — 48 tabelas, 123
+   colunas de dinheiro (119 de centavos e quatro equivalentes declaradas à mão:
+   pontos do clube e nota materializada da loja, desde 29/09/2026; números
+   medidos por `pnpm check:recovery-coverage`), recorte por status/método/tipo
+   e digest linha a linha, com tolerância ZERO;
 10. mede o tempo de restauração separado do tempo de validação;
 11. remove o banco descartável mesmo quando o drill falha.
 

@@ -36,6 +36,8 @@ import {
 } from './background-job-lease.service';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
 import { resolveBackgroundJobSchedule } from './background-job-schedule';
+import { LoyaltyService } from '../public-store/loyalty/loyalty.service';
+import { StoreOrderReviewService } from '../public-store/reviews/store-order-review.service';
 import {
   BackgroundJobName,
   isBackgroundJobWatermarked,
@@ -83,6 +85,16 @@ export class BackgroundJobProcessor {
     private readonly paymentCharges?: PaymentChargesService,
     @Optional()
     private readonly refundIntents?: RefundIntentService,
+    /*
+     * Loja App v5 / B3 (29/09/2026), tambem por ultimo e `@Optional()`: o
+     * clube de pontos (`loyalty.reconcile`) e o executor de retencao da
+     * avaliacao (`store-order-review.redact`). Os dois vem de
+     * `PublicStoreModule`, que este modulo ja importa.
+     */
+    @Optional()
+    private readonly loyalty?: LoyaltyService,
+    @Optional()
+    private readonly storeOrderReviews?: StoreOrderReviewService,
   ) {}
 
   async process(
@@ -449,6 +461,27 @@ export class BackgroundJobProcessor {
         // job residual for injetado manualmente na fila.
         throw new Error('Initiative rollout is blocked');
       }
+      case BackgroundJobName.LoyaltyReconcile: {
+        // Tres varreduras, falha isolada por (tenant, filial) dentro de cada
+        // uma; o que chega a lancar aqui e infraestrutura, e ai o retry do
+        // BullMQ e o comportamento certo. `scheduledAt`, nao `new Date()`: o
+        // instante logico do slot e o mesmo para toda a varredura.
+        if (!this.loyalty) {
+          throw new Error('Loyalty reconcile worker is unavailable');
+        }
+        return { ...(await this.loyalty.reconcile(scheduledAt, execution)) };
+      }
+      case BackgroundJobName.StoreOrderReviewRedact: {
+        if (!this.storeOrderReviews) {
+          throw new Error('Store order review redaction worker is unavailable');
+        }
+        return {
+          ...(await this.storeOrderReviews.redactExpiredComments(
+            scheduledAt,
+            execution,
+          )),
+        };
+      }
       default:
         throw new Error('Unknown background job after validation');
     }
@@ -511,6 +544,21 @@ export class BackgroundJobProcessor {
         return shouldScheduleConsolidationMonitor(this.config);
       case BackgroundJobName.SinapseInitiativeScan:
         return false;
+      case BackgroundJobName.LoyaltyReconcile:
+        // `auto` liga: um ponto que nunca e creditado (ou nunca revertido
+        // depois do estorno) e pior que uma varredura que roda para nada.
+        return (
+          this.config.get<string>('LOYALTY_RECONCILE_ENABLED', 'auto') !==
+          'false'
+        );
+      case BackgroundJobName.StoreOrderReviewRedact:
+        // `auto` liga: e obrigacao de retencao (LGPD), nao funcionalidade.
+        return (
+          this.config.get<string>(
+            'STORE_ORDER_REVIEW_REDACT_ENABLED',
+            'auto',
+          ) !== 'false'
+        );
     }
   }
 

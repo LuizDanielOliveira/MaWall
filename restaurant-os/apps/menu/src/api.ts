@@ -21,6 +21,13 @@ export type ModifierOption = {
   name: string;
   priceCents: number;
   available: boolean;
+  /**
+   * Foto da opcao (Loja App v5, D22): o montador meio a meio mostra a foto de
+   * cada sabor. Opcional pelas tres formas da porta — API anterior nao manda
+   * (`undefined`), opcao sem foto manda `null`, e o gradiente com iniciais
+   * cobre os dois casos na tela.
+   */
+  imageUrl?: string | null;
 };
 
 export type ModifierGroup = {
@@ -33,6 +40,14 @@ export type ModifierGroup = {
   /** A regra em portugues, escrita pelo MESMO codigo que a valida. */
   rule: string;
   options: ModifierOption[];
+  /**
+   * COMO O GRUPO PRECIFICA (Loja App v5, D6): `SUM` (cada opcao soma o seu
+   * preco — o comportamento de sempre) ou `MAX_OF_SELECTED` (a pizza meio a
+   * meio cobra o sabor mais caro). Texto e nao enum fechado: um valor que este
+   * bundle nao conhece cai em `SUM` na tela, e quem decide o total continua
+   * sendo o servidor (`resolveModifiers`). Ausente = `SUM`.
+   */
+  pricingMode?: string | null;
 };
 
 export type MenuItem = {
@@ -69,6 +84,21 @@ export type MenuItem = {
   popularity?: number | null;
   /** Vazio para produto simples — e o que decide adicao rapida vs configurador. */
   modifierGroups: ModifierGroup[];
+  /*
+   * LOJA APP v5 (29/09/2026) — TRES CAMPOS OPCIONAIS DO CARD, todos pelas
+   * mesmas tres formas da porta: API anterior nao manda (`undefined`), o
+   * servidor pode mandar `null`/vazio, e ausente significa "sem selo".
+   */
+  /** Etiquetas curtas do card ("vegano", "picante", "mais pedido"). */
+  tags?: string[];
+  /** Selo "novo": derivado no servidor de `newBadgeDays` da filial. */
+  isNew?: boolean | null;
+  /**
+   * Que montador abre este produto (D6): `null`/ausente = configurador de
+   * sempre; um texto conhecido (ex.: `HALF_AND_HALF`) abre o montador meio a
+   * meio. Texto e nao enum: valor desconhecido cai no configurador.
+   */
+  builderKind?: string | null;
 };
 
 /** Uma escolha do cliente. So id e quantidade: o preco e do servidor. */
@@ -79,6 +109,11 @@ export type MenuCategory = {
   name: string;
   /** Coleção em destaque, renderizada antes das categorias comuns. */
   featured?: boolean | null;
+  /**
+   * Uma linha sob o titulo da categoria (Loja App v5: "Serve 2 pessoas",
+   * "Sextas apos 18h"). Opcional e nulavel como `featured`.
+   */
+  note?: string | null;
   items: MenuItem[];
 };
 
@@ -157,9 +192,29 @@ export type Store = {
    * no cadastro, entao oferecer as duas sem perguntar mandaria a maioria dos
    * clientes digitar CEP e conferir pino para receber uma recusa no envio.
    */
-  fulfillment: { pickup: boolean; delivery: boolean };
-  /** Capacidades publicas efetivamente autorizadas pelo manifesto de release. */
-  capabilities: { coupon: boolean; addressMap: boolean };
+  fulfillment: {
+    pickup: boolean;
+    delivery: boolean;
+    /** Pedido na mesa por QR (Loja App v5, D5). Ausente = desligado. */
+    table?: boolean;
+  };
+  /**
+   * Capacidades publicas efetivamente autorizadas pelo manifesto de release.
+   *
+   * As seis da Loja App v5 sao OPCIONAIS e ausente significa desligado — e o
+   * que deixa um bundle novo abrir contra uma API anterior sem mostrar uma
+   * aba "Conta" que nao tem servidor por tras (§3.2 do plano, D29).
+   */
+  capabilities: {
+    coupon: boolean;
+    addressMap: boolean;
+    customerLogin?: boolean;
+    reviews?: boolean;
+    loyalty?: boolean;
+    branches?: boolean;
+    couponsList?: boolean;
+    table?: boolean;
+  };
   /**
    * A loja aceita pagamento DENTRO do site? Opcional pelo mesmo motivo dos
    * campos acima: contra uma API anterior a esta frente o campo nao vem, e a
@@ -190,8 +245,135 @@ export type Store = {
    * o pedido chega a loja na hora.
    */
   paymentFirst?: boolean;
+  /*
+   * =====================================================================
+   * LOJA APP v5 (29/09/2026, plano 09-plan-v1 §3.2) — TUDO OPCIONAL.
+   *
+   * A regra e uma so e vale para cada campo abaixo: AUSENTE OU `null` =
+   * DESLIGADO. A loja publicada pode estar falando com uma API anterior a
+   * esta campanha (rollback, deploy pela metade — cada servico tem
+   * `watchPatterns` proprio na Railway), e nesse mundo a Home abre como a de
+   * hoje, sem banner, sem stories, sem pilula de filial, sem aba de conta.
+   * Nenhum consumidor renderiza "undefined" e nenhum esconde uma tela
+   * inteira por causa de um campo a menos.
+   *
+   * `storeResponseV1` valida cada um destes campo a campo QUANDO VEM (tipo
+   * errado e defeito de servidor e derruba o parse); chave que este bundle
+   * nao conhece continua passando em silencio, como sempre passou.
+   * =====================================================================
+   */
+  /**
+   * Referencia OPACA do tenant (hash, S-07) — o que agrupa filiais irmas no
+   * aparelho (historico, filial preferida) sem publicar o id interno.
+   */
+  tenantRef?: string | null;
+  /** A rede a que a filial pertence ("Casa Luiz"), quando ha mais de uma. */
+  network?: { name: string } | null;
+  /** O nome CURTO desta filial na pilula ("Pinheiros"). */
+  branchLabel?: string | null;
+  /** Uma frase sob o nome, na capa. */
+  tagline?: string | null;
+  /**
+   * As variantes de tela escolhidas pela filial (D2/D3/D4): `home` CAPA ou
+   * PROMO, `product` PAGE ou SHEET, `checkout` SINGLE ou STEPS. Texto, nao
+   * enum fechado: valor desconhecido cai no padrao de cada uma na tela.
+   */
+  variants?: {
+    home?: string | null;
+    product?: string | null;
+    checkout?: string | null;
+  } | null;
+  /** Banners da capa (§2.3), ja filtrados por janela e `active` no servidor. */
+  banners?: StoreBanner[];
+  /** Stories da capa (§2.4), idem. */
+  stories?: StoreStory[];
+  /** Janelas de funcionamento publicadas — alimentam o agendamento e a faixa. */
+  openingHours?: StoreOpeningHour[];
+  /**
+   * Coordenadas da filial — SO quando `publicShowDistance` esta ligado (D12,
+   * S-15). E a UNICA coisa que publica onde a loja fica; a distancia e
+   * calculada no aparelho.
+   */
+  location?: { latitude: number; longitude: number } | null;
+  /** Media e contagem MATERIALIZADAS (D10); `null` abaixo do minimo de avaliacoes. */
+  rating?: { average: number; count: number } | null;
+  /** O clube de pontos da rede (D7); `null` = sem clube. */
+  loyalty?: {
+    name: string;
+    pointsPerReal: number;
+    levels: Array<{ name: string; minPoints: number }>;
+  } | null;
+  /** As regras de agendamento da filial (row 70); ausente = as constantes de hoje. */
+  schedule?: {
+    enabled: boolean;
+    minLeadMinutes: number;
+    maxDays: number;
+    slotMinutes: number;
+  } | null;
+  /** Minutos a mais na entrega e o piso da entrega gratis (D11, derivado do cupom). */
+  delivery?: { extraMinutes: number; freeAboveCents: number | null } | null;
+  /** Produtos sugeridos na sacola ("Complete seu pedido"). */
+  upsellProductIds?: string[];
+  /** Dias em que um produto e "novo"; `null`/0 = sem selo. */
+  newBadgeDays?: number | null;
+  /** O que o acompanhamento pode mostrar (D14) — a tela le, o servidor decide. */
+  tracking?: {
+    showsItems: boolean;
+    showsCourier: boolean;
+    showsMap: boolean;
+  } | null;
+  /** O cupom de boas-vindas anunciado na capa (row 7); `null` = nenhum. */
+  welcomeCoupon?: {
+    code: string;
+    headline: string;
+    percentOff: number | null;
+    amountOffCents: number | null;
+    minSubtotalCents: number;
+    endsAt: string | null;
+    firstOrderOnly: boolean;
+  } | null;
 };
 
+/**
+ * Um banner da capa (plano §2.3). Foto OU gradiente + emoji — nunca os dois
+ * obrigatorios. `targetKind` e texto (`PRODUCT`, `CATEGORY`, `COUPON`,
+ * `BUILDER`, `SCREEN`, `NONE`) e NUNCA `URL` (D27: um banner que sai da loja
+ * e um salto de phishing a partir de uma pagina confiavel); um valor que este
+ * bundle nao conhece vira `NONE` na tela.
+ */
+export type StoreBanner = {
+  id: string;
+  eyebrow?: string | null;
+  title: string;
+  subtitle?: string | null;
+  imageUrl?: string | null;
+  gradientKey?: string | null;
+  emoji?: string | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  targetKind: string;
+  targetRef?: string | null;
+};
+
+/** Um story da capa (plano §2.4): so `PRODUCT` ou `CATEGORY` como alvo. */
+export type StoreStory = {
+  id: string;
+  label: string;
+  imageUrl?: string | null;
+  gradientKey?: string | null;
+  emoji?: string | null;
+  targetKind: string;
+  targetRef?: string | null;
+};
+
+/** Uma janela de funcionamento: `weekday` 0 (domingo) a 6, horas "HH:MM". */
+export type StoreOpeningHour = {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+};
+
+// [freeze:api:payment-types:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard, OnDeliveryPayment, OnlineCharge, PaymentStatus
 export type PaymentIntent =
   | "CASH_ON_DELIVERY"
   | "CARD_ON_DELIVERY"
@@ -419,6 +601,7 @@ export type PaymentStatus =
   | "REFUND_PENDING"
   | "EXPIRED"
   | "REFUNDED";
+// [freeze:api:payment-types:end]
 
 export type OrderStatus =
   | "PENDING_REVIEW"
@@ -543,6 +726,43 @@ export type TrackedOrder = {
    * entrega e apareceria de novo no F5 seguinte, depois de ja ter sido usado.
    */
   deliveryCode?: string | null;
+  /*
+   * =====================================================================
+   * LOJA APP v5 (29/09/2026, plano §3.2 e D30) — A LINHA DO TEMPO, OS ITENS,
+   * O ENTREGADOR E A MESA. Tudo OPCIONAL, pelas mesmas tres formas da porta.
+   *
+   * ESTAS CHAVES ENTRAM AQUI (e em `allowedKeys` do schema) ANTES de a API
+   * passar a emiti-las, e a ordem e a regra D30: a API so comeca a mandar
+   * cada uma ≥24 h DEPOIS de a loja que as aceita estar publicada. Uma aba
+   * de acompanhamento aberta desde antes do deploy pergunta a cada 25 s com o
+   * bundle velho, e uma chave que ele nao conhece derruba a resposta INTEIRA
+   * (`allowedKeys`) — foi o que `awaitingPayment` custou em producao.
+   *
+   * O QUE NUNCA VEM, e que o teste de contrato do servidor afirma em
+   * negativo: `destination` (o endereco de quem pediu), `plate` (a placa
+   * identifica uma pessoa), `phone`, `document`, `note` dos itens. O link de
+   * acompanhamento circula em grupo de familia.
+   * =====================================================================
+   */
+  /** Marcos da linha do tempo (ISO). `null` = ainda nao aconteceu. */
+  acceptedAt?: string | null;
+  readyAt?: string | null;
+  dispatchedAt?: string | null;
+  deliveredAt?: string | null;
+  /** Os itens, SEM observacao (`note`): nome, quantidade e unitario. */
+  items?: Array<{ name: string; quantity: number; unitCents: number }>;
+  /** Primeiro nome e veiculo do entregador — nunca placa nem telefone (D14). */
+  courier?: { firstName: string; vehicle: string | null } | null;
+  /** Posicao ARREDONDADA e FRESCA do entregador, so na parada atual (D14). */
+  courierPosition?: { latitude: number; longitude: number; at: string } | null;
+  /** Imagem estatica do mapa com loja + entregador, so em SAIU_PARA_ENTREGA. */
+  mapImageUrl?: string | null;
+  /** A avaliacao que este pedido ja recebeu; `null` = ainda nao avaliado. */
+  review?: { rating: number } | null;
+  /** `TABLE` quando o pedido nasceu de um QR de mesa (D5); `null` = nao. */
+  serviceMode?: string | null;
+  /** O nome da mesa ("Mesa 12") — nunca o id. */
+  tableLabel?: string | null;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";
@@ -751,6 +971,7 @@ export type PlaceOrderPayload = {
   privacyNoticeVersion?: string | null;
 };
 
+// [freeze:api:order-result:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — PlaceOrderResult e CardChallenge
 export type PlaceOrderResult = {
   trackingToken: string;
   status: OrderStatus;
@@ -788,6 +1009,7 @@ export type CardChallenge = {
   /** `null` quando o emissor nao pediu envelope de volta. */
   creq: string | null;
 };
+// [freeze:api:order-result:end]
 
 export class ShopError extends Error {
   readonly status: number;
@@ -855,6 +1077,7 @@ function serverUserMessage(payload: unknown): string | null {
     : null;
 }
 
+// [freeze:api:refusal-codes:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — SHOP_REFUSED, CARD_CHALLENGE_CODE, CARD_DECLINED_CODE
 /**
  * Status reservado para a recusa que nasce AQUI, e nao no servidor.
  *
@@ -900,6 +1123,7 @@ export const SHOP_REFUSED = -1;
  */
 export const CARD_CHALLENGE_CODE = "PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED";
 export const CARD_DECLINED_CODE = "PUBLIC_ORDER_CARD_DECLINED";
+// [freeze:api:refusal-codes:end]
 
 /**
  * O CODIGO QUE O SERVIDOR DECLAROU, quando ele declara um.
@@ -1073,6 +1297,30 @@ async function request<T>(
 /** Leitura pura: repetível sem consequência para a loja nem para o cliente. */
 const READ = { retry: true } as const;
 
+/*
+ * A PORTA DOS MODULOS NOVOS DA LOJA APP v5 (onda 0, 29/09/2026).
+ *
+ * `request` nao era exportada — e nao virou: `api-catalog.ts` (filiais,
+ * cupons, mesa) e, nas ondas seguintes, `api-customer.ts` (conta, pedidos,
+ * clube) precisam da MESMA disciplina de transporte que este arquivo ja tem
+ * (teto de tempo, `accept` sem forcar `content-type` em GET, `credentials:
+ * "omit"`, o `ShopError` com `code` do corpo, o schema por resposta) sem
+ * copiar uma linha dela. Copiar seria a segunda implementacao de "como falar
+ * com a API publica", e a divergencia apareceria so em quem tem fome.
+ *
+ * E UM APELIDO, NAO UM WRAPPER: o mesmo objeto de funcao, para que
+ * `error-boundary-contract.test.mjs` continue lendo `requestInit.body ===
+ * undefined` e `schema: <nome>` de uma unica implementacao. `PUBLIC_READ` e
+ * o `READ` de sempre (retry so em falha de rede/tempo), com o nome que diz
+ * para que ele serve fora deste arquivo.
+ *
+ * O TRILHO DE PAGAMENTO NAO PASSA POR AQUI. `api.placeOrderSnapshot`,
+ * `api.track` e o resto da fatia congelada continuam chamando `request`
+ * diretamente, byte a byte como antes (§4.1 do plano).
+ */
+export const publicRequest = request;
+export const PUBLIC_READ = READ;
+
 /**
  * O SINAL ANÔNIMO — a única saída desta loja que não espera resposta.
  *
@@ -1238,6 +1486,7 @@ export const api = {
     );
   },
 
+  // [freeze:api:place-and-track:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — api.placeOrderSnapshot e api.track
   /**
    * Envia os bytes que `public-order-transaction` congelou.
    *
@@ -1269,6 +1518,7 @@ export const api = {
       undefined,
       { ...READ, ...options, schema: trackedOrderResponseV1 },
     ),
+  // [freeze:api:place-and-track:end]
 
   /**
    * Cancela o proprio pedido, enquanto a loja ainda nao aceitou.
@@ -1288,6 +1538,7 @@ export const api = {
     ),
 };
 
+// [freeze:api:seal-and-request-id:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — sealCardIntoSnapshot e newClientRequestId
 /**
  * O CARTAO CIFRADO ENTRA NO CORPO NA HORA DE ENVIAR — e sai de la sem deixar
  * copia.
@@ -1346,3 +1597,4 @@ export function newClientRequestId() {
   const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0"));
   return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
 }
+// [freeze:api:seal-and-request-id:end]

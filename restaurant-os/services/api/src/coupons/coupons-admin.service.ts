@@ -37,6 +37,14 @@ const ADMIN_COUPON_FIELDS = {
   redeemedCount: true,
   appliesToPickup: true,
   appliesToDelivery: true,
+  // Os cinco da Loja App v5 (§2.7). `storeCustomerAccountId` NAO entra: a
+  // recompensa do clube presa a uma conta e do cliente, e a lista do dono nao
+  // e o lugar de ver a quem cada resgate pertence.
+  isPublic: true,
+  isWelcome: true,
+  firstOrderOnly: true,
+  headline: true,
+  description: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -58,6 +66,11 @@ export type CouponSummary = {
   maxRedemptionsPerPhone: number;
   appliesToPickup: boolean;
   appliesToDelivery: boolean;
+  isPublic: boolean;
+  isWelcome: boolean;
+  firstOrderOnly: boolean;
+  headline: string | null;
+  description: string | null;
   createdAt: Date;
   updatedAt: Date;
   status: CouponLifecycle;
@@ -253,11 +266,19 @@ export class CouponsAdminService {
       maxRedemptionsPerPhone: dto.maxRedemptionsPerPhone ?? 1,
       appliesToPickup: dto.appliesToPickup ?? true,
       appliesToDelivery: dto.appliesToDelivery ?? true,
+      isPublic: dto.isPublic ?? false,
+      isWelcome: dto.isWelcome ?? false,
+      firstOrderOnly: dto.firstOrderOnly ?? false,
+      headline: normalizeCopy(dto.headline),
+      description: normalizeCopy(dto.description),
     };
     this.assertPossible(draft);
 
     const code = normalizeCouponCode(draft.code);
     await this.assertCodeIsFree(user, branchId, code, null);
+    if (draft.isWelcome) {
+      await this.assertWelcomeSlotIsFree(user, branchId, null);
+    }
 
     const created = await this.write(() =>
       this.prisma.coupon.create({
@@ -275,6 +296,11 @@ export class CouponsAdminService {
           maxRedemptionsPerPhone: draft.maxRedemptionsPerPhone,
           appliesToPickup: draft.appliesToPickup,
           appliesToDelivery: draft.appliesToDelivery,
+          isPublic: draft.isPublic,
+          isWelcome: draft.isWelcome,
+          firstOrderOnly: draft.firstOrderOnly,
+          headline: draft.headline,
+          description: draft.description,
         },
         select: ADMIN_COUPON_FIELDS,
       }),
@@ -339,8 +365,25 @@ export class CouponsAdminService {
         dto.maxRedemptionsPerPhone ?? current.maxRedemptionsPerPhone,
       appliesToPickup: dto.appliesToPickup ?? current.appliesToPickup,
       appliesToDelivery: dto.appliesToDelivery ?? current.appliesToDelivery,
+      isPublic: dto.isPublic ?? current.isPublic,
+      isWelcome: dto.isWelcome ?? current.isWelcome,
+      firstOrderOnly: dto.firstOrderOnly ?? current.firstOrderOnly,
+      headline:
+        dto.headline === undefined
+          ? current.headline
+          : normalizeCopy(dto.headline),
+      description:
+        dto.description === undefined
+          ? current.description
+          : normalizeCopy(dto.description),
     };
     this.assertPossible(draft);
+
+    // Virou boas-vindas AGORA (ou continua sendo, ativo): a vaga da filial
+    // precisa estar livre. O indice parcial no banco e a rede; esta e a frase.
+    if (draft.isWelcome && current.active) {
+      await this.assertWelcomeSlotIsFree(user, branchId, id);
+    }
 
     const code = normalizeCouponCode(draft.code);
     if (code !== current.code) {
@@ -377,6 +420,11 @@ export class CouponsAdminService {
           maxRedemptionsPerPhone: draft.maxRedemptionsPerPhone,
           appliesToPickup: draft.appliesToPickup,
           appliesToDelivery: draft.appliesToDelivery,
+          isPublic: draft.isPublic,
+          isWelcome: draft.isWelcome,
+          firstOrderOnly: draft.firstOrderOnly,
+          headline: draft.headline,
+          description: draft.description,
         },
       }),
     );
@@ -412,10 +460,18 @@ export class CouponsAdminService {
 
     if (current.active === active) return summarize(current, new Date());
 
-    await this.prisma.coupon.updateMany({
-      where: { tenantId: user.tenantId, branchId, id },
-      data: { active },
-    });
+    // Reativar um cupom de boas-vindas enquanto OUTRO esta ativo colidiria no
+    // indice parcial; a frase legivel sai daqui, o indice continua sendo a rede.
+    if (active && current.isWelcome) {
+      await this.assertWelcomeSlotIsFree(user, branchId, id);
+    }
+
+    await this.write(() =>
+      this.prisma.coupon.updateMany({
+        where: { tenantId: user.tenantId, branchId, id },
+        data: { active },
+      }),
+    );
 
     const updated = await this.require(user, branchId, id);
     await this.audit.create({
@@ -485,11 +541,42 @@ export class CouponsAdminService {
   }
 
   /**
+   * UM CUPOM DE BOAS-VINDAS ATIVO POR FILIAL (Loja App v5, §2.7).
+   *
+   * O indice parcial `Coupon_one_welcome_per_branch_key` (`isWelcome AND
+   * active`) recusa sozinho; esta conferencia existe pela MENSAGEM, como a do
+   * codigo. Dois de boas-vindas ativos ao mesmo tempo seriam duas faixas
+   * disputando a mesma linha da tela, e a loja mostraria uma e cobraria outra.
+   */
+  private async assertWelcomeSlotIsFree(
+    user: JwtPayload,
+    branchId: string,
+    exceptId: string | null,
+  ) {
+    const taken = await this.prisma.coupon.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        isWelcome: true,
+        active: true,
+      },
+      select: { id: true, code: true },
+    });
+    if (taken && taken.id !== exceptId) {
+      throw new ConflictException(
+        `Ja existe um cupom de boas-vindas ativo nesta filial (${taken.code}). ` +
+          'Pause-o antes de ligar outro.',
+      );
+    }
+  }
+
+  /**
    * Traduz a violacao de indice unico em conflito legivel.
    *
    * Duas abas do mesmo dono cadastrando o mesmo codigo passam as duas pela
    * conferencia acima e uma delas colide no indice — que e o desfecho certo, e
-   * nao um 500.
+   * nao um 500. O indice parcial do boas-vindas cai no mesmo `P2002`, e o alvo
+   * (`meta.target`) e o que separa as duas frases.
    */
   private async write<T>(operation: () => Promise<T>): Promise<T> {
     try {
@@ -499,6 +586,11 @@ export class CouponsAdminService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
+        if (JSON.stringify(error.meta ?? {}).includes('welcome')) {
+          throw new ConflictException(
+            'Ja existe um cupom de boas-vindas ativo nesta filial. Pause-o antes de ligar outro.',
+          );
+        }
         throw new ConflictException('Ja existe um cupom com este codigo.');
       }
       throw error;
@@ -536,6 +628,11 @@ function summarize(coupon: AdminCouponRow, now: Date): CouponSummary {
     maxRedemptionsPerPhone: coupon.maxRedemptionsPerPhone,
     appliesToPickup: coupon.appliesToPickup,
     appliesToDelivery: coupon.appliesToDelivery,
+    isPublic: coupon.isPublic,
+    isWelcome: coupon.isWelcome,
+    firstOrderOnly: coupon.firstOrderOnly,
+    headline: coupon.headline,
+    description: coupon.description,
     createdAt: coupon.createdAt,
     updatedAt: coupon.updatedAt,
     status: couponLifecycle(coupon, now),
@@ -569,7 +666,19 @@ function auditShape(coupon: AdminCouponRow) {
     maxRedemptionsPerPhone: coupon.maxRedemptionsPerPhone,
     appliesToPickup: coupon.appliesToPickup,
     appliesToDelivery: coupon.appliesToDelivery,
+    isPublic: coupon.isPublic,
+    isWelcome: coupon.isWelcome,
+    firstOrderOnly: coupon.firstOrderOnly,
+    headline: coupon.headline,
+    description: coupon.description,
   };
+}
+
+/** Titulo/descricao aparados; vazio vira `null`, nunca "". */
+function normalizeCopy(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 /**

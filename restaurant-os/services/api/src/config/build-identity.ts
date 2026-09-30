@@ -187,6 +187,13 @@ export const CONFIG_FINGERPRINT_KEYS: readonly string[] = [
   'PROJECTIONS_SCHEDULER_ENABLED',
   'PUBLIC_ORDER_EXPIRY_ENABLED',
   'PUBLIC_ADDRESS_MAP',
+  // Loja App v5 (29/09/2026): as duas capacidades novas e os tres modos nao
+  // secretos do login do cliente. A referencia do cofre e o sal NAO entram.
+  'PUBLIC_CUSTOMER_LOGIN',
+  'PUBLIC_TABLE',
+  'CUSTOMER_OTP_CHANNEL',
+  'CUSTOMER_OTP_DAILY_BUDGET',
+  'CUSTOMER_SESSION_DAYS',
   'PUBLIC_CARD_ONLINE',
   'TERMINAL_PAYMENTS',
   'PUBLIC_COUPON',

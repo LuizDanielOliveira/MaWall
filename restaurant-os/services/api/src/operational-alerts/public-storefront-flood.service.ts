@@ -224,6 +224,26 @@ export class PublicStorefrontFloodService implements OnModuleInit {
             'o alerta some sozinho quando os endereços voltarem a ser localizados.',
         };
 
+      case 'otp_budget':
+        return {
+          type: PUBLIC_STOREFRONT_FLOOD,
+          /*
+           * CRITICAL pelo mesmo motivo da cota de cotacao: enquanto durar,
+           * nenhum cliente da REDE consegue entrar na conta pelo link (o teto
+           * e por tenant, nao por filial). E ha um segundo motivo, que a cota
+           * de cotacao nao tem: cada codigo custou uma mensagem de WhatsApp
+           * paga pelo restaurante — esgotar o orcamento num dia normal e
+           * assinatura de robo bombardeando numeros com a marca da loja (S-02).
+           */
+          severity: AlertSeverity.CRITICAL,
+          title: 'Login do link público sem códigos até amanhã',
+          message:
+            `A rede gastou os ${pressure.refusals} códigos de login de hoje. Até ${reabreEm}, ` +
+            'ninguém consegue entrar na conta pelo link — pedir sem conta continua funcionando. ' +
+            'Se não houver movimento que justifique, alguém está usando a loja para disparar ' +
+            'mensagens; avise o suporte do MaWall antes de aumentar o orçamento.',
+        };
+
       case 'card_testing':
         return {
           type: PUBLIC_STOREFRONT_CARD_TESTING,

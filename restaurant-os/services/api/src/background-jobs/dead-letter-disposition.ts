@@ -81,6 +81,17 @@ export const DEAD_LETTER_DISPOSITIONS = {
   // Entrega a terceiro: o desfecho depende do sistema de outra empresa.
   [BackgroundJobName.WebhookDelivery]: DeadLetterDisposition.HumanOnly,
   [BackgroundJobName.IntegrationSync]: DeadLetterDisposition.HumanOnly,
+
+  // Loja App v5 / B3. As duas sao varreduras que o proximo tique refaz
+  // INTEIRAS a partir do banco: o credito e idempotente pelo indice parcial,
+  // a reversao e a expiracao por CAS, a redacao pelo `commentRedactedAt` nulo.
+  // Um envelope perdido nao perde nada — o tique seguinte acha o mesmo
+  // trabalho pendente. Pontos sao money-equivalentes no drill de restore, mas
+  // aqui a pergunta e outra: "a maquina pode limpar este envelope sem que um
+  // humano leia?" — pode, porque nao ha efeito que dependa dele.
+  [BackgroundJobName.LoyaltyReconcile]: DeadLetterDisposition.SelfSuperseding,
+  [BackgroundJobName.StoreOrderReviewRedact]:
+    DeadLetterDisposition.SelfSuperseding,
 } as const satisfies Record<BackgroundJobName, DeadLetterDisposition>;
 
 /**

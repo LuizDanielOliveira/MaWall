@@ -258,6 +258,12 @@ function montar(
     },
     refreshToken: escrita('refreshToken', 3),
     accountActionToken: escrita('accountActionToken', 1),
+    /*
+     * Fora do plano de encerramento (nao guarda dado pessoal), mas apagada
+     * pela anonimizacao: um bearer vivo para uma conta com lapide e uma
+     * sessao a mais do que a loja fechada deveria ter.
+     */
+    storeCustomerSession: escrita('storeCustomerSession', 2),
   };
 
   for (const entry of tenantOffboardingWriteTargets()) {
@@ -894,6 +900,46 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
     for (const modelo of esperados) {
       expect([...tocados, 'User']).toContain(modelo);
     }
+  });
+
+  it('apaga a SESSAO do cliente da loja ANTES de redigir a conta — bearer vivo para conta com lapide nao existe', async () => {
+    const { service, chamadas } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.INACTIVE },
+    });
+
+    await service.anonymize(comando({ confirmation: confirmar }));
+
+    const sessao = chamadas.findIndex(
+      (c) => c.model === 'storeCustomerSession' && c.op === 'deleteMany',
+    );
+    const conta = chamadas.findIndex(
+      (c) => c.model === 'storeCustomerAccount' && c.op === 'updateMany',
+    );
+    expect(sessao).toBeGreaterThan(-1);
+    expect(conta).toBeGreaterThan(-1);
+    // A ordem importa: a conta redigida nao pode ficar um instante sequer com
+    // uma sessao que ainda autentica.
+    expect(sessao).toBeLessThan(conta);
+    expect(chamadas[sessao].args).toEqual({ where: { tenantId: TENANT.id } });
+  });
+
+  it('NAO re-carimba erasedAt de conta ja anonimizada — o instante original e a prova de quando o dado saiu', async () => {
+    const { service, chamadas } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.INACTIVE },
+    });
+
+    await service.anonymize(comando({ confirmation: confirmar }));
+
+    const conta = chamadas.find(
+      (c) => c.model === 'storeCustomerAccount' && c.op === 'updateMany',
+    );
+    expect(conta?.args).toMatchObject({
+      where: { tenantId: TENANT.id, erasedAt: null },
+      data: { name: null, marketingOptInAt: null },
+    });
+    expect(
+      (conta?.args as { data: { erasedAt: unknown } }).data.erasedAt,
+    ).toBeInstanceOf(Date);
   });
 
   it('carimba o degrau terminal com a versao da politica aplicada', async () => {

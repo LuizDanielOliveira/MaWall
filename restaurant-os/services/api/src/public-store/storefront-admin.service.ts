@@ -3,8 +3,10 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { StorefrontSlugStatus } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { CouponType, StorefrontSlugStatus } from '@prisma/client';
 import {
   localDateKey,
   MAX_PUBLIC_ORDER_CENTS,
@@ -18,6 +20,22 @@ import {
 } from './public-store-resolver.service';
 import { QuoteQuotaService } from './quote-quota.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
+import { normalizeImageUrlInput } from './storefront-image-url';
+import {
+  deriveFreeAboveCents,
+  MAX_UPSELL_PRODUCTS,
+  type CheckoutVariant,
+  type HomeVariant,
+  type ProductVariant,
+} from './storefront-vitrine';
+
+/**
+ * O CODIGO do cupom automatico de "frete gratis acima de X" (D11). Fixo e
+ * reservado: e assim que o helper encontra a promocao da casa para ajusta-la em
+ * vez de criar uma segunda, e e assim que a tela do dono a reconhece na lista.
+ * Nenhum cliente digita este codigo — o cupom e automatico e nao e publico.
+ */
+export const FREE_DELIVERY_COUPON_CODE = 'FRETEGRATISAUTO';
 
 export type StorefrontConfig = {
   enabled: boolean;
@@ -98,6 +116,53 @@ export type StorefrontConfig = {
     /** `null` sem visita: zero por cento afirmaria que ninguem que entrou comprou. */
     conversionPercent: number | null;
   };
+  /*
+   * LOJA APP v5 (plano §2) — os campos novos da aba, na MESMA nomenclatura do
+   * `UpdateStorefrontDto`, para a tela ler e escrever pela mesma chave.
+   */
+  networkName: string | null;
+  branchLabel: string | null;
+  tagline: string | null;
+  contactWhatsApp: boolean;
+  homeVariant: HomeVariant;
+  productVariant: ProductVariant;
+  checkoutVariant: CheckoutVariant;
+  /** A categoria ATIVA em destaque, ou `null`. Le `Category.isFeatured`. */
+  featuredCategoryId: string | null;
+  showRating: boolean;
+  ratingMinReviews: number;
+  /** O agregado materializado, para o dono ver o que a loja publicaria. */
+  rating: { average: number | null; count: number };
+  showDistance: boolean;
+  showBranchSwitcher: boolean;
+  newBadgeDays: number;
+  upsellProductIds: string[];
+  acceptsTable: boolean;
+  /** Quantos QRs de mesa ATIVOS a filial tem — a pre-condicao de `acceptsTable`. */
+  activeTableQrCount: number;
+  deliveryExtraMinutes: number;
+  scheduleEnabled: boolean;
+  scheduleMinLeadMinutes: number;
+  scheduleMaxDays: number;
+  scheduleSlotMinutes: number;
+  scheduleSlotCapacity: number;
+  reviewsEnabled: boolean;
+  reviewWindowDays: number;
+  customerLoginEnabled: boolean;
+  otpHourlyCap: number;
+  trackingShowsItems: boolean;
+  trackingShowsCourier: boolean;
+  trackingShowsMap: boolean;
+  trackingMapMonthlyCap: number;
+  acceptsDebitOnDelivery: boolean;
+  /** "Frete gratis acima de X" DERIVADO do cupom automatico (D11); `null` = off. */
+  freeDeliveryAboveCents: number | null;
+  /**
+   * O armazenamento de imagens esta ativo? Sem `MEDIA_PUBLIC_BASE_URL` nenhum
+   * campo de imagem pode ser gravado, e a tela precisa dizer isso ANTES do
+   * upload — nao depois do 400.
+   */
+  imageStorageActive: boolean;
 };
 
 /**
@@ -116,6 +181,14 @@ export class StorefrontAdminService {
     private readonly resolver: PublicStoreResolverService,
     private readonly quota: QuoteQuotaService,
     private readonly funnel: StorefrontFunnelService,
+    /*
+     * A CONFIGURACAO, por ultimo e opcional (Loja App v5): so para ler
+     * `MEDIA_PUBLIC_BASE_URL`, a origem que toda imagem da loja precisa ter.
+     * Opcional porque o harness de jornada e a suite de integracao constroem
+     * este servico por posicao com cinco argumentos; sem ela, nenhuma imagem
+     * pode ser gravada — o mesmo comportamento da instalacao sem R2.
+     */
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   async get(user: JwtPayload): Promise<StorefrontConfig> {
@@ -129,9 +202,17 @@ export class StorefrontAdminService {
         publicStoreCoverUrl: true,
         publicStoreDescription: true,
         publicStoreContactPhone: true,
+        publicStoreLabel: true,
+        publicStoreTagline: true,
       },
     });
     if (!branch) throw new NotFoundException('Filial nao encontrada');
+
+    // `Tenant` e modelo global: o `id` E o tenant, nao ha `tenantId` a filtrar.
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: user.tenantId },
+      select: { publicNetworkName: true },
+    });
 
     const slugs = await this.prisma.branchStorefrontSlug.findMany({
       where: { tenantId: user.tenantId, branchId },
@@ -168,8 +249,84 @@ export class StorefrontAdminService {
         publicOrderMaxChangeCents: true,
         publicOrderChangeHourlyCapCents: true,
         publicOrderAutoAcceptHourlyCap: true,
+        // Loja App v5 (plano §3.1) — toda coluna nova entra na leitura, senao o
+        // dono grava e nao confere.
+        publicContactViaWhatsApp: true,
+        publicHomeVariant: true,
+        publicProductVariant: true,
+        publicCheckoutVariant: true,
+        publicShowRating: true,
+        publicRatingMinReviews: true,
+        publicRatingSum: true,
+        publicRatingCount: true,
+        publicShowDistance: true,
+        publicShowBranchSwitcher: true,
+        publicNewBadgeDays: true,
+        publicUpsellProductIds: true,
+        publicOrderAcceptsTable: true,
+        publicDeliveryExtraMinutes: true,
+        publicScheduleEnabled: true,
+        publicScheduleMinLeadMinutes: true,
+        publicScheduleMaxDays: true,
+        publicScheduleSlotMinutes: true,
+        publicScheduleSlotCapacity: true,
+        publicReviewsEnabled: true,
+        publicReviewWindowDays: true,
+        publicCustomerLoginEnabled: true,
+        publicOtpHourlyCap: true,
+        publicTrackingShowsItems: true,
+        publicTrackingShowsCourier: true,
+        publicTrackingShowsMap: true,
+        publicTrackingMapMonthlyCap: true,
+        publicOrderAcceptsDebitOnDelivery: true,
       },
     });
+
+    /*
+     * AS TRES LEITURAS A MAIS DA LOJA APP v5, em paralelo: a categoria em
+     * destaque (a coluna existia sem tela), quantos QRs de mesa estao ativos
+     * (pre-condicao de `acceptsTable`) e o cupom automatico de frete gratis
+     * (de onde `freeDeliveryAboveCents` e DERIVADO — D11, uma verdade so).
+     */
+    const [featured, activeTableQrCount, freeShipping] = await Promise.all([
+      this.prisma.category.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          isFeatured: true,
+          isActive: true,
+        },
+        select: { id: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.tableQrToken.count({
+        where: { tenantId: user.tenantId, branchId, active: true },
+      }),
+      this.prisma.coupon.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          type: CouponType.FREE_SHIPPING,
+          active: true,
+          appliesToDelivery: true,
+          maxRedemptionsPerPhone: 0,
+          storeCustomerAccountId: null,
+        },
+        select: {
+          type: true,
+          active: true,
+          appliesToDelivery: true,
+          minSubtotalCents: true,
+          startsAt: true,
+          endsAt: true,
+          maxRedemptions: true,
+          redeemedCount: true,
+          maxRedemptionsPerPhone: true,
+          storeCustomerAccountId: true,
+        },
+        take: 10,
+      }),
+    ]);
 
     const quoteQuota = await this.quota.snapshot(
       { tenantId: user.tenantId, branchId },
@@ -207,16 +364,27 @@ export class StorefrontAdminService {
       notice: settings?.publicStoreNotice ?? null,
       theme: (settings?.publicStoreTheme ?? 'LIGHT').toLowerCase() as
         'light' | 'dark' | 'auto',
-      onlinePixMode: settings?.publicOrderOnlinePixMode ?? 'DISABLED',
+      /*
+       * D20 (Loja App v5, 29/09/2026) — A DERIVA DE DEFAULT, CORRIGIDA.
+       *
+       * Tres fallbacks abaixo diziam "os mesmos padroes do schema" e nao eram:
+       * `onlinePixMode` caia em DISABLED (schema: OFFERED), `acceptsOnlineCard`
+       * em `false` (schema: `true`) e `paymentFirst` em `false` (schema: `true`,
+       * desde 27/08/2026). Uma filial sem linha de settings lia no painel o
+       * CONTRARIO do que o storefront respondia ao cliente — e a primeira coisa
+       * que o dono faria seria "corrigir" gravando o oposto do que ja valia.
+       * Agora os tres apontam para o default da coluna, e `store-appearance.spec`
+       * le os dois lados.
+       */
+      onlinePixMode: settings?.publicOrderOnlinePixMode ?? 'OFFERED',
       prepayAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
       // O mesmo padrao do schema, pelo motivo que `acceptsDelivery` acima ja
       // registra: filial sem linha de settings nao pode ver na tela o contrario
       // do que o storefront responde ao cliente.
       acceptsVoucher: settings?.publicOrderAcceptsVoucher ?? false,
-      // Os tres do cartao seguem a mesma regra de default do vale acima: filial
-      // sem linha de settings le na tela exatamente o que o storefront responde
-      // ao cliente — desligado, a vista, piso de R$ 5.
-      acceptsOnlineCard: settings?.publicOrderAcceptsOnlineCard ?? false,
+      // O cartao no link nasce LIGADO no schema (a segunda chave e o vinculo
+      // OAuth da filial, que o payload publico confere) — ver D20 acima.
+      acceptsOnlineCard: settings?.publicOrderAcceptsOnlineCard ?? true,
       /*
        * OS MESMOS DEFAULTS DO SCHEMA, e aqui eles sao `true` — ao contrario de
        * todos os vizinhos.
@@ -231,7 +399,8 @@ export class StorefrontAdminService {
       acceptsCashOnDelivery: settings?.publicOrderAcceptsCashOnDelivery ?? true,
       acceptsCardOnDelivery: settings?.publicOrderAcceptsCardOnDelivery ?? true,
       acceptsPixOnDelivery: settings?.publicOrderAcceptsPixOnDelivery ?? true,
-      paymentFirst: settings?.publicOrderPaymentFirst ?? false,
+      // `true` e o default do schema desde 27/08/2026 (D20).
+      paymentFirst: settings?.publicOrderPaymentFirst ?? true,
       cardMaxInstallments: settings?.publicOrderCardMaxInstallments ?? 1,
       cardMinInstallmentCents:
         settings?.publicOrderCardMinInstallmentCents ?? 500,
@@ -268,6 +437,58 @@ export class StorefrontAdminService {
       autoAcceptHourlyCap: settings?.publicOrderAutoAcceptHourlyCap ?? 20,
       quoteQuota,
       funnel,
+      /*
+       * LOJA APP v5 — cada fallback e o DEFAULT DA COLUNA (plano §3.1), pela
+       * regra que este metodo inteiro segue: filial sem linha de settings nao
+       * pode ler no painel o contrario do que a loja publica.
+       */
+      networkName: tenant?.publicNetworkName ?? null,
+      branchLabel: branch.publicStoreLabel,
+      tagline: branch.publicStoreTagline,
+      contactWhatsApp: settings?.publicContactViaWhatsApp ?? false,
+      homeVariant: (settings?.publicHomeVariant ?? 'CAPA') as HomeVariant,
+      productVariant: (settings?.publicProductVariant ??
+        'PAGE') as ProductVariant,
+      checkoutVariant: (settings?.publicCheckoutVariant ??
+        'SINGLE') as CheckoutVariant,
+      featuredCategoryId: featured?.id ?? null,
+      showRating: settings?.publicShowRating ?? false,
+      ratingMinReviews: settings?.publicRatingMinReviews ?? 10,
+      rating: {
+        average:
+          (settings?.publicRatingCount ?? 0) > 0
+            ? Math.round(
+                ((settings?.publicRatingSum ?? 0) /
+                  (settings?.publicRatingCount ?? 1)) *
+                  10,
+              ) / 10
+            : null,
+        count: settings?.publicRatingCount ?? 0,
+      },
+      showDistance: settings?.publicShowDistance ?? false,
+      showBranchSwitcher: settings?.publicShowBranchSwitcher ?? true,
+      newBadgeDays: settings?.publicNewBadgeDays ?? 14,
+      upsellProductIds: settings?.publicUpsellProductIds ?? [],
+      acceptsTable: settings?.publicOrderAcceptsTable ?? false,
+      activeTableQrCount,
+      deliveryExtraMinutes: settings?.publicDeliveryExtraMinutes ?? 15,
+      scheduleEnabled: settings?.publicScheduleEnabled ?? true,
+      scheduleMinLeadMinutes: settings?.publicScheduleMinLeadMinutes ?? 30,
+      scheduleMaxDays: settings?.publicScheduleMaxDays ?? 7,
+      scheduleSlotMinutes: settings?.publicScheduleSlotMinutes ?? 30,
+      scheduleSlotCapacity: settings?.publicScheduleSlotCapacity ?? 0,
+      reviewsEnabled: settings?.publicReviewsEnabled ?? false,
+      reviewWindowDays: settings?.publicReviewWindowDays ?? 7,
+      customerLoginEnabled: settings?.publicCustomerLoginEnabled ?? false,
+      otpHourlyCap: settings?.publicOtpHourlyCap ?? 30,
+      trackingShowsItems: settings?.publicTrackingShowsItems ?? true,
+      trackingShowsCourier: settings?.publicTrackingShowsCourier ?? false,
+      trackingShowsMap: settings?.publicTrackingShowsMap ?? false,
+      trackingMapMonthlyCap: settings?.publicTrackingMapMonthlyCap ?? 2000,
+      acceptsDebitOnDelivery:
+        settings?.publicOrderAcceptsDebitOnDelivery ?? true,
+      freeDeliveryAboveCents: deriveFreeAboveCents(freeShipping, new Date()),
+      imageStorageActive: Boolean(this.mediaPublicBaseUrl()),
     };
   }
 
@@ -409,6 +630,37 @@ export class StorefrontAdminService {
       quoteHourlyCap?: number;
       autoAcceptHourlyCap?: number;
       defensiveMode?: boolean;
+      /* Loja App v5 — ver `UpdateStorefrontDto`; as faixas moram la. */
+      networkName?: string | null;
+      branchLabel?: string | null;
+      tagline?: string | null;
+      contactWhatsApp?: boolean;
+      homeVariant?: HomeVariant;
+      productVariant?: ProductVariant;
+      checkoutVariant?: CheckoutVariant;
+      featuredCategoryId?: string | null;
+      showRating?: boolean;
+      ratingMinReviews?: number;
+      showDistance?: boolean;
+      showBranchSwitcher?: boolean;
+      newBadgeDays?: number;
+      upsellProductIds?: string[];
+      acceptsTable?: boolean;
+      deliveryExtraMinutes?: number;
+      scheduleEnabled?: boolean;
+      scheduleMinLeadMinutes?: number;
+      scheduleMaxDays?: number;
+      scheduleSlotMinutes?: number;
+      scheduleSlotCapacity?: number;
+      reviewsEnabled?: boolean;
+      reviewWindowDays?: number;
+      customerLoginEnabled?: boolean;
+      otpHourlyCap?: number;
+      trackingShowsItems?: boolean;
+      trackingShowsCourier?: boolean;
+      trackingShowsMap?: boolean;
+      trackingMapMonthlyCap?: number;
+      acceptsDebitOnDelivery?: boolean;
     },
   ) {
     const branchId = this.requireBranch(user);
@@ -517,6 +769,8 @@ export class StorefrontAdminService {
         },
       });
 
+      // Os fallbacks sao os DEFAULTS DO SCHEMA (D20): filial sem linha de
+      // settings tem cartao e Pix no link ligados por coluna.
       const formas = [
         input.acceptsCashOnDelivery ??
           settings?.publicOrderAcceptsCashOnDelivery ??
@@ -530,10 +784,10 @@ export class StorefrontAdminService {
         input.acceptsVoucher ?? settings?.publicOrderAcceptsVoucher ?? false,
         input.acceptsOnlineCard ??
           settings?.publicOrderAcceptsOnlineCard ??
-          false,
+          true,
         (input.onlinePixMode ??
           settings?.publicOrderOnlinePixMode ??
-          'DISABLED') !== 'DISABLED',
+          'OFFERED') !== 'DISABLED',
       ];
 
       if (!formas.some(Boolean)) {
@@ -572,18 +826,107 @@ export class StorefrontAdminService {
       );
     }
 
+    /*
+     * AS REGRAS CRUZADAS DA LOJA APP v5 (plano §3.3), todas ANTES de qualquer
+     * escrita — uma configuracao meio gravada e uma loja que promete o que nao
+     * consegue cumprir.
+     */
+    if (input.showDistance === true) {
+      // Mostrar distancia publica a coordenada da filial (D12); sem coordenada
+      // nao ha distancia, e a tela mostraria "a 0 km" de todo mundo. Mesma
+      // regra e mesma tela (Entregas) que `acceptsDelivery` ja exige.
+      const branch = await this.prisma.branch.findFirst({
+        where: { tenantId: user.tenantId, id: branchId },
+        select: { latitude: true, longitude: true },
+      });
+      if (branch?.latitude == null || branch.longitude == null) {
+        throw new BadRequestException(
+          'Marque no mapa onde a filial fica, em Entregas, antes de mostrar a distancia na loja',
+        );
+      }
+    }
+
+    if (input.acceptsTable === true) {
+      // Pedido na mesa sem QR ativo e uma porta que nao leva a mesa nenhuma:
+      // o cliente nunca conseguiria chegar ao pedido. O QR e emitido em Mesas.
+      const qrs = await this.prisma.tableQrToken.count({
+        where: { tenantId: user.tenantId, branchId, active: true },
+      });
+      if (qrs === 0) {
+        throw new BadRequestException(
+          'Gere o QR de pelo menos uma mesa antes de aceitar pedido na mesa. O pedido so entra com a mesa ABERTA pelo garcom',
+        );
+      }
+    }
+
+    if (input.featuredCategoryId) {
+      const category = await this.prisma.category.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          id: input.featuredCategoryId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (!category) {
+        // 400 e nao 404: o corpo aponta uma categoria que nao e desta filial
+        // (ou esta inativa), e dizer "existe, mas nao e sua" ja e responder
+        // sobre o cardapio de outra loja.
+        throw new BadRequestException(
+          'A categoria em destaque precisa ser uma categoria ativa desta filial',
+        );
+      }
+    }
+
+    const upsellProductIds =
+      input.upsellProductIds === undefined
+        ? undefined
+        : [...new Set(input.upsellProductIds)].slice(0, MAX_UPSELL_PRODUCTS);
+    if (upsellProductIds && upsellProductIds.length > 0) {
+      const owned = await this.prisma.product.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          id: { in: upsellProductIds },
+          isActive: true,
+        },
+      });
+      if (owned !== upsellProductIds.length) {
+        throw new BadRequestException(
+          'Os produtos sugeridos na sacola precisam ser produtos ativos desta filial',
+        );
+      }
+    }
+
+    /*
+     * TODA IMAGEM DA LOJA PASSA PELA REGRA DE ORIGEM (S-12) — inclusive as
+     * duas legadas, `logoUrl` e `coverUrl`, que ate aqui iam para o banco
+     * verbatim. Ver `storefront-image-url.ts` para o buraco que isso fechava e
+     * para a consequencia enquanto o R2 nao esta ativo.
+     */
+    const mediaBase = this.mediaPublicBaseUrl();
+    const logoUrl = normalizeImageUrlInput(input.logoUrl, 'A logo', mediaBase);
+    const coverUrl = normalizeImageUrlInput(
+      input.coverUrl,
+      'A capa',
+      mediaBase,
+    );
+
     const identidadePatch = {
       ...(input.enabled !== undefined
         ? { publicOrderingEnabled: input.enabled }
         : {}),
-      ...(input.logoUrl !== undefined
-        ? { publicStoreLogoUrl: input.logoUrl }
-        : {}),
+      ...(logoUrl !== undefined ? { publicStoreLogoUrl: logoUrl } : {}),
       // A identidade da loja mora em `Branch`, e nao em `BranchSettings`,
       // porque ela e o que a loja E — nao uma regra de operacao que muda de
       // turno para turno.
-      ...(input.coverUrl !== undefined
-        ? { publicStoreCoverUrl: input.coverUrl }
+      ...(coverUrl !== undefined ? { publicStoreCoverUrl: coverUrl } : {}),
+      ...(input.branchLabel !== undefined
+        ? { publicStoreLabel: input.branchLabel?.trim() || null }
+        : {}),
+      ...(input.tagline !== undefined
+        ? { publicStoreTagline: input.tagline?.trim() || null }
         : {}),
       ...(input.description !== undefined
         ? { publicStoreDescription: input.description }
@@ -597,6 +940,46 @@ export class StorefrontAdminService {
       await this.prisma.branch.updateMany({
         where: { tenantId: user.tenantId, id: branchId },
         data: identidadePatch,
+      });
+    }
+
+    /*
+     * O NOME DA REDE mora no `Tenant` (§2.1): e uma decisao da rede, escrita
+     * por quem gerencia a filial — `branch.manage` — porque e a mesma pessoa
+     * que monta a loja, e o campo nao concede nada alem de um rotulo. `Tenant`
+     * e modelo global: o `id` e o proprio tenant do JWT.
+     */
+    if (input.networkName !== undefined) {
+      await this.prisma.tenant.update({
+        where: { id: user.tenantId },
+        data: { publicNetworkName: input.networkName?.trim() || null },
+      });
+    }
+
+    /*
+     * A CATEGORIA EM DESTAQUE E UMA SO: a anterior e limpa na MESMA transacao
+     * em que a nova e marcada. `isFeatured` ja move a secao para o topo do
+     * cardapio publico (`public-menu.service.ts`), entao duas marcadas seriam
+     * duas secoes disputando o mesmo cartao da vitrine.
+     */
+    if (input.featuredCategoryId !== undefined) {
+      const featuredId = input.featuredCategoryId;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.category.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            isFeatured: true,
+            ...(featuredId ? { NOT: { id: featuredId } } : {}),
+          },
+          data: { isFeatured: false },
+        });
+        if (featuredId) {
+          await tx.category.updateMany({
+            where: { tenantId: user.tenantId, branchId, id: featuredId },
+            data: { isFeatured: true },
+          });
+        }
       });
     }
 
@@ -760,6 +1143,90 @@ export class StorefrontAdminService {
             publicOrderMaxChangeCents: 0,
             publicOrderChangeHourlyCapCents: 0,
           }
+        : {}),
+
+      /*
+       * LOJA APP v5 (plano §2) — as colunas novas, uma a uma, com a mesma
+       * gramatica "ausente nao mexe". As faixas ja foram recusadas no DTO e as
+       * regras cruzadas logo acima; aqui e so a escrita.
+       */
+      ...(input.contactWhatsApp !== undefined
+        ? { publicContactViaWhatsApp: input.contactWhatsApp }
+        : {}),
+      ...(input.homeVariant !== undefined
+        ? { publicHomeVariant: input.homeVariant }
+        : {}),
+      ...(input.productVariant !== undefined
+        ? { publicProductVariant: input.productVariant }
+        : {}),
+      ...(input.checkoutVariant !== undefined
+        ? { publicCheckoutVariant: input.checkoutVariant }
+        : {}),
+      ...(input.showRating !== undefined
+        ? { publicShowRating: input.showRating }
+        : {}),
+      ...(input.ratingMinReviews !== undefined
+        ? { publicRatingMinReviews: input.ratingMinReviews }
+        : {}),
+      ...(input.showDistance !== undefined
+        ? { publicShowDistance: input.showDistance }
+        : {}),
+      ...(input.showBranchSwitcher !== undefined
+        ? { publicShowBranchSwitcher: input.showBranchSwitcher }
+        : {}),
+      ...(input.newBadgeDays !== undefined
+        ? { publicNewBadgeDays: input.newBadgeDays }
+        : {}),
+      ...(upsellProductIds !== undefined
+        ? { publicUpsellProductIds: upsellProductIds }
+        : {}),
+      ...(input.acceptsTable !== undefined
+        ? { publicOrderAcceptsTable: input.acceptsTable }
+        : {}),
+      ...(input.deliveryExtraMinutes !== undefined
+        ? { publicDeliveryExtraMinutes: input.deliveryExtraMinutes }
+        : {}),
+      ...(input.scheduleEnabled !== undefined
+        ? { publicScheduleEnabled: input.scheduleEnabled }
+        : {}),
+      ...(input.scheduleMinLeadMinutes !== undefined
+        ? { publicScheduleMinLeadMinutes: input.scheduleMinLeadMinutes }
+        : {}),
+      ...(input.scheduleMaxDays !== undefined
+        ? { publicScheduleMaxDays: input.scheduleMaxDays }
+        : {}),
+      ...(input.scheduleSlotMinutes !== undefined
+        ? { publicScheduleSlotMinutes: input.scheduleSlotMinutes }
+        : {}),
+      ...(input.scheduleSlotCapacity !== undefined
+        ? { publicScheduleSlotCapacity: input.scheduleSlotCapacity }
+        : {}),
+      ...(input.reviewsEnabled !== undefined
+        ? { publicReviewsEnabled: input.reviewsEnabled }
+        : {}),
+      ...(input.reviewWindowDays !== undefined
+        ? { publicReviewWindowDays: input.reviewWindowDays }
+        : {}),
+      ...(input.customerLoginEnabled !== undefined
+        ? { publicCustomerLoginEnabled: input.customerLoginEnabled }
+        : {}),
+      ...(input.otpHourlyCap !== undefined
+        ? { publicOtpHourlyCap: input.otpHourlyCap }
+        : {}),
+      ...(input.trackingShowsItems !== undefined
+        ? { publicTrackingShowsItems: input.trackingShowsItems }
+        : {}),
+      ...(input.trackingShowsCourier !== undefined
+        ? { publicTrackingShowsCourier: input.trackingShowsCourier }
+        : {}),
+      ...(input.trackingShowsMap !== undefined
+        ? { publicTrackingShowsMap: input.trackingShowsMap }
+        : {}),
+      ...(input.trackingMapMonthlyCap !== undefined
+        ? { publicTrackingMapMonthlyCap: input.trackingMapMonthlyCap }
+        : {}),
+      ...(input.acceptsDebitOnDelivery !== undefined
+        ? { publicOrderAcceptsDebitOnDelivery: input.acceptsDebitOnDelivery }
         : {}),
     };
 
@@ -1037,6 +1504,105 @@ export class StorefrontAdminService {
     });
 
     return this.openingHours(user);
+  }
+
+  /**
+   * "FRETE GRATIS ACIMA DE X" (Loja App v5, D11) — UM cupom automatico, e nao
+   * uma segunda tabela de taxa.
+   *
+   * Dois caminhos que dao desconto sao dois lugares para o total divergir do
+   * que a conta fecha, e uma promocao automatica fora do relatorio de cupons e
+   * uma que o dono nunca mede. Entao o helper monta (ou ajusta) um `Coupon`
+   * `FREE_SHIPPING` com o que a promocao da casa precisa e ninguem lembraria:
+   * `maxRedemptionsPerPhone 0` (vale sempre, nao "primeira compra"), so entrega,
+   * sem janela, sem teto global, NAO publico (a faixa da loja ja a anuncia
+   * via `delivery.freeAboveCents`) e com codigo fixo para o helper reencontra-la.
+   * `null` PAUSA o cupom em vez de apaga-lo: o livro de resgates e o historico
+   * (`coupons-admin.service.ts`: "nao ha apagar").
+   */
+  async setFreeDelivery(user: JwtPayload, minSubtotalCents: number | null) {
+    const branchId = this.requireBranch(user);
+
+    const current = await this.prisma.coupon.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        code: FREE_DELIVERY_COUPON_CODE,
+      },
+      select: { id: true, active: true, minSubtotalCents: true },
+    });
+
+    if (minSubtotalCents === null) {
+      if (current?.active) {
+        await this.prisma.coupon.updateMany({
+          where: { tenantId: user.tenantId, branchId, id: current.id },
+          data: { active: false },
+        });
+      }
+    } else if (current) {
+      await this.prisma.coupon.updateMany({
+        where: { tenantId: user.tenantId, branchId, id: current.id },
+        data: {
+          active: true,
+          type: CouponType.FREE_SHIPPING,
+          percentOff: null,
+          amountOffCents: null,
+          minSubtotalCents,
+          startsAt: null,
+          endsAt: null,
+          maxRedemptions: 0,
+          maxRedemptionsPerPhone: 0,
+          appliesToPickup: false,
+          appliesToDelivery: true,
+          isPublic: false,
+          isWelcome: false,
+          firstOrderOnly: false,
+        },
+      });
+    } else {
+      await this.prisma.coupon.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          code: FREE_DELIVERY_COUPON_CODE,
+          type: CouponType.FREE_SHIPPING,
+          active: true,
+          minSubtotalCents,
+          maxRedemptions: 0,
+          maxRedemptionsPerPhone: 0,
+          appliesToPickup: false,
+          appliesToDelivery: true,
+          isPublic: false,
+          headline: 'Frete gratis',
+        },
+        select: { id: true },
+      });
+    }
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action:
+        minSubtotalCents === null
+          ? 'storefront.free_delivery_disabled'
+          : 'storefront.free_delivery_set',
+      entity: 'Coupon',
+      entityId: FREE_DELIVERY_COUPON_CODE,
+      before: {
+        minSubtotalCents: current?.active ? current.minSubtotalCents : null,
+      },
+      after: { minSubtotalCents },
+    });
+
+    return { freeDeliveryAboveCents: minSubtotalCents };
+  }
+
+  /** A origem que toda imagem da loja precisa ter; ausente = sem armazenamento. */
+  private mediaPublicBaseUrl(): string | undefined {
+    return (
+      this.config?.get<string>('MEDIA_PUBLIC_BASE_URL')?.trim() || undefined
+    );
   }
 
   private requireBranch(user: JwtPayload) {

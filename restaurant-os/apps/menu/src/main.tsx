@@ -31,6 +31,14 @@ import "./shop-rodada2.css";
 import "./shop-paridade.css";
 import "./shop-experience.css";
 import "./checkout-experience.css";
+// LOJA APP v5 (onda 0, 29/09/2026): a casca do app, as telas do catalogo e
+// as telas da pessoa. Registradas VAZIAS, na camada `screens`, antes de
+// qualquer regra: a ordem entre as folhas e decidida pela declaracao de
+// camadas em shop-tokens.css, nao por esta lista — importar aqui e o que faz
+// o Vite empacota-las; a posicao documenta a hierarquia real.
+import "./shop-app.css";
+import "./shop-catalog.css";
+import "./shop-account.css";
 import "./error-boundary.css";
 // Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
 import "./shop-accessibility.css";

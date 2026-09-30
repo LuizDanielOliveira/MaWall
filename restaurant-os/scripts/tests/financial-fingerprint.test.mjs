@@ -10,6 +10,7 @@ import test from "node:test";
 
 import {
   FINANCIAL_TABLES,
+  MONEY_EQUIVALENT_COLUMNS,
   buildFinancialReference,
   buildFingerprintSql,
   buildPresenceSql,
@@ -17,6 +18,7 @@ import {
   financialCoverageGaps,
   flattenFingerprints,
   formatFinancialReport,
+  isMoneyColumn,
   moneyColumnsFromPrismaSchema,
   narrowToPresentColumns,
 } from "../lib/financial-fingerprint.mjs";
@@ -440,7 +442,69 @@ test("nenhuma tabela do contrato deixa de somar dinheiro", () => {
     assert.ok(entry.money.length > 0, `${entry.table} sem coluna de centavos`);
     assert.ok(entry.identity.length > 0, `${entry.table} sem identidade`);
     for (const column of entry.money) {
-      assert.match(column, /Cents$/u, `${entry.table}.${column}`);
+      // `Cents` ou uma equivalente a dinheiro DECLARADA — nunca uma coluna
+      // qualquer que alguem achou parecida com dinheiro.
+      assert.ok(
+        isMoneyColumn(entry.table, column),
+        `${entry.table}.${column} nao e centavo nem equivalente declarada`,
+      );
+    }
+  }
+});
+
+/*
+ * AS EQUIVALENTES A DINHEIRO (Loja App v5, 29/09/2026). Pontos do clube e a
+ * nota materializada da loja nao terminam em `Cents`, e a catraca do sufixo
+ * nunca os veria. Estes casos provam as duas metades da declaracao a mao: ela
+ * ENTRA na leitura do schema (e por isso e cobrada em FINANCIAL_TABLES) e ela
+ * NAO ESCONDE nada — uma equivalente declarada que sumiu do schema vira
+ * `stale`, como uma `*Cents` renomeada.
+ */
+test("a equivalente declarada entra na catraca e e cobrada do contrato", () => {
+  const schema = `
+model StoreCustomerAccount {
+  id String @id
+  pointsBalance Int @default(0)
+  name String?
+}
+`;
+  const columns = moneyColumnsFromPrismaSchema(schema);
+  assert.deepEqual(columns.StoreCustomerAccount, ["pointsBalance"]);
+  // `name` nao entrou: so a coluna DECLARADA e equivalente, nunca o modelo.
+  const gaps = financialCoverageGaps(schema, []);
+  assert.deepEqual(gaps.missingTables, [
+    { table: "StoreCustomerAccount", columns: ["pointsBalance"] },
+  ]);
+});
+
+test("a equivalente declarada que sumiu do schema vira stale, nao silencio", () => {
+  const schema = `
+model BranchSettings {
+  id String @id
+  publicOrderMinTotalCents Int @default(0)
+}
+`;
+  const gaps = financialCoverageGaps(schema, [
+    {
+      table: "BranchSettings",
+      scope: [],
+      identity: ["id"],
+      money: ["publicOrderMinTotalCents", "publicRatingSum"],
+      group: null,
+    },
+  ]);
+  assert.equal(gaps.ok, false);
+  assert.deepEqual(gaps.staleColumns, [
+    { table: "BranchSettings", column: "publicRatingSum" },
+  ]);
+});
+
+test("as quatro equivalentes do schema real estao no contrato do drill", () => {
+  for (const [table, columns] of Object.entries(MONEY_EQUIVALENT_COLUMNS)) {
+    const entry = FINANCIAL_TABLES.find((candidate) => candidate.table === table);
+    assert.ok(entry, `${table} fora de FINANCIAL_TABLES`);
+    for (const column of columns) {
+      assert.ok(entry.money.includes(column), `${table}.${column} fora do drill`);
     }
   }
 });

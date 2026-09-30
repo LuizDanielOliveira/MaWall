@@ -4,7 +4,7 @@ import {
   Logger,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { CouponType, Prisma } from '@prisma/client';
+import { CouponType, Prisma, PublicOrderTicketStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   COUPON_REFUSAL,
@@ -31,9 +31,36 @@ const COUPON_FIELDS = {
   redeemedCount: true,
   appliesToPickup: true,
   appliesToDelivery: true,
+  /*
+   * OS DOIS DA LOJA APP v5 que decidem ANTES de `decideCoupon`: a quem o cupom
+   * pertence (recompensa do clube presa a uma conta — S-13) e se ele so vale
+   * no primeiro pedido (S-05). Nenhum dos dois entra em `CouponSnapshot`, que
+   * continua sendo a regra pura de dinheiro; eles sao regras de IDENTIDADE e
+   * moram no servico, que e quem enxerga conta, telefone e IP.
+   */
+  storeCustomerAccountId: true,
+  firstOrderOnly: true,
 } as const;
 
 export type CouponScope = { tenantId: string; branchId: string };
+
+/**
+ * A janela em que o MESMO IP conta como "a mesma pessoa" para `firstOrderOnly`
+ * sem login (S-05). O telefone digitado e trocavel de graca; o IP e a segunda
+ * amarra, curta de proposito: CGNAT compartilha endereco, e 24 h e o bastante
+ * para o laco de "primeiro pedido" em serie nao render nada.
+ */
+const FIRST_ORDER_IP_WINDOW_MS = 24 * 3_600_000;
+
+/**
+ * Ticket que NUNCA virou pedido nao gasta o "primeiro pedido" de ninguem:
+ * recusado pela loja, vencido sem revisao ou desfeito pelo proprio cliente.
+ */
+const TICKETS_THAT_NEVER_HAPPENED = [
+  PublicOrderTicketStatus.REJECTED,
+  PublicOrderTicketStatus.EXPIRED,
+  PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+];
 
 /**
  * O cupom aplicado, como o storefront o mostra e como o token o congela.
@@ -136,6 +163,13 @@ export class CouponsService {
       subtotalCents: number;
       deliveryFeeCents: number;
       now?: Date;
+      /**
+       * A CONTA DO CLIENTE quando ha Bearer (Loja App v5, S-13), `null` ou
+       * ausente na cotacao anonima. Um cupom preso a OUTRA conta — ou a alguma
+       * conta, sem sessao — cai no mesmo `null` de "nao vale": confirmar que o
+       * codigo e de alguem ja e informacao demais para um anonimo.
+       */
+      accountId?: string | null;
     },
   ): Promise<AppliedCoupon | null> {
     const now = input.now ?? new Date();
@@ -152,6 +186,8 @@ export class CouponsService {
       // "nao encontrei" nao e uma decisao sobre o cupom — e a ausencia dele.
       if (!typed) {
         this.logRefusal(COUPON_REFUSAL.UNKNOWN);
+      } else if (!belongsToRequester(typed, input.accountId ?? null)) {
+        this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH);
       } else {
         const decision = decideCoupon(typed, {
           subtotalCents: input.subtotalCents,
@@ -221,6 +257,9 @@ export class CouponsService {
         active: true,
         appliesToDelivery: true,
         minSubtotalCents: { lte: input.subtotalCents },
+        // A promocao da CASA nunca e um cupom preso a uma conta: recompensa do
+        // clube de frete gratis so vale para quem a resgatou, pelo codigo.
+        storeCustomerAccountId: null,
       },
       select: COUPON_FIELDS,
       orderBy: [{ minSubtotalCents: 'desc' }, { code: 'asc' }],
@@ -277,6 +316,15 @@ export class CouponsService {
       deliveryFeeCents: number;
       customerPhone: string;
       now?: Date;
+      /** A conta do Bearer (S-13); `null`/ausente = pedido sem login. */
+      accountId?: string | null;
+      /**
+       * O hash do IP de quem envia, ja com o sal da filial
+       * (`PublicOrderService.hashIp`). E a segunda amarra do "primeiro pedido"
+       * sem login (S-05): sem ele, so o telefone conta — e a regra fica mais
+       * fraca, nao ausente.
+       */
+      sourceIpHash?: string | null;
     },
   ): Promise<{ couponId: string; discountCents: number }> {
     const coupon = await this.prisma.coupon.findFirst({
@@ -288,6 +336,35 @@ export class CouponsService {
       select: COUPON_FIELDS,
     });
     if (!coupon) throw new CouponUnavailableException();
+
+    const accountId = input.accountId ?? null;
+    // O cupom preso a uma conta so vale com a sessao DAQUELA conta (S-13).
+    // Mesma frase generica de "nao vale": o envio nao confirma de quem e.
+    if (!belongsToRequester(coupon, accountId)) {
+      this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH);
+      throw new CouponUnavailableException();
+    }
+
+    /*
+     * "SO NO PRIMEIRO PEDIDO" DECIDE AQUI, ANTES DE O TICKET EXISTIR (S-05).
+     *
+     * Aqui o telefone (e a conta, e o IP) ja sao conhecidos, entao a pergunta
+     * tem resposta — e o cliente recebe o 422 com o formulario na mao, em vez
+     * de um pedido que morre no aceite. A conferencia do aceite continua
+     * existindo so como rede contra a corrida de dois envios simultaneos.
+     */
+    if (coupon.firstOrderOnly) {
+      const first = await this.isFirstOrder(scope, {
+        accountId,
+        customerPhone: input.customerPhone,
+        sourceIpHash: input.sourceIpHash ?? null,
+        now: input.now ?? new Date(),
+      });
+      if (!first) {
+        this.logRefusal(COUPON_REFUSAL.NOT_FIRST_ORDER);
+        throw new CouponUnavailableException();
+      }
+    }
 
     // Contado por (cupom, telefone) — o indice existe para esta consulta. Varrer
     // `PublicOrderTicket` por telefone daria a mesma resposta e exigiria indexar
@@ -407,6 +484,76 @@ export class CouponsService {
   }
 
   /**
+   * ESTE E O PRIMEIRO PEDIDO DE QUEM ENVIA? (Loja App v5, S-05)
+   *
+   * Com Bearer, DUAS identidades precisam estar limpas: a CONTA (um ticket
+   * anterior ligado a ela em QUALQUER filial da rede gasta o "primeiro") E o
+   * TELEFONE digitado NESTA filial. So a conta nao basta (revisao adversarial
+   * 1b, M3): o cliente habitual com trinta pedidos de visitante cria a conta,
+   * tem zero tickets vinculados e levaria o boas-vindas no trigesimo primeiro
+   * — e o painel vende essa promocao como aquisicao. Sem login, a identidade
+   * e o telefone digitado NESTA filial E o IP nas ultimas 24 h — os dois
+   * precisam estar limpos. O IP fica so no ramo sem conta: com o telefone
+   * provado pelo codigo, duas contas da mesma casa (mesmo IP) sao duas
+   * pessoas, e nao um laco. O texto de ajuda do painel diz isso com todas as
+   * letras: "sem login do cliente, 'primeiro pedido' vale por telefone
+   * digitado e pode ser contornado". A regra existe para barrar o laco
+   * barato, nao o adversario dedicado.
+   *
+   * Tickets recusados, vencidos e cancelados pelo cliente NAO contam: ninguem
+   * comeu nada, e cobrar o "primeiro pedido" de um pedido que a loja recusou
+   * puniria o cliente pela decisao da loja.
+   */
+  private async isFirstOrder(
+    scope: CouponScope,
+    input: {
+      accountId: string | null;
+      customerPhone: string;
+      sourceIpHash: string | null;
+      now: Date;
+    },
+  ): Promise<boolean> {
+    if (input.accountId) {
+      // Conta e da REDE: o cliente que pediu na filial do centro ja nao e
+      // "primeiro pedido" na filial do bairro. Por isso sem `branchId`.
+      const byAccount = await this.prisma.publicOrderTicket.count({
+        where: {
+          tenantId: scope.tenantId,
+          storeCustomerAccountId: input.accountId,
+          status: { notIn: TICKETS_THAT_NEVER_HAPPENED },
+        },
+      });
+      // Conta limpa NAO decide sozinha: o telefone abaixo tambem precisa estar.
+      if (byAccount > 0) return false;
+    }
+
+    const byPhone = await this.prisma.publicOrderTicket.count({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        customerPhone: input.customerPhone,
+        status: { notIn: TICKETS_THAT_NEVER_HAPPENED },
+      },
+    });
+    if (byPhone > 0) return false;
+
+    if (!input.accountId && input.sourceIpHash) {
+      const byIp = await this.prisma.publicOrderTicket.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          sourceIpHash: input.sourceIpHash,
+          createdAt: {
+            gte: new Date(input.now.getTime() - FIRST_ORDER_IP_WINDOW_MS),
+          },
+        },
+      });
+      if (byIp > 0) return false;
+    }
+    return true;
+  }
+
+  /**
    * Apenas o motivo fechado vai para o LOG.
    *
    * `debug` e nao `warn`: cupom recusado e o caminho normal de quem digita
@@ -419,6 +566,20 @@ export class CouponsService {
     // tem cardinalidade fechada e basta para operacao/metricas.
     this.logger.debug(`Cupom recusado (${reason})`);
   }
+}
+
+/**
+ * O cupom e de quem pede? Sem dono vale para todos; com dono, so para a conta
+ * da sessao. `null` de conta com cupom de alguem e recusa — nunca "vale".
+ */
+function belongsToRequester(
+  coupon: { storeCustomerAccountId?: string | null },
+  accountId: string | null,
+): boolean {
+  // `== null` de proposito: uma linha lida por um `select` antigo (ou um duble
+  // de teste) chega sem a coluna, e "sem dono" e a leitura certa para ela.
+  if (coupon.storeCustomerAccountId == null) return true;
+  return accountId !== null && coupon.storeCustomerAccountId === accountId;
 }
 
 function applied(coupon: CouponSnapshot, discountCents: number): AppliedCoupon {

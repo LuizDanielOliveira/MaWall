@@ -20,6 +20,7 @@ import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
+import { OrdersService } from './orders/orders.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
 import { CourierLinkPublicController } from './delivery/courier-link-public.controller';
@@ -63,14 +64,14 @@ import { MetricsService } from './observability/metrics.service';
  * exatamente como o defeito chegou em producao.
  */
 const prismaFalso = {
-  $connect: async () => undefined,
-  $disconnect: async () => undefined,
-  onModuleInit: async () => undefined,
-  onModuleDestroy: async () => undefined,
+  $connect: () => Promise.resolve(undefined),
+  $disconnect: () => Promise.resolve(undefined),
+  onModuleInit: () => Promise.resolve(undefined),
+  onModuleDestroy: () => Promise.resolve(undefined),
   $on: () => undefined,
-  $transaction: async () => undefined,
-  $queryRaw: async () => [],
-  $executeRaw: async () => 0,
+  $transaction: () => Promise.resolve(undefined),
+  $queryRaw: () => Promise.resolve([]),
+  $executeRaw: () => Promise.resolve(0),
 };
 
 describe('o grafo de injecao monta', () => {
@@ -105,17 +106,18 @@ describe('o grafo de injecao monta', () => {
      *
      * Estas asserções sao a unica coisa entre esse cenario e o ar.
      */
-    const registryDeCartao = modulo.get(CARD_ONLINE_PROVIDER_REGISTRY, {
-      strict: false,
-    });
+    const registryDeCartao = modulo.get<unknown>(
+      CARD_ONLINE_PROVIDER_REGISTRY,
+      { strict: false },
+    );
     expect(registryDeCartao).toBeInstanceOf(MercadoPagoCardRegistry);
 
-    const registryDePix = modulo.get(PIX_ONLINE_PROVIDER_REGISTRY, {
+    const registryDePix = modulo.get<unknown>(PIX_ONLINE_PROVIDER_REGISTRY, {
       strict: false,
     });
     expect(registryDePix).toBeInstanceOf(MercadoPagoProviderRegistry);
 
-    const registryDaMaquininha = modulo.get(POINT_TERMINAL_REGISTRY, {
+    const registryDaMaquininha = modulo.get<unknown>(POINT_TERMINAL_REGISTRY, {
       strict: false,
     });
     expect(registryDaMaquininha).toBeInstanceOf(MercadoPagoPointRegistry);
@@ -166,6 +168,19 @@ describe('o grafo de injecao monta', () => {
     const inbox = modulo.get(PublicOrderInboxService, { strict: false });
     expect((inbox as unknown as { coupons?: unknown }).coupons).toBeInstanceOf(
       CouponsService,
+    );
+    /*
+     * E O ACEITE DO PEDIDO NA MESA RECEBEU O `OrdersService` (Loja App v5, 1c).
+     *
+     * `orders` e o ULTIMO `@Optional()` do inbox, pelo mesmo motivo; sem ele o
+     * aceite de todo ticket `DINE_IN` responde 503 ("nao esta disponivel neste
+     * processo") — fail-closed certo, mas em producao seria toda mesa do QR
+     * parada na fila sem que nenhum spec unitario acusasse. `OrdersModule`
+     * exporta o servico e `PublicStoreModule` o importa; esta linha e o que
+     * impede que um refactor dos imports desligue a mesa em silencio.
+     */
+    expect((inbox as unknown as { orders?: unknown }).orders).toBeInstanceOf(
+      OrdersService,
     );
 
     /*

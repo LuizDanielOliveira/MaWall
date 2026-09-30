@@ -297,3 +297,315 @@ test("a sessao de carrinho vem de rota propria, com exatamente um campo", async 
   );
   assert.throws(() => sessionResponseV1.parse({ cartSession: 42 }), /string/);
 });
+
+/*
+ * ===========================================================================
+ * LOJA APP v5 (onda 0, 29/09/2026) — OS CAMPOS OPCIONAIS DO CONTRATO (§3.2)
+ * ===========================================================================
+ *
+ * A regra provada aqui, campo a campo: AUSENTE PASSA (a loja nova contra a API
+ * de hoje), PRESENTE COM O TIPO CERTO PASSA (a loja nova contra a API da
+ * onda 1b), e PRESENTE COM O TIPO ERRADO DERRUBA O PARSE (defeito de servidor
+ * nao vira selo, pino nem "undefined" na tela). O contrapeso e a segunda
+ * linha de cada bloco: se uma chave sair da lista de aceitas do
+ * acompanhamento, a resposta com ela passa a ser rejeitada inteira e o
+ * acompanhamento morre em producao — o que `awaitingPayment` custou.
+ */
+
+const STORE_HOJE = {
+  name: "Casa Luiz",
+  slug: "casa-luiz",
+  logoUrl: null,
+  currency: "BRL",
+  locale: "pt-BR",
+  coverUrl: null,
+  description: null,
+  addressLabel: null,
+  contactPhone: null,
+  timezone: "America/Sao_Paulo",
+  accentColor: null,
+  prepMinutes: { min: 20, max: 40 },
+  notice: null,
+  minOrderCents: 0,
+  maxChangeCents: 10_000,
+  fulfillment: { pickup: true, delivery: false },
+  capabilities: { coupon: false, addressMap: false },
+};
+
+const STORE_V5 = {
+  ...STORE_HOJE,
+  tenantRef: "t_9f2c",
+  network: { name: "Casa Luiz" },
+  branchLabel: "Pinheiros",
+  tagline: "Comida de verdade desde 2009",
+  variants: { home: "PROMO", product: "SHEET", checkout: "STEPS" },
+  banners: [
+    {
+      id: "b1",
+      eyebrow: "Hoje",
+      title: "Combo da casa",
+      subtitle: null,
+      imageUrl: null,
+      gradientKey: "ember",
+      emoji: "\u{1F354}",
+      focalX: 0.5,
+      focalY: 0.4,
+      targetKind: "PRODUCT",
+      targetRef: "prod-1",
+    },
+  ],
+  stories: [
+    { id: "s1", label: "Combos", imageUrl: null, gradientKey: "fry", emoji: "\u{1F35F}", targetKind: "CATEGORY", targetRef: "cat-1" },
+  ],
+  openingHours: [{ weekday: 5, opensAt: "18:00", closesAt: "23:30" }],
+  location: { latitude: -23.56, longitude: -46.69 },
+  rating: { average: 4.8, count: 132 },
+  fulfillment: { pickup: true, delivery: true, table: true },
+  capabilities: {
+    coupon: true,
+    addressMap: true,
+    customerLogin: false,
+    reviews: true,
+    loyalty: true,
+    branches: true,
+    couponsList: true,
+    table: true,
+  },
+  loyalty: { name: "Clube Luiz", pointsPerReal: 1, levels: [{ name: "Bronze", minPoints: 0 }] },
+  schedule: { enabled: true, minLeadMinutes: 30, maxDays: 7, slotMinutes: 15 },
+  delivery: { extraMinutes: 10, freeAboveCents: 8_000 },
+  upsellProductIds: ["prod-2", "prod-3"],
+  newBadgeDays: 14,
+  tracking: { showsItems: true, showsCourier: true, showsMap: false },
+  welcomeCoupon: {
+    code: "BEMVINDO",
+    headline: "10% no primeiro pedido",
+    percentOff: 10,
+    amountOffCents: null,
+    minSubtotalCents: 3_000,
+    endsAt: now,
+    firstOrderOnly: true,
+  },
+};
+
+test("loja v5: ausente passa, presente passa, e cada campo com tipo errado derruba", () => {
+  assert.equal(storeResponseV1.parse(STORE_HOJE), STORE_HOJE);
+  assert.equal(storeResponseV1.parse(STORE_V5), STORE_V5);
+  // `null` e "desligado" para todos os objetos.
+  const desligado = {
+    ...STORE_V5,
+    tenantRef: null,
+    network: null,
+    variants: null,
+    location: null,
+    rating: null,
+    loyalty: null,
+    schedule: null,
+    delivery: null,
+    tracking: null,
+    welcomeCoupon: null,
+    newBadgeDays: null,
+  };
+  assert.equal(storeResponseV1.parse(desligado), desligado);
+
+  const errados = [
+    ["tenantRef", 42],
+    ["network", { name: "" }],
+    ["branchLabel", ["Pinheiros"]],
+    ["variants", { home: 1 }],
+    ["banners", [{ id: "b", targetKind: "NONE" }]], // sem title
+    ["banners", [{ id: "b", title: "x", targetKind: "NONE", focalX: "meio" }]],
+    ["stories", [{ id: "s", label: "Combos" }]], // sem targetKind
+    ["openingHours", [{ weekday: 7, opensAt: "18:00", closesAt: "23:00" }]],
+    ["openingHours", [{ weekday: 1, opensAt: 18, closesAt: "23:00" }]],
+    ["location", { latitude: "sul", longitude: -46 }],
+    ["rating", { average: 4.8, count: -1 }],
+    ["fulfillment", { pickup: true, delivery: true, table: "sim" }],
+    ["capabilities", { coupon: true, addressMap: true, loyalty: "sim" }],
+    ["loyalty", { name: "Clube", pointsPerReal: 1, levels: [{ name: "B" }] }],
+    ["schedule", { enabled: true, minLeadMinutes: 30, maxDays: 7 }],
+    ["delivery", { extraMinutes: 10, freeAboveCents: "gratis" }],
+    ["upsellProductIds", "prod-2"],
+    ["newBadgeDays", 1.5],
+    ["tracking", { showsItems: true, showsCourier: true }],
+    ["welcomeCoupon", { ...STORE_V5.welcomeCoupon, endsAt: "amanha" }],
+    ["welcomeCoupon", { ...STORE_V5.welcomeCoupon, firstOrderOnly: "sim" }],
+  ];
+  for (const [campo, valor] of errados) {
+    assert.throws(
+      () => storeResponseV1.parse({ ...STORE_V5, [campo]: valor }),
+      `${campo} com tipo errado passou`,
+    );
+  }
+  // Chave desconhecida continua passando: este schema nao e exato.
+  const comChaveNova = { ...STORE_V5, novidade: true };
+  assert.equal(storeResponseV1.parse(comChaveNova), comChaveNova);
+});
+
+test("cardapio v5: nota da categoria, selos do item, modo de preco e foto da opcao", () => {
+  const item = {
+    id: "item-1",
+    name: "Pizza meio a meio",
+    description: null,
+    imageUrl: null,
+    priceCents: 5_000,
+    available: true,
+    tags: ["mais pedido", "vegano"],
+    isNew: true,
+    builderKind: "HALF_AND_HALF",
+    modifierGroups: [
+      {
+        id: "g1",
+        name: "Sabores",
+        description: null,
+        minSelected: 2,
+        maxSelected: 2,
+        required: true,
+        rule: "Escolha 2",
+        pricingMode: "MAX_OF_SELECTED",
+        options: [
+          { id: "o1", name: "Marguerita", priceCents: 0, available: true, imageUrl: null },
+          { id: "o2", name: "Calabresa", priceCents: 500, available: true, imageUrl: "https://cdn/x.jpg" },
+        ],
+      },
+    ],
+  };
+  const menu = { etag: "e", categories: [{ id: "c", name: "Pizzas", note: "Serve 2", items: [item] }] };
+  assert.equal(menuResponseV1.parse(menu), menu);
+  // Ausente passa (a API de hoje nao manda nenhum dos cinco).
+  const semNada = {
+    etag: "e",
+    categories: [{ id: "c", name: "Pizzas", items: [{ ...item, tags: undefined, isNew: undefined, builderKind: undefined }] }],
+  };
+  assert.equal(menuResponseV1.parse(semNada), semNada);
+
+  const comItem = (patch) => ({
+    etag: "e",
+    categories: [{ id: "c", name: "Pizzas", items: [{ ...item, ...patch }] }],
+  });
+  assert.throws(() => menuResponseV1.parse(comItem({ tags: "vegano" })));
+  assert.throws(() => menuResponseV1.parse(comItem({ tags: [1] })));
+  assert.throws(() => menuResponseV1.parse(comItem({ isNew: "sim" })));
+  assert.throws(() => menuResponseV1.parse(comItem({ builderKind: 7 })));
+  assert.throws(() =>
+    menuResponseV1.parse({
+      etag: "e",
+      categories: [{ id: "c", name: "Pizzas", note: 12, items: [] }],
+    }),
+  );
+  assert.throws(() =>
+    menuResponseV1.parse(
+      comItem({ modifierGroups: [{ ...item.modifierGroups[0], pricingMode: 3 }] }),
+    ),
+  );
+  assert.throws(() =>
+    menuResponseV1.parse(
+      comItem({
+        modifierGroups: [
+          {
+            ...item.modifierGroups[0],
+            options: [{ ...item.modifierGroups[0].options[0], imageUrl: 5 }],
+          },
+        ],
+      }),
+    ),
+  );
+});
+
+test("acompanhamento v5: as onze chaves novas sao aceitas, validadas, e as proibidas continuam derrubando", () => {
+  const base = {
+    journeyStep: "SAIU_PARA_ENTREGA",
+    fulfillment: "DELIVERY",
+    promisedWindow: null,
+    totalCents: 5_000,
+    placedAt: now,
+    serverNow: now,
+    rejectReason: null,
+    paymentStatus: null,
+  };
+  const v5 = {
+    ...base,
+    acceptedAt: now,
+    readyAt: now,
+    dispatchedAt: now,
+    deliveredAt: null,
+    items: [{ name: "Pizza", quantity: 2, unitCents: 2_500 }],
+    courier: { firstName: "Carlos", vehicle: "moto" },
+    courierPosition: { latitude: -23.56, longitude: -46.69, at: now },
+    mapImageUrl: "https://api.mapbox.com/static/...",
+    review: { rating: 5 },
+    serviceMode: null,
+    tableLabel: null,
+  };
+  // O CONTRAPESO: se qualquer destas chaves sair de `allowedKeys`, esta
+  // linha quebra — antes de a producao quebrar.
+  assert.equal(trackedOrderResponseV1.parse(v5), v5);
+  // Uma a uma tambem (o servidor pode emitir so parte, D30).
+  for (const [chave, valor] of Object.entries(v5)) {
+    if (chave in base) continue;
+    const parcial = { ...base, [chave]: valor };
+    assert.equal(trackedOrderResponseV1.parse(parcial), parcial, chave);
+  }
+  const mesa = { ...base, serviceMode: "TABLE", tableLabel: "Mesa 12" };
+  assert.equal(trackedOrderResponseV1.parse(mesa), mesa);
+
+  const errados = [
+    ["acceptedAt", "ontem"],
+    ["readyAt", 1234],
+    ["items", [{ name: "Pizza", quantity: 2 }]],
+    ["items", [{ name: "Pizza", quantity: 2, unitCents: -1 }]],
+    ["items", "duas pizzas"],
+    ["courier", { firstName: "" }],
+    ["courier", { firstName: "Carlos", vehicle: 7 }],
+    ["courierPosition", { latitude: "sul", longitude: -46, at: now }],
+    ["courierPosition", { latitude: -23, longitude: -46, at: "agora" }],
+    ["mapImageUrl", 9],
+    ["review", { rating: "cinco" }],
+    ["serviceMode", 1],
+    ["tableLabel", ["Mesa"]],
+  ];
+  for (const [campo, valor] of errados) {
+    assert.throws(
+      () => trackedOrderResponseV1.parse({ ...base, [campo]: valor }),
+      `${campo} com tipo errado passou`,
+    );
+  }
+  // O que NUNCA pode chegar (S-04): a allowlist derruba a resposta inteira,
+  // que e o comportamento certo para um vazamento.
+  for (const proibida of ["destination", "plate", "phone", "document", "customerName"]) {
+    assert.throws(
+      () => trackedOrderResponseV1.parse({ ...v5, [proibida]: "x" }),
+      `${proibida} passou pela allowlist`,
+    );
+  }
+});
+
+test("filiais irmas (GET /s/:slug/branches): tolerante por filial, exata no envelope", async () => {
+  const { branchesResponseV1 } = await import("./src/public-response-schemas.ts");
+  const filial = {
+    slug: "casa-luiz-vila",
+    label: "Vila Madalena",
+    name: "Casa Luiz Vila Madalena",
+    addressLabel: "Rua Dois, 30",
+    open: true,
+    reason: null,
+    nextOpenAt: null,
+    closesAt: "2026-08-12T23:30:00.000Z",
+    prepMinutes: { min: 25, max: 45 },
+  };
+  const semCoordenadas = { branches: [filial] };
+  assert.equal(branchesResponseV1.parse(semCoordenadas), semCoordenadas);
+  // Coordenadas so quando a filial as publica (S-15) — e ai sao numeros.
+  const comCoordenadas = { branches: [{ ...filial, latitude: -23.55, longitude: -46.69 }] };
+  assert.equal(branchesResponseV1.parse(comCoordenadas), comCoordenadas);
+  assert.equal(branchesResponseV1.parse({ branches: [] }).branches.length, 0);
+
+  assert.throws(() => branchesResponseV1.parse({ branches: [{ ...filial, latitude: "sul" }] }));
+  assert.throws(() => branchesResponseV1.parse({ branches: [{ ...filial, slug: "" }] }));
+  assert.throws(() => branchesResponseV1.parse({ branches: [{ ...filial, open: "sim" }] }));
+  assert.throws(() => branchesResponseV1.parse({ branches: [{ ...filial, nextOpenAt: "amanha" }] }));
+  assert.throws(() => branchesResponseV1.parse({ branches: [{ ...filial, prepMinutes: { min: 20 } }] }));
+  // Envelope exato: uma chave nova no topo e contrato ampliado sem revisao.
+  assert.throws(() => branchesResponseV1.parse({ branches: [], total: 1 }), /branches:keys/);
+  assert.throws(() => branchesResponseV1.parse({}), /branches:keys/);
+});

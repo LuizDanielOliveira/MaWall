@@ -118,6 +118,24 @@ function optionalNonNegativeInteger(value: unknown, label: string): void {
   if (value !== null && value !== undefined) nonNegativeInteger(value, label);
 }
 
+/*
+ * OS TRES VALIDADORES "SO SE VIER" DA LOJA APP v5 (29/09/2026). A regra e a
+ * de sempre neste arquivo — ausente ou `null` passa, presente com tipo errado
+ * derruba o parse — escrita uma vez em vez de vinte `if`s.
+ */
+function optionalBoolean(value: unknown, label: string): void {
+  if (value !== null && value !== undefined) boolean(value, label);
+}
+
+function optionalFiniteNumber(value: unknown, label: string): void {
+  if (value !== null && value !== undefined) finiteNumber(value, label);
+}
+
+function optionalStringArray(value: unknown, label: string): void {
+  if (value === null || value === undefined) return;
+  array(value, label).forEach((item, index) => string(item, `${label}[${index}]`));
+}
+
 function timestamp(value: unknown, label: string): string {
   const parsed = string(value, label);
   try {
@@ -194,6 +212,8 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
   if (category.featured !== null && category.featured !== undefined) {
     boolean(category.featured, `categories[${index}].featured`);
   }
+  // Loja App v5: a linha sob o titulo. Mesmas tres formas da porta.
+  nullableString(category.note, `categories[${index}].note`);
   array(category.items, `categories[${index}].items`).forEach(
     (rawItem, itemIndex) => {
       const label = `categories[${index}].items[${itemIndex}]`;
@@ -238,6 +258,16 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
         moneyCents(item.priceFromCents, `${label}.priceFromCents`);
       }
       optionalNonNegativeInteger(item.popularity, `${label}.popularity`);
+      /*
+       * LOJA APP v5 (29/09/2026): os selos do card e o montador. Opcionais
+       * e validados so quando vem — `tags: "vegano"` (texto em vez de lista)
+       * e `isNew: "sim"` sao defeito de servidor e nao viram selo por
+       * acidente; `builderKind` e texto porque quem decide o que fazer com um
+       * valor desconhecido e a tela (cai no configurador de sempre).
+       */
+      optionalStringArray(item.tags, `${label}.tags`);
+      optionalBoolean(item.isNew, `${label}.isNew`);
+      nullableString(item.builderKind, `${label}.builderKind`);
       array(item.modifierGroups, `${label}.modifierGroups`).forEach(
         (rawGroup, groupIndex) => {
           const groupLabel = `${label}.modifierGroups[${groupIndex}]`;
@@ -249,6 +279,10 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
           nonNegativeInteger(group.maxSelected, `${groupLabel}.maxSelected`);
           boolean(group.required, `${groupLabel}.required`);
           string(group.rule, `${groupLabel}.rule`);
+          // Loja App v5 (D6): como o grupo precifica. Texto, nao enum — um
+          // modo que este bundle nao conhece cai em SUM na tela, e o total
+          // continua sendo do servidor.
+          nullableString(group.pricingMode, `${groupLabel}.pricingMode`);
           array(group.options, `${groupLabel}.options`).forEach(
             (rawOption, optionIndex) => {
               const optionLabel = `${groupLabel}.options[${optionIndex}]`;
@@ -260,6 +294,8 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
                 `${optionLabel}.priceCents`,
               );
               boolean(option.available, `${optionLabel}.available`);
+              // Loja App v5 (D22): a foto da opcao no montador.
+              nullableString(option.imageUrl, `${optionLabel}.imageUrl`);
             },
           );
         },
@@ -475,6 +511,149 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     if (store.paymentFirst !== undefined) {
       boolean(store.paymentFirst, "store.paymentFirst");
     }
+    /*
+     * =====================================================================
+     * LOJA APP v5 (29/09/2026, plano §3.2) — CADA CAMPO NOVO VALIDADO SO SE
+     * VIER. Ausente ou `null` = desligado, e a Home abre como a de hoje; tipo
+     * errado e defeito de servidor e derruba o parse, como sempre. Chave que
+     * este bundle nao conhece continua passando (este schema nao usa
+     * `exactKeys`). `publicStorePauseReason` NUNCA e publicado (S-22) — o
+     * teste de contrato do servidor afirma isso em negativo.
+     * =====================================================================
+     */
+    nullableString(store.tenantRef, "store.tenantRef");
+    if (store.network !== null && store.network !== undefined) {
+      string(record(store.network, "store.network").name, "store.network.name");
+    }
+    nullableString(store.branchLabel, "store.branchLabel");
+    nullableString(store.tagline, "store.tagline");
+    if (store.variants !== null && store.variants !== undefined) {
+      const variants = record(store.variants, "store.variants");
+      for (const screen of ["home", "product", "checkout"] as const) {
+        nullableString(variants[screen], `store.variants.${screen}`);
+      }
+    }
+    // O escopo do `fulfillment`/`capabilities` ja foi lido acima; aqui so as
+    // chaves novas, opcionais, dos mesmos objetos.
+    optionalBoolean(fulfillment.table, "store.fulfillment.table");
+    for (const capability of [
+      "customerLogin",
+      "reviews",
+      "loyalty",
+      "branches",
+      "couponsList",
+      "table",
+    ] as const) {
+      optionalBoolean(
+        capabilities[capability],
+        `store.capabilities.${capability}`,
+      );
+    }
+    if (store.banners !== undefined) {
+      array(store.banners, "store.banners").forEach((raw, index) => {
+        const label = `store.banners[${index}]`;
+        const banner = record(raw, label);
+        string(banner.id, `${label}.id`);
+        string(banner.title, `${label}.title`);
+        string(banner.targetKind, `${label}.targetKind`);
+        for (const field of [
+          "eyebrow",
+          "subtitle",
+          "imageUrl",
+          "gradientKey",
+          "emoji",
+          "targetRef",
+        ] as const) {
+          nullableString(banner[field], `${label}.${field}`);
+        }
+        optionalFiniteNumber(banner.focalX, `${label}.focalX`);
+        optionalFiniteNumber(banner.focalY, `${label}.focalY`);
+      });
+    }
+    if (store.stories !== undefined) {
+      array(store.stories, "store.stories").forEach((raw, index) => {
+        const label = `store.stories[${index}]`;
+        const story = record(raw, label);
+        string(story.id, `${label}.id`);
+        string(story.label, `${label}.label`);
+        string(story.targetKind, `${label}.targetKind`);
+        for (const field of [
+          "imageUrl",
+          "gradientKey",
+          "emoji",
+          "targetRef",
+        ] as const) {
+          nullableString(story[field], `${label}.${field}`);
+        }
+      });
+    }
+    if (store.openingHours !== undefined) {
+      array(store.openingHours, "store.openingHours").forEach((raw, index) => {
+        const label = `store.openingHours[${index}]`;
+        const hour = record(raw, label);
+        const weekday = nonNegativeInteger(hour.weekday, `${label}.weekday`);
+        if (weekday > 6) throw new Error(`${label}.weekday:range`);
+        string(hour.opensAt, `${label}.opensAt`);
+        string(hour.closesAt, `${label}.closesAt`);
+      });
+    }
+    if (store.location !== null && store.location !== undefined) {
+      const location = record(store.location, "store.location");
+      finiteNumber(location.latitude, "store.location.latitude");
+      finiteNumber(location.longitude, "store.location.longitude");
+    }
+    if (store.rating !== null && store.rating !== undefined) {
+      const rating = record(store.rating, "store.rating");
+      finiteNumber(rating.average, "store.rating.average");
+      nonNegativeInteger(rating.count, "store.rating.count");
+    }
+    if (store.loyalty !== null && store.loyalty !== undefined) {
+      const loyalty = record(store.loyalty, "store.loyalty");
+      string(loyalty.name, "store.loyalty.name");
+      finiteNumber(loyalty.pointsPerReal, "store.loyalty.pointsPerReal");
+      array(loyalty.levels, "store.loyalty.levels").forEach((raw, index) => {
+        const label = `store.loyalty.levels[${index}]`;
+        const level = record(raw, label);
+        string(level.name, `${label}.name`);
+        nonNegativeInteger(level.minPoints, `${label}.minPoints`);
+      });
+    }
+    if (store.schedule !== null && store.schedule !== undefined) {
+      const schedule = record(store.schedule, "store.schedule");
+      boolean(schedule.enabled, "store.schedule.enabled");
+      nonNegativeInteger(schedule.minLeadMinutes, "store.schedule.minLeadMinutes");
+      nonNegativeInteger(schedule.maxDays, "store.schedule.maxDays");
+      nonNegativeInteger(schedule.slotMinutes, "store.schedule.slotMinutes");
+    }
+    if (store.delivery !== null && store.delivery !== undefined) {
+      const delivery = record(store.delivery, "store.delivery");
+      nonNegativeInteger(delivery.extraMinutes, "store.delivery.extraMinutes");
+      if (delivery.freeAboveCents !== null && delivery.freeAboveCents !== undefined) {
+        moneyCents(delivery.freeAboveCents, "store.delivery.freeAboveCents");
+      }
+    }
+    optionalStringArray(store.upsellProductIds, "store.upsellProductIds");
+    optionalNonNegativeInteger(store.newBadgeDays, "store.newBadgeDays");
+    if (store.tracking !== null && store.tracking !== undefined) {
+      const tracking = record(store.tracking, "store.tracking");
+      for (const flag of ["showsItems", "showsCourier", "showsMap"] as const) {
+        boolean(tracking[flag], `store.tracking.${flag}`);
+      }
+    }
+    if (store.welcomeCoupon !== null && store.welcomeCoupon !== undefined) {
+      const coupon = record(store.welcomeCoupon, "store.welcomeCoupon");
+      string(coupon.code, "store.welcomeCoupon.code");
+      string(coupon.headline, "store.welcomeCoupon.headline");
+      optionalNonNegativeInteger(coupon.percentOff, "store.welcomeCoupon.percentOff");
+      if (coupon.amountOffCents !== null && coupon.amountOffCents !== undefined) {
+        moneyCents(coupon.amountOffCents, "store.welcomeCoupon.amountOffCents");
+      }
+      moneyCents(coupon.minSubtotalCents, "store.welcomeCoupon.minSubtotalCents");
+      if (coupon.endsAt !== null && coupon.endsAt !== undefined) {
+        timestamp(coupon.endsAt, "store.welcomeCoupon.endsAt");
+      }
+      boolean(coupon.firstOrderOnly, "store.welcomeCoupon.firstOrderOnly");
+    }
     return value as Store;
   },
 });
@@ -671,6 +850,32 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "scheduledFor",
           "paymentAction",
           "deliveryCode",
+          /*
+           * LOJA APP v5 (29/09/2026, plano §3.2 + D30): as onze chaves do
+           * acompanhamento redesenhado entram AQUI PRIMEIRO, e a API so
+           * passa a emiti-las ≥24 h depois de esta loja estar publicada —
+           * pelo motivo escrito acima e por um a mais: `api.track` esta
+           * congelado (§4.1), entao nao ha marcador de versao na requisicao
+           * que possa dizer ao servidor "este bundle ja entende". O relogio
+           * de 24 h substitui o marcador.
+           *
+           * O que NUNCA entra nesta lista: `destination`, `plate`, `phone`,
+           * `document`, `note` dos itens (S-04). O teste do servidor afirma
+           * isso em negativo; este arquivo afirma-o por omissao — uma dessas
+           * chaves chegando derruba o parse, que e o comportamento certo
+           * para um vazamento.
+           */
+          "acceptedAt",
+          "readyAt",
+          "dispatchedAt",
+          "deliveredAt",
+          "items",
+          "courier",
+          "courierPosition",
+          "mapImageUrl",
+          "review",
+          "serviceMode",
+          "tableLabel",
         ],
         "trackedOrder",
       );
@@ -710,6 +915,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         tracked.rejectReason,
         "trackedOrder.rejectReason",
       );
+      // [freeze:schemas:paymentStatus:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — o enum paymentStatus do acompanhamento
       if (tracked.paymentStatus !== null) {
         // A lista tem de ser a UNIAO INTEIRA que o servidor sabe emitir, e nao
         // a que esta tela sabe pintar: um valor de fora derruba a resposta
@@ -723,6 +929,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "trackedOrder.paymentStatus",
         );
       }
+      // [freeze:schemas:paymentStatus:end]
       // Opcional pela mesma razao das tres formas da porta: uma API anterior a
       // esta frente nao manda o campo, e ausente significa "a loja ja recebeu",
       // que e o comportamento de sempre.
@@ -737,6 +944,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
       ) {
         string(tracked.displayCode, "trackedOrder.displayCode");
       }
+      // [freeze:schemas:acao-exactKeys:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — exactKeys(acao, ...) do paymentAction
       /*
        * O COPIA-E-COLA DA RETOMADA (01/09), pelas mesmas tres formas da porta:
        * API anterior nao manda (`undefined`), pedido sem nada a pagar manda
@@ -767,6 +975,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         }
         timestamp(acao.expiresAt, "trackedOrder.paymentAction.expiresAt");
       }
+      // [freeze:schemas:acao-exactKeys:end]
       /*
        * O CODIGO DA PORTA, pelas mesmas tres formas da porta: API anterior a
        * esta frente nao manda (`undefined`), entrega sem codigo — ou com o
@@ -797,6 +1006,126 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
       ) {
         timestamp(tracked.scheduledFor, "trackedOrder.scheduledFor");
       }
+      /*
+       * LOJA APP v5 (29/09/2026): a linha do tempo, os itens, o entregador e
+       * a mesa — cada um validado SO SE VIER, pelas tres formas da porta.
+       *
+       * Os marcos sao TIMESTAMP quando existem: esta tela os formata com fuso
+       * e locale, e "Invalid Date" no degrau "Aceito" e o mesmo defeito que o
+       * `scheduledFor` ja protege. Os itens sao validados campo a campo
+       * porque viram dinheiro na tela (`unitCents`); `courier` e
+       * `courierPosition` sao conferidos para que a tela nunca desenhe um
+       * pino com `NaN`. Nenhum destes objetos usa `exactKeys` — o servidor
+       * pode crescer dentro deles sem derrubar quem ja esta com fome.
+       */
+      for (const marco of [
+        "acceptedAt",
+        "readyAt",
+        "dispatchedAt",
+        "deliveredAt",
+      ] as const) {
+        if (tracked[marco] !== undefined && tracked[marco] !== null) {
+          timestamp(tracked[marco], `trackedOrder.${marco}`);
+        }
+      }
+      if (tracked.items !== undefined) {
+        array(tracked.items, "trackedOrder.items").forEach((raw, index) => {
+          const label = `trackedOrder.items[${index}]`;
+          const item = record(raw, label);
+          string(item.name, `${label}.name`);
+          nonNegativeInteger(item.quantity, `${label}.quantity`);
+          moneyCents(item.unitCents, `${label}.unitCents`);
+        });
+      }
+      if (tracked.courier !== undefined && tracked.courier !== null) {
+        const courier = record(tracked.courier, "trackedOrder.courier");
+        string(courier.firstName, "trackedOrder.courier.firstName");
+        nullableString(courier.vehicle, "trackedOrder.courier.vehicle");
+      }
+      if (
+        tracked.courierPosition !== undefined &&
+        tracked.courierPosition !== null
+      ) {
+        const position = record(
+          tracked.courierPosition,
+          "trackedOrder.courierPosition",
+        );
+        finiteNumber(position.latitude, "trackedOrder.courierPosition.latitude");
+        finiteNumber(
+          position.longitude,
+          "trackedOrder.courierPosition.longitude",
+        );
+        timestamp(position.at, "trackedOrder.courierPosition.at");
+      }
+      nullableString(tracked.mapImageUrl, "trackedOrder.mapImageUrl");
+      if (tracked.review !== undefined && tracked.review !== null) {
+        const review = record(tracked.review, "trackedOrder.review");
+        nonNegativeInteger(review.rating, "trackedOrder.review.rating");
+      }
+      nullableString(tracked.serviceMode, "trackedOrder.serviceMode");
+      nullableString(tracked.tableLabel, "trackedOrder.tableLabel");
       return value as TrackedOrder;
     },
   });
+
+/*
+ * ===========================================================================
+ * LOJA APP v5 — AS ROTAS NOVAS DO CATALOGO (onda 0, 29/09/2026)
+ * ===========================================================================
+ *
+ * `GET /s/:slug/branches` (plano §3.2, D13): as filiais IRMAS da mesma rede,
+ * com pedido online ligado e slug ativo. A rota ainda NAO EXISTE no servidor
+ * (nasce na onda 1b); o schema entra antes pelo mesmo motivo de sempre neste
+ * arquivo — a loja publicada antes da API tem de aceitar a resposta no dia em
+ * que ela aparecer, e o modulo que a consome (`api-catalog.ts`) precisa
+ * compilar hoje.
+ *
+ * TOLERANTE, e nao exato: `allowedKeys` so no envelope (uma chave nova no
+ * topo e contrato ampliado sem revisao), e cada filial validada campo a campo,
+ * com `latitude`/`longitude` OPCIONAIS — o servidor so as publica quando a
+ * filial ligou `publicShowDistance` (S-15), e uma lista sem coordenadas e a
+ * lista normal.
+ */
+export type StoreBranchSummary = {
+  slug: string;
+  label: string;
+  name: string;
+  addressLabel: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  open: boolean;
+  reason: string | null;
+  nextOpenAt: string | null;
+  closesAt: string | null;
+  prepMinutes: { min: number; max: number };
+};
+
+export const branchesResponseV1: RuntimeSchema<{
+  branches: StoreBranchSummary[];
+}> = Object.freeze({
+  id: "public.branches.response.v1",
+  parse(value: unknown) {
+    const body = record(value, "branches");
+    allowedKeys(body, ["branches"], [], "branches");
+    array(body.branches, "branches.branches").forEach((raw, index) => {
+      const label = `branches[${index}]`;
+      const branch = record(raw, label);
+      string(branch.slug, `${label}.slug`);
+      string(branch.label, `${label}.label`);
+      string(branch.name, `${label}.name`);
+      requiredNullableString(branch.addressLabel, `${label}.addressLabel`);
+      optionalFiniteNumber(branch.latitude, `${label}.latitude`);
+      optionalFiniteNumber(branch.longitude, `${label}.longitude`);
+      boolean(branch.open, `${label}.open`);
+      requiredNullableString(branch.reason, `${label}.reason`);
+      requiredNullableString(branch.nextOpenAt, `${label}.nextOpenAt`);
+      if (branch.nextOpenAt) timestamp(branch.nextOpenAt, `${label}.nextOpenAt`);
+      requiredNullableString(branch.closesAt, `${label}.closesAt`);
+      if (branch.closesAt) timestamp(branch.closesAt, `${label}.closesAt`);
+      const prep = record(branch.prepMinutes, `${label}.prepMinutes`);
+      nonNegativeInteger(prep.min, `${label}.prepMinutes.min`);
+      nonNegativeInteger(prep.max, `${label}.prepMinutes.max`);
+    });
+    return value as { branches: StoreBranchSummary[] };
+  },
+});

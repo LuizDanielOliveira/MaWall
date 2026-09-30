@@ -1,8 +1,11 @@
 import { ProductType } from '@prisma/client';
 import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -14,6 +17,12 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { IsProductGalleryImageUrls } from '../product-gallery';
+import {
+  PRODUCT_BUILDER_KINDS,
+  PRODUCT_TAG_MAX_LENGTH,
+  PRODUCT_TAGS_MAX,
+  type ProductBuilderKind,
+} from './create-product.dto';
 
 export class UpdateProductDto {
   @IsOptional()
@@ -91,4 +100,17 @@ export class UpdateProductDto {
   @IsOptional()
   @IsBoolean()
   isAvailable?: boolean;
+
+  /** Ver `CreateProductDto.tags`. A lista inteira substitui a anterior. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PRODUCT_TAGS_MAX)
+  @IsString({ each: true })
+  @MaxLength(PRODUCT_TAG_MAX_LENGTH, { each: true })
+  tags?: string[];
+
+  /** Ver `CreateProductDto.builderKind`. */
+  @IsOptional()
+  @IsIn(PRODUCT_BUILDER_KINDS)
+  builderKind?: ProductBuilderKind;
 }

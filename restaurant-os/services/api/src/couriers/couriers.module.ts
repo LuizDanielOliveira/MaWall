@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
+import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
+import { CourierLinkGuard } from '../delivery/courier-link.guard';
 import { RealtimeCoreModule } from '../realtime/realtime-core.module';
 import { CourierDataSubjectController } from './courier-data-subject.controller';
 import { CourierDataSubjectService } from './courier-data-subject.service';
+import { CourierShareConsentController } from './courier-share-consent.controller';
+import { CourierShareConsentService } from './courier-share-consent.service';
 
 /**
  * MODULO PROPRIO, e nao um controller a mais em `DeliveryModule`.
@@ -14,8 +18,23 @@ import { CourierDataSubjectService } from './courier-data-subject.service';
  */
 @Module({
   imports: [RealtimeCoreModule],
-  controllers: [CourierDataSubjectController],
-  providers: [CourierDataSubjectService],
+  controllers: [
+    CourierDataSubjectController,
+    // Loja App v5 / B3: o consentimento do entregador para aparecer ao
+    // cliente, pelo portal dele (token da corrida). Mesma razao de morar
+    // aqui: ato da pessoa sobre os proprios dados, fora do `DELIVERY_ENABLED`.
+    CourierShareConsentController,
+  ],
+  providers: [
+    CourierDataSubjectService,
+    CourierShareConsentService,
+    // Os dois guards do portal, fornecidos aqui porque `DeliveryModule` nao os
+    // exporta e este modulo nao pode importa-lo (ficaria atras da capacidade
+    // de entrega). Dependem so de providers globais (Prisma, TenantContext,
+    // Config, Reflector).
+    CourierLinkGuard,
+    ReleaseCapabilityGuard,
+  ],
   exports: [CourierDataSubjectService],
 })
 export class CouriersModule {}

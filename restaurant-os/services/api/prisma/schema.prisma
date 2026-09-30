@@ -756,6 +756,14 @@ model Tenant {
   /// aplicada — e a fronteira muda de versao para versao.
   anonymizedPolicyVersion String?
 
+  /// NOME DA REDE NA LOJA PUBLICA (Loja App v5, 29/09/2026). E o que o cliente
+  /// le no seletor de filiais ("Cantina Bella · Centro / Zona Sul") e no
+  /// texto do codigo de login ("seu codigo da Cantina Bella"). `Tenant.name`
+  /// e o nome CADASTRAL, que aparece em fatura e no posto de comando; este e
+  /// o nome de MARCA, e os dois divergem com frequencia ("Bella Ltda" vs.
+  /// "Cantina Bella"). Nulo = a vitrine cai para `Tenant.name`.
+  publicNetworkName       String?   @db.VarChar(48)
+
   branches                Branch[]
   users                   User[]
   roles                   Role[]
@@ -794,6 +802,12 @@ model Tenant {
   /// O recibo da corrida, revisao a revisao (Entregas V3 6.1): evidencia de
   /// dinheiro, RESTRICT como a fatura e o pagamento.
   runReceiptRevisions     DeliveryRunReceiptRevision[]
+
+  /// Loja App v5 (29/09/2026): a conta do cliente final e o clube de pontos
+  /// sao da REDE (tenant), nao de uma filial — a pessoa que pede no Centro e a
+  /// mesma que pede na Zona Sul, e os pontos dela tambem.
+  storeCustomerAccounts   StoreCustomerAccount[]
+  loyaltyProgram          LoyaltyProgram?
 
   @@index([lifecycleStatus])
 }
@@ -905,6 +919,15 @@ model Branch {
   storefrontSlugs         BranchStorefrontSlug[]
   storefrontVisits        StorefrontHourlyVisit[]
   publicOrderTickets      PublicOrderTicket[]
+  /// Loja App v5 (29/09/2026): a vitrine, o desafio de login, a avaliacao e o
+  /// QR da mesa sao POR FILIAL — cada um com o proprio teto por filial.
+  storefrontBanners       StorefrontBanner[]
+  storefrontStories       StorefrontStory[]
+  storeCustomerOtps       StoreCustomerOtp[]
+  storeOrderReviews       StoreOrderReview[]
+  tableQrTokens           TableQrToken[]
+  /// A conta do cliente (da REDE) que escolheu esta filial como padrao.
+  storeCustomerPreferences StoreCustomerAccount[] @relation("StoreCustomerPreferredBranch")
 
   /// Portao do link publico. Default `false`: nenhuma loja fica exposta por
   /// acidente, e o resolvedor devolve 404 antes de tocar qualquer query de
@@ -932,6 +955,19 @@ model Branch {
   /// campo separado do contato interno de proposito: o numero que atende
   /// cliente nao e necessariamente o do gerente.
   publicStoreContactPhone String? @db.VarChar(24)
+
+  /// ROTULO E FRASE DA FILIAL NA VITRINE (Loja App v5, 29/09/2026).
+  ///
+  /// `publicStoreLabel` e o nome CURTO que cabe no seletor de filiais e no
+  /// cabecalho do app ("Centro", "Zona Sul"); `Branch.name` e o cadastral
+  /// ("Cantina Bella - Unidade Centro") e nao cabe em 24 caracteres nem em
+  /// um chip. `publicStoreTagline` e a frase de uma linha embaixo do nome
+  /// ("Massas frescas desde 1987"), diferente de `publicStoreDescription`
+  /// (o texto longo do "sobre") e de `publicStoreNotice` (o aviso do dia).
+  /// Nulos = a vitrine cai para `Branch.name` e para nenhuma frase; nenhuma
+  /// loja muda no dia da migracao.
+  publicStoreLabel   String? @db.VarChar(24)
+  publicStoreTagline String? @db.VarChar(48)
 
   @@unique([tenantId, slug])
   @@unique([tenantId, id])
@@ -1319,11 +1355,25 @@ model PublicOrderTicket {
   /// prova, e prova que o proprio cliente escolhe nao e prova. O corpo diz
   /// QUAL versao ele leu; o carimbo e nosso.
   privacyConsentAt     DateTime?
+  /// A CONTA DO CLIENTE que fez este pedido (Loja App v5, 29/09/2026), quando
+  /// ele estava logado. Nula no pedido de visitante, que continua sendo o
+  /// caminho de sempre. E o vinculo do historico "Meus pedidos" e do credito
+  /// de pontos (D7: so credita quando `customerPhone` = `phoneE164` da conta).
+  /// RESTRICT: a conta e anonimizada, nunca apagada — o pedido e evidencia.
+  storeCustomerAccountId String?
+  /// PEDIDO NA MESA pelo QR (D5): a mesa e o hash do token lido. `channel`
+  /// carrega `DINE_IN` nesses tickets (valor que o enum ja tinha). Nulos em
+  /// todo pedido de retirada/entrega.
+  tableId              String?
+  tableQrTokenHash     String?                  @db.Char(64)
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
 
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  storeCustomerAccount StoreCustomerAccount? @relation(fields: [tenantId, storeCustomerAccountId], references: [tenantId, id], onDelete: Restrict, map: "PublicOrderTicket_account_scope_fkey")
+  /// A avaliacao deste pedido (Loja App v5): no maximo uma, morre com o ticket.
+  review StoreOrderReview?
 
   /// Idempotencia FORA do IdempotencyService de proposito: aquele conta chaves
   /// ambiguas por tenant sem separar origem anonima da origem do operador, e ao
@@ -1344,6 +1394,14 @@ model PublicOrderTicket {
   @@index([tenantId, branchId, expiresAt])
   /// A aba "agendados" e o job de promocao leem por esta chave.
   @@index([tenantId, branchId, scheduledFor])
+  /// "Meus pedidos" da conta logada (Loja App v5). Nome curto a mao: o nome
+  /// gerado teria 63 caracteres — o teto do PostgreSQL — e uma coluna a mais
+  /// truncaria em silencio e criaria deriva no `migrate diff`.
+  @@index([tenantId, storeCustomerAccountId, createdAt], map: "PublicOrderTicket_tenantId_account_createdAt_idx")
+  /// `firstOrderOnly` do cupom e o historico por telefone do visitante.
+  /// Criado CONCURRENTLY na propria pasta (`..._indice_telefone_do_ticket`):
+  /// a tabela e quente e um CREATE INDEX comum a travaria.
+  @@index([tenantId, branchId, customerPhone, status])
 }
 
 /// PERCENT usa `percentOff`; FIXED usa `amountOffCents`; FREE_SHIPPING zera a
@@ -1401,16 +1459,42 @@ model Coupon {
   appliesToPickup   Boolean @default(true)
   appliesToDelivery Boolean @default(true)
 
+  /// CUPOM NA VITRINE (Loja App v5, 29/09/2026).
+  ///
+  /// `isPublic`: aparece na aba "Cupons" da loja com `headline`/`description`
+  /// (o cupom de hoje so existe para quem ja sabe o codigo). `isWelcome`: o
+  /// cupom de boas-vindas mostrado no popup da primeira visita — NO MAXIMO UM
+  /// ativo por filial, garantido por indice parcial no banco
+  /// (`Coupon_one_welcome_per_branch_key`, `WHERE "isWelcome" AND "active"`),
+  /// que o Prisma nao sabe declarar e por isso so existe no SQL.
+  /// `firstOrderOnly`: so vale se o telefone nunca teve pedido aceito nesta
+  /// filial (conferido em `resolveForOrder`). Os tres nascem `false`: nenhum
+  /// cupom existente vira publico sem alguem marcar.
+  isPublic       Boolean @default(false)
+  isWelcome      Boolean @default(false)
+  firstOrderOnly Boolean @default(false)
+  /// Titulo e texto do cartao na aba de cupons. `description` tambem e onde
+  /// mora a regra que o motor nao sabe aplicar ("sextas apos 18h", D18).
+  headline       String? @db.VarChar(48)
+  description    String? @db.VarChar(120)
+  /// CUPOM PRESO A UMA CONTA (clube de pontos, D7): a recompensa resgatada
+  /// vira um cupom FIXED de uso unico que so a conta dona pode aplicar —
+  /// `resolveForQuote`/`resolveForOrder` recusam sem a sessao dela (S-13).
+  /// Nulo = cupom comum. RESTRICT: a conta nunca e apagada, e anonimizada.
+  storeCustomerAccountId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   branch      Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
   tickets     PublicOrderTicket[]
   redemptions CouponRedemption[]
+  storeCustomerAccount StoreCustomerAccount? @relation(fields: [tenantId, storeCustomerAccountId], references: [tenantId, id], onDelete: Restrict, map: "Coupon_account_scope_fkey")
 
   @@unique([tenantId, branchId, code])
   @@unique([tenantId, branchId, id], map: "Coupon_tenantId_branchId_id_key")
   @@index([tenantId, branchId, active])
+  @@index([tenantId, storeCustomerAccountId])
 }
 
 /**
@@ -1779,6 +1863,102 @@ model BranchSettings {
   /// meia-noite (inicio 1320 = 22h, fim 420 = 7h), que e o caso comum.
   alertQuietHoursStart     Int?
   alertQuietHoursEnd       Int?
+
+  // ── Loja App v5 (29/09/2026) — a vitrine, o atendimento e a conta ─────────
+  //
+  // Vocabularios fechados sao TEXT com CHECK no banco, e nao enum: um valor
+  // novo num enum do Prisma derruba o cliente N-1 no meio do deploy em ondas
+  // (api + quatro workers), e o CHECK volta por DROP CONSTRAINT.
+  //
+  // Todo default abaixo preserva a vitrine de HOJE: no dia da migracao nenhuma
+  // loja muda de cara. Quem quiser a variante nova escolhe no painel.
+
+  /// Home `CAPA` (foto grande + cardapio) ou `PROMO` (banners + stories em
+  /// cima). `CAPA` e o que a loja atual ja mostra; `PROMO` exige ao menos um
+  /// banner ativo para nao abrir uma faixa vazia.
+  publicHomeVariant     String @default("CAPA")
+  /// Produto abre como pagina (`PAGE`, rota /produto/:id) ou como folha
+  /// (`SHEET`, o modal de hoje). Em tela larga (>= 62rem) e sempre SHEET.
+  publicProductVariant  String @default("PAGE")
+  /// Checkout de uma tela (`SINGLE`, o de hoje) ou em etapas (`STEPS`).
+  publicCheckoutVariant String @default("SINGLE")
+
+  /// Mostra a nota da loja ("4,8 · 120 avaliacoes")? Nasce desligado: a nota
+  /// so aparece com `publicRatingMinReviews` avaliacoes, para uma loja nova
+  /// nao estrear com "5,0 (1)".
+  publicShowRating      Boolean @default(false)
+  publicRatingMinReviews Int    @default(10)
+  /// AGREGADO MATERIALIZADO da nota (S-14): soma das estrelas e quantidade.
+  ///
+  /// Materializado em vez de calculado porque a avaliacao MORRE com o ticket
+  /// (cascata, 180 dias) e uma media recalculada iria DERIVAR conforme os
+  /// tickets vencem. Sobe no mesmo statement que grava a avaliacao. Os dois
+  /// sao EQUIVALENTES A DINHEIRO para o restore drill (a nota publica vende) e
+  /// entraram A MAO em scripts/lib/financial-fingerprint.mjs — a catraca de
+  /// `*Cents` nao os enxerga.
+  publicRatingSum       Int     @default(0)
+  publicRatingCount     Int     @default(0)
+
+  /// Distancia ate a loja ("a 1,2 km")? Desligado: ligar e a UNICA coisa que
+  /// publica a coordenada da filial (D12), e o dono decide isso.
+  publicShowDistance       Boolean @default(false)
+  /// Seletor de filiais irmas da mesma rede. Ligado, mas so aparece quando a
+  /// rede tem mais de uma filial publicada.
+  publicShowBranchSwitcher Boolean @default(true)
+  /// Dias em que um produto recem-criado leva o selo "novo". `0` desliga.
+  publicNewBadgeDays       Int     @default(14)
+  /// Produtos sugeridos na sacola ("leva tambem?"), por id, na ordem.
+  publicUpsellProductIds   String[] @default([])
+
+  /// Pedido NA MESA pelo QR (D5). Nasce desligado e ainda depende da
+  /// capacidade PUBLIC_TABLE e de uma `TableSession` ABERTA — uma foto do QR
+  /// impresso nao pode pedir comida para uma mesa vazia.
+  publicOrderAcceptsTable Boolean @default(false)
+  /// Minutos somados ao preparo para prometer a entrega ("40-60 min").
+  publicDeliveryExtraMinutes Int  @default(15)
+
+  /// AGENDAMENTO — as constantes que moravam no codigo
+  /// (`SCHEDULE_MIN_LEAD_MIN`/`MAX_LEAD_DAYS`) viram politica da filial, com
+  /// os MESMOS numeros de antes como default.
+  publicScheduleEnabled        Boolean @default(true)
+  publicScheduleMinLeadMinutes Int     @default(30)
+  publicScheduleMaxDays        Int     @default(7)
+  /// Tamanho da janela em minutos: 15, 30 ou 60.
+  publicScheduleSlotMinutes    Int     @default(30)
+  /// Teto de pedidos por janela. `0` = sem teto (o comportamento de hoje).
+  publicScheduleSlotCapacity   Int     @default(0)
+
+  /// ACOMPANHAMENTO — o que o link `/p/:token` mostra. O link circula em
+  /// grupo de familia, entao tudo que identifica alguem nasce desligado.
+  publicTrackingShowsItems   Boolean @default(true)
+  /// Nome e veiculo do entregador (D14): exige ESTE toggle E o consentimento
+  /// do proprio entregador (`Courier.shareWithCustomersConsentVersion`).
+  publicTrackingShowsCourier Boolean @default(false)
+  /// Mapa estatico loja + entregador, so durante SAIU_PARA_ENTREGA (D14).
+  publicTrackingShowsMap     Boolean @default(false)
+  /// Teto MENSAL de imagens de mapa por filial: cada imagem e cobrada pela
+  /// Mapbox e o link e anonimo. `0` desliga o mapa mesmo com o toggle acima.
+  publicTrackingMapMonthlyCap Int    @default(2000)
+
+  /// AVALIACAO do pedido (D10): desligada; janela de 7 dias depois do
+  /// desfecho (servidor 409 fora dela).
+  publicReviewsEnabled   Boolean @default(false)
+  publicReviewWindowDays Int     @default(7)
+
+  /// LOGIN DO CLIENTE por codigo (D8). Segunda chave: so vale quando a
+  /// capacidade PUBLIC_CUSTOMER_LOGIN resolve `true` (captcha ativo + canal
+  /// de mensagem configurado). Teto de codigos por HORA por filial: o codigo
+  /// custa dinheiro no WhatsApp/SMS e o slug e publico.
+  publicCustomerLoginEnabled Boolean @default(false)
+  publicOtpHourlyCap         Int     @default(30)
+  /// "Falar com a loja" abre o WhatsApp do `publicStoreContactPhone` em vez
+  /// de discar. Desligado: nem toda loja atende no WhatsApp.
+  publicContactViaWhatsApp   Boolean @default(false)
+  /// DEBITO NA PORTA, separado do credito. Nasce LIGADO pelo mesmo motivo das
+  /// tres formas da porta acima: e o padrao do delivery brasileiro e ja esta
+  /// vendendo; nascer desligado tiraria a maquininha de debito de toda loja
+  /// no deploy. A tela esconde e o servidor RECUSA a forma desligada.
+  publicOrderAcceptsDebitOnDelivery Boolean @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2313,6 +2493,8 @@ model RestaurantTable {
   sessions      TableSession[]
   statusHistory TableStatusHistory[]
   reservations  Reservation[]
+  /// O QR impresso na mesa (Loja App v5, D5).
+  qrTokens      TableQrToken[]
 
   @@unique([branchId, code])
   @@unique([tenantId, branchId, id])
@@ -2580,6 +2762,16 @@ model Courier {
   /// `Branch.deliveryConfig`. Índice fora do alcance = faixa sem valor
   /// definido, e o cálculo devolve "não configurado" em vez de zero.
   payZoneCents  Int[]           @default([])
+
+  /// CONSENTIMENTO DO ENTREGADOR para aparecer ao CLIENTE (Loja App v5, D14,
+  /// 29/09/2026): nome, veiculo e posicao no acompanhamento do pedido. E o ato
+  /// do TRABALHADOR, registrado no portal dele — nao do dono. Versao do aviso
+  /// + instante, como `CourierRunToken.trackingConsentVersion`: "aceitou" sem
+  /// dizer o que aceitou nao prova nada seis meses depois. Sem consentimento a
+  /// tela do cliente nunca mostra este entregador, mesmo com
+  /// `publicTrackingShowsCourier` ligado na filial. Nulos = nao consentiu.
+  shareWithCustomersConsentVersion String?   @db.VarChar(40)
+  shareWithCustomersConsentAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3743,6 +3935,11 @@ model Category {
   /// destacar, marca.
   isFeatured Boolean  @default(false)
   isActive   Boolean  @default(true)
+  /// NOTA PUBLICA DA SECAO (Loja App v5, 29/09/2026) — a linha embaixo do
+  /// titulo na vitrine ("Servidas com arroz e farofa", "Sextas apos 18h").
+  /// Nula = sem linha; nenhuma secao muda no dia da migracao. Projetada
+  /// como `note` no cardapio publico.
+  publicNote String?  @db.VarChar(160)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -3808,6 +4005,16 @@ model Product {
   /// a ordem de uma base existente nao muda no dia da migracao. Quem quiser
   /// curar comeca a numerar; quem nao quiser nao percebe nada.
   sortOrder              Int         @default(0)
+  /// ETIQUETAS DA VITRINE (Loja App v5, 29/09/2026): "picante", "vegano",
+  /// "mais pedido". Texto livre curto, escolhido pelo dono; a loja desenha o
+  /// chip. Nasce vazio para todos. NAO ha coluna de emoji de proposito (D22):
+  /// emoji como dado vazaria o placeholder do mockup para a loja real.
+  tags                   String[]    @default([])
+  /// TIPO DE MONTAGEM (D6): `NONE` (produto comum) ou `HALF_AND_HALF`
+  /// (pizza meio a meio: dois sabores, preco pelo maior — ver
+  /// `ModifierGroup.pricingMode`). TEXT com CHECK, sem enum. `NONE` para
+  /// todos no dia da migracao.
+  builderKind            String      @default("NONE")
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
@@ -3820,11 +4027,17 @@ model Product {
   menuProducts   MenuVersionProduct[]
   recipe         Recipe?
   channelPrices  ProductChannelPrice[]
+  /// Recompensas do clube que entregam ESTE produto (Loja App v5).
+  loyaltyRewards LoyaltyReward[]
 
   components       ProductComponent[] @relation("ProductComponentsParent")
   usedInComponents ProductComponent[] @relation("ProductComponentsChild")
 
   @@unique([tenantId, branchId, id])
+  /// Alvo da FK composta de `LoyaltyReward` (tenant-wide, sem branchId):
+  /// sem esta unicidade a recompensa poderia apontar para o produto de outra
+  /// rede. Nasceu em 29/09/2026 com o clube de pontos.
+  @@unique([tenantId, id])
   @@index([tenantId, branchId])
   @@index([categoryId])
   @@index([kitchenStationId])
@@ -3857,6 +4070,13 @@ model ModifierGroup {
   isRequired  Boolean  @default(false)
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)
+  /// COMO O GRUPO PRECIFICA (D6, 29/09/2026). `ADDITIVE` soma o preco de cada
+  /// opcao marcada — o comportamento de sempre, e o default de todos os grupos
+  /// existentes. `MAX_OF_SELECTED` cobra so o MAIOR preco entre as opcoes
+  /// marcadas: e a pizza meio a meio ("paga o sabor mais caro"). Honrado em
+  /// `orders/modifier-selection.ts` (resolveModifiers) e no cardapio publico.
+  /// TEXT com CHECK, sem enum. O multiplicador de tamanho NAO e modelado.
+  pricingMode String   @default("ADDITIVE")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -3883,6 +4103,12 @@ model Modifier {
   priceCents      Int      @default(0)
   isActive        Boolean  @default(true)
   sortOrder       Int      @default(0)
+  /// FOTO DA OPCAO (Loja App v5, 29/09/2026) — a miniatura do sabor no
+  /// montador meio a meio e na folha do produto. Mesma regra de origem das
+  /// outras imagens da loja: so `https://` da origem de midia configurada, e
+  /// a API recusa qualquer outra (nada de pixel de rastreio). Nula = a loja
+  /// desenha gradiente + iniciais (D22).
+  imageUrl        String?  @db.VarChar(500)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -8314,4 +8540,429 @@ model IfoodApiUsageDaily {
   @@index([tenantId, branchId, day])
   @@index([tenantId, applicationRef, day])
   @@index([day])
+}
+
+/**
+ * =========================
+ * LOJA APP V5 (29/09/2026) — vitrine, conta do cliente, avaliacao, clube, mesa
+ * =========================
+ *
+ * Regras que TODOS os modelos abaixo seguem, e por que:
+ *   - vocabulario fechado e TEXT com CHECK no SQL, nunca enum: um valor novo
+ *     num enum derruba o cliente N-1 no deploy em ondas, e o CHECK volta por
+ *     DROP CONSTRAINT;
+ *   - nenhuma coluna `*Cents` nova: nada aqui e dinheiro. O que e EQUIVALENTE
+ *     a dinheiro (`pointsBalance`, `deltaPoints`, a nota materializada) entrou
+ *     A MAO no restore drill (scripts/lib/financial-fingerprint.mjs);
+ *   - toda FK que cruza tabela e COMPOSTA com `tenantId` (e `branchId` onde ha
+ *     filial), `NOT VALID` + `VALIDATE` na migration, e o alvo tem a
+ *     unicidade correspondente;
+ *   - modelo da REDE (`tenant` em tenant-isolation.contract.json) NAO declara
+ *     `branchId` — o gate de isolamento recusa; modelo da filial
+ *     (`branchRequired`) tem `@@unique([tenantId, branchId, id])`.
+ */
+
+/// FAIXA DE DESTAQUE DA HOME (D2, variante PROMO): ate 6 por filial, editadas
+/// no painel "Loja publica > Banners". Foto (`imageUrl`, origem de midia, ate
+/// 6 MiB como a capa) OU gradiente + emoji (`gradientKey` e um dos 9 presets do
+/// desenho: fry|ember|shrimp|beer|soda|broth|flan|mand|sea). O toque leva a um
+/// produto, uma secao, um cupom, o montador ou uma TELA da propria loja
+/// (`coupons|orders`); NAO existe destino URL (D27): um redirect saindo de
+/// uma pagina confiavel da loja e um salto de phishing.
+model StorefrontBanner {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  /// A linha pequena acima do titulo ("So hoje", "Novidade").
+  eyebrow     String?   @db.VarChar(24)
+  title       String    @db.VarChar(40)
+  subtitle    String?   @db.VarChar(60)
+  imageUrl    String?   @db.VarChar(500)
+  /// Ponto focal da foto, 0..1 em cada eixo, para o recorte em telas de
+  /// proporcao diferente. Nulos = centro.
+  focalX      Float?
+  focalY      Float?
+  gradientKey String?
+  emoji       String?   @db.VarChar(16)
+  /// PRODUCT | CATEGORY | COUPON | BUILDER | SCREEN | NONE (CHECK no SQL).
+  targetKind  String    @default("NONE")
+  /// id do produto/secao, codigo do cupom, ou `coupons|orders` para SCREEN.
+  targetRef   String?   @db.VarChar(120)
+  active      Boolean   @default(true)
+  /// Janela de exibicao. Nulos = sempre. `endsAt > startsAt` (CHECK).
+  startsAt    DateTime?
+  endsAt      DateTime?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, active, sortOrder])
+}
+
+/// STORIES DA HOME (os circulos no topo, ate 8 por filial). Mesmo desenho do
+/// banner, com rotulo curto e destino obrigatorio (produto ou secao): um
+/// story que nao leva a nada e um botao morto. Imagem quadrada 512 (kind
+/// STORE_LOGO, ate 2 MiB) ou gradiente + emoji.
+model StorefrontStory {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  label       String    @db.VarChar(14)
+  imageUrl    String?   @db.VarChar(500)
+  gradientKey String?
+  emoji       String?   @db.VarChar(16)
+  /// PRODUCT | CATEGORY (CHECK no SQL).
+  targetKind  String
+  targetRef   String
+  active      Boolean   @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, active, sortOrder])
+}
+
+/// A CONTA DO CLIENTE FINAL NA LOJA (D8). E da REDE, nao da filial: quem pede
+/// no Centro e a mesma pessoa que pede na Zona Sul, e os pontos sao dela.
+///
+/// Identidade = TELEFONE CELULAR BRASILEIRO em E.164 (`+55` + DDD + 9 digitos,
+/// CHECK por regex), verificado por codigo (`StoreCustomerOtp`). Sem senha, sem
+/// e-mail: o telefone ja e o que o pedido de visitante pede hoje. A unica outra
+/// forma que o CHECK aceita e a LAPIDE da anonimizacao (`#` + 15 hex do id), e
+/// so com `erasedAt` preenchido.
+///
+/// `lastLoginAt` e o RELOGIO DE ATIVIDADE (S-08) — o que faltava ao `Customer`
+/// para ter prazo: a anonimizacao por inatividade (24 meses) corta por ele, e
+/// nao por `createdAt`. A conta nunca e APAGADA (tickets, cupons e razao
+/// apontam para ela com RESTRICT): ela e ANONIMIZADA — `name` vira
+/// ERASED_SUBJECT_NAME, enderecos somem, sessoes sao revogadas, o saldo e
+/// zerado por um lancamento EXPIRE — e `erasedAt` marca o instante.
+///
+/// `pointsBalance` e EQUIVALENTE A DINHEIRO: entrou a mao no restore drill.
+/// `>= 0` por CHECK: o resgate e CAS no `where` (D7), e o banco nao deixa o
+/// saldo ficar negativo nem sob concorrencia.
+model StoreCustomerAccount {
+  id       String @id @default(uuid())
+  tenantId String
+
+  phoneE164            String    @db.VarChar(16)
+  name                 String?   @db.VarChar(60)
+  /// A filial que o app abre por padrao para esta pessoa. E preferencia, e
+  /// uma filial despublicada so faz o app cair na primeira — mas a FK
+  /// composta (tenantId, preferredBranchId) garante que a preferencia nunca
+  /// aponta para filial de OUTRA rede. Filial apagada: a preferencia vira
+  /// nulo (SET NULL so na coluna da filial, PostgreSQL 15+; o SQL da migration
+  /// nomeia a coluna para nao anular o tenantId junto).
+  preferredBranchId    String?
+  /// Versao do aviso de privacidade aceita no login (W9) e o instante, pelo
+  /// relogio do SERVIDOR — o mesmo desenho do ticket publico.
+  privacyNoticeVersion String?   @db.VarChar(40)
+  privacyConsentAt     DateTime?
+  /// Opt-in de marketing, separado do consentimento do aviso: aceitar o
+  /// aviso nao e aceitar promocao.
+  marketingOptInAt     DateTime?
+  pointsBalance        Int       @default(0)
+  createdAt            DateTime  @default(now())
+  lastLoginAt          DateTime?
+  erasedAt             DateTime?
+
+  tenant          Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  preferredBranch Branch? @relation("StoreCustomerPreferredBranch", fields: [tenantId, preferredBranchId], references: [tenantId, id], onDelete: SetNull, map: "StoreCustomerAccount_preferred_branch_fkey")
+
+  sessions      StoreCustomerSession[]
+  addresses     StoreCustomerAddress[]
+  tickets       PublicOrderTicket[]
+  coupons       Coupon[]
+  ledgerEntries LoyaltyLedgerEntry[]
+
+  @@unique([tenantId, phoneE164])
+  /// Alvo das FKs compostas (sessao, endereco, ticket, cupom, razao).
+  @@unique([tenantId, id])
+  @@index([tenantId, lastLoginAt])
+}
+
+/// O DESAFIO DE LOGIN (D8): um codigo de 6 digitos enviado ao telefone.
+///
+/// POR FILIAL, e nao pela rede, porque o TETO e por filial
+/// (`BranchSettings.publicOtpHourlyCap`): o codigo custa dinheiro no
+/// WhatsApp/SMS e o slug da loja e publico — sem teto, a rota anonima e uma
+/// maquina de SMS pumping e de assedio (S-02). `id` e o `challengeId` devolvido
+/// ao cliente e EXIGIDO na verificacao; `codeHash` e HMAC-SHA256 de
+/// `challengeId:code` com `keyring.current` — o codigo cru nunca toca o banco.
+/// Reemitir um codigo marca o anterior com `supersededAt`; 10 tentativas e o
+/// teto absoluto por desafio (CHECK), o servico corta em 5.
+///
+/// PERSONAL_INTAKE com 1 DIA de prazo: depois disso o desafio e lixo com um
+/// telefone dentro.
+model StoreCustomerOtp {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  phoneE164    String    @db.VarChar(16)
+  codeHash     String    @db.Char(64)
+  /// WHATSAPP | SMS | FAKE | NOOP (CHECK no SQL) — por onde o codigo saiu.
+  channel      String
+  expiresAt    DateTime
+  attempts     Int       @default(0)
+  consumedAt   DateTime?
+  supersededAt DateTime?
+  /// Hash com sal do IP (LGPD), como no ticket publico. Nunca o IP em claro.
+  sourceIpHash String    @db.Char(64)
+  createdAt    DateTime  @default(now())
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, id])
+  /// Tetos por telefone (3/10 min, 10/24 h) e a trava de 24 h.
+  @@index([tenantId, phoneE164, createdAt])
+  /// Teto por filial por hora e a purga de retencao.
+  @@index([tenantId, branchId, createdAt])
+}
+
+/// A SESSAO DA CONTA: um token opaco (bearer) cujo SHA-256 mora aqui, como o
+/// token de acompanhamento e o link do entregador — quem vaza o banco nao
+/// ganha as sessoes vivas. Validade ABSOLUTA em `expiresAt`
+/// (`CUSTOMER_SESSION_DAYS`) e deslizante em `lastSeenAt` (30 dias sem uso =
+/// morta); `rotatedFromId` encadeia a rotacao. Revogar e escrever `revokedAt`.
+///
+/// TECHNICAL_TRANSIENT: apagada 30 dias depois de vencer. Nao ha dado pessoal
+/// alem do vinculo com a conta.
+model StoreCustomerSession {
+  id        String @id @default(uuid())
+  tenantId  String
+  accountId String
+
+  tokenHash     String    @unique @db.Char(64)
+  expiresAt     DateTime
+  lastSeenAt    DateTime  @default(now())
+  revokedAt     DateTime?
+  rotatedFromId String?
+  createdAt     DateTime  @default(now())
+
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerSession_account_scope_fkey")
+
+  @@index([tenantId, accountId])
+  /// A purga de retencao corta por aqui.
+  @@index([tenantId, expiresAt])
+}
+
+/// ENDERECOS SALVOS DA CONTA (ate 5, no servico). TODOS os campos sao COPIADOS
+/// de um `quoteToken` ja verificado pelo servidor (S-17): o cliente nao digita
+/// endereco aqui, ele salva o endereco que acabou de ser cotado — assim o que
+/// esta salvo e sempre um endereco que a loja sabe entregar, com coordenada
+/// e precisao de geocodificacao conhecidas.
+///
+/// PERSONAL_INTAKE com prazo de 180 dias contado da INATIVIDADE DA CONTA
+/// (`account.lastLoginAt`, no predicado) e da ultima edicao: e o endereco de
+/// uma pessoa que talvez nao volte, e nao precisa sobreviver a isso.
+model StoreCustomerAddress {
+  id        String @id @default(uuid())
+  tenantId  String
+  accountId String
+
+  /// "Casa", "Trabalho", "Mae".
+  label      String  @db.VarChar(24)
+  /// Somente digitos (CHECK).
+  postalCode String  @db.VarChar(8)
+  street     String  @db.VarChar(120)
+  number     String  @db.VarChar(12)
+  complement String? @db.VarChar(60)
+  district   String  @db.VarChar(80)
+  city       String  @db.VarChar(80)
+  /// UF em duas letras maiusculas (CHECK).
+  state      String  @db.Char(2)
+  reference  String? @db.VarChar(140)
+  latitude   Float
+  longitude  Float
+  /// Origem da precisao, o MESMO vocabulario de `GeocodePrecisionSource`
+  /// (PIN_CONFIRMED | GPS | GEOCODE | CEP_CENTROID), como TEXT com CHECK.
+  precision  String
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerAddress_account_scope_fkey")
+
+  @@index([tenantId, accountId])
+}
+
+/// A AVALIACAO DO PEDIDO (D10): uma por ticket, dentro da janela da filial
+/// (`publicReviewWindowDays`, 409 fora dela), com nota 1..5, etiquetas de um
+/// vocabulario FECHADO (CHECK `<@` no SQL) e comentario livre opcional.
+///
+/// MORRE COM O TICKET (FK CASCADE, 180 dias) — e por isso a nota da loja e
+/// materializada em `BranchSettings.publicRatingSum/Count` no mesmo statement
+/// que grava a linha: recalcular a media a partir das avaliacoes vivas faria
+/// a nota DERIVAR conforme os tickets vencem (S-14). O ticket com dinheiro
+/// fica (obrigacao fiscal), e a avaliacao dele fica junto: o `comment` e o
+/// unico texto livre e e REDIGIDO aos 365 dias (`commentRedactedAt`) pelo
+/// servico de avaliacoes, porque o motor de retencao apaga linha inteira e
+/// nao sabe redigir coluna.
+///
+/// `accountId` e informativo (a avaliacao pertence ao ticket, nao a conta):
+/// sem FK, com indice, como `Coupon.couponId` no proprio ticket antes dele.
+model StoreOrderReview {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  ticketId          String
+  accountId         String?
+  rating            Int
+  /// SABOR | TEMPERATURA | EMBALAGEM | RAPIDEZ | PORCAO | DEMOROU | FRIO |
+  /// FALTOU_ITEM — e so isso (CHECK).
+  tags              String[]  @default([])
+  comment           String?   @db.VarChar(280)
+  commentRedactedAt DateTime?
+  createdAt         DateTime  @default(now())
+
+  branch Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  ticket PublicOrderTicket @relation(fields: [tenantId, branchId, ticketId], references: [tenantId, branchId, id], onDelete: Cascade, map: "StoreOrderReview_ticket_scope_fkey")
+
+  /// UMA avaliacao por pedido. Composta com o escopo porque e a chave que a
+  /// relacao 1:1 com o ticket exige do lado que a define; o ticket e uuid, entao
+  /// a unicidade por pedido e a mesma.
+  @@unique([tenantId, branchId, ticketId])
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, accountId])
+}
+
+/// O CLUBE DE PONTOS DA REDE (D7): UMA linha por tenant (`tenantId @unique`),
+/// editada com `tenant.manage`. Nasce DESLIGADO, e so pode ser ligado quando a
+/// capacidade PUBLIC_CUSTOMER_LOGIN resolve `true`: ponto sem telefone
+/// verificado e uma maquina de farmar pontos com telefones inventados.
+///
+/// A economia: `pointsPerReal` sobre `subtotal - desconto`, creditado no
+/// DESFECHO TERMINAL do pedido (entregue/retirado), nunca no aceite; pedido
+/// pago na porta matura em 24 h (`LoyaltyLedgerEntry.availableAt`), pago online
+/// vale na hora; `maxPointsPerDay` e o teto por conta por dia;
+/// `ratingBonusPoints` pela avaliacao do proprio pedido; `pointsExpireMonths`
+/// expira lancamentos antigos (`0` = nunca). `levels` e a escada de niveis
+/// (JSONB array, CHECK de forma), so para exibicao.
+model LoyaltyProgram {
+  id       String @id @default(uuid())
+  tenantId String @unique
+
+  enabled            Boolean  @default(false)
+  name               String   @default("Clube") @db.VarChar(24)
+  pointsPerReal      Int      @default(1)
+  ratingBonusPoints  Int      @default(20)
+  maxPointsPerDay    Int      @default(500)
+  levels             Json     @default("[]")
+  pointsExpireMonths Int      @default(12)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rewards LoyaltyReward[]
+}
+
+/// UMA RECOMPENSA DO CLUBE: um PRODUTO que custa N pontos. O resgate NAO
+/// entrega o produto — ele emite um `Coupon` FIXED de uso unico, no valor do
+/// produto, preso a conta (`Coupon.storeCustomerAccountId`), que o cliente
+/// aplica no proximo pedido. Assim o resgate reaproveita o motor de cupons em
+/// vez de inventar um segundo caminho de desconto.
+///
+/// FK composta para o produto (`Product(tenantId, id)`, criada para isto):
+/// tenant-wide, a recompensa nao tem filial, e sem a FK ela poderia apontar
+/// para o produto de outra rede. RESTRICT: apagar um produto com recompensa
+/// viva exige desativar a recompensa antes.
+model LoyaltyReward {
+  id       String @id @default(uuid())
+  tenantId String
+
+  name       String   @db.VarChar(40)
+  emoji      String?  @db.VarChar(16)
+  imageUrl   String?  @db.VarChar(500)
+  /// 1..100000 (CHECK).
+  costPoints Int
+  productId  String
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  program LoyaltyProgram @relation(fields: [tenantId], references: [tenantId], onDelete: Cascade)
+  product Product        @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict, map: "LoyaltyReward_product_scope_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, active, sortOrder])
+}
+
+/// O RAZAO DOS PONTOS — append-only, um lancamento por fato. O saldo em
+/// `StoreCustomerAccount.pointsBalance` e a soma dos lancamentos ja maduros
+/// (`availableAt <= now`), mantida no mesmo statement; o razao e a prova.
+///
+/// `branchId` OPCIONAL: EARN_ORDER/EARN_REVIEW nascem numa filial (o pedido);
+/// REDEEM/EXPIRE/ADJUST sao da rede. Por isso o modelo e `branchOptional` no
+/// contrato de isolamento, com o indice `[tenantId, branchId]` que a classe
+/// exige. Idempotencia do credito: indice parcial UNICO em
+/// `(accountId, kind, ticketId) WHERE ticketId IS NOT NULL` (so no SQL — o
+/// Prisma nao declara indice parcial): o mesmo pedido nunca credita duas
+/// vezes, mesmo com o job reexecutado.
+///
+/// `deltaPoints` e EQUIVALENTE A DINHEIRO: entrou a mao no restore drill.
+/// COMMERCIAL_LEDGER, guardado: `accountId` sobrevive a anonimizacao como id
+/// lapide, e a conta e RESTRICT.
+model LoyaltyLedgerEntry {
+  id        String  @id @default(uuid())
+  tenantId  String
+  branchId  String?
+  accountId String
+
+  deltaPoints Int
+  /// EARN_ORDER | EARN_REVIEW | REDEEM | EXPIRE | ADJUST | REVERSE (CHECK).
+  kind        String
+  /// Quando o lancamento passa a contar no saldo (maturacao de 24 h para o
+  /// pedido pago na porta; imediato para o pago online e para o resgate).
+  availableAt DateTime
+  ticketId    String?
+  reviewId    String?
+  rewardId    String?
+  couponId    String?
+  createdAt   DateTime @default(now())
+
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, map: "LoyaltyLedgerEntry_account_scope_fkey")
+
+  @@index([tenantId, accountId, createdAt])
+  @@index([tenantId, accountId, availableAt])
+  @@index([tenantId, branchId])
+}
+
+/// O QR IMPRESSO NA MESA (D5): o token cru so existe no QR; aqui mora o
+/// SHA-256 (hex de 64, CHECK), como todo token anonimo desta casa. O token
+/// identifica a MESA, nunca prova PRESENCA: o pedido pela mesa ainda exige
+/// uma `TableSession` ABERTA (409 sem ela), porque uma foto do QR nao pode
+/// pedir comida para uma mesa vazia. Rotacionar = `active=false` +
+/// `rotatedAt` na linha antiga e uma linha nova; reimprimir o QR.
+/// `createdBy` e o id do usuario que gerou. Some com a mesa (CASCADE).
+model TableQrToken {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+  tableId  String
+
+  tokenHash String    @unique @db.Char(64)
+  active    Boolean   @default(true)
+  createdBy String
+  rotatedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  branch Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  table  RestaurantTable @relation(fields: [tenantId, branchId, tableId], references: [tenantId, branchId, id], onDelete: Cascade, map: "TableQrToken_table_scope_fkey")
+
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, tableId])
 }

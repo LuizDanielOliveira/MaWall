@@ -327,6 +327,53 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
     rationale:
       'Endereco de destino de cada envio, guardado como evidencia de entregabilidade. Depois do encerramento nao ha reclamacao de entrega a investigar; a linha fica porque conta quantos e-mails sairam, o destinatario sai.',
   },
+  /*
+   * A CONTA DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026). A pessoa que
+   * fez login pelo celular numa loja que esta fechando: nada aqui sustenta
+   * obrigacao fiscal do restaurante — o pedido (PublicOrderTicket) ja e
+   * tratado acima — entao o que tem linha propria SAI e o que e apontado por
+   * evidencia (a conta) e REDIGIDO.
+   */
+  {
+    model: 'StoreCustomerAccount',
+    disposition: 'REDACT',
+    fields: ['phoneE164', 'name'],
+    rationale:
+      'REDACT e nao DELETE porque PublicOrderTicket, Coupon e LoyaltyLedgerEntry apontam para a conta com RESTRICT: o pedido, o cupom emitido e o razao de pontos sao evidencia e ficam. O telefone vira uma lapide unica por linha (`#` + 15 hex do id, a unica forma que o CHECK do banco aceita fora do E.164, e so com erasedAt preenchido) — um marcador repetido colidiria na unicidade (tenantId, phoneE164) no segundo cliente. O nome sai; erasedAt e carimbado.',
+  },
+  {
+    model: 'StoreCustomerOtp',
+    disposition: 'DELETE',
+    fields: ['phoneE164', 'sourceIpHash'],
+    rationale:
+      'Desafio de login: telefone, HMAC do codigo e hash do IP. Vale minutos e ja tem prazo de 1 dia no relogio; no encerramento a linha inteira sai, porque nao ha o que preservar de um codigo que ninguem mais pode usar.',
+  },
+  {
+    model: 'StoreCustomerAddress',
+    disposition: 'DELETE',
+    fields: [
+      'label',
+      'postalCode',
+      'street',
+      'number',
+      'complement',
+      'district',
+      'city',
+      'state',
+      'reference',
+      'latitude',
+      'longitude',
+    ],
+    rationale:
+      'A casa da pessoa, salva para o proximo pedido numa loja que nao vai mais entregar. Nao sustenta obrigacao fiscal nenhuma (o endereco do pedido feito mora no ticket, redigido acima) e e o dado mais sensivel da conta. A linha inteira sai.',
+  },
+  {
+    model: 'StoreOrderReview',
+    disposition: 'DELETE',
+    fields: ['comment'],
+    rationale:
+      'A avaliacao do pedido: nota, etiquetas e um comentario livre que pode nomear alguem. Nao e evidencia financeira, e a nota publica da loja esta materializada em BranchSettings — apagar a linha nao move numero nenhum. Redigir so o comentario deixaria uma avaliacao orfa de uma loja fechada; a linha inteira sai.',
+  },
   {
     model: 'Supplier',
     disposition: 'PRESERVE',

@@ -197,6 +197,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId | settings.manage | ReleaseCapabilityGuard',
   'DELETE /partner-applications/:applicationId/credentials/:credentialId | settings.manage | StepUpGuard',
   'DELETE /payments/terminals/:publicId | settings.manage',
+  // Loja App v5 / B2 — a conta do cliente da loja. `PUBLIC` porque a
+  // credencial nao e JWT: capacidade de release (nasce desligada → 404), slug
+  // da loja, setting da filial e o token opaco de sessao do cliente (401
+  // uniforme), mais o teto POR CONTA em cima do teto por IP.
+  'DELETE /public/v1/s/:storeSlug/me/addresses/:id | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'DELETE /tables/:id | table.manage',
   // 30/08/2026 — ELIMINACAO do dado pessoal do FUNCIONARIO, tambem por
   // anonimizacao: `AuditLog.userId` aponta para a linha e apagar destruiria a
@@ -207,7 +212,17 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // `/users/**` que reduzem acesso (`deactivate`, `block`) ja exigem step-up;
   // seria incoerente que a unica sem volta nao exigisse.
   'DELETE /users/:id/personal-data | user.manage | StepUpGuard',
+  // Loja App v5 / B2 — LGPD da conta do cliente da loja: `customer.manage` nas
+  // quatro rotas (busca exata e exportacao inclusive), como `customers/:id/
+  // personal-data`. Tenant-wide por desenho: a conta nao tem filial.
+  'DELETE /v1/storefront/accounts/:id | customer.manage',
+  'DELETE /v1/storefront/banners/:id | branch.manage',
   'DELETE /v1/storefront/config/opening-exceptions/:date | branch.manage',
+  // Clube de pontos (Loja App v5 / B3): programa da REDE — `tenant.manage`,
+  // nunca `branch.manage` (D7 rev): um gerente de filial nao muda a economia
+  // de pontos de todas as filiais.
+  'DELETE /v1/storefront/loyalty/rewards/:id | tenant.manage',
+  'DELETE /v1/storefront/stories/:id | branch.manage',
   'GET /alerts/push/devices | alert.view',
   'GET /alerts/push/public-key | alert.view',
   'GET /assistant/autopilot | report.view | ReleaseCapabilityGuard',
@@ -492,12 +507,23 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // de outro e 404) e devolve a reducao do entregador (`toCourierView`).
   'GET /public/v1/run/:token/runs | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/run/:token/runs/:runId/receipt | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Consentimento do entregador para aparecer ao cliente (B3, D14): mesma
+  // porta do portal, no modulo `couriers`.
+  'GET /public/v1/run/:token/share-consent | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/run/:token/stops/:deliveryId/journey | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/branches | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/coupons | PUBLIC | PublicStoreGuard',
+  // Loja App v5 / B2 — leituras da conta do cliente (perfil, um endereco
+  // inteiro, "meus pedidos" pelo vinculo da conta e nunca pelo telefone).
+  'GET /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'GET /public/v1/s/:storeSlug/me/addresses/:id | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'GET /public/v1/s/:storeSlug/me/orders | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/status | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/t/:trackingToken | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/table/:tableToken | PUBLIC | PublicStoreGuard',
   'GET /purchase-orders | inventory.view',
   'GET /reports/cash | report.view',
   'GET /reports/categories | report.view',
@@ -554,11 +580,25 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /v1/orders/:id | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
   'GET /v1/payments | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
   'GET /v1/products | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
+  // Loja App v5 / B2 — LGPD da conta do cliente da loja (ver a linha do DELETE).
+  'GET /v1/storefront/accounts | customer.manage',
+  'GET /v1/storefront/accounts/:id/personal-data | customer.manage',
+  'GET /v1/storefront/banners | branch.manage',
   'GET /v1/storefront/config | branch.manage',
   'GET /v1/storefront/config/opening-hours | branch.manage',
   'GET /v1/storefront/coupons | branch.manage',
   'GET /v1/storefront/coupons/:id | branch.manage',
+  'GET /v1/storefront/loyalty | tenant.manage',
+  'GET /v1/storefront/loyalty/rewards | tenant.manage',
   'GET /v1/storefront/orders | order.view',
+  // Avaliacoes (B3, S-14 (5)): lista e resumo so com `displayCode` — nunca
+  // nome ou telefone do cliente. Leitura, sem mutacao (a resposta e D10).
+  'GET /v1/storefront/reviews | branch.manage',
+  'GET /v1/storefront/reviews/summary | branch.manage',
+  'GET /v1/storefront/stories | branch.manage',
+  // 1c (Loja App v5): a lista dos QRs das mesas so traz HASHES; `table.view`
+  // junto porque e leitura de recurso de mesa.
+  'GET /v1/storefront/tables/qr | branch.manage+table.view',
   'GET /waitlist | waitlist.manage',
   'GET /webhook-endpoints | settings.manage',
   'GET /webhook-endpoints/:id/deliveries | settings.manage',
@@ -633,7 +673,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // step-up porque ele e o identificador de LOGIN — auto-servico sobre ele nao
   // seria correcao de dado, seria uma primitiva de tomada de conta.
   'PATCH /users/me/personal-data | system.access',
+  'PATCH /v1/storefront/banners/:id | branch.manage',
   'PATCH /v1/storefront/coupons/:id | branch.manage',
+  'PATCH /v1/storefront/loyalty/rewards/:id | tenant.manage',
+  'PATCH /v1/storefront/stories/:id | branch.manage',
   'PATCH /waitlist/:id | waitlist.manage',
   'PATCH /waitlist/:id/call | waitlist.manage',
   'PATCH /waitlist/:id/cancel | waitlist.manage',
@@ -919,6 +962,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /public/v1/run/:token/plan/received | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/position | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/return | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  'POST /public/v1/run/:token/share-consent | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/stops/:deliveryId/arrived | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   // 19/09/2026 — o motoboy digita o codigo que o cliente leu na porta. Fora do
   // JWT como o resto do portal (a autoridade e o token do link, pelo
@@ -933,10 +977,23 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // ou conta), so na entrega do proprio entregador, antes do acerto.
   'POST /public/v1/run/:token/stops/:deliveryId/payment | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
   'POST /public/v1/run/:token/tracking | PUBLIC | ReleaseCapabilityGuard,CourierLinkGuard',
+  // Loja App v5 / B2 — o login do cliente: pedir o codigo (202 uniforme, captcha
+  // estrito, tetos por IP/telefone/filial/tenant), trocar o codigo pela sessao
+  // (400 uniforme, CAS) e revogar a sessao apresentada.
+  'POST /public/v1/s/:storeSlug/auth/logout | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/otp/request | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/otp/verify | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
+  // Resgate do clube (B3): o Bearer do CLIENTE (`StoreCustomerGuard`, B2) e o
+  // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.
+  'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId | PUBLIC | PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel | PUBLIC | PublicStoreGuard',
+  // Avaliacao do pedido pelo link (B3): posse do token de acompanhamento,
+  // uso unico por pedido, 409 fora do ENTREGUE/janela, 404 com avaliacoes
+  // desligadas.
+  'POST /public/v1/s/:storeSlug/t/:trackingToken/review | PUBLIC | PublicStoreGuard',
   'POST /public/v1/signup | PUBLIC | SelfSignupGuard',
   'POST /purchase-orders | inventory.manage',
   'POST /reservations | reservation.manage',
@@ -958,9 +1015,17 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /v1/media/product-uploads/confirm | product.manage',
   'POST /v1/media/uploads | branch.manage',
   'POST /v1/media/uploads/confirm | branch.manage',
+  // Loja App v5 / B2 — "encerrar sessoes" da conta do cliente (LGPD, S-07).
+  'POST /v1/storefront/accounts/:id/sessions/revoke | customer.manage',
+  'POST /v1/storefront/banners | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',
+  'POST /v1/storefront/loyalty/rewards | tenant.manage',
   'POST /v1/storefront/orders/:id/accept | order.create',
   'POST /v1/storefront/orders/:id/reject | order.create',
+  'POST /v1/storefront/stories | branch.manage',
+  // 1c (Loja App v5): emitir/rotacionar o QR da mesa e ESCREVER em recurso de
+  // mesa — `table.manage` em serie com `branch.manage` (rbac-catalog.ts).
+  'POST /v1/storefront/tables/:tableId/qr | branch.manage+table.manage',
   'POST /waitlist | waitlist.manage',
   'POST /webhook-endpoints | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /webhook-endpoints/:id/signing-secret/rotate | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
@@ -986,14 +1051,22 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /products/:id/modifier-groups | product.manage',
   'PUT /products/:id/recipe | inventory.manage',
   'PUT /products/reorder | product.manage',
+  // Loja App v5 / B2 — escritas da conta do cliente (perfil, novo endereco
+  // copiado do token de cotacao assinado); uso unico por Idempotency-Key.
+  'PUT /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'PUT /public/v1/s/:storeSlug/me/addresses | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'PUT /roles/:id/permissions | role.manage | StepUpGuard',
   'PUT /users/:id/roles | user.manage | StepUpGuard',
+  'PUT /v1/storefront/banners/order | branch.manage',
   'PUT /v1/storefront/config | branch.manage',
+  'PUT /v1/storefront/config/free-delivery | branch.manage',
   'PUT /v1/storefront/config/opening-exceptions | branch.manage',
   'PUT /v1/storefront/config/opening-hours | branch.manage',
   'PUT /v1/storefront/config/pause | branch.manage',
   'PUT /v1/storefront/config/slug | branch.manage',
   'PUT /v1/storefront/coupons/:id/active | branch.manage',
+  'PUT /v1/storefront/loyalty | tenant.manage',
+  'PUT /v1/storefront/stories/order | branch.manage',
 ];
 
 describe('inventario de autoridade das rotas', () => {

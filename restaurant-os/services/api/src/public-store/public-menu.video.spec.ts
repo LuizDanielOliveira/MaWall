@@ -22,6 +22,8 @@ describe('public menu product video', () => {
       productModifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       modifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       orderItem: { groupBy: jest.fn().mockResolvedValue([]) },
+      // Loja App v5: a janela do selo "novo" vem de BranchSettings.
+      branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const service = new PublicMenuService(prisma as never);
     const store = { tenantId: 't1', branchId: 'b1' } as never;

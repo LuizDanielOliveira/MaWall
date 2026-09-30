@@ -31,6 +31,46 @@ import { createQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminController } from './storefront-admin.controller';
 import { StorefrontAdminService } from './storefront-admin.service';
 import { StoreAccountGate } from './store-account-gate';
+import { PublicBranchesService } from './public-branches.service';
+import { PublicCatalogController } from './public-catalog.controller';
+import { PublicStoreVitrineService } from './public-store-vitrine.service';
+import { StorefrontBannersController } from './storefront-banners.controller';
+import { StorefrontBannersService } from './storefront-banners.service';
+import { StorefrontStoriesController } from './storefront-stories.controller';
+import { StorefrontStoriesService } from './storefront-stories.service';
+// Loja App v5 / B3: avaliacoes, clube de pontos, enriquecimento do
+// acompanhamento e o mapa estatico. Todos em arquivos proprios (D24).
+import { LOYALTY_SUMMARY_PROVIDER } from './customer/loyalty-summary.provider';
+import { LoyaltyAdminController } from './loyalty/loyalty-admin.controller';
+import { LoyaltyService } from './loyalty/loyalty.service';
+import { PublicLoyaltyController } from './loyalty/public-loyalty.controller';
+import { PublicReviewController } from './reviews/public-review.controller';
+import { ReviewsAdminController } from './reviews/reviews-admin.controller';
+import { StoreOrderReviewService } from './reviews/store-order-review.service';
+import { TrackingMapService } from './tracking-map';
+import { TrackingV5EnrichmentService } from './tracking-v5-enrichment.service';
+// Loja App v5 (onda 1b/B2): a conta do cliente da loja — OTP, sessao, perfil,
+// enderecos, "meus pedidos", os direitos do titular e o relogio de
+// anonimizacao. O modulo de mensagem (codigo por WhatsApp/SMS) e o de
+// clientes (`DataSubjectService`, a unica escrita LGPD fora deste diretorio)
+// entram por import.
+import { CustomersModule } from '../customers/customers.module';
+import { MessagingModule } from '../messaging/messaging.module';
+import { PublicCustomerController } from './customer/public-customer.controller';
+import { StoreCustomerAccountThrottleGuard } from './customer/store-customer-account-throttle.guard';
+import { StoreCustomerAccountService } from './customer/store-customer-account.service';
+import { StoreCustomerAddressService } from './customer/store-customer-address.service';
+import { StoreCustomerAdminController } from './customer/store-customer-admin.controller';
+import { StoreCustomerAnonymizeMonitor } from './customer/store-customer-anonymize.monitor';
+import { StoreCustomerOrdersService } from './customer/store-customer-orders.service';
+import { StoreCustomerOtpService } from './customer/store-customer-otp.service';
+import {
+  StoreCustomerGuard,
+  StoreCustomerSessionResolver,
+} from './customer/store-customer.guard';
+// Loja App v5 (onda 1c): o QR da mesa, lado do dono.
+import { TableQrAdminController } from './tables/table-qr-admin.controller';
+import { TableQrAdminService } from './tables/table-qr-admin.service';
 
 /**
  * Storefront público: a superfície anônima e o seu contrapeso autenticado.
@@ -65,14 +105,55 @@ import { StoreAccountGate } from './store-account-gate';
      * e o que `grafo-de-injecao.spec.ts` mede.
      */
     CommercialModule,
+    /*
+     * Loja App v5 (B2). `MessagingModule` e por onde o codigo de login sai
+     * (default `noop`, que falha alto — e a capacidade nem resolve `true` sem
+     * canal real). `CustomersModule` traz `DataSubjectService`, dono da
+     * "branch for accounts" dos direitos do titular: a eliminacao da conta
+     * da loja e a MESMA rotina que o relogio de inatividade usa, e ela mora
+     * la porque `customers/data-subject.service.ts` e o unico arquivo fora de
+     * `public-store/**` autorizado a tocar as tabelas da conta.
+     */
+    MessagingModule,
+    CustomersModule,
   ],
   controllers: [
     PublicStoreController,
     PublicOrderInboxController,
     StorefrontAdminController,
+    // Loja App v5 (onda 1b/B1): o catalogo anonimo da vitrine (filiais irmas,
+    // cupons publicos, mesa do QR) e os dois editores de destaque do dono.
+    PublicCatalogController,
+    StorefrontBannersController,
+    StorefrontStoriesController,
+    // B3 (Loja App v5): a avaliacao pelo link, o resgate do clube (Bearer do
+    // cliente por cima do PublicStoreGuard) e os dois lados do dono.
+    PublicReviewController,
+    PublicLoyaltyController,
+    ReviewsAdminController,
+    LoyaltyAdminController,
+    // B2 (Loja App v5): a conta do cliente (OTP, sessao, perfil, enderecos,
+    // "meus pedidos") e os direitos do titular sobre ela (`customer.manage`).
+    PublicCustomerController,
+    StoreCustomerAdminController,
+    // 1c (Loja App v5): o QR das mesas, lado do dono — emite/rotaciona e lista
+    // hashes. O lado anonimo (`GET /s/:slug/table/:token`) ja esta em
+    // `PublicCatalogController`.
+    TableQrAdminController,
   ],
   providers: [
     PublicStoreResolverService,
+    /*
+     * A VITRINE v5. Registrados aqui e nao so injetados: o `PublicStoreController`
+     * declara `PublicStoreVitrineService` como `@Optional` para os specs por
+     * posicao continuarem validos, e sem estas linhas a loja subiria com a
+     * vitrine "desligada" em silencio — sem banner, sem filiais irmas e sem
+     * clube, e nenhum teste unitario acusaria.
+     */
+    PublicBranchesService,
+    PublicStoreVitrineService,
+    StorefrontBannersService,
+    StorefrontStoriesService,
     PublicStoreGuard,
     PublicMenuService,
     // Conta visita e le o funil. Ver o cabecalho do servico sobre por que isto
@@ -157,10 +238,63 @@ import { StoreAccountGate } from './store-account-gate';
      * que esta frente veio fechar.
      */
     StoreAccountGate,
+    /*
+     * B3 (Loja App v5). `StoreOrderReviewService` e `LoyaltyService` sao
+     * tambem os EXECUTORES dos jobs `store-order-review.redact` e
+     * `loyalty.reconcile` (exportados abaixo para o `BackgroundJobsModule`).
+     * `TrackingV5EnrichmentService` e a costura que o `track()` do controller
+     * recebe como `@Optional()` (ver o cabecalho dele); `TrackingMapService`
+     * reusa o MESMO `QUOTE_QUOTA_STORE` para o teto mensal do mapa.
+     */
+    StoreOrderReviewService,
+    LoyaltyService,
+    TrackingMapService,
+    TrackingV5EnrichmentService,
+    /*
+     * A TOMADA DO `GET /me` (B2 le por `@Optional()`): o resumo do clube e o
+     * proprio `LoyaltyService`. `useExisting`, e nao `useClass`: a MESMA
+     * instancia que credita e resgata e a que responde o saldo.
+     */
+    {
+      provide: LOYALTY_SUMMARY_PROVIDER,
+      useExisting: LoyaltyService,
+    },
+    /*
+     * B2 (Loja App v5) — a conta do cliente. REGISTRADOS, e nao so injetados:
+     * o `PublicStoreController` declara o resolvedor de sessao como
+     * `@Optional()` (specs constroem por posicao), e sem esta linha a loja
+     * subiria em producao ignorando todo Bearer em silencio — cupom de conta
+     * nunca aplicado, ticket nunca ligado a conta, e nenhum teste vermelho.
+     *
+     * Os dois guards sao providers para o Nest resolver as dependencias
+     * deles (`PrismaService`, `Reflector`, `QUOTE_QUOTA_STORE`) no MESMO
+     * container. `StoreCustomerOtpService` reusa o `QUOTE_QUOTA_STORE` acima
+     * para todos os tetos do codigo — um contador so, um comportamento so
+     * quando o Redis pisca. O monitor e o relogio diario da anonimizacao por
+     * inatividade (`store-customer.anonymize`), executor declarado em
+     * `retention-policy.ts`.
+     */
+    StoreCustomerSessionResolver,
+    StoreCustomerGuard,
+    StoreCustomerAccountThrottleGuard,
+    StoreCustomerAccountService,
+    StoreCustomerAddressService,
+    StoreCustomerOrdersService,
+    StoreCustomerOtpService,
+    StoreCustomerAnonymizeMonitor,
+    // 1c (Loja App v5): emissao/rotacao do QR da mesa (hash no banco, token
+    // em claro so na resposta do POST).
+    TableQrAdminService,
   ],
   // A varredura de expiração roda no worker, e o worker vive em
   // `BackgroundJobsModule`. É o único provider exportado: o resto do módulo
   // continua sem superfície para fora.
-  exports: [PublicOrderExpiryService],
+  exports: [
+    PublicOrderExpiryService,
+    // B3: os executores dos jobs `store-order-review.redact` e
+    // `loyalty.reconcile`, que o processor injeta como `@Optional()`.
+    StoreOrderReviewService,
+    LoyaltyService,
+  ],
 })
 export class PublicStoreModule {}

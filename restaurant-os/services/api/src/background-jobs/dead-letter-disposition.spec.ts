@@ -57,6 +57,10 @@ describe('dead-letter-disposition — a fronteira do descarte automatico', () =>
         BackgroundJobName.SinapsePatternRefresh,
         BackgroundJobName.SinapseConsolidationRun,
         BackgroundJobName.SinapseInitiativeScan,
+        // B3: varreduras que o proximo tique refaz inteiras (indice parcial,
+        // CAS e `commentRedactedAt` nulo decidem o que ainda falta).
+        BackgroundJobName.LoyaltyReconcile,
+        BackgroundJobName.StoreOrderReviewRedact,
       ].sort(),
     );
   });

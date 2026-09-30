@@ -67,7 +67,8 @@ test("a arvore de verdade passa — senao os casos vermelhos nao valem nada", as
   t.after(() => rm(destino, { recursive: true, force: true }));
   const { code, saida } = rodar(destino);
   assert.equal(code, 0, saida);
-  assert.match(saida, /17 capacidades declaradas nos 5 servicos/);
+  // 19 desde 29/09/2026 (Loja App v5): PUBLIC_CUSTOMER_LOGIN e PUBLIC_TABLE.
+  assert.match(saida, /19 capacidades declaradas nos 5 servicos/);
 });
 
 test("O INCIDENTE DE 18/09: capacidade na API e ausente nos quatro workers", async (t) => {

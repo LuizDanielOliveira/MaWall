@@ -203,6 +203,12 @@ export const envSchema = z
     PUBLIC_ADDRESS_MAP: z.enum(['true', 'false']).optional(),
     // O portal do entregador por link. Resolve `false` sem DELIVERY_ENABLED.
     COURIER_LINK: z.enum(['true', 'false']).optional(),
+    // Loja App v5 (29/09/2026). A conta do cliente por codigo no celular:
+    // resolve `false` sem captcha ativo, canal real e credencial do cofre
+    // (release-capabilities.ts). A mesa pelo QR: resolve `false` sem
+    // PUBLIC_STOREFRONT. As duas nascem `false` nos cinco servicos.
+    PUBLIC_CUSTOMER_LOGIN: z.enum(['true', 'false']).optional(),
+    PUBLIC_TABLE: z.enum(['true', 'false']).optional(),
     /*
      * SINAPSE CHEGADA — o TETO do ambiente (Entregas V3 8.3). OFF e o
      * interruptor global: nada e lido nem gravado. Ausente vale OBSERVE (o
@@ -261,6 +267,49 @@ export const envSchema = z
     // Transferir o IP do cliente ao provedor do captcha é decisão explícita do
     // operador (LGPD), e não efeito colateral de ligar a defesa.
     PUBLIC_CHECKOUT_CAPTCHA_SEND_IP: z.enum(['true', 'false']).optional(),
+
+    /*
+     * LOGIN DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026, D8).
+     *
+     * `CUSTOMER_OTP_CHANNEL` e por onde o codigo de 6 digitos sai: `whatsapp`
+     * (BSP / Cloud API) ou `sms` sao canais REAIS e exigem a credencial em
+     * `MESSAGING_PROVIDER_SECRET_REF` como referencia do cofre — o regex e o
+     * mesmo de MAIL_PROVIDER_SECRET_REF: recusa segredo cru e refs `env:`.
+     * `fake` captura em memoria (dev/teste) e `noop` falha alto; os dois sao
+     * proibidos em producao (superRefine abaixo) e NUNCA ligam a capacidade
+     * PUBLIC_CUSTOMER_LOGIN, nem fora de producao. Default `noop`: um
+     * ambiente que nao decidiu nao manda mensagem para ninguem.
+     *
+     * `CUSTOMER_OTP_DAILY_BUDGET` e o teto de codigos por TENANT por dia (com
+     * alerta ao estourar): o codigo custa dinheiro e o slug e publico.
+     * `CUSTOMER_SESSION_DAYS` e a validade ABSOLUTA do bearer da conta (a
+     * deslizante, 30 dias sem uso, e constante do servico).
+     *
+     * `PUBLIC_STORE_IP_HASH_SALT` e o sal dos hashes de IP dos tetos por
+     * origem e por conta (S-19). Opcional: ausente, o servico cai para
+     * `keyring.current` com AVISO no boot — o comportamento de hoje —, e o
+     * custo dessa queda e que uma rotacao de PUBLIC_STORE_TOKEN_SECRET zera
+     * todos os tetos por IP de uma vez. Nunca igual a SECRETS_MASTER_KEY nem
+     * a PUBLIC_STORE_TOKEN_SECRET (superRefine).
+     */
+    CUSTOMER_OTP_CHANNEL: z
+      .enum(['whatsapp', 'sms', 'fake', 'noop'])
+      .default('noop'),
+    CUSTOMER_OTP_DAILY_BUDGET: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(100_000)
+      .default(500),
+    CUSTOMER_SESSION_DAYS: z.coerce.number().int().min(7).max(365).default(90),
+    MESSAGING_PROVIDER_SECRET_REF: z
+      .string()
+      .regex(
+        /^(sealed|scoped):v\d+:/,
+        'MESSAGING_PROVIDER_SECRET_REF deve ser uma referencia sealed:/scoped: do cofre, nunca segredo cru ou env:',
+      )
+      .optional(),
+    PUBLIC_STORE_IP_HASH_SALT: z.string().min(32).max(256).optional(),
 
     LOGIN_LOCKOUT_MAX_ATTEMPTS: z.coerce
       .number()
@@ -1548,6 +1597,46 @@ export const envSchema = z
       .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
+    // ── Login do cliente da loja publica (Loja App v5) ─────────────────────
+    // `fake` engole o codigo em memoria: em producao seria um login que nunca
+    // chega a ninguem, com a tela dizendo "enviamos". Canal real sem a
+    // credencial do cofre falharia em TODO envio, um a um — barrar no boot e
+    // mais honesto. (`noop` e permitido em producao: e o estado "nao decidi",
+    // que falha alto e nunca liga a capacidade.)
+    if (env.NODE_ENV === 'production' && env.CUSTOMER_OTP_CHANNEL === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CUSTOMER_OTP_CHANNEL'],
+        message:
+          'CUSTOMER_OTP_CHANNEL=fake e exclusivo de desenvolvimento e teste: em producao use whatsapp, sms ou noop',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      (env.CUSTOMER_OTP_CHANNEL === 'whatsapp' ||
+        env.CUSTOMER_OTP_CHANNEL === 'sms') &&
+      !env.MESSAGING_PROVIDER_SECRET_REF
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MESSAGING_PROVIDER_SECRET_REF'],
+        message:
+          'CUSTOMER_OTP_CHANNEL=whatsapp|sms em producao exige MESSAGING_PROVIDER_SECRET_REF (referencia sealed:/scoped: do cofre)',
+      });
+    }
+    if (
+      env.PUBLIC_STORE_IP_HASH_SALT &&
+      (env.PUBLIC_STORE_IP_HASH_SALT === env.SECRETS_MASTER_KEY ||
+        env.PUBLIC_STORE_IP_HASH_SALT === env.PUBLIC_STORE_TOKEN_SECRET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PUBLIC_STORE_IP_HASH_SALT'],
+        message:
+          'PUBLIC_STORE_IP_HASH_SALT nao pode repetir SECRETS_MASTER_KEY nem PUBLIC_STORE_TOKEN_SECRET: sao dominios de confianca diferentes',
+      });
+    }
+
     if (
       env.PAGSEGURO_ENV === 'production' &&
       env.PAGSEGURO_WEBHOOK_AUTHENTICITY === 'off'

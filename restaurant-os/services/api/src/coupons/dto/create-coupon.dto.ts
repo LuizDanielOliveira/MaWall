@@ -12,6 +12,10 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import {
+  COUPON_DESCRIPTION_MAX,
+  COUPON_HEADLINE_MAX,
+} from '../coupon-admin-rules';
 
 /**
  * O cadastro de uma promocao.
@@ -113,4 +117,41 @@ export class CreateCouponDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   appliesToDelivery?: boolean;
+
+  /*
+   * OS CINCO DA LOJA APP v5 (§2.7). A coerencia entre eles (publico exige
+   * titulo, teto, fim e cota; boas-vindas exige publico e primeiro pedido)
+   * mora em `coupon-admin-rules.ts`, porque criar e editar precisam da MESMA
+   * resposta sobre o estado FINAL. Aqui, so tipo e tamanho.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isPublic?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isWelcome?: boolean;
+
+  /**
+   * SO NO PRIMEIRO PEDIDO. Texto de ajuda que a tela precisa mostrar: "sem
+   * login do cliente, 'primeiro pedido' vale por telefone digitado e pode ser
+   * contornado" (S-05). A regra barra o laco barato, nao o adversario.
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  firstOrderOnly?: boolean;
+
+  /** O titulo da lista publica; `null` limpa. Obrigatorio quando publico. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(COUPON_HEADLINE_MAX)
+  headline?: string | null;
+
+  /** A frase abaixo do titulo ("sextas apos as 18h" e texto, D18). */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(COUPON_DESCRIPTION_MAX)
+  description?: string | null;
 }

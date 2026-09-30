@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-28.v14';
+export const RETENTION_POLICY_VERSION = '2026-09-29.v15';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -1230,6 +1230,101 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     rationale:
       'Cadastro de cliente com nome, telefone, e-mail e data de nascimento. ARCHIVE_ONLY porque nenhum carimbo desta tabela mede ATIVIDADE — apagar por createdAt apagaria o cliente mais fiel primeiro. A eliminacao aqui e direito do titular exercido por rota, com as excecoes de legal hold e obrigacao fiscal auditadas.',
   },
+  /*
+   * ===================================================================
+   * A CONTA DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026 — v15)
+   * ===================================================================
+   *
+   * Quatro tabelas novas com dado pessoal (telefone, nome, endereco,
+   * comentario) e uma sessao tecnica. As classes seguem a MECANICA do motor, e
+   * nao so o nome: `classesPurgaveis()` so libera uma classe cujos recursos
+   * sejam TODOS `DELETE`, e `PERSONAL_REGISTRY` e `ARCHIVE_ONLY` de proposito
+   * (o `Customer`, acima). Por isso o que TEM relogio entra em
+   * `PERSONAL_INTAKE` (o desafio de login e o endereco salvo) e o que NAO tem
+   * (a conta) entra em `PERSONAL_REGISTRY` como `ARCHIVE_ONLY` — a
+   * anonimizacao por inatividade da conta e uma escrita PROPRIA do servico de
+   * contas (24 meses sem `lastLoginAt`), como a eliminacao a pedido do
+   * titular, porque o motor apaga linha inteira e a conta nao pode ser
+   * apagada (ticket, cupom e razao apontam para ela com RESTRICT).
+   */
+  {
+    key: 'store-customer-otp',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'StoreCustomerOtp',
+    table: 'StoreCustomerOtp',
+    timestampColumn: 'createdAt',
+    retentionDays: 1,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'O desafio de login da loja publica: telefone, HMAC do codigo e hash do IP. Vale minutos; depois de 1 dia e lixo com um telefone dentro. O teto por telefone (3 em 10 min, 10 em 24 h) e a trava de 24 h leem esta tabela, entao 1 dia e o menor prazo que ainda sustenta os tetos — e e por isso que nao e 1 hora.',
+  },
+  {
+    key: 'store-customer-address',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'StoreCustomerAddress',
+    table: 'StoreCustomerAddress',
+    timestampColumn: 'updatedAt',
+    retentionDays: 180,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    /*
+     * O RELOGIO E DA CONTA, nao do endereco (S-08): o endereco de quem voltou
+     * ontem fica, mesmo que nao tenha sido editado ha um ano. O predicado
+     * guarda o endereco enquanto a conta dona logou nos ultimos 180 dias; a
+     * coluna de corte (`updatedAt`) garante que um endereco recem-salvo nunca
+     * cai, mesmo numa conta que so agora voltou. Sem virgula e sem parametro:
+     * `SAFE_PREDICATE` so aceita SQL estatico simples.
+     */
+    extraPredicate:
+      'NOT EXISTS (SELECT 1 FROM "StoreCustomerAccount" a WHERE a."tenantId" = t."tenantId" AND a."id" = t."accountId" AND a."lastLoginAt" > now() - interval \'180 days\')',
+    rationale:
+      'Endereco salvo pelo cliente logado, copiado de uma cotacao verificada: rua, numero, complemento, CEP, coordenada e ponto de referencia — a casa de uma pessoa. 180 dias de INATIVIDADE DA CONTA (o predicado le lastLoginAt da conta dona) e da ultima edicao: quem nao voltou em seis meses nao precisa que a loja lembre onde mora. PERSONAL_INTAKE e nao PERSONAL_REGISTRY pela mecanica de classesPurgaveis(): aqui o DELETE roda; la ele ficaria escrito e parado.',
+  },
+  {
+    key: 'store-customer-session',
+    dataClass: 'TECHNICAL_TRANSIENT',
+    model: 'StoreCustomerSession',
+    table: 'StoreCustomerSession',
+    timestampColumn: 'expiresAt',
+    retentionDays: 30,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    branchScoped: false,
+    rationale:
+      'Sessao da conta do cliente: so o SHA-256 do bearer e carimbos. Apagada 30 dias depois de VENCER (expiresAt, e nao createdAt: uma sessao viva nunca e alcancada). Trinta dias de sobrevida servem para a rotacao encadeada (rotatedFromId) ainda apontar para algo enquanto alguem investiga um acesso indevido.',
+  },
+  {
+    key: 'store-customer-account',
+    dataClass: 'PERSONAL_REGISTRY',
+    model: 'StoreCustomerAccount',
+    table: 'StoreCustomerAccount',
+    timestampColumn: 'lastLoginAt',
+    retentionDays: 730,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    rationale:
+      'A conta do cliente final da loja publica: telefone verificado e nome. ARCHIVE_ONLY pelo mesmo motivo mecanico do Customer (a classe do cadastro nao pode virar purgavel) e por um motivo proprio: a conta NUNCA pode ser apagada — PublicOrderTicket, Coupon e LoyaltyLedgerEntry apontam para ela com RESTRICT, porque pedido, cupom emitido e razao de pontos sao evidencia. A saida e a ANONIMIZACAO: 730 dias (24 meses) sem lastLoginAt — que, ao contrario do createdAt do Customer, mede ATIVIDADE — o servico de contas troca o telefone por lapide, apaga nome e enderecos, revoga sessoes e zera o saldo com um lancamento EXPIRE, gravando erasedAt. O mesmo acontece a pedido do titular e no encerramento da conta do restaurante (tenant-offboarding-plan.ts). O prazo esta declarado aqui para o dryRun contar as linhas paradas e para a data ser UMA, escrita, e nao um numero no servico.',
+  },
+  {
+    key: 'loyalty-ledger-entry',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'LoyaltyLedgerEntry',
+    table: 'LoyaltyLedgerEntry',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'O razao dos pontos do clube: cada credito, resgate, expiracao e estorno, com o id da conta como unico vinculo pessoal — e esse id sobrevive a anonimizacao como lapide. Ponto e EQUIVALENTE A DINHEIRO (o resgate vira cupom com valor), entao a linha e guardada como o razao comercial: 5 anos, arquivo, nunca DELETE por relogio.',
+  },
   {
     key: 'customer-note',
     dataClass: 'PERSONAL_REGISTRY',
@@ -1336,6 +1431,26 @@ export type PersonalDataModelDeclaration = {
    * cobertura nao vira silenciosamente uma lacuna — o boot reprova.
    */
   coveredByResourceKey?: string;
+  /**
+   * QUEM EXECUTA A DISPOSICAO QUE ESTE MOTOR NAO SABE EXECUTAR — 29/09/2026
+   * (revisao adversarial da onda 0 da Loja App v5, achado M4).
+   *
+   * O motor apaga LINHA INTEIRA. Quando a declaracao promete outra coisa —
+   * anonimizar uma conta (`ARCHIVE_ONLY` que "o servico troca o telefone por
+   * lapide") ou redigir UMA coluna ("o `comment` e redigido aos 365 dias") —,
+   * a promessa vive num servico, e ate esta data vivia SO na prosa da `note`:
+   * politica escrita, inventario (`docs/lgpd-inventario-dados-pessoais.md`)
+   * dizendo que executa, e nenhum arquivo executando. E a forma exata do que a
+   * casa chama "prova que nao prova".
+   *
+   * `module` e o caminho relativo a `services/api/src/`; `symbol` e o metodo
+   * ou funcao que faz a disposicao acontecer. `retention-policy.spec.ts` le o
+   * modulo: enquanto ele nao existe, a pendencia precisa estar NOMEADA no spec
+   * com onda e dono; assim que o arquivo aparece, o simbolo tem de estar nele
+   * e a pendencia tem de sair da lista — a onda que entregar o servico sem o
+   * executor fica vermelha ali.
+   */
+  executor?: { module: string; symbol: string };
   /** Base legal (LGPD) e, quando nao ha prazo proprio, o motivo escrito. */
   note: string;
 };
@@ -1554,6 +1669,65 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     fields: ['recipient'],
     retentionKey: 'email-delivery-attempt',
     note: 'Art. 7 IX. 365 dias por createdAt, e so em desfecho terminal (PENDING, que e envio em voo, nunca e elegivel). O prazo MOVE a trava de duplicata de eterna para um ano — mudanca de comportamento declarada de proposito na razao do recurso.',
+  },
+  /*
+   * A CONTA DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026). Quatro
+   * modelos, e a mesma pessoa: o telefone que loga, o desafio que o verifica,
+   * o endereco que ela salva e o que ela escreve sobre o pedido.
+   */
+  {
+    model: 'StoreCustomerAccount',
+    subject: 'CUSTOMER',
+    fields: ['phoneE164', 'name'],
+    retentionKey: 'store-customer-account',
+    // A anonimizacao por inatividade (730 d sem lastLoginAt) e escrita da
+    // Wave 1b / B2, e este e o nome que ela tem de honrar. Ver `executor`.
+    executor: {
+      module: 'public-store/customer/store-customer-account.service.ts',
+      symbol: 'anonymizeInactiveAccounts',
+    },
+    note: 'Art. 7 V (execucao de contrato) e IX (relacionamento). Nunca apagada (RESTRICT de ticket, cupom e razao): anonimizada aos 24 meses sem login, a pedido do titular e no encerramento da conta do restaurante — telefone vira lapide `#` + 15 hex (o CHECK do banco so aceita a lapide com erasedAt preenchido), nome sai, enderecos somem, sessoes sao revogadas, saldo zerado por EXPIRE. O executor da anonimizacao por inatividade e `anonymizeInactiveAccounts` (B2); o do encerramento da conta do restaurante ja existe (tenant-lifecycle.service.ts).',
+  },
+  {
+    model: 'StoreCustomerOtp',
+    subject: 'CUSTOMER',
+    fields: ['phoneE164', 'sourceIpHash'],
+    retentionKey: 'store-customer-otp',
+    note: 'Art. 7 IX (seguranca do login). 1 dia por createdAt. O codigo nunca e gravado (so o HMAC); o IP so como hash com sal.',
+  },
+  {
+    model: 'StoreCustomerAddress',
+    subject: 'CUSTOMER',
+    fields: [
+      'label',
+      'postalCode',
+      'street',
+      'number',
+      'complement',
+      'district',
+      'city',
+      'state',
+      'reference',
+      'latitude',
+      'longitude',
+    ],
+    retentionKey: 'store-customer-address',
+    note: 'Art. 7 V. 180 dias de inatividade da CONTA (predicado sobre lastLoginAt) e da ultima edicao; some por cascata com a conta e na anonimizacao dela.',
+  },
+  {
+    model: 'StoreOrderReview',
+    subject: 'CUSTOMER',
+    fields: ['comment'],
+    retentionKey: null,
+    coveredByResourceKey: 'public-order-ticket',
+    // A cascata so alcanca o ticket SEM dinheiro (NO_MONEY_ATTACHED_TICKET):
+    // em producao com Pix/cartao, a maioria dos comentarios so morre por este
+    // executor, que e da Wave 1b / B3. Ver `executor`.
+    executor: {
+      module: 'public-store/reviews/store-order-review.service.ts',
+      symbol: 'redactExpiredComments',
+    },
+    note: 'Art. 7 IX (qualidade do servico). O comentario livre pode nomear alguem. Morre por CASCATA com o ticket (180 dias, public-order-ticket) — mas a cascata so alcanca o ticket sem cobranca nem estorno; no ticket que fica pela obrigacao fiscal o `comment` e REDIGIDO aos 365 dias por `redactExpiredComments` no servico de avaliacoes (commentRedactedAt), porque este motor apaga linha inteira e nao sabe redigir coluna. A nota da loja nao depende desta linha: e materializada em BranchSettings.',
   },
   {
     model: 'SaasBillingCustomer',

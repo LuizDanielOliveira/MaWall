@@ -22,7 +22,9 @@
     "DELIVERY_ENABLED": "true",
     "PUBLIC_COUPON": "true",
     "PUBLIC_ADDRESS_MAP": "true",
-    "COURIER_LINK": "true"
+    "COURIER_LINK": "true",
+    "PUBLIC_CUSTOMER_LOGIN": "false",
+    "PUBLIC_TABLE": "true"
   },
   "adapters": {
     "ai": {

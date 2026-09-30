@@ -434,8 +434,27 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
     const payload = await controller.store(STORE);
 
-    expect(payload.fulfillment).toEqual({ pickup: true, delivery: true });
-    expect(payload.capabilities).toEqual({ coupon: false, addressMap: false });
+    /*
+     * LOJA APP v5 (29/09/2026): `fulfillment.table` e as seis capacidades novas
+     * entraram nos dois objetos. Controller montado SEM o servico da vitrine
+     * (por posicao, como todo este arquivo) publica a vitrine DESLIGADA —
+     * `false` em tudo —, que e o comportamento da API antes desta frente.
+     */
+    expect(payload.fulfillment).toEqual({
+      pickup: true,
+      delivery: true,
+      table: false,
+    });
+    expect(payload.capabilities).toEqual({
+      coupon: false,
+      addressMap: false,
+      customerLogin: false,
+      reviews: false,
+      loyalty: false,
+      branches: false,
+      couponsList: false,
+      table: false,
+    });
     expect(payload.onlinePayment).toEqual({
       prepaymentRequired: true,
       unavailable: false,
@@ -879,4 +898,151 @@ describe('PublicStoreController PUB-01 contracts', () => {
       );
     },
   );
+});
+
+/**
+ * A VITRINE v5 NO CABECALHO (Loja App v5, plano §3.2): as chaves novas saem
+ * SEMPRE — no padrao "desligado" quando o servico da vitrine nao esta
+ * montado — e duas coisas nunca saem: `iconUrl` (D21) e o motivo da pausa
+ * (S-22, texto livre do gerente).
+ */
+describe('cabecalho da loja v5', () => {
+  it('publica as chaves da vitrine desligada sem o servico, e nunca iconUrl nem o motivo da pausa', async () => {
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        branchSettings: {
+          findFirst: jest.fn().mockResolvedValue({
+            publicStorePauseReason: 'texto livre do gerente',
+            publicStoreNotice: 'aviso',
+          }),
+        },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+    );
+    const payload = (await controller.store(STORE)) as Record<string, unknown>;
+    for (const chave of [
+      'tenantRef',
+      'network',
+      'branchLabel',
+      'tagline',
+      'contactViaWhatsApp',
+      'variants',
+      'banners',
+      'stories',
+      'openingHours',
+      'location',
+      'rating',
+      'loyalty',
+      'schedule',
+      'delivery',
+      'upsellProductIds',
+      'newBadgeDays',
+      'tracking',
+      'welcomeCoupon',
+    ]) {
+      expect(payload).toHaveProperty(chave);
+    }
+    expect(payload.schedule).toEqual({
+      enabled: true,
+      minLeadMinutes: 30,
+      maxDays: 7,
+      slotMinutes: 30,
+    });
+    expect(payload.delivery).toEqual({
+      extraMinutes: 15,
+      freeAboveCents: null,
+    });
+    expect(payload).not.toHaveProperty('iconUrl');
+    expect(payload).not.toHaveProperty('publicStorePauseReason');
+    expect(JSON.stringify(payload)).not.toContain('texto livre do gerente');
+  });
+
+  it('espalha a vitrine montada pelo servico, inclusive fulfillment.table e as capacidades', async () => {
+    const vitrine = {
+      build: jest.fn().mockResolvedValue({
+        tenantRef: 'ref-opaca',
+        network: { name: 'Rede' },
+        branchLabel: 'Centro',
+        tagline: null,
+        contactViaWhatsApp: true,
+        variants: { home: 'PROMO', product: 'PAGE', checkout: 'SINGLE' },
+        banners: [],
+        stories: [],
+        openingHours: [],
+        location: null,
+        rating: null,
+        loyalty: null,
+        schedule: {
+          enabled: false,
+          minLeadMinutes: 60,
+          maxDays: 2,
+          slotMinutes: 60,
+        },
+        delivery: { extraMinutes: 10, freeAboveCents: 5_000 },
+        upsellProductIds: [],
+        newBadgeDays: 0,
+        tracking: { showsItems: false, showsCourier: false, showsMap: false },
+        welcomeCoupon: null,
+        capabilities: {
+          customerLogin: false,
+          reviews: true,
+          loyalty: false,
+          branches: true,
+          couponsList: true,
+          table: true,
+        },
+        fulfillmentTable: true,
+      }),
+    };
+    const controller = new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => undefined } as ConfigService,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      vitrine as never,
+    );
+    const payload = await controller.store(STORE);
+    expect(payload.tenantRef).toBe('ref-opaca');
+    expect(payload.fulfillment.table).toBe(true);
+    expect(payload.capabilities).toMatchObject({
+      reviews: true,
+      branches: true,
+      table: true,
+    });
+    expect(payload.schedule).toEqual({
+      enabled: false,
+      minLeadMinutes: 60,
+      maxDays: 2,
+      slotMinutes: 60,
+    });
+    expect(payload.delivery.freeAboveCents).toBe(5_000);
+    // O servico recebe a linha de settings e a release resolvida.
+    expect(vitrine.build).toHaveBeenCalledWith(
+      STORE,
+      null,
+      expect.objectContaining({ PUBLIC_TABLE: false, PUBLIC_COUPON: false }),
+    );
+  });
 });

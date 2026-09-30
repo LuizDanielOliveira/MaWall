@@ -36,6 +36,9 @@ export const BackgroundJobName = {
   OutboxRelay: 'outbox.relay',
   WebhookDelivery: 'webhook.delivery',
   IntegrationSync: 'integration.sync',
+  // Loja App v5 / B3 (29/09/2026): o clube de pontos e a retencao da avaliacao.
+  LoyaltyReconcile: 'loyalty.reconcile',
+  StoreOrderReviewRedact: 'store-order-review.redact',
 } as const;
 
 export type BackgroundJobName =
@@ -226,6 +229,42 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     intervalConfigKey: 'INTEGRATION_SYNC_INTERVAL_MS',
     defaultIntervalMs: 1_000,
     enabledConfigKey: 'INTEGRATION_SYNC_ENABLED',
+  },
+  {
+    // O CLUBE DE PONTOS (Loja App v5 / B3, D7 rev). Tres varreduras num job:
+    // credita o ticket que chegou ao ENTREGUE (a rede que garante o ponto
+    // enquanto o gancho da transicao terminal nao esta ligado), reverte o
+    // ganho do ticket estornado (le RefundIntent, nunca escreve em payments)
+    // e expira o saldo parado. Mesma cadencia do `payment.reconcile` (5 min):
+    // o estorno que ele conclui e o que esta varredura reverte no tique
+    // seguinte. Lane CRITICA como os dois irmaos de dinheiro (expiracao do
+    // link e reconciliacao): pontos sao money-equivalentes no drill, e a
+    // lane critica e a unica que todo ambiente com fila tem de proposito —
+    // um job `auto` numa lane opcional tornaria a lane obrigatoria por
+    // acidente. Prioridade 45: atras de tudo o que ja mora na lane.
+    schedulerId: 'loyalty-reconcile-v1',
+    name: BackgroundJobName.LoyaltyReconcile,
+    lane: BackgroundJobLane.Critical,
+    priority: 45,
+    intervalConfigKey: 'LOYALTY_RECONCILE_INTERVAL_MS',
+    defaultIntervalMs: 5 * 60_000,
+    enabledConfigKey: 'LOYALTY_RECONCILE_ENABLED',
+  },
+  {
+    // O EXECUTOR DE RETENCAO da avaliacao (LGPD, M4 da revisao adversarial):
+    // `comment` livre redigido aos 365 d — o motor de retencao apaga linhas e
+    // nao sabe redigir coluna, e o ticket com dinheiro nunca e apagado, entao
+    // sem este job o comentario de todo pedido pago ficaria para sempre.
+    // Diario: a regra e de dias, e uma passada por dia ja e uma a mais do
+    // que a precisao pede. Lane critica pela mesma razao do vizinho: `auto`
+    // so pode morar na lane que todo ambiente tem.
+    schedulerId: 'store-order-review-redact-v1',
+    name: BackgroundJobName.StoreOrderReviewRedact,
+    lane: BackgroundJobLane.Critical,
+    priority: 60,
+    intervalConfigKey: 'STORE_ORDER_REVIEW_REDACT_INTERVAL_MS',
+    defaultIntervalMs: 24 * 60 * 60_000,
+    enabledConfigKey: 'STORE_ORDER_REVIEW_REDACT_ENABLED',
   },
 ] as const;
 

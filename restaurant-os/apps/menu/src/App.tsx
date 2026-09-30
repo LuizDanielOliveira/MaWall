@@ -74,6 +74,7 @@ import {
   applyTheme,
   resolveTheme,
 } from "./state/accent";
+import { bootOpenedAt } from "./state/boot-clock";
 import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
 import { createCheckoutDraft } from "./state/checkout-draft";
 import { allowsOrderAtAvailability, changeLimitFor } from "./state/checkout-rules";
@@ -457,9 +458,18 @@ export function App() {
   const [rememberCustomer, setRememberCustomer] = useState(
     initialCustomer.current.remembered,
   );
-  const openedAt = useRef(
-    typeof performance === "undefined" ? 0 : performance.now(),
-  );
+  /*
+   * O RELOGIO DA ISCA ATRAVESSA O F5 (S-10, 29/09/2026). `elapsedMs` e
+   * calculado no bloco congelado `submit` como `performance.now() -
+   * openedAt.current`, e aquele bloco nao muda (hash em
+   * payment-rail-freeze.test.mjs). O que muda e SO este inicializador: em vez
+   * do instante desta carga da pagina, a primeira abertura da loja nesta aba,
+   * traduzida para a linha do tempo do `performance.now()` (ver
+   * state/boot-clock.ts). Sem isso, "Pedir de novo" a partir de um boot frio
+   * chegaria ao envio com `elapsedMs < 3000` e o servidor engoliria o pedido
+   * em silencio.
+   */
+  const openedAt = useRef(bootOpenedAt());
   const [transaction, setTransaction] = useState<PublicOrderTransaction | null>(
     () => (slug ? readOrderTransaction(slug) : null),
   );
@@ -1226,6 +1236,7 @@ export function App() {
     store,
   ]);
 
+  // [freeze:completePlacement:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs
   const completePlacement = useCallback(
     async (
       result: PlaceOrderResult,
@@ -1311,7 +1322,9 @@ export function App() {
     },
     [slug, cart, goTo, rememberCustomer],
   );
+  // [freeze:completePlacement:end]
 
+  // [freeze:sendFrozen:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs
   const sendFrozen = useCallback(
     /**
      * `sealedCard` NAO faz parte do congelado — e essa e a coisa mais
@@ -1407,7 +1420,9 @@ export function App() {
     },
     [slug, completePlacement],
   );
+  // [freeze:sendFrozen:end]
 
+  // [freeze:recoverOrder:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs
   const recoverOrder = useCallback(async () => {
     if (!slug) return;
     await withOrderSubmissionLock(slug, async () => {
@@ -1435,6 +1450,7 @@ export function App() {
       }
     });
   }, [slug, completePlacement, sendFrozen]);
+  // [freeze:recoverOrder:end]
 
   useEffect(() => {
     /*
@@ -1464,6 +1480,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
+  // [freeze:submit:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs
   const submit = useCallback(
     async (form: {
       name: string;
@@ -1702,6 +1719,7 @@ export function App() {
       sendFrozen,
     ],
   );
+  // [freeze:submit:end]
 
   /* A casa do seletor de modalidade muda com o viewport — ver o import. */
   const wideViewport = useMediaQuery("(min-width: 62rem)");

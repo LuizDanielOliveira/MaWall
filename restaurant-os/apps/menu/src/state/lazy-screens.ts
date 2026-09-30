@@ -38,6 +38,7 @@ export const DoneScreen = recoverableLazy(
   "DoneScreen",
 );
 
+// [freeze:lazy:card-form:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — CardPaymentForm e prefetchCardForm
 /**
  * O FORMULÁRIO DE CARTÃO — o pedaço que quase ninguém baixa.
  *
@@ -71,6 +72,7 @@ export const CardPaymentForm = recoverableLazy(
 export function prefetchCardForm(): void {
   void import("../components/CardPaymentForm").catch(() => undefined);
 }
+// [freeze:lazy:card-form:end]
 
 /** Já foi pedido? Buscar de novo é desperdício, não erro. */
 let asked = false;

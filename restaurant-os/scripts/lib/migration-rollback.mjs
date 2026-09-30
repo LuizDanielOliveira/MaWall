@@ -284,7 +284,10 @@ const RULES = [
   },
   {
     id: "session-setting",
-    match: /^SET\s+(?:LOCAL\s+)?[A-Za-z_]/iu,
+    // `RESET` e o par do `SET` sem `LOCAL`: a migration fora de transacao
+    // (CREATE INDEX CONCURRENTLY) devolve os timeouts ao padrao no fim para
+    // que a pasta seguinte no mesmo `migrate deploy` nao herde os dela.
+    match: /^(?:SET\s+(?:LOCAL\s+)?|RESET\s+)[A-Za-z_]/iu,
     plan: () => ({
       verdict: NOOP,
       inverse: null,

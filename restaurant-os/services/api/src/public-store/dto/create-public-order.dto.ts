@@ -61,6 +61,7 @@ export class PublicOrderItemDto {
   note?: string;
 }
 
+// [freeze:dto:card:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — PublicOrderCardDto, a fronteira do escopo PCI
 /**
  * O CARTÃO DEPOIS DE CIFRADO — e a fronteira do escopo PCI é a lista de campos
  * desta classe.
@@ -205,6 +206,7 @@ export class PublicOrderCardDto {
   @Matches(/^[A-Za-z0-9_.-]{8,512}$/)
   deviceId?: string | null;
 }
+// [freeze:dto:card:end]
 
 export class CreatePublicOrderDto {
   /**
@@ -240,12 +242,40 @@ export class CreatePublicOrderDto {
   items!: PublicOrderItemDto[];
 
   /**
-   * Retirada ou entrega. O `channel` do pedido sai DAQUI — antes era
+   * Retirada, entrega ou NA MESA. O `channel` do pedido sai DAQUI — antes era
    * `TAKEAWAY` fixo, o que fazia todo pedido de entrega virar retirada em
    * silencio, mesmo com a entrega ligada na filial.
+   *
+   * `TABLE` (Loja App v5, D5) e o pedido feito pelo QR impresso na mesa: vira
+   * `channel: DINE_IN` e exige `tableToken`. Nao ha endereco, nao ha taxa e
+   * nao ha agendamento — a mesa e um atendimento vivo, e o servico recusa
+   * `scheduledFor` junto com `TABLE` (D26).
    */
-  @IsIn(['PICKUP', 'DELIVERY'])
-  fulfillment!: 'PICKUP' | 'DELIVERY';
+  @IsIn(['PICKUP', 'DELIVERY', 'TABLE'])
+  fulfillment!: 'PICKUP' | 'DELIVERY' | 'TABLE';
+
+  /**
+   * O TOKEN LIDO DO QR DA MESA (D5/D28) — obrigatorio com `fulfillment:
+   * 'TABLE'`, ignorado nos outros dois; a exigencia vive no servico, que sabe
+   * dizer o que fazer ("leia o QR de novo") em vez de so acusar a falta.
+   *
+   * E CREDENCIAL, NAO IDENTIDADE DO PEDIDO: `canonicalIdempotencyRequest` o
+   * remove antes de o kernel gravar o corpo no journal, pelo mesmo motivo do
+   * `captchaToken` — ele prova onde o cliente esta sentado, nao o que ele
+   * pediu, e uma retentativa legitima com o mesmo `clientRequestId` nao pode
+   * virar "outro pedido" porque o QR foi relido. Nunca e gravado em claro: o
+   * ticket guarda `tableId` + `tableQrTokenHash` (SHA-256), e o servidor o
+   * procura pelo hash DENTRO da loja do slug — um QR de outra filial nao abre
+   * mesa nenhuma aqui (S-06).
+   *
+   * O teto de 128 e defesa de recurso, como o do captcha: o formato real
+   * (base64url de `randomBytes`) tem 43 caracteres, e sem teto esta rota
+   * anonima aceitaria um hash de megabytes.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  tableToken?: string;
 
   /**
    * A cotacao de entrega, assinada e congelada por `POST /quote`.
@@ -356,6 +386,7 @@ export class CreatePublicOrderDto {
   @MaxLength(4_096)
   captchaToken?: string;
 
+  // [freeze:dto:card-field:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — o campo `card` do pedido
   /**
    * O CARTÃO — já cifrado pelo navegador, e SÓ isso.
    *
@@ -367,6 +398,7 @@ export class CreatePublicOrderDto {
   @ValidateNested()
   @Type(() => PublicOrderCardDto)
   card?: PublicOrderCardDto;
+  // [freeze:dto:card-field:end]
 
   /**
    * A VERSÃO DO AVISO DE PRIVACIDADE QUE A PESSOA LEU E ACEITOU.

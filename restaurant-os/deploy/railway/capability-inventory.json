@@ -32,7 +32,22 @@
     "COMO ACRESCENTAR UMA CAPACIDADE NOVA: 1) crie a variavel em CADA servico",
     "listado abaixo, no painel da Railway; 2) acrescente a chave em todos eles",
     "aqui; 3) so entao mescle o PR que poe a chave no catalogo. Nessa ordem — o",
-    "pre-deploy do primeiro servico a subir ja cobra a variavel."
+    "pre-deploy do primeiro servico a subir ja cobra a variavel.",
+    "",
+    "PUBLIC_CUSTOMER_LOGIN (Loja App v5, 29/09/2026 — decisao M3 da revisao",
+    "adversarial): e a primeira capacidade cuja RESOLUCAO le envs que nao sao",
+    "capacidade (PUBLIC_CHECKOUT_CAPTCHA_PROVIDER/SECRET/SITE_KEY,",
+    "CUSTOMER_OTP_CHANNEL, MESSAGING_PROVIDER_SECRET_REF), e essas envs so",
+    "existem na API — e ela quem serve /public/v1. A CHAVE continua obrigatoria",
+    "nos cinco servicos (este arquivo), mas a contradicao",
+    "PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_REQUIRED so e cobrada no processo cujo",
+    "FLEET_PROCESS_ROLE serve rota anonima (api; ausente/desconhecido tambem",
+    "cobra). worker, worker-analytics, worker-outbound e kafka-consumer resolvem",
+    "a capacidade como false e sobem sem captcha nem canal. Regra em",
+    "services/api/src/config/release-capabilities.ts (servesAnonymousRoutes);",
+    "prova em release-capabilities.spec.ts e production-deploy-preflight.spec.ts.",
+    "No dia de ligar PUBLIC_CUSTOMER_LOGIN=true: as cinco envs de pre-requisito",
+    "vao SO para a API; os workers recebem apenas a chave."
   ],
   "servicos": {
     "api": {
@@ -55,7 +70,9 @@
         "DELIVERY_ENABLED",
         "PUBLIC_COUPON",
         "PUBLIC_ADDRESS_MAP",
-        "COURIER_LINK"
+        "COURIER_LINK",
+        "PUBLIC_CUSTOMER_LOGIN",
+        "PUBLIC_TABLE"
       ]
     },
     "worker": {
@@ -78,7 +95,9 @@
         "DELIVERY_ENABLED",
         "PUBLIC_COUPON",
         "PUBLIC_ADDRESS_MAP",
-        "COURIER_LINK"
+        "COURIER_LINK",
+        "PUBLIC_CUSTOMER_LOGIN",
+        "PUBLIC_TABLE"
       ]
     },
     "worker-analytics": {
@@ -101,7 +120,9 @@
         "DELIVERY_ENABLED",
         "PUBLIC_COUPON",
         "PUBLIC_ADDRESS_MAP",
-        "COURIER_LINK"
+        "COURIER_LINK",
+        "PUBLIC_CUSTOMER_LOGIN",
+        "PUBLIC_TABLE"
       ]
     },
     "worker-outbound": {
@@ -124,7 +145,9 @@
         "DELIVERY_ENABLED",
         "PUBLIC_COUPON",
         "PUBLIC_ADDRESS_MAP",
-        "COURIER_LINK"
+        "COURIER_LINK",
+        "PUBLIC_CUSTOMER_LOGIN",
+        "PUBLIC_TABLE"
       ]
     },
     "kafka-consumer": {
@@ -147,7 +170,9 @@
         "DELIVERY_ENABLED",
         "PUBLIC_COUPON",
         "PUBLIC_ADDRESS_MAP",
-        "COURIER_LINK"
+        "COURIER_LINK",
+        "PUBLIC_CUSTOMER_LOGIN",
+        "PUBLIC_TABLE"
       ]
     }
   }

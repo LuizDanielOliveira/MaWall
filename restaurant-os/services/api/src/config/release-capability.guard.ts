@@ -30,7 +30,11 @@ export type RoutedReleaseCapability =
   | 'INTEGRATION_WRITES_ENABLED'
   | 'IFOOD_ORDERS_ENABLED'
   /** O portal do entregador por link e a emissao do link no painel. */
-  | 'COURIER_LINK';
+  | 'COURIER_LINK'
+  /** Loja App v5: as rotas de conta do cliente (`/public/v1/.../auth/*`, `me`). */
+  | 'PUBLIC_CUSTOMER_LOGIN'
+  /** Loja App v5: a leitura do QR da mesa e o pedido `TABLE`. */
+  | 'PUBLIC_TABLE';
 
 export type ReleaseCapabilityRequirement = {
   capability: RoutedReleaseCapability;

@@ -31,3 +31,40 @@ restaurant-os/docs/releases/evidence/fleet-readonly-diagnostic-2026-09-23T03-38-
 # reprova em qualquer clone novo — o codigo certo, o arquivo "errado".
 restaurant-os/apps/menu/vite.config.ts text eol=lf
 restaurant-os/scripts/lib/hermetic-vite-build.mjs text eol=lf
+# O TRILHO DE PAGAMENTO CONGELADO (Loja App v5, onda 0 — 29/09/2026): os dois
+# specs de congelamento (apps/menu/payment-rail-freeze.test.mjs e
+# services/api/src/public-store/payment-rail-freeze.spec.ts) gravam o SHA-256
+# de cada um destes arquivos/blocos. Eles normalizam CRLF->LF antes de hashear,
+# mas o pino garante que o clone novo do Windows ja entregue os bytes do
+# repositorio — e que um `git diff` nunca mostre o arquivo inteiro por causa de
+# fim de linha.
+restaurant-os/apps/menu/src/App.tsx text eol=lf
+restaurant-os/apps/menu/src/state/card-tokenization.ts text eol=lf
+restaurant-os/apps/menu/src/state/online-payment.ts text eol=lf
+restaurant-os/apps/menu/src/state/public-order-transaction.ts text eol=lf
+restaurant-os/apps/menu/src/state/serial-poll.ts text eol=lf
+restaurant-os/apps/menu/public/3ds.js text eol=lf
+restaurant-os/apps/menu/public/3ds.html text eol=lf
+restaurant-os/apps/menu/serve.mjs text eol=lf
+restaurant-os/services/api/src/public-store/public-order.service.ts text eol=lf
+restaurant-os/services/api/src/public-store/public-store.controller.ts text eol=lf
+restaurant-os/services/api/src/public-store/payment-intent.ts text eol=lf
+# Revisao adversarial da onda 0 (29/09/2026, M1): a prova alargou e estes
+# arquivos passaram a ser hasheados (inteiros ou por bloco marcado) — mesmo pino.
+restaurant-os/apps/menu/src/api.ts text eol=lf
+restaurant-os/apps/menu/src/public-response-schemas.ts text eol=lf
+restaurant-os/apps/menu/src/state/card-form.ts text eol=lf
+restaurant-os/apps/menu/src/state/checkout-failure.ts text eol=lf
+restaurant-os/apps/menu/src/state/checkout-rules.ts text eol=lf
+restaurant-os/apps/menu/src/state/lazy-screens.ts text eol=lf
+restaurant-os/services/api/src/public-store/store-account-gate.ts text eol=lf
+restaurant-os/services/api/src/public-store/online-card-policy.ts text eol=lf
+restaurant-os/services/api/src/public-store/online-pix-policy.ts text eol=lf
+restaurant-os/services/api/src/public-store/public-order-expiry.service.ts text eol=lf
+restaurant-os/services/api/src/public-store/dto/create-public-order.dto.ts text eol=lf
+# O manifesto de services/api/src/payments/** hasheia todo *.ts que nao e spec.
+restaurant-os/services/api/src/payments/** text eol=lf
+# O desenho aprovado da Loja App v5 e lei visual (memoria: mockup aprovado vence
+# o briefing); os arquivos exportados do Claude Design sao LF e ficam LF.
+restaurant-os/docs/mockups/loja-app-v5/*.html text eol=lf
+restaurant-os/docs/mockups/loja-app-v5/support.js text eol=lf

@@ -3,11 +3,16 @@ import test from 'node:test';
 import {
   CUSTOMER_TTL_MS,
   EMPTY_CUSTOMER,
+  MAX_SAVED_ADDRESSES,
   forgetCustomer,
   hasStoredCustomer,
+  newSavedAddressId,
   readCustomer,
+  removeSavedAddress,
+  upsertSavedAddress,
   writeCustomer,
   type MemoryStore,
+  type SavedAddress,
 } from './customer.ts';
 
 /**
@@ -26,17 +31,35 @@ import {
  * o link numa janela privada nao consegue pedir.
  */
 
-function fakeStore(seed?: string): MemoryStore & { dump: () => string | null } {
-  let value = seed ?? null;
+/**
+ * Um armazenamento POR CHAVE, e nao um valor unico: desde a v3 (29/09/2026) o
+ * modulo le duas chaves — `shop:customer:v3` e a antiga `shop:customer:v2` —
+ * e a migracao so pode ser provada se as duas puderem coexistir. `seed` sem
+ * chave vai para a chave v2, que e onde todo aparelho anterior a v3 gravou.
+ */
+const V2_KEY = 'shop:customer:v2';
+const V3_KEY = 'shop:customer:v3';
+
+function fakeStore(
+  seed?: string,
+  seedKey: string = V2_KEY,
+): MemoryStore & { dump: (key?: string) => string | null } {
+  const values = new Map<string, string>();
+  if (seed !== undefined) values.set(seedKey, seed);
   return {
-    getItem: () => value,
-    setItem: (_key: string, next: string) => {
-      value = next;
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, next: string) => {
+      values.set(key, next);
     },
-    removeItem: () => {
-      value = null;
+    removeItem: (key: string) => {
+      values.delete(key);
     },
-    dump: () => value,
+    // Sem chave: "ha QUALQUER coisa guardada?" — e o que os testes de esquecer
+    // e de vencimento perguntam.
+    dump: (key?: string) =>
+      key === undefined
+        ? (values.get(V3_KEY) ?? values.get(V2_KEY) ?? null)
+        : (values.get(key) ?? null),
   };
 }
 
@@ -81,6 +104,7 @@ test('ida e volta: o que a tela gravou e o que a tela le', () => {
     phone: '11987654321',
     address: ENDERECO,
     remembered: true,
+    addresses: [],
   });
 });
 
@@ -307,4 +331,214 @@ test('carimbo ilegivel nao vira tela quebrada nem apagamento surpresa', () => {
   );
 
   assert.equal(readCustomer(store, T0).name, 'Ana');
+});
+
+/*
+ * ===========================================================================
+ * v3 — A AGENDA DE ENDERECOS E A MIGRACAO DO ENVELOPE (Loja App v5, 29/09/2026)
+ * ===========================================================================
+ *
+ * O que estes testes protegem: (1) o aparelho que gravou v2 continua sendo
+ * lido, sem apagar nada ate a primeira escrita; (2) a primeira escrita grava
+ * v3 e tira a chave v2 do aparelho; (3) a agenda tem teto de tres e sanea
+ * cada entrada com a mesma postura defensiva do resto do modulo; (4) tudo
+ * vence junto e tudo e esquecido junto.
+ */
+
+const CASA: SavedAddress = { id: 'a-casa', label: 'Casa', ...ENDERECO };
+const TRABALHO: SavedAddress = {
+  id: 'a-trab',
+  label: 'Trabalho',
+  postalCode: '04538132',
+  number: '1000',
+  complement: '12o andar',
+  reference: '',
+};
+const MAE: SavedAddress = {
+  id: 'a-mae',
+  label: 'Casa da mae',
+  postalCode: '05407002',
+  number: '55',
+  complement: '',
+  reference: 'sobrado azul',
+};
+
+test('v2 -> v3: o envelope antigo e lido como esta, com a agenda vazia, e NAO e apagado na leitura', () => {
+  const store = fakeStore(
+    JSON.stringify({
+      version: 2,
+      remembered: true,
+      name: 'Ana',
+      phone: '11987654321',
+      address: ENDERECO,
+      savedAt: T0,
+      expiresAt: T0 + CUSTOMER_TTL_MS,
+    }),
+  );
+
+  const memory = readCustomer(store, T0);
+  assert.equal(memory.name, 'Ana');
+  assert.deepEqual(memory.address, ENDERECO);
+  // O endereco confirmado NAO vira entrada da agenda sozinho: uma etiqueta
+  // inventada seria mentira em metade dos casos.
+  assert.deepEqual(memory.addresses, []);
+  // A chave v2 continua la: um rollback do bundle encontra a memoria do
+  // cliente onde a deixou.
+  assert.notEqual(store.dump(V2_KEY), null);
+  assert.equal(store.dump(V3_KEY), null);
+});
+
+test('v2 -> v3: a primeira escrita grava o envelope v3 e tira a chave v2 do aparelho', () => {
+  const store = fakeStore(
+    JSON.stringify({ version: 2, remembered: true, name: 'Ana', phone: '11987654321', address: ENDERECO }),
+  );
+
+  writeCustomer({ addresses: [CASA] }, store, true, T0);
+
+  assert.equal(store.dump(V2_KEY), null);
+  const envelope = JSON.parse(store.dump(V3_KEY) ?? '{}');
+  assert.equal(envelope.version, 3);
+  assert.equal(envelope.expiresAt, T0 + CUSTOMER_TTL_MS);
+  // Nome, telefone e endereco confirmado atravessaram a migracao intactos.
+  assert.deepEqual(readCustomer(store, T0), {
+    name: 'Ana',
+    phone: '11987654321',
+    address: ENDERECO,
+    remembered: true,
+    addresses: [CASA],
+  });
+});
+
+test('com as duas chaves presentes, a v3 vence — a v2 e so o passado', () => {
+  const store = fakeStore(
+    JSON.stringify({ version: 2, remembered: true, name: 'Antiga', phone: '', address: null }),
+  );
+  store.setItem(
+    V3_KEY,
+    JSON.stringify({ version: 3, remembered: true, name: 'Nova', phone: '', address: null, addresses: [] }),
+  );
+  assert.equal(readCustomer(store, T0).name, 'Nova');
+});
+
+test('envelope v3 nao reconhecido cai no vazio sem ler a v2 por baixo', () => {
+  // Um v3 que existe mas nao e reconhecido (remembered falso) e o dono do
+  // aparelho dizendo "nao lembre": nao pode ser contornado por uma v2
+  // esquecida.
+  const store = fakeStore(
+    JSON.stringify({ version: 2, remembered: true, name: 'Antiga', phone: '', address: null }),
+  );
+  store.setItem(V3_KEY, JSON.stringify({ version: 3, remembered: false, name: 'X' }));
+  assert.deepEqual(readCustomer(store, T0), EMPTY_CUSTOMER);
+});
+
+test('a agenda: ida e volta de ate tres enderecos etiquetados', () => {
+  const store = fakeStore();
+  writeCustomer({ name: 'Ana', addresses: [CASA, TRABALHO, MAE] }, store, true, T0);
+
+  const memory = readCustomer(store, T0);
+  assert.deepEqual(memory.addresses, [CASA, TRABALHO, MAE]);
+  assert.equal(memory.addresses.length, MAX_SAVED_ADDRESSES);
+  // A agenda sozinha ja e "algo guardado": o gesto de esquecer aparece.
+  assert.ok(hasStoredCustomer({ ...EMPTY_CUSTOMER, remembered: true, addresses: [CASA] }));
+});
+
+test('a agenda e saneada entrada a entrada: sem id, sem etiqueta, sem CEP completo ou repetida, some', () => {
+  const store = fakeStore(
+    JSON.stringify({
+      version: 3,
+      remembered: true,
+      name: 'Ana',
+      phone: '',
+      address: null,
+      addresses: [
+        CASA,
+        { ...TRABALHO, id: '' },
+        { ...TRABALHO, label: '   ' },
+        { ...MAE, postalCode: '0540' },
+        { ...CASA, label: 'Repetida' },
+        'Rua X, 10',
+        null,
+        { ...TRABALHO, label: 'T'.repeat(80), complement: 'c'.repeat(200) },
+      ],
+    }),
+    V3_KEY,
+  );
+
+  const { addresses } = readCustomer(store, T0);
+  assert.equal(addresses.length, 2);
+  assert.deepEqual(addresses[0], CASA);
+  assert.equal(addresses[1].id, TRABALHO.id);
+  // Tetos iguais aos dos campos da tela.
+  assert.equal(addresses[1].label.length, 24);
+  assert.equal(addresses[1].complement.length, 60);
+});
+
+test('a agenda nunca passa do teto, nem por envelope editado a mao', () => {
+  const trinta = Array.from({ length: 30 }, (_, i) => ({
+    ...CASA,
+    id: `id-${i}`,
+    label: `Endereco ${i}`,
+  }));
+  const store = fakeStore(
+    JSON.stringify({ version: 3, remembered: true, name: '', phone: '', address: null, addresses: trinta }),
+    V3_KEY,
+  );
+  assert.equal(readCustomer(store, T0).addresses.length, MAX_SAVED_ADDRESSES);
+  // E a escrita tambem corta antes de gravar.
+  writeCustomer({ addresses: trinta }, store, true, T0);
+  assert.equal(JSON.parse(store.dump(V3_KEY) ?? '{}').addresses.length, MAX_SAVED_ADDRESSES);
+});
+
+test('upsert: id conhecido edita no lugar; novo entra no fim; cheia, a mais antiga sai', () => {
+  let list = upsertSavedAddress([], CASA);
+  list = upsertSavedAddress(list, TRABALHO);
+  assert.deepEqual(list, [CASA, TRABALHO]);
+
+  const trabalhoEditado = { ...TRABALHO, number: '2000' };
+  list = upsertSavedAddress(list, trabalhoEditado);
+  assert.deepEqual(list, [CASA, trabalhoEditado]);
+
+  list = upsertSavedAddress(list, MAE);
+  assert.equal(list.length, 3);
+  const quarto: SavedAddress = { ...CASA, id: 'a-4', label: 'Academia' };
+  list = upsertSavedAddress(list, quarto);
+  assert.deepEqual(list.map((a) => a.id), [TRABALHO.id, MAE.id, quarto.id]);
+
+  // Entrada invalida nao muda nada — e nao levanta.
+  assert.deepEqual(upsertSavedAddress(list, { ...CASA, id: 'x', label: '' }), list);
+  assert.deepEqual(upsertSavedAddress(list, { ...CASA, id: 'x', postalCode: '123' }), list);
+});
+
+test('remove: tira pelo id, e id desconhecido devolve a lista igual', () => {
+  const list = [CASA, TRABALHO];
+  assert.deepEqual(removeSavedAddress(list, TRABALHO.id), [CASA]);
+  assert.deepEqual(removeSavedAddress(list, 'nao-existe'), list);
+});
+
+test('newSavedAddressId gera ids distintos e dentro do teto', () => {
+  const ids = new Set(Array.from({ length: 50 }, () => newSavedAddressId()));
+  assert.equal(ids.size, 50);
+  for (const id of ids) assert.ok(id.length > 0 && id.length <= 64);
+});
+
+test('a agenda vence junto com o resto e e esquecida junto com o resto', () => {
+  const store = fakeStore();
+  writeCustomer({ name: 'Ana', addresses: [CASA] }, store, true, T0);
+
+  assert.deepEqual(readCustomer(store, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+  assert.equal(store.dump(), null);
+
+  writeCustomer({ name: 'Ana', addresses: [CASA] }, store, true, T0);
+  forgetCustomer(store);
+  assert.equal(store.dump(V3_KEY), null);
+  assert.equal(store.dump(V2_KEY), null);
+});
+
+test('esquecer tambem apaga a chave v2 que sobrou de antes da migracao', () => {
+  const store = fakeStore(
+    JSON.stringify({ version: 2, remembered: true, name: 'Ana', phone: '', address: null }),
+  );
+  forgetCustomer(store);
+  assert.equal(store.dump(V2_KEY), null);
+  assert.deepEqual(readCustomer(store), EMPTY_CUSTOMER);
 });

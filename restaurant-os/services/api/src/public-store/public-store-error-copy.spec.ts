@@ -14,6 +14,8 @@ import {
   PUBLIC_ORDER_SCHEDULE_REFUSED,
   PUBLIC_PAYMENT_METHOD_UNAVAILABLE,
   PUBLIC_STORE_CLOSED,
+  PUBLIC_TABLE_CLOSED,
+  PUBLIC_TABLE_NOT_FOUND,
   captchaRequired,
   couponUnavailable,
   fulfillmentUnavailable,
@@ -24,6 +26,8 @@ import {
   paymentMethodUnavailable,
   scheduleRefused,
   storeClosed,
+  tableClosed,
+  tableNotFound,
 } from './public-store-error-copy';
 import { DeliveryQuoteQuotaExceededException } from './quote-quota.service';
 
@@ -61,6 +65,14 @@ describe('recusas publicas: codigo no corpo e frase para gente', () => {
       PUBLIC_FULFILLMENT_UNAVAILABLE,
       409,
     ],
+    [
+      'mesa desligada',
+      fulfillmentUnavailable('TABLE'),
+      PUBLIC_FULFILLMENT_UNAVAILABLE,
+      409,
+    ],
+    ['mesa fechada', tableClosed(), PUBLIC_TABLE_CLOSED, 409],
+    ['mesa desconhecida', tableNotFound(), PUBLIC_TABLE_NOT_FOUND, 404],
     [
       'pix',
       paymentMethodUnavailable('PIX_ONLINE'),

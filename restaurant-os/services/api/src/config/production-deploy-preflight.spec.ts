@@ -56,6 +56,8 @@ describe('production deploy preflight', () => {
     PUBLIC_COUPON: 'false',
     PUBLIC_ADDRESS_MAP: 'false',
     COURIER_LINK: 'false',
+    PUBLIC_CUSTOMER_LOGIN: 'false',
+    PUBLIC_TABLE: 'false',
     // 29/08/2026 — o prazo de guarda exige DECISAO, e nao concordancia com um
     // default. `'false'` aqui e um contrato completo: significa "o dono sabe
     // que o relogio existe e escolheu nao liga-lo ainda". Omitir as duas e o
@@ -1216,6 +1218,83 @@ describe('production deploy preflight', () => {
     });
   });
 
+  it('PUBLIC_CUSTOMER_LOGIN=true sem captcha reprova a API e NAO reprova worker/consumer (M3, 29/09/2026)', () => {
+    // O inventario poe a chave nos cinco servicos; captcha, canal e ref do
+    // cofre so existem na API. O preflight dos workers nao pode cair por uma
+    // variavel que eles nao usam — foi assim que quatro servicos ficaram seis
+    // horas reprovando em 18/09.
+    const loginPedido = {
+      PUBLIC_STORE_ENABLED: 'true',
+      PUBLIC_STOREFRONT: 'true',
+      PUBLIC_PICKUP: 'true',
+      PUBLIC_CUSTOMER_LOGIN: 'true',
+      CUSTOMER_OTP_CHANNEL: 'whatsapp',
+      MESSAGING_PROVIDER_SECRET_REF: 'sealed:v1:bsp-whatsapp',
+    };
+    const contradicao = {
+      code: 'PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_REQUIRED',
+      name: 'PUBLIC_CUSTOMER_LOGIN',
+    };
+
+    expect(
+      checkProductionDeploy({ ...base, ...loginPedido }, 'api').issues,
+    ).toContainEqual(contradicao);
+
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          ...loginPedido,
+          BACKGROUND_JOBS_ROLE: 'worker',
+          BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+          BACKGROUND_JOBS_WORKER_LANES: 'critical',
+          FLEET_PROCESS_ROLE: 'critical',
+          WORKER_HEALTH_ENABLED: 'true',
+        },
+        'worker',
+      ).issues,
+    ).not.toContainEqual(contradicao);
+
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          ...loginPedido,
+          BACKGROUND_JOBS_ROLE: 'worker',
+          BACKGROUND_JOBS_MODE: 'off',
+          FLEET_PROCESS_ROLE: 'kafka',
+          KAFKA_ENABLED: 'true',
+          KAFKA_BROKERS: 'kafka.internal:9092',
+          KAFKA_SSL: 'true',
+          KAFKA_CONSUMER_ENABLED: 'true',
+          KAFKA_CONSUMER_CLIENT_ID: 'restaurant-os-consumer',
+          KAFKA_CONSUMER_GROUP_ID: 'restaurant-os.realtime-v1',
+          KAFKA_CONSUMER_TOPICS: 'restaurant.orders.v1',
+          KAFKA_CONSUMER_DLQ_TOPIC: 'restaurant.consumer.dlq.v1',
+          KAFKA_CONSUMER_FROM_BEGINNING: 'false',
+          REALTIME_REDIS_EMITTER_ENABLED: 'true',
+          WORKER_HEALTH_ENABLED: 'true',
+        },
+        'consumer',
+      ).issues,
+    ).not.toContainEqual(contradicao);
+
+    // Com captcha ativo a API tambem passa: a regra e sobre ONDE cobrar, nao
+    // sobre afrouxar o que e cobrado.
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          ...loginPedido,
+          PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+          PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-do-siteverify',
+          PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'chave-publica-do-widget',
+        },
+        'api',
+      ).issues,
+    ).not.toContainEqual(contradicao);
+  });
+
   it('falha fechado quando o consumer nao possui allowlist de topics', () => {
     const result = checkProductionDeploy(
       {
@@ -1404,7 +1483,9 @@ describe('production deploy preflight', () => {
     );
 
     expect(result.issues).not.toContainEqual(
-      expect.objectContaining({ code: expect.stringMatching(/^REDIS_/) }),
+      expect.objectContaining({
+        code: expect.stringMatching(/^REDIS_/) as unknown,
+      }),
     );
   });
 
@@ -1427,7 +1508,9 @@ describe('production deploy preflight', () => {
     );
 
     expect(equivalent.issues).not.toContainEqual(
-      expect.objectContaining({ code: expect.stringMatching(/^REDIS_/) }),
+      expect.objectContaining({
+        code: expect.stringMatching(/^REDIS_/) as unknown,
+      }),
     );
     expect(conflict.issues).toContainEqual({
       code: 'REDIS_ENDPOINT_INVALID',

@@ -105,6 +105,11 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   'data-retention-administration': [
     'RetentionCli.main',
     'RetentionMonitor.tick',
+    // Loja App v5 (B2): o relogio que anonimiza a conta do cliente da loja
+    // parada ha 730 dias (`public-store/customer/store-customer-anonymize.monitor.ts`).
+    // Mesmo nome porque e o mesmo assunto (prazo de guarda da plataforma);
+    // dono proprio para a auditoria distinguir a purga da anonimizacao.
+    'StoreCustomerAnonymizeMonitor.tick',
   ],
   // Campanha de disposicao da fila de mortos: o diario duravel e a auditoria
   // por grupo sao tenant-scoped, e a campanha atravessa TODOS os tenants por
@@ -284,6 +289,9 @@ const BACKGROUND_SYSTEM_SCOPE_SUBJECTS = new Set([
   'operational-alerts.scan',
   'public-order.expire',
   'payment.reconcile',
+  // Loja App v5 / B3: as varreduras do clube e a redacao da avaliacao.
+  'loyalty.reconcile',
+  'store-order-review.redact',
   'sinapse.pattern.refresh',
   'sinapse.outcome.evaluate',
   'sinapse.consolidation.run',

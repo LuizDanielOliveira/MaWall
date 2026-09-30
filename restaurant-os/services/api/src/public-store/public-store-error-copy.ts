@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 
 /**
  * TEXTO E CODIGO DAS RECUSAS PUBLICAS — a unica fonte.
@@ -35,8 +39,39 @@ export const PUBLIC_ORDER_ABOVE_MAXIMUM = 'PUBLIC_ORDER_ABOVE_MAXIMUM';
 export const PUBLIC_ORDER_SCHEDULE_REFUSED = 'PUBLIC_ORDER_SCHEDULE_REFUSED';
 export const PUBLIC_COUPON_UNAVAILABLE = 'PUBLIC_COUPON_UNAVAILABLE';
 export const PUBLIC_ADDRESS_MAP_UNAVAILABLE = 'PUBLIC_ADDRESS_MAP_UNAVAILABLE';
+/**
+ * A MESA NAO ESTA ABERTA (Loja App v5, D5/S-06). O QR impresso identifica a
+ * mesa; quem prova que ha gente sentada nela e o garcom, abrindo o
+ * atendimento. Sem `TableSession` OPEN o pedido nao entra — e a frase manda
+ * chamar o garcom, que e a unica saida que o cliente tem.
+ */
+export const PUBLIC_TABLE_CLOSED = 'PUBLIC_TABLE_CLOSED';
+/**
+ * O QR NAO RESOLVE NUMA MESA DESTA LOJA. Um codigo so, uniforme, para token
+ * mal formado, rotacionado, de outra filial ou inexistente: o `POST /orders`
+ * nao pode ser um oraculo melhor que o `GET /table/:token`, que responde 404
+ * sem distinguir os casos.
+ */
+export const PUBLIC_TABLE_NOT_FOUND = 'PUBLIC_TABLE_NOT_FOUND';
+/**
+ * A MESA FOI FECHADA E REABERTA DEPOIS DO PEDIDO (revisao da onda 1c, M2).
+ *
+ * Recusa do ACEITE (lado do operador), nao do cliente. O ticket carrega a
+ * MESA, e o aceite procura a sessao aberta dela na hora; se essa sessao nasceu
+ * DEPOIS do ticket, quem esta sentado agora nao e quem pediu — pendurar o
+ * pedido ali poria prato e cobranca de outra pessoa na conta de quem chegou
+ * depois. O unico desfecho honesto e o operador recusar o ticket.
+ */
+export const PUBLIC_TABLE_SESSION_CHANGED = 'PUBLIC_TABLE_SESSION_CHANGED';
+/**
+ * PEDIDO DE MESA COM CUPOM, NO ACEITE (revisao da onda 1c, M4). O `POST`
+ * publico ja recusa cupom na mesa; este codigo e para o ticket que chegou
+ * assim mesmo (dado antigo, requisicao montada a mao), e o operador precisa
+ * saber por que o botao nao aceita.
+ */
+export const PUBLIC_TABLE_COUPON_REFUSED = 'PUBLIC_TABLE_COUPON_REFUSED';
 
-export type PublicFulfillmentKind = 'PICKUP' | 'DELIVERY';
+export type PublicFulfillmentKind = 'PICKUP' | 'DELIVERY' | 'TABLE';
 export type PublicPaymentMethodKind =
   'PIX_ONLINE' | 'CARD_ONLINE' | 'VOUCHER_ON_DELIVERY';
 
@@ -54,7 +89,31 @@ export const PUBLIC_FULFILLMENT_UNAVAILABLE_MESSAGE: Record<
     'A entrega não está disponível agora. Você ainda pode retirar no balcão: ' +
     'mude para retirada e envie de novo — ' +
     NADA_COBRADO,
+  TABLE:
+    'O pedido na mesa não está disponível nesta loja agora. Chame o garçom ' +
+    'para pedir — ' +
+    NADA_COBRADO,
 };
+
+export const PUBLIC_TABLE_CLOSED_MESSAGE =
+  'A mesa ainda não foi aberta. Peça ao garçom para abrir a mesa e envie de ' +
+  'novo — ' +
+  NADA_COBRADO;
+
+export const PUBLIC_TABLE_NOT_FOUND_MESSAGE =
+  'Não encontramos esta mesa. Leia o QR da mesa de novo — ' + NADA_COBRADO;
+
+/**
+ * CUPOM NAO VALE NA MESA (revisao da onda 1c, M4). O desconto do link iria
+ * para a conta COMPARTILHADA da mesa (`Bill.discountCents`), e o desconto
+ * manual do garcom SUBSTITUI esse valor em vez de somar — o cliente pagaria
+ * mais do que o total que confirmou. Ate existir desconto POR PEDIDO na conta
+ * da mesa, a frase manda tirar o cupom e aponta a saida real (o garcom).
+ */
+export const PUBLIC_TABLE_COUPON_MESSAGE =
+  'Cupom não vale para pedido na mesa. Remova o cupom e envie de novo, ou ' +
+  'fale com o garçom — ' +
+  NADA_COBRADO;
 
 export const PUBLIC_PAYMENT_METHOD_UNAVAILABLE_MESSAGE: Record<
   PublicPaymentMethodKind,
@@ -147,6 +206,22 @@ export function storeClosed(message = PUBLIC_STORE_NOT_TAKING_ORDERS_MESSAGE) {
   return new ConflictException({ code: PUBLIC_STORE_CLOSED, message });
 }
 
+/** 409: conflito de ESTADO do salao (a mesa fecha e abre), nao dado invalido. */
+export function tableClosed() {
+  return new ConflictException({
+    code: PUBLIC_TABLE_CLOSED,
+    message: PUBLIC_TABLE_CLOSED_MESSAGE,
+  });
+}
+
+/** 404 uniforme, o MESMO status do `GET /table/:token` (S-06). */
+export function tableNotFound() {
+  return new NotFoundException({
+    code: PUBLIC_TABLE_NOT_FOUND,
+    message: PUBLIC_TABLE_NOT_FOUND_MESSAGE,
+  });
+}
+
 export function orderItemUnavailable() {
   return new BadRequestException({
     code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
@@ -180,6 +255,19 @@ export function couponUnavailable() {
   return new ConflictException({
     code: PUBLIC_COUPON_UNAVAILABLE,
     message: PUBLIC_COUPON_UNAVAILABLE_MESSAGE,
+  });
+}
+
+/**
+ * 409 com o MESMO `code` da recusa de cupom que a tela ja trata (tirar o cupom
+ * e enviar de novo), mais `fulfillment: 'TABLE'` para ela poder trocar a frase
+ * sem inventar um ramo novo.
+ */
+export function couponNotForTable() {
+  return new ConflictException({
+    code: PUBLIC_COUPON_UNAVAILABLE,
+    fulfillment: 'TABLE',
+    message: PUBLIC_TABLE_COUPON_MESSAGE,
   });
 }
 

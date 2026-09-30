@@ -448,8 +448,37 @@ export const FINANCIAL_TABLES = Object.freeze(
         "publicOrderHourlyValueCapCents",
         "publicOrderPrepayAboveCents",
         "publicOrderCardMinInstallmentCents",
+        // Loja App v5 (29/09/2026): a nota publica da loja, MATERIALIZADA
+        // (soma das estrelas e quantidade) porque a avaliacao morre com o
+        // ticket. Nao e centavo e vende como se fosse: um restore que devolva
+        // "4,8 (312)" como "5,0 (2)" muda o que o cliente ve na vitrine.
+        // Declaradas em MONEY_EQUIVALENT_COLUMNS, abaixo.
+        "publicRatingSum",
+        "publicRatingCount",
       ],
       group: null,
+    },
+    {
+      // Loja App v5 (29/09/2026): o saldo de pontos do clube, na conta do
+      // cliente. Ponto e EQUIVALENTE A DINHEIRO — o resgate emite um cupom
+      // com valor — e por isso entra no drill como `totalCents`: um restore
+      // que zere ou troque saldos entre duas contas do mesmo tenant reprova
+      // pelo digest. Escopo so por tenant: a conta e da rede, sem filial.
+      table: "StoreCustomerAccount",
+      scope: ["tenantId"],
+      identity: ["id"],
+      money: ["pointsBalance"],
+      group: null,
+    },
+    {
+      // O razao dos pontos, lancamento a lancamento, agrupado pelo tipo
+      // (ganho, resgate, expiracao, estorno, ajuste). `branchId` e nulavel e
+      // o digest trata nulo como token proprio, nao como zero.
+      table: "LoyaltyLedgerEntry",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["deltaPoints"],
+      group: "kind",
     },
     {
       table: "PlanVersion",
@@ -916,26 +945,66 @@ export function formatFinancialReport(verdict, context = {}) {
 }
 
 /**
- * A CATRACA. Le `schema.prisma` e devolve toda coluna cujo nome termina em
- * `Cents`. Uma coluna de dinheiro nova que nao entra em `FINANCIAL_TABLES`
- * aparece aqui como lacuna — e o gate reprova. Sem isto, o contrato acima
- * envelheceria exatamente como o snapshot de cinco contagens envelheceu.
+ * COLUNAS EQUIVALENTES A DINHEIRO QUE NAO TERMINAM EM `Cents` — 29/09/2026.
+ *
+ * A catraca abaixo enxerga o sufixo, e so ele. O clube de pontos da Loja App
+ * v5 guarda PONTOS (o resgate vira cupom com valor) e a nota publica da loja
+ * e um agregado MATERIALIZADO (a avaliacao morre com o ticket): nenhum dos
+ * quatro e centavo, e um restore que os devolva zerados ou trocados entre
+ * contas e um restore quebrado do mesmo jeito. Por isso eles entraram A MAO
+ * aqui, com o motivo escrito no cabecalho das migrations que os criaram
+ * (`20260929100000_loja_app_v5_vitrine`, `20260929140000_clube_de_pontos`).
+ *
+ * A lista e por MODELO e por COLUNA, e a catraca so a honra quando a coluna
+ * EXISTE no schema: uma entrada aqui para uma coluna que sumiu vira `stale`,
+ * exatamente como uma `*Cents` renomeada. Declarar nao e esconder.
  */
-export function moneyColumnsFromPrismaSchema(schemaText) {
+export const MONEY_EQUIVALENT_COLUMNS = Object.freeze({
+  BranchSettings: Object.freeze(["publicRatingSum", "publicRatingCount"]),
+  StoreCustomerAccount: Object.freeze(["pointsBalance"]),
+  LoyaltyLedgerEntry: Object.freeze(["deltaPoints"]),
+});
+
+/**
+ * A CATRACA. Le `schema.prisma` e devolve toda coluna cujo nome termina em
+ * `Cents` — mais as equivalentes a dinheiro declaradas em
+ * `MONEY_EQUIVALENT_COLUMNS`, quando existem no modelo. Uma coluna de dinheiro
+ * nova que nao entra em `FINANCIAL_TABLES` aparece aqui como lacuna — e o gate
+ * reprova. Sem isto, o contrato acima envelheceria exatamente como o snapshot
+ * de cinco contagens envelheceu.
+ */
+export function moneyColumnsFromPrismaSchema(
+  schemaText,
+  equivalents = MONEY_EQUIVALENT_COLUMNS,
+) {
   const models = {};
   const blocks = schemaText.matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gmu);
   for (const block of blocks) {
     const [, model, body] = block;
+    const declaredEquivalents = new Set(equivalents[model] ?? []);
     const columns = [];
     for (const line of body.split(/\r?\n/u)) {
       const field = line.trim().match(/^(\w+)\s+(\w+)/u);
       if (!field) continue;
-      if (!/Cents$/u.test(field[1])) continue;
+      if (!/Cents$/u.test(field[1]) && !declaredEquivalents.has(field[1])) {
+        continue;
+      }
       columns.push(field[1]);
     }
     if (columns.length > 0) models[model] = columns;
   }
   return models;
+}
+
+/** A coluna e dinheiro para o contrato: sufixo `Cents` ou equivalente declarada. */
+export function isMoneyColumn(
+  table,
+  column,
+  equivalents = MONEY_EQUIVALENT_COLUMNS,
+) {
+  return (
+    /Cents$/u.test(column) || (equivalents[table] ?? []).includes(column)
+  );
 }
 
 export function financialCoverageGaps(schemaText, tables = FINANCIAL_TABLES) {

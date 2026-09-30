@@ -26,6 +26,11 @@ describe('background jobs priority contract', () => {
         [BackgroundJobName.OutboxRelay, 1],
         [BackgroundJobName.WebhookDelivery, 5],
         [BackgroundJobName.IntegrationSync, 10],
+        // B3 (Loja App v5): clube de pontos e retencao da avaliacao, na lane
+        // critica (a unica que todo ambiente tem), atras de tudo o que ja
+        // mora nela.
+        [BackgroundJobName.LoyaltyReconcile, 45],
+        [BackgroundJobName.StoreOrderReviewRedact, 60],
       ]),
     );
     expect(

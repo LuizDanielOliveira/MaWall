@@ -58,10 +58,45 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
  *   fonts        mantido  (as duas famílias self-hosted bastam; terceira
  *                          família continua proibida)
  */
+/*
+ * TETO DE DESENVOLVIMENTO DA CAMPANHA "LOJA APP v5" (29/09/2026, POR DECISAO
+ * DO DONO — plano 09-plan-v1 §5 D1).
+ *
+ * A loja ganha onze telas novas (produto, montador, sacola, cartao, avaliar,
+ * pedidos, cupons, conta, entrar, etapas do checkout, acompanhamento
+ * redesenhado) e em 29/09 sobravam 167 bytes de folga no orcamento de
+ * entrada. Medido: ~3,2–3,5 B Brotli por linha de fonte, ou ~30–35 KB de JS
+ * para as 9–10 mil linhas previstas. Nao ha como pagar isso com o teto de
+ * 27/08 e nao ha nada para tirar da entrada sem tocar o trilho congelado de
+ * pagamento (`serve.mjs`, `vite.config.ts`).
+ *
+ * Por isso os numeros abaixo sao um TETO DE DESENVOLVIMENTO, e nao o tamanho
+ * final da loja — a frase da decisao: "teto de desenvolvimento; a PR final
+ * reaperta para medido + 8 KiB". Depois da onda 2a a medicao e refeita e o
+ * numero rediscutido; a ULTIMA PR da campanha baixa `totalJs` para o medido
+ * mais 8 KiB, para a catraca voltar a morder.
+ *
+ *   entry 112 → 128 KiB   a ENTRADA continua sendo o numero que importa
+ *   total 152 → 256 KiB   folga para as telas novas, TODAS em chunk proprio
+ *   css    72 →  96 KiB   a v5 e CSS-primeiro como a v3 foi
+ *   fonts        mantido  terceira familia continua proibida
+ *
+ * DUAS REGRAS acompanham o teto, e as duas sao cobradas em revisao de PR:
+ *
+ *   1. TODA TELA MENOS A HOME E UM CHUNK PROPRIO (lazy), e o nome do chunk e
+ *      afirmado NESTE arquivo na MESMA PR que cria a tela — nao antes (um
+ *      nome pre-registrado e uma asserçao que passa sem provar nada) e nao
+ *      depois (a PR seguinte herdaria uma tela que ja viaja na entrada). O
+ *      teste "as telas de depois da escolha nao viajam no chunk de entrada"
+ *      abaixo e o modelo: cada onda acrescenta os seus nomes la.
+ *   2. A ENTRADA (Home) CRESCE NO MAXIMO 12 KiB Brotli ao longo da campanha
+ *      inteira — de ~112 KiB para no maximo ~124 KiB. O teto de 128 e a
+ *      margem de erro da medicao, nao licenca para chegar la.
+ */
 const LIMITS = {
-  entryJs: 112 * 1024,
-  totalJs: 152 * 1024,
-  css: 72 * 1024,
+  entryJs: 128 * 1024,
+  totalJs: 256 * 1024,
+  css: 96 * 1024,
   fonts: 120 * 1024,
 };
 
