@@ -16,7 +16,7 @@
   .shop-co--v5[data-checkout-flow="true"] { display: block; flex: 0 0 auto; }
   .shop-co--v5[data-checkout-flow="true"] > .shop-co__grid { overflow: visible; height: auto; }
   .shop-co--v5[data-checkout-flow="true"] .shop-co__main { padding-block-end: 0; }
-  .shop-checkout-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); gap: .375rem; list-style: none; padding: .5rem var(--shop-gutter); margin: 0 auto .875rem; max-width: 72rem; }
+  .shop-checkout-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); gap: .375rem; list-style: none; padding: .5rem var(--shop-gutter); margin: 0 auto .875rem; width: 100%; max-width: 72rem; }
   .shop-checkout-steps button { display: flex; flex-direction: column; gap: .375rem; text-align: start; width: 100%; min-height: var(--store-target-block); padding: .25rem 0; border: 0; background: transparent; color: var(--store-text-muted); font-family: var(--store-font-body); font-size: var(--store-text-support); font-weight: 800; cursor: pointer; }
   .shop-checkout-steps__bar { display: block; height: .3125rem; width: 100%; border-radius: 1rem; background: var(--ros-border); }
   .shop-checkout-steps .is-reached .shop-checkout-steps__bar { background: var(--store-brand); }
