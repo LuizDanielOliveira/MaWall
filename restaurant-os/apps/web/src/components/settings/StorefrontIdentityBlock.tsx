@@ -31,18 +31,6 @@ export function StorefrontIdentityBlock(
       <p className="sfv__hint">
         {t("storefrontV5.sectionHints.identity", { name: props.storeName })}
       </p>
-      <StorefrontTextField
-        {...props}
-        field="networkName"
-        maxLength={48}
-        disabled={props.disabled || !props.canManageNetwork}
-        hint={t(
-          props.canManageNetwork
-            ? "storefrontV5.hints.networkName"
-            : "storefrontV5.networkPermission",
-        )}
-      />
-      <StorefrontTextField {...props} field="branchLabel" maxLength={24} />
       <StorefrontTextField {...props} field="tagline" maxLength={48} />
       <div className="sfv__grid">
         <div>
@@ -92,18 +80,33 @@ export function StorefrontIdentityBlock(
         maxLength={24}
         sanitize={(value) => value.replace(/[^\d()+\-\s]/g, "")}
       />
-      <StorefrontToggleField {...props} field="contactWhatsApp" />
-      <StorefrontSelectField
-        {...props}
-        field="theme"
-        options={["light", "dark", "auto"]}
-      />
-      <p className="sfv__hint">
-        {t("storefrontV5.accentHint")}{" "}
-        <a href={dashboardSettingsPath("personalization")}>
-          {t("storefrontV5.accentLink")}
-        </a>
-      </p>
+      <details className="sfv__advanced">
+        <summary>{t("storefrontV5.setup.identityDetails")}</summary>
+        <StorefrontTextField
+          {...props}
+          field="networkName"
+          maxLength={48}
+          disabled={props.disabled || !props.canManageNetwork}
+          hint={t(
+            props.canManageNetwork
+              ? "storefrontV5.hints.networkName"
+              : "storefrontV5.networkPermission",
+          )}
+        />
+        <StorefrontTextField {...props} field="branchLabel" maxLength={24} />
+        <StorefrontToggleField {...props} field="contactWhatsApp" />
+        <StorefrontSelectField
+          {...props}
+          field="theme"
+          options={["light", "dark", "auto"]}
+        />
+        <p className="sfv__hint">
+          {t("storefrontV5.accentHint")}{" "}
+          <a href={dashboardSettingsPath("personalization")}>
+            {t("storefrontV5.accentLink")}
+          </a>
+        </p>
+      </details>
     </section>
   );
 }

@@ -17,11 +17,13 @@ export type StorefrontSectionId =
   | "atendimento"
   | "acompanhamento"
   | "pagamento"
+  | "publicacao"
   | "capacidade";
 export type StorefrontChecklistItem = {
   id: string;
   section: StorefrontSectionId;
   configured: boolean | null;
+  required: boolean;
 };
 
 /** Progresso de cadastro; nunca e uma certificacao operacional ou de pagamento. */
@@ -29,15 +31,45 @@ export function storefrontChecklist(
   data: StorefrontConfig,
   hours: StorefrontOpeningHours | undefined,
   published: StorefrontPublishedState | undefined,
-  configured?: { loyalty?: boolean; welcome?: boolean },
+  configured?: { loyalty?: boolean; welcome?: boolean; catalog?: boolean },
 ): StorefrontChecklistItem[] {
   return [
-    { id: "logo", section: "aparencia", configured: Boolean(data.logoUrl) },
-    { id: "cover", section: "aparencia", configured: Boolean(data.coverUrl) },
+    {
+      id: "address",
+      section: "visao",
+      configured: Boolean(data.slug),
+      required: true,
+    },
+    {
+      id: "service",
+      section: "atendimento",
+      configured:
+        data.acceptsPickup || data.acceptsDelivery || data.acceptsTable,
+      required: true,
+    },
+    {
+      id: "catalog",
+      section: "vitrine",
+      configured: configured?.catalog ?? null,
+      required: true,
+    },
+    {
+      id: "logo",
+      section: "aparencia",
+      configured: Boolean(data.logoUrl),
+      required: false,
+    },
+    {
+      id: "cover",
+      section: "aparencia",
+      configured: Boolean(data.coverUrl),
+      required: false,
+    },
     {
       id: "hours",
       section: "atendimento",
       configured: hours ? hours.windows.length > 0 : null,
+      required: false,
     },
     {
       id: "payment",
@@ -50,34 +82,45 @@ export function storefrontChecklist(
         data.acceptsVoucher ||
         data.acceptsOnlineCard ||
         data.onlinePixMode !== "DISABLED",
+      required: true,
     },
     {
       id: "delivery",
       section: "atendimento",
       configured: data.acceptsDelivery,
+      required: false,
     },
     {
       id: "table",
       section: "mesas",
       configured: data.acceptsTable && data.activeTableQrCount > 0,
+      required: false,
     },
     {
       id: "welcome",
       section: "cupons",
       configured:
         configured?.welcome ?? (published?.welcomeCoupon ? true : null),
+      required: false,
     },
-    { id: "reviews", section: "avaliacoes", configured: data.reviewsEnabled },
+    {
+      id: "reviews",
+      section: "avaliacoes",
+      configured: data.reviewsEnabled,
+      required: false,
+    },
     {
       id: "loyalty",
       section: "clube",
       configured:
         configured?.loyalty ?? (published?.capabilities.loyalty ? true : null),
+      required: false,
     },
     {
       id: "login",
-      section: "capacidade",
+      section: "contas",
       configured: data.customerLoginEnabled,
+      required: false,
     },
   ];
 }

@@ -1,6 +1,90 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
 export default {
   storefrontV5: {
+    setup: {
+      subtitle:
+        "Set up your store in five steps. Start with the basics and open the details when you need them.",
+      steps: {
+        store: "Your store",
+        display: "Storefront",
+        service: "Service",
+        customers: "Promotions and customers",
+        share: "Review and share",
+      },
+      stepHints: {
+        store:
+          "Introduce your brand with photos, a tagline and store contact details.",
+        display:
+          "Choose your menu entrance and create banners and stories for your products.",
+        service:
+          "Set how, when and where customers receive orders and how they can pay.",
+        customers:
+          "Manage coupons, reviews and accounts. Enable loyalty when your store is ready.",
+        share:
+          "Review the setup, open the store and test an order before sharing your link.",
+      },
+      tasksLabel: "What to configure in this step",
+      tasks: {
+        aparencia: "Photos and brand",
+        visao: "Link address",
+        vitrine: "Menu",
+        banners: "Banners",
+        stories: "Stories",
+        atendimento: "Orders and hours",
+        pagamento: "Payment",
+        mesas: "Tables and QR",
+        acompanhamento: "Tracking",
+        cupons: "Coupons",
+        avaliacoes: "Reviews",
+        clube: "Loyalty",
+        contas: "Accounts and privacy",
+        publicacao: "Link and review",
+        capacidade: "Diagnostics and protection",
+      },
+      status: {
+        session: "Updating your access…",
+        error: "A change has not been saved",
+        saving: "Saving configuration…",
+        draft: "There are changes being edited",
+        saved: "Last configuration change saved",
+        loaded: "Configuration loaded",
+      },
+      saveHint:
+        "Simple fields save when you leave them. For images, hours and campaigns, confirm with the form's button. Switching steps preserves your edits.",
+      stepActions: "Navigate setup steps",
+      previousStep: "Back: {{name}}",
+      nextStep: "Continue: {{name}}",
+      optional: "optional",
+      optionalTools: "Optional features",
+      optionalHint:
+        "Choose what fits your store. These features do not reduce basic setup progress.",
+      identityDetails: "Names, theme and WhatsApp contact",
+      displayDetails: "More menu options",
+      displayDetailsHint:
+        "Customize how products open, checkout steps and the details customers see.",
+      publicationTitle: "Publish your store",
+      publicationOff: "Publish the store to check its public link.",
+      publicationFailed:
+        "We could not open the store data now. Try again before sharing the link.",
+      publicationChecking: "Checking the public link…",
+      publicationRead:
+        "The store data responded to the check. Open the link and verify a complete order before sharing it.",
+      publicationUnknown: "The public link check has not been confirmed yet.",
+      receivingTitle: "How to receive orders",
+      receivingHint:
+        "Choose pickup, delivery and how incoming orders are accepted.",
+      accountsTitle: "Customer account by SMS",
+      accountsHint:
+        "Customers confirm a code sent to their phone to access the same account and their details on other devices.",
+      accountsAvailable:
+        "SMS login is available in the public response. During provider testing, validate only with permitted numbers.",
+      accountsUnavailable:
+        "SMS login is not publicly available yet. Prepare the configuration and complete service activation; during testing, use only numbers allowed by the provider.",
+      accountsUnknown:
+        "SMS login has not been checked on the public link yet. Typing a phone number alone does not grant account access.",
+      accountLimits: "SMS sending limit",
+      scheduleDetails: "Scheduling and free delivery",
+    },
     admin: {
       destinationSearch: "Search destination",
       savedDestination: "Saved destination unavailable in this list",
@@ -149,7 +233,7 @@ export default {
       accountScope:
         "Exact phone search across the network verified accounts. Results remain on this screen only. Exports and deletions are logged by the server.",
       localProfileBoundary:
-        "Temporary phone profiles stay on the customer device and do not appear here as verified accounts. SMS and synchronized accounts depend on provider readiness.",
+        "Details saved only on the customer's device do not appear here as an account. A real account requires confirming the phone with an SMS code.",
       exactPhone: "Account holder exact phone",
       search: "Find account",
       noAccounts: "No verified account found for this phone.",
@@ -245,6 +329,12 @@ export default {
       otpHourlyCap: "Hourly verification code limit",
     },
     hints: {
+      reviewsEnabled: "Invite customers to review their order after delivery.",
+      reviewWindowDays: "Allow 1 to 30 days after delivery to submit a review.",
+      customerLoginEnabled:
+        "Prepares sign-in using an SMS code. Sign-in appears only when the service is available for this store.",
+      otpHourlyCap:
+        "From 1 to 500 sends per hour for this branch. Service security limits still apply.",
       networkName:
         "Up to 48 characters. Shown by branches of the same network.",
       branchLabel:
@@ -339,14 +429,17 @@ export default {
       hide: "Collapse preview",
     },
     checklist: {
-      title: "Store checklist",
-      progress: "{{ready}} of {{total}} configured",
-      hint: "Configuration progress. Function availability and providers must be checked separately. Select an item to view its section.",
+      title: "Review the basics",
+      progress: "{{ready}} of {{total}} basic items configured",
+      hint: "Select an item to review it. A complete setup does not replace testing an order on the public link.",
       jump: "{{item}}: {{state}}. View section.",
       unknown: "not checked",
       configured: "configured",
       pending: "pending",
       items: {
+        address: "Link address",
+        service: "How to receive",
+        catalog: "Menu products",
         logo: "Logo",
         cover: "Cover",
         hours: "Hours",
@@ -381,7 +474,7 @@ export default {
         "The store must be published and have an address to check public availability.",
       loading: "Checking availability…",
       deviceProfile:
-        "At this stage, entering a phone creates only a profile on this device. Synchronized accounts, private addresses, history and balances require SMS verification.",
+        "Accounts, private addresses, history and balances require SMS confirmation. Typing a phone number alone does not grant account access.",
       tablePolicy:
         "If payment policy requires prepayment, table ordering may be unavailable. Do not change charging rules to bypass this condition.",
       tracking:
@@ -399,8 +492,7 @@ export default {
         "JPEG, PNG, WebP or AVIF; source up to 20 MB. Prepared as WebP up to {{pixels}} px and {{megabytes}} MB.",
       unavailable:
         "Image hosting is not configured. You can remove the current image; uploading or replacing requires hosting.",
-      configured:
-        "Image hosting configuration exists. Upload availability will be confirmed when an image is uploaded.",
+      configured: "Choose an image to upload to the store library.",
       cropX: "Horizontal crop",
       cropY: "Vertical crop",
       cropHint:

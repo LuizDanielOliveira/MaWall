@@ -18,6 +18,7 @@ const ptBRSettings = {
   settings: {
     kicker: "Configurações da filial",
     title: "Configurações",
+    changeSection: "Trocar seção",
     subtitle:
       "Adapte as regras de operação do restaurante sem mexer no código.",
     usersTab: "Usuários e cargos",
@@ -440,6 +441,7 @@ const ptBRSettings = {
       },
       new: "Nova promoção",
       save: "Criar promoção",
+      update: "Salvar promoção",
       cancel: "Cancelar",
       pause: "Pausar",
       resume: "Reativar",
@@ -507,7 +509,7 @@ const ptBRSettings = {
       },
       published: {
         label: "Link publicado",
-        on: "Seus clientes conseguem abrir o link e pedir agora.",
+        on: "O link está publicado. Confira os horários, as formas de receber e o pagamento antes de divulgar.",
         off: "O link responde como inexistente. Ninguém consegue pedir.",
       },
       pickup: {

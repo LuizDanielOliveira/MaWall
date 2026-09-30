@@ -31,6 +31,12 @@ export function StorefrontReviewsBlock(
       <StorefrontToggleField {...props} field="reviewsEnabled" />
       <StorefrontNumberField
         {...props}
+        field="reviewWindowDays"
+        min={1}
+        max={30}
+      />
+      <StorefrontNumberField
+        {...props}
         field="ratingMinReviews"
         min={1}
         max={1000}

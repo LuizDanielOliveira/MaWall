@@ -93,87 +93,90 @@ export function StorefrontScheduleBlock(
         min={0}
         max={120}
       />
-      <StorefrontToggleField {...props} field="scheduleEnabled" />
-      <div className="sfv__grid">
-        <StorefrontNumberField
-          {...props}
-          field="scheduleMinLeadMinutes"
-          min={10}
-          max={240}
-        />
-        <StorefrontNumberField
-          {...props}
-          field="scheduleMaxDays"
-          min={1}
-          max={14}
-        />
-        <StorefrontSelectField
-          {...props}
-          field="scheduleSlotMinutes"
-          options={[15, 30, 60]}
-        />
-        <StorefrontNumberField
-          {...props}
-          field="scheduleSlotCapacity"
-          min={0}
-          max={500}
-        />
-      </div>
-      <p className="sfv__notice">
-        {t("storefrontV5.slotPreview", {
-          lead: props.data.scheduleMinLeadMinutes,
-          days: props.data.scheduleMaxDays,
-          minutes: props.data.scheduleSlotMinutes,
-          capacity:
-            props.data.scheduleSlotCapacity || t("storefrontV5.unlimited"),
-        })}
-      </p>
-      <div className="sfv__field">
-        <label htmlFor="sfv-free-delivery">
-          {t("storefrontV5.fields.freeDeliveryAboveCents")}
-        </label>
-        <input
-          id="sfv-free-delivery"
-          type="text"
-          inputMode="decimal"
-          value={freeDraft}
-          disabled={props.disabled || freeBusy}
-          onChange={(event) => {
-            setFreeDraft(event.target.value);
-            setFreeDirty(true);
-          }}
-          onBlur={() => {
-            if (!freeDirty || !freeDraft.trim()) return;
-            const parsed = parseMoneyInput(freeDraft, {
-              minCents: 0,
-              maxCents: MAX_PUBLIC_ORDER_CENTS,
-            });
-            if (!parsed.ok) {
-              setFreeState(t(moneyInputErrorKey(parsed.code)));
-              return;
-            }
-            if (parsed.cents !== props.data.freeDeliveryAboveCents)
-              void saveFree(parsed.cents);
-          }}
-        />
-        <p className="sfv__hint">
-          {t("storefrontV5.hints.freeDeliveryAboveCents")}
-        </p>
-        <div className="sfv__actions">
-          <button
-            type="button"
-            disabled={
-              props.disabled ||
-              freeBusy ||
-              props.data.freeDeliveryAboveCents == null
-            }
-            onClick={() => void saveFree(null)}
-          >
-            {t("storefrontV5.disableFreeDelivery")}
-          </button>
+      <details className="sfv__advanced">
+        <summary>{t("storefrontV5.setup.scheduleDetails")}</summary>
+        <StorefrontToggleField {...props} field="scheduleEnabled" />
+        <div className="sfv__grid">
+          <StorefrontNumberField
+            {...props}
+            field="scheduleMinLeadMinutes"
+            min={10}
+            max={240}
+          />
+          <StorefrontNumberField
+            {...props}
+            field="scheduleMaxDays"
+            min={1}
+            max={14}
+          />
+          <StorefrontSelectField
+            {...props}
+            field="scheduleSlotMinutes"
+            options={[15, 30, 60]}
+          />
+          <StorefrontNumberField
+            {...props}
+            field="scheduleSlotCapacity"
+            min={0}
+            max={500}
+          />
         </div>
-        {freeState ? <p role="status">{freeState}</p> : null}
-      </div>
+        <p className="sfv__notice">
+          {t("storefrontV5.slotPreview", {
+            lead: props.data.scheduleMinLeadMinutes,
+            days: props.data.scheduleMaxDays,
+            minutes: props.data.scheduleSlotMinutes,
+            capacity:
+              props.data.scheduleSlotCapacity || t("storefrontV5.unlimited"),
+          })}
+        </p>
+        <div className="sfv__field">
+          <label htmlFor="sfv-free-delivery">
+            {t("storefrontV5.fields.freeDeliveryAboveCents")}
+          </label>
+          <input
+            id="sfv-free-delivery"
+            type="text"
+            inputMode="decimal"
+            value={freeDraft}
+            disabled={props.disabled || freeBusy}
+            onChange={(event) => {
+              setFreeDraft(event.target.value);
+              setFreeDirty(true);
+            }}
+            onBlur={() => {
+              if (!freeDirty || !freeDraft.trim()) return;
+              const parsed = parseMoneyInput(freeDraft, {
+                minCents: 0,
+                maxCents: MAX_PUBLIC_ORDER_CENTS,
+              });
+              if (!parsed.ok) {
+                setFreeState(t(moneyInputErrorKey(parsed.code)));
+                return;
+              }
+              if (parsed.cents !== props.data.freeDeliveryAboveCents)
+                void saveFree(parsed.cents);
+            }}
+          />
+          <p className="sfv__hint">
+            {t("storefrontV5.hints.freeDeliveryAboveCents")}
+          </p>
+          <div className="sfv__actions">
+            <button
+              type="button"
+              disabled={
+                props.disabled ||
+                freeBusy ||
+                props.data.freeDeliveryAboveCents == null
+              }
+              onClick={() => void saveFree(null)}
+            >
+              {t("storefrontV5.disableFreeDelivery")}
+            </button>
+          </div>
+          {freeState ? <p role="status">{freeState}</p> : null}
+        </div>
+      </details>
     </section>
   );
 }

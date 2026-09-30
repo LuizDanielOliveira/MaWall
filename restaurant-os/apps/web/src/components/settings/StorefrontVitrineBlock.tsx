@@ -64,16 +64,6 @@ export function StorefrontVitrineBlock(
         ))}
       </div>
       <StorefrontFieldStatus states={props.states} field="homeVariant" />
-      <StorefrontSelectField
-        {...props}
-        field="productVariant"
-        options={["PAGE", "SHEET"]}
-      />
-      <StorefrontSelectField
-        {...props}
-        field="checkoutVariant"
-        options={["SINGLE", "STEPS"]}
-      />
       <StorefrontTextField {...props} field="notice" maxLength={200} />
       {!props.canViewCatalog ? (
         <p className="sfv__notice">{t("storefrontV5.catalogPermission")}</p>
@@ -118,66 +108,90 @@ export function StorefrontVitrineBlock(
           {t("storefrontV5.hints.featuredCategoryId")}
         </p>
       </label>
-      <StorefrontToggleField {...props} field="showRating" />
-      <StorefrontNumberField
-        {...props}
-        field="ratingMinReviews"
-        min={1}
-        max={1000}
-      />
-      <StorefrontToggleField {...props} field="showDistance" />
-      <StorefrontToggleField {...props} field="showBranchSwitcher" />
-      <StorefrontNumberField {...props} field="newBadgeDays" min={0} max={90} />
-      <fieldset
-        className="sfv__field"
-        disabled={
-          props.disabled ||
-          !props.canViewCatalog ||
-          products.isPending ||
-          products.isError
-        }
-      >
-        <legend>{t("storefrontV5.fields.upsellProductIds")}</legend>
-        <input
-          type="search"
-          aria-label={t("storefrontV5.productSearch")}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("storefrontV5.productSearch")}
-        />
+      <details className="sfv__advanced">
+        <summary>{t("storefrontV5.setup.displayDetails")}</summary>
         <p className="sfv__hint">
-          {t("storefrontV5.hints.upsellProductIds", { count: ids.length })}
+          {t("storefrontV5.setup.displayDetailsHint")}
         </p>
-        <div className="sfv__product-options">
-          {products.data
-            ?.filter(
-              (product) =>
-                product.name
-                  .toLocaleLowerCase()
-                  .includes(search.toLocaleLowerCase()) ||
-                ids.includes(product.id),
-            )
-            .map((product) => (
-              <label key={product.id} className="sfv__toggle">
-                <input
-                  type="checkbox"
-                  checked={ids.includes(product.id)}
-                  disabled={!ids.includes(product.id) && ids.length >= 6}
-                  onChange={(event) =>
-                    void props.onCommit({
-                      upsellProductIds: event.target.checked
-                        ? [...ids, product.id]
-                        : ids.filter((id) => id !== product.id),
-                    })
-                  }
-                />
-                <span>{product.name}</span>
-              </label>
-            ))}
-        </div>
-      </fieldset>
-      <StorefrontFieldStatus states={props.states} field="upsellProductIds" />
-      <StorefrontFieldStatus states={props.states} field="featuredCategoryId" />
+        <StorefrontSelectField
+          {...props}
+          field="productVariant"
+          options={["PAGE", "SHEET"]}
+        />
+        <StorefrontSelectField
+          {...props}
+          field="checkoutVariant"
+          options={["SINGLE", "STEPS"]}
+        />
+        <StorefrontToggleField {...props} field="showRating" />
+        <StorefrontNumberField
+          {...props}
+          field="ratingMinReviews"
+          min={1}
+          max={1000}
+        />
+        <StorefrontToggleField {...props} field="showDistance" />
+        <StorefrontToggleField {...props} field="showBranchSwitcher" />
+        <StorefrontNumberField
+          {...props}
+          field="newBadgeDays"
+          min={0}
+          max={90}
+        />
+        <fieldset
+          className="sfv__field"
+          disabled={
+            props.disabled ||
+            !props.canViewCatalog ||
+            products.isPending ||
+            products.isError
+          }
+        >
+          <legend>{t("storefrontV5.fields.upsellProductIds")}</legend>
+          <input
+            type="search"
+            aria-label={t("storefrontV5.productSearch")}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("storefrontV5.productSearch")}
+          />
+          <p className="sfv__hint">
+            {t("storefrontV5.hints.upsellProductIds", { count: ids.length })}
+          </p>
+          <div className="sfv__product-options">
+            {products.data
+              ?.filter(
+                (product) =>
+                  product.name
+                    .toLocaleLowerCase()
+                    .includes(search.toLocaleLowerCase()) ||
+                  ids.includes(product.id),
+              )
+              .map((product) => (
+                <label key={product.id} className="sfv__toggle">
+                  <input
+                    type="checkbox"
+                    checked={ids.includes(product.id)}
+                    disabled={!ids.includes(product.id) && ids.length >= 6}
+                    onChange={(event) =>
+                      void props.onCommit({
+                        upsellProductIds: event.target.checked
+                          ? [...ids, product.id]
+                          : ids.filter((id) => id !== product.id),
+                      })
+                    }
+                  />
+                  <span>{product.name}</span>
+                </label>
+              ))}
+          </div>
+        </fieldset>
+        <StorefrontFieldStatus states={props.states} field="upsellProductIds" />
+        <StorefrontFieldStatus
+          states={props.states}
+          field="featuredCategoryId"
+        />
+      </details>
     </section>
   );
 }

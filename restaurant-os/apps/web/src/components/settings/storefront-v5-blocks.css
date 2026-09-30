@@ -38,11 +38,128 @@
 .sfp[data-sfp-active="pagamento"]
   .sfv__content
   > [data-sfp-section="pagamento"],
+.sfp[data-sfp-active="publicacao"]
+  .sfv__content
+  > [data-sfp-section="publicacao"],
 .sfp[data-sfp-active="capacidade"]
   .sfv__content
   > [data-sfp-section="capacidade"] {
   display: grid;
   gap: var(--ros-space-5);
+}
+.sfp[data-sfp-task="vitrine"]
+  .sfv__content
+  > [data-sfp-task]:not([data-sfp-task="vitrine"]),
+.sfp[data-sfp-task="banners"]
+  .sfv__content
+  > [data-sfp-task]:not([data-sfp-task="banners"]),
+.sfp[data-sfp-task="stories"]
+  .sfv__content
+  > [data-sfp-task]:not([data-sfp-task="stories"]) {
+  display: none;
+}
+.sfv-shell .sfp__nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  position: static;
+}
+.sfv-shell .sfp__nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-height: var(--sfp-touch);
+  padding: var(--ros-space-3);
+  border-radius: var(--ros-radius-md);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.sfv__step-number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  min-width: 1.5em;
+  min-height: 1.5em;
+  border: 1px solid currentColor;
+  border-radius: var(--ros-radius-pill);
+}
+.sfv__setup-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--ros-space-4);
+}
+.sfv__setup-heading > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.sfv__setup-heading h4 {
+  margin: 0 0 var(--ros-space-2);
+}
+.sfv__save-summary {
+  margin: 0;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-ink-muted);
+  font-size: var(--ros-text-sm);
+}
+.sfv__save-summary.is-error {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+}
+.sfv__tasks,
+.sfv__step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+.sfv__tasks > button {
+  min-height: var(--sfp-touch);
+  max-width: 100%;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.sfv__tasks > button.is-active {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+}
+.sfv__step-actions {
+  justify-content: space-between;
+}
+.sfv__advanced {
+  min-width: 0;
+  border-top: 1px solid var(--ros-border);
+  padding-top: var(--ros-space-3);
+}
+.sfv__advanced > summary {
+  min-height: var(--sfp-touch);
+  display: list-item;
+  align-content: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sfv__advanced[open] > summary {
+  margin-bottom: var(--ros-space-4);
+}
+.sfv__advanced > .sfv__field,
+.sfv__advanced > fieldset {
+  margin-bottom: var(--ros-space-4);
+}
+@media (max-width: 45rem) {
+  .sfv-shell .sfp__nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfv-shell .sfp__nav-item:last-child {
+    grid-column: 1 / -1;
+  }
 }
 .sfv__block {
   gap: var(--ros-space-5);
@@ -105,11 +222,15 @@
 .sfv-shell select:focus-visible,
 .sfv-shell textarea:focus-visible,
 .sfv-shell button:focus-visible,
+.sfv-shell summary:focus-visible,
 .sfv-shell a:focus-visible {
   outline: 2px solid var(--ros-brand-action);
   outline-offset: 3px;
 }
-.sfv-shell button:not(.sfp__nav-item):not(.sfp__btn):not(.sfp__method) {
+.sfv-shell
+  button:not(.sfp__nav-item):not(.sfp__btn):not(.sfp__method):not(
+    [data-sfp-task-link]
+  ) {
   min-height: 44px;
   font: inherit;
   padding: var(--ros-space-2) var(--ros-space-3);

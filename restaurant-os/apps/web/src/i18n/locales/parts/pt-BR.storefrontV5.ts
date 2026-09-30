@@ -1,6 +1,91 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
 export default {
   storefrontV5: {
+    setup: {
+      subtitle:
+        "Prepare sua loja em cinco passos. Comece pelo básico e abra os detalhes quando precisar.",
+      steps: {
+        store: "Sua loja",
+        display: "Vitrine",
+        service: "Atendimento",
+        customers: "Promoções e clientes",
+        share: "Conferir e compartilhar",
+      },
+      stepHints: {
+        store:
+          "Apresente sua marca com fotos, uma frase e os contatos da loja.",
+        display:
+          "Escolha a entrada do cardápio e crie banners e stories para seus produtos.",
+        service:
+          "Defina como, quando e onde o cliente recebe o pedido e como pode pagar.",
+        customers:
+          "Organize cupons, avaliações e contas. Ative o Clube quando sua loja estiver pronta.",
+        share:
+          "Confira o cadastro, abra a loja e teste o pedido antes de divulgar seu link.",
+      },
+      tasksLabel: "O que configurar neste passo",
+      tasks: {
+        aparencia: "Fotos e marca",
+        visao: "Endereço do link",
+        vitrine: "Cardápio",
+        banners: "Banners",
+        stories: "Stories",
+        atendimento: "Pedidos e horários",
+        pagamento: "Pagamento",
+        mesas: "Mesas e QR",
+        acompanhamento: "Acompanhamento",
+        cupons: "Cupons",
+        avaliacoes: "Avaliações",
+        clube: "Clube de pontos",
+        contas: "Contas e privacidade",
+        publicacao: "Link e conferência",
+        capacidade: "Diagnóstico e proteção",
+      },
+      status: {
+        session: "Atualizando seu acesso…",
+        error: "Há uma alteração que não foi salva",
+        saving: "Salvando configuração…",
+        draft: "Há alterações em edição",
+        saved: "Última alteração de configuração salva",
+        loaded: "Configuração carregada",
+      },
+      saveHint:
+        "Os campos simples salvam ao sair deles. Em imagens, horários e campanhas, confirme pelo botão do próprio formulário. Trocar de passo preserva o que você está editando.",
+      stepActions: "Navegar entre os passos",
+      previousStep: "Voltar: {{name}}",
+      nextStep: "Continuar: {{name}}",
+      optional: "opcional",
+      optionalTools: "Recursos opcionais",
+      optionalHint:
+        "Escolha o que faz sentido para sua loja. Esses recursos não diminuem o progresso do cadastro básico.",
+      identityDetails: "Nomes, tema e contato pelo WhatsApp",
+      displayDetails: "Mais opções do cardápio",
+      displayDetailsHint:
+        "Personalize a abertura dos produtos, as etapas do pedido e os detalhes exibidos ao cliente.",
+      publicationTitle: "Publicar sua loja",
+      publicationOff: "Publique a loja para conferir o link público.",
+      publicationFailed:
+        "Não conseguimos abrir os dados da loja agora. Tente novamente antes de divulgar o link.",
+      publicationChecking: "Conferindo o link público…",
+      publicationRead:
+        "Os dados da loja responderam à consulta. Abra o link e confira um pedido completo antes de divulgar.",
+      publicationUnknown:
+        "A consulta ao link público ainda não foi confirmada.",
+      receivingTitle: "Como receber os pedidos",
+      receivingHint:
+        "Escolha retirada, entrega e a forma de aceitar os pedidos recebidos.",
+      accountsTitle: "Conta do cliente por SMS",
+      accountsHint:
+        "O cliente confirma um código recebido no telefone para entrar na mesma conta e consultar seus dados em outros aparelhos.",
+      accountsAvailable:
+        "O login por SMS está disponível na consulta pública. Durante o teste do provedor, valide somente com os números permitidos.",
+      accountsUnavailable:
+        "O login por SMS ainda não está disponível ao público. Prepare a configuração e conclua a ativação do serviço; durante o teste, use somente os números permitidos pelo provedor.",
+      accountsUnknown:
+        "Ainda não foi possível conferir o login por SMS no link público. O telefone digitado sozinho não dá acesso à conta.",
+      accountLimits: "Limite de envios por SMS",
+      scheduleDetails: "Agendamento e frete grátis",
+    },
     admin: {
       destinationSearch: "Buscar destino",
       savedDestination: "Destino salvo indisponível na lista",
@@ -149,7 +234,7 @@ export default {
       accountScope:
         "Busca exata por telefone, nas contas verificadas da rede. Os resultados ficam apenas nesta tela. Exportações e exclusões são registradas pelo servidor.",
       localProfileBoundary:
-        "O perfil temporário por telefone fica no aparelho do cliente e não aparece como conta verificada aqui. SMS e contas sincronizadas dependem do provedor pronto.",
+        "Dados guardados apenas no aparelho do cliente não aparecem aqui como conta. Uma conta real exige confirmar o telefone com o código por SMS.",
       exactPhone: "Telefone exato do titular",
       search: "Buscar conta",
       noAccounts: "Nenhuma conta verificada encontrada para esse telefone.",
@@ -292,6 +377,14 @@ export default {
         "De 0 a 100.000 consultas. Zero desativa as consultas ao mapa.",
       acceptsDebitOnDelivery:
         "Informa ao cliente que a maquininha aceita débito. Não muda cobrança, reserva ou regras de pagamento online.",
+      reviewsEnabled:
+        "Convide o cliente a avaliar depois que o pedido for entregue.",
+      reviewWindowDays:
+        "De 1 a 30 dias após a entrega para enviar a avaliação.",
+      customerLoginEnabled:
+        "Prepara o acesso com código por SMS. A entrada só aparece quando o serviço estiver disponível para esta loja.",
+      otpHourlyCap:
+        "De 1 a 500 envios por hora na filial. Os limites de segurança do serviço também continuam valendo.",
     },
     options: {
       "15": "15 minutos",
@@ -338,14 +431,17 @@ export default {
       hide: "Recolher prévia",
     },
     checklist: {
-      title: "Checklist da loja",
-      progress: "{{ready}} de {{total}} configurados",
-      hint: "Progresso do cadastro. Funções disponíveis e fornecedores precisam ser conferidos separadamente. Toque num item para conferir sua seção.",
+      title: "Confira o básico",
+      progress: "{{ready}} de {{total}} itens básicos configurados",
+      hint: "Toque num item para conferir. O cadastro completo não substitui um teste de pedido no link público.",
       jump: "{{item}}: {{state}}. Conferir seção.",
       unknown: "não consultado",
       configured: "configurado",
       pending: "pendente",
       items: {
+        address: "Endereço do link",
+        service: "Como receber",
+        catalog: "Produtos no cardápio",
         logo: "Logo",
         cover: "Capa",
         hours: "Horário",
@@ -380,7 +476,7 @@ export default {
         "A loja precisa estar publicada e ter endereço para conferir a disponibilidade pública.",
       loading: "Consultando disponibilidade…",
       deviceProfile:
-        "Nesta etapa, informar o telefone cria apenas um perfil neste aparelho. Conta sincronizada, endereços, histórico e saldo privados exigem verificação por SMS.",
+        "Contas, endereços, histórico e saldo privados exigem confirmação por SMS. Digitar um telefone, sozinho, não permite acessar a conta.",
       tablePolicy:
         "Se a política de pagamento exigir pagamento antecipado, o pedido na mesa pode ficar indisponível. Não altere as regras de cobrança para contornar essa condição.",
       tracking:
@@ -399,8 +495,7 @@ export default {
         "JPEG, PNG, WebP ou AVIF; origem até 20 MB. Preparada em WebP com até {{pixels}} px e {{megabytes}} MB.",
       unavailable:
         "A hospedagem de imagens não está configurada. Você pode remover a imagem atual; enviar ou trocar exige a hospedagem.",
-      configured:
-        "A hospedagem tem configuração cadastrada. A disponibilidade do envio será confirmada ao enviar uma imagem.",
+      configured: "Escolha uma imagem para enviar à biblioteca da loja.",
       cropX: "Recorte horizontal",
       cropY: "Recorte vertical",
       cropHint:

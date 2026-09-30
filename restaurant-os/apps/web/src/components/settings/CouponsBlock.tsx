@@ -557,7 +557,7 @@ export function CouponsBlock({
                 disabled={create.isPending || !couponReachesSomeone(draft)}
                 onClick={submit}
               >
-                {t("settings.coupons.save")}
+                {t(editingId ? "settings.coupons.update" : "settings.coupons.save")}
               </button>
               <button
                 type="button"
