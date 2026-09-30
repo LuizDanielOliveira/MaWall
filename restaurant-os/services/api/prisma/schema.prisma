@@ -8715,6 +8715,12 @@ model StoreCustomerOtp {
 
   phoneE164    String    @db.VarChar(16)
   codeHash     String    @db.Char(64)
+  /// LOCAL keeps the established HMAC flow; TWILIO_VERIFY uses a durable provider binding.
+  verificationProvider String @default("LOCAL") @db.VarChar(24)
+  providerServiceSid String? @db.VarChar(34)
+  providerVerificationSid String? @db.VarChar(34)
+  /// Once approved, codeHash holds the submitted code HMAC so privacy retries never reconsume a provider code.
+  providerApprovedAt DateTime?
   /// WHATSAPP | SMS | FAKE | NOOP (CHECK no SQL) — por onde o codigo saiu.
   channel      String
   expiresAt    DateTime

@@ -432,7 +432,42 @@ export function customerLoginPrerequisitesMet(
   const secretRef = values.MESSAGING_PROVIDER_SECRET_REF;
   if (typeof secretRef !== 'string' || !VAULT_SECRET_REF.test(secretRef))
     return false;
+  if (!customerOtpTrialConfigured(values)) return false;
   return channel !== 'sms' || smsTransportConfigured(values);
+}
+
+/** Trial recipients stay server-side and never enter a public capability payload. */
+export function customerOtpTrialConfigured(
+  values: Record<string, unknown>,
+): boolean {
+  const mode = values.CUSTOMER_OTP_TRIAL_MODE;
+  if (mode === undefined || mode === 'false') return true;
+  if (
+    mode !== 'true' ||
+    typeof values.CUSTOMER_OTP_TRIAL_ALLOWED_PHONES !== 'string'
+  )
+    return false;
+  const phones = values.CUSTOMER_OTP_TRIAL_ALLOWED_PHONES.split(',').map(
+    (phone) => phone.trim(),
+  );
+  return (
+    phones.length >= 1 &&
+    phones.length <= 5 &&
+    new Set(phones).size === phones.length &&
+    phones.every((phone) => /^\+55[1-9]\d9\d{8}$/.test(phone))
+  );
+}
+
+export function customerOtpTrialAllowsPhone(
+  values: Record<string, unknown>,
+  phone: string,
+): boolean {
+  if (!customerOtpTrialConfigured(values)) return false;
+  if (values.CUSTOMER_OTP_TRIAL_MODE !== 'true') return true;
+  return (values.CUSTOMER_OTP_TRIAL_ALLOWED_PHONES as string)
+    .split(',')
+    .map((value) => value.trim())
+    .includes(phone);
 }
 
 /** Metadados do adapter Twilio. Não lê, resolve ou publica a credencial. */
@@ -445,6 +480,15 @@ export function smsTransportConfigured(
   };
   const from = read('MESSAGING_TWILIO_FROM');
   const service = read('MESSAGING_TWILIO_MESSAGING_SERVICE_SID');
+  const provider = read('CUSTOMER_OTP_SMS_PROVIDER') || 'twilio-messaging';
+  if (provider === 'twilio-verify') {
+    return (
+      /^AC[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_ACCOUNT_SID')) &&
+      /^SK[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_API_KEY_SID')) &&
+      /^VA[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_VERIFY_SERVICE_SID'))
+    );
+  }
+  if (provider !== 'twilio-messaging') return false;
   return (
     /^AC[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_ACCOUNT_SID')) &&
     /^SK[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_API_KEY_SID')) &&
@@ -690,11 +734,15 @@ export function resolveReleaseCapabilitiesFrom(
     'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
     'PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES',
     'CUSTOMER_OTP_CHANNEL',
+    'CUSTOMER_OTP_SMS_PROVIDER',
+    'CUSTOMER_OTP_TRIAL_MODE',
+    'CUSTOMER_OTP_TRIAL_ALLOWED_PHONES',
     'MESSAGING_PROVIDER_SECRET_REF',
     'MESSAGING_TWILIO_ACCOUNT_SID',
     'MESSAGING_TWILIO_API_KEY_SID',
     'MESSAGING_TWILIO_FROM',
     'MESSAGING_TWILIO_MESSAGING_SERVICE_SID',
+    'MESSAGING_TWILIO_VERIFY_SERVICE_SID',
   ]) {
     values[dependency] = getValue(dependency);
   }

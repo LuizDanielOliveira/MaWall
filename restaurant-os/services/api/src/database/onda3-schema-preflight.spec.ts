@@ -258,6 +258,58 @@ describe('Onda 3 schema preflight', () => {
     ]);
   });
 
+  it('requires Verify provider schema even while customer SMS login is off', () => {
+    expect(ONDA3_REQUIRED_MIGRATIONS.map(({ name }) => name)).toContain(
+      '20260930230000_customer_verify_provider',
+    );
+    expect(ONDA3_REQUIRED_TABLES).toContain('StoreCustomerOtp');
+    for (const column of [
+      'verificationProvider',
+      'providerServiceSid',
+      'providerVerificationSid',
+      'providerApprovedAt',
+    ]) {
+      expect(ONDA3_REQUIRED_COLUMNS).toContainEqual([
+        'StoreCustomerOtp',
+        column,
+      ]);
+    }
+  });
+
+  it.each(['absent', 'unvalidated', 'missing-column', 'or-bypass'])(
+    'blocks boot with incomplete Verify provider CHECK: %s',
+    (failure) => {
+      const name = 'StoreCustomerOtp_verify_provider_check';
+      const rows = validConstraints().flatMap((row) => {
+        if (row.name !== name) return [row];
+        if (failure === 'absent') return [];
+        if (failure === 'unvalidated') return [{ ...row, validated: false }];
+        if (failure === 'missing-column')
+          return [
+            {
+              ...row,
+              columns: row.columns.filter(
+                (column) => column !== 'providerApprovedAt',
+              ),
+            },
+          ];
+        return [
+          {
+            ...row,
+            definition:
+              row.definition?.replace(
+                'providerservicesid is null and',
+                'providerservicesid is null or',
+              ) ?? null,
+          },
+        ];
+      });
+      expect(evaluateOnda3ConstraintCatalog(rows)).toEqual([
+        { edge: `catalog.constraint.${name}`, violations: 1 },
+      ]);
+    },
+  );
+
   it.each([
     'absent',
     'single-column',

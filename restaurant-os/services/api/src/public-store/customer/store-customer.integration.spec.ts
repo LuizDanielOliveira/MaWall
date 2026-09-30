@@ -20,6 +20,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
 import type { RoutingProvider } from '../../delivery/routing-provider';
 import { FakeMessenger } from '../../messaging/fake.messenger';
+import type { TwilioVerifyService } from '../../messaging/twilio-verify.service';
 import type { PublicStorefrontSignalsService } from '../../observability/public-storefront-signals.service';
 import type { RealtimeService } from '../../realtime/realtime.service';
 import { BrowserOriginPolicy } from '../../security/browser-origin-policy';
@@ -152,6 +153,147 @@ describe('conta do cliente da loja (integracao)', () => {
       realtime,
     );
   });
+
+  ti(
+    'Verify: two devices confirm the same normalized phone into one durable account and two sessions',
+    async () => {
+      const store = await seedAccountStore(prisma, 'verify-two-devices');
+      const phone = '+5511988887070';
+      const values: Record<string, unknown> = {
+        CUSTOMER_OTP_CHANNEL: 'sms',
+        CUSTOMER_OTP_SMS_PROVIDER: 'twilio-verify',
+        CUSTOMER_OTP_TRIAL_MODE: 'true',
+        CUSTOMER_OTP_TRIAL_ALLOWED_PHONES: phone,
+      };
+      const verifyConfig = {
+        get: (key: string, fallback?: unknown) =>
+          key in values ? values[key] : config.get<unknown>(key, fallback),
+      } as ConfigService;
+      const provider = {
+        serviceSid: () => `VA${'a'.repeat(32)}`,
+        start: jest.fn().mockResolvedValue({
+          serviceSid: `VA${'a'.repeat(32)}`,
+          verificationSid: `VE${'b'.repeat(32)}`,
+        }),
+        check: jest.fn().mockResolvedValue(true),
+      };
+      const verifyOtp = new StoreCustomerOtpService(
+        prisma,
+        verifyConfig,
+        new MemoryQuoteQuotaStore(),
+        {
+          customerOtpBudgetExhausted: jest.fn(),
+        } as unknown as PublicStorefrontSignalsService,
+        accounts,
+        sessions,
+        {
+          verify: jest.fn().mockResolvedValue('passed'),
+        } as unknown as CaptchaService,
+        undefined,
+        provider as unknown as TwilioVerifyService,
+      );
+      const first = await verifyOtp.request(store, {
+        phone: '(11) 98888-7070',
+        captchaToken: 'captcha',
+        ip: '203.0.113.1',
+      });
+      const loginA = await verifyOtp.verify(store, {
+        challengeId: first.challengeId,
+        code: '123456',
+        privacyNoticeVersion: '2026-09-02',
+      });
+      const second = await verifyOtp.request(store, {
+        phone,
+        captchaToken: 'captcha',
+        ip: '203.0.113.2',
+      });
+      const loginB = await verifyOtp.verify(store, {
+        challengeId: second.challengeId,
+        code: '654321',
+      });
+      expect(loginA.account.isNew).toBe(true);
+      expect(loginB.account.isNew).toBe(false);
+      expect(loginA.account.customerContextRef).toBe(
+        loginB.account.customerContextRef,
+      );
+      expect(loginA.sessionToken).not.toBe(loginB.sessionToken);
+      const bindingA = await sessions.resolve(
+        store,
+        `Bearer ${loginA.sessionToken}`,
+      );
+      const bindingB = await sessions.resolve(
+        store,
+        `Bearer ${loginB.sessionToken}`,
+      );
+      expect(bindingA!.accountId).toBe(bindingB!.accountId);
+      expect(
+        await prisma.storeCustomerAccount.count({
+          where: { tenantId: store.tenantId, phoneE164: phone },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.storeCustomerSession.count({
+          where: { tenantId: store.tenantId, accountId: bindingA!.accountId },
+        }),
+      ).toBe(2);
+      await accounts.updateProfile({
+        tenantId: store.tenantId,
+        accountId: bindingA!.accountId,
+        dto: { name: 'Cliente verificado' },
+      });
+      expect(
+        await accounts.profile({
+          tenantId: store.tenantId,
+          accountId: bindingB!.accountId,
+        }),
+      ).toMatchObject({ name: 'Cliente verificado' });
+      expect(provider.check).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  ti(
+    'Verify migration CHECK rejects incomplete or mixed provider bindings',
+    async () => {
+      const store = await seedAccountStore(prisma, 'verify-checks');
+      for (const patch of [
+        {
+          verificationProvider: 'LOCAL',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+        },
+        { verificationProvider: 'TWILIO_VERIFY', providerServiceSid: null },
+        {
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+          channel: 'FAKE',
+        },
+        {
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+          providerVerificationSid: 'invalid',
+        },
+        {
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+          providerApprovedAt: new Date(),
+        },
+      ]) {
+        await expect(
+          prisma.storeCustomerOtp.create({
+            data: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              phoneE164: '+5511988887070',
+              codeHash: 'a'.repeat(64),
+              channel: 'SMS',
+              expiresAt: new Date(Date.now() + 300000),
+              sourceIpHash: 'b'.repeat(64),
+              ...patch,
+            },
+          }),
+        ).rejects.toThrow();
+      }
+    },
+  );
 
   ti(
     'v5 receipt is read-only; authorized read may finish after logout, following request denies before inspection',

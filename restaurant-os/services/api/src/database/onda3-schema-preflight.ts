@@ -179,6 +179,12 @@ export const ONDA3_REQUIRED_MIGRATIONS = [
     checksum:
       'f2a62c1e734911910b231b58b7bea2bbbfc8406537fd3b019c4c0c6cb2c22373',
   },
+  {
+    // Same API-owned migration barrier for every worker, even with SMS off.
+    name: '20260930230000_customer_verify_provider',
+    checksum:
+      '6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f',
+  },
 ] as const;
 
 export const ONDA3_REQUIRED_TABLES = [
@@ -200,6 +206,7 @@ export const ONDA3_REQUIRED_TABLES = [
   'BranchStorefrontSlug',
   'StorefrontReservedSlug',
   'PublicOrderTicket',
+  'StoreCustomerOtp',
   'RefundIntent',
   'AiChatConversation',
   'AiChatMessage',
@@ -319,6 +326,10 @@ export const ONDA3_REQUIRED_COLUMNS = [
   // Identidade duravel do atendimento TABLE. Exigir a coluna e as constraints
   // abaixo impede liberar consumidores enquanto so o catalogo antigo existe.
   ['PublicOrderTicket', 'tableSessionId'],
+  ['StoreCustomerOtp', 'verificationProvider'],
+  ['StoreCustomerOtp', 'providerServiceSid'],
+  ['StoreCustomerOtp', 'providerVerificationSid'],
+  ['StoreCustomerOtp', 'providerApprovedAt'],
   // FK composta que impede vincular produto de um restaurante ao grupo de
   // precos de outro. Sem estas colunas a garantia volta a ser so do codigo.
   ['ProductModifierGroup', 'tenantId'],
@@ -691,6 +702,31 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     'Tenant',
     ['id'],
     'r',
+  ),
+  checkConstraint(
+    'StoreCustomerOtp_verify_provider_check',
+    'StoreCustomerOtp',
+    [
+      'verificationProvider',
+      'channel',
+      'providerServiceSid',
+      'providerVerificationSid',
+      'providerApprovedAt',
+    ],
+    [
+      'verificationprovider',
+      'local',
+      'twilio_verify',
+      'channel',
+      'sms',
+      'providerservicesid is null and providerverificationsid is null and providerapprovedat is null',
+      'and providerservicesid is not null and',
+      'providerservicesid',
+      '^va[0-9a-fa-f]{32}$',
+      'providerverificationsid is null or',
+      '^ve[0-9a-fa-f]{32}$',
+      'providerapprovedat is null or providerverificationsid is not null',
+    ],
   ),
   foreignKey(
     'RefundIntent_branch_scope_fkey',
