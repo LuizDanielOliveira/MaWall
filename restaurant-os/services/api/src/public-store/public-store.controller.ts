@@ -1010,15 +1010,18 @@ export class PublicStoreController {
     //
     // E SEM CUPOM (revisao da onda 1c, M4): o pedido de mesa recusa cupom
     // (o desconto iria para a conta compartilhada da mesa, onde o desconto
-    // manual do garcom o substitui). `subtotalCents` ausente e a autoridade
-    // explicita de `quotePickup` para NAO consultar cupom nem promocao
-    // automatica; um codigo digitado volta como `applied: false`, e o envelope
-    // nasce sem `couponId`.
+    // manual do garcom o substitui). allowCoupons=false impede qualquer
+    // consulta de cupom/promocao sem zerar o subtotal da previa TABLE.
+    // Um codigo digitado volta como applied:false e o token nao tem couponId.
     if (dto.fulfillment === 'PICKUP' || dto.fulfillment === 'TABLE') {
       const cotaCupom = release.PUBLIC_COUPON && dto.fulfillment === 'PICKUP';
       return this.quotes.quotePickup(store, {
         couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
-        subtotalCents: cotaCupom ? dto.subtotalCents : undefined,
+        subtotalCents:
+          cotaCupom || dto.fulfillment === 'TABLE'
+            ? dto.subtotalCents
+            : undefined,
+        ...(dto.fulfillment === 'TABLE' ? { allowCoupons: false } : {}),
         accountId,
       });
     }

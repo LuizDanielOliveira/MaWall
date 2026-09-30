@@ -177,6 +177,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(probe.quotes.quotePickup).toHaveBeenCalledWith(STORE, {
       couponCode: undefined,
       subtotalCents: undefined,
+      allowCoupons: false,
       accountId: null,
     });
     const disabled = buildController({ PUBLIC_TABLE: 'false' });

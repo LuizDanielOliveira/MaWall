@@ -523,6 +523,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/status | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/t/:trackingToken | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/t/:trackingToken/review | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/table/:tableToken | PUBLIC | PublicStoreGuard',
   'GET /purchase-orders | inventory.view',
   'GET /reports/cash | report.view',

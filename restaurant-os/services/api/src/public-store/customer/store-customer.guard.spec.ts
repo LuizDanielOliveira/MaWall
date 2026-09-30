@@ -39,6 +39,14 @@ const STORE: ResolvedStore = {
 };
 
 const NOW = new Date('2026-09-29T12:00:00.000Z');
+// Resolver/guard entrypoints use the clock internally; keep their fixtures at NOW.
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.setSystemTime(NOW);
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 function sessionRow(
   overrides: Partial<{

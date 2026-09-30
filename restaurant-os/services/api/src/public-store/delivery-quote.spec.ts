@@ -710,15 +710,23 @@ describe('cotacao gasta geocoder pago', () => {
   it('a cotacao NA MESA sai SEM cupom mesmo com PUBLIC_COUPON ligada (onda 1c, M4)', async () => {
     /*
      * O pedido de mesa recusa cupom (o desconto iria para a conta
-     * compartilhada da mesa). Sem `subtotalCents`, `quotePickup` nem consulta
-     * cupom nem promocao automatica — o envelope nasce sem `couponId` e um
-     * codigo digitado volta como `applied: false`.
+     * compartilhada da mesa). allowCoupons=false evita consulta de cupom e
+     * promocao automatica, conservando o subtotal necessario ao checkout TABLE.
      */
     const { controller, quotes } = buildController(true, {
       PUBLIC_COUPON: 'true',
+      PUBLIC_TABLE: 'true',
     });
+    const coupons = { resolveForQuote: jest.fn() };
+    const service = new DeliveryQuoteService(
+      {} as never,
+      {} as never,
+      { get: () => 'ab'.repeat(32) } as unknown as ConfigService,
+      coupons as never,
+    );
+    quotes.quotePickup.mockImplementation(service.quotePickup.bind(service));
 
-    await controller.quote(store, {
+    const result = await controller.quote(store, {
       fulfillment: 'TABLE',
       couponCode: 'BEMVINDO15',
       subtotalCents: 10_000,
@@ -726,9 +734,22 @@ describe('cotacao gasta geocoder pago', () => {
 
     expect(quotes.quotePickup).toHaveBeenCalledWith(store, {
       couponCode: 'BEMVINDO15',
-      subtotalCents: undefined,
+      subtotalCents: 10_000,
+      allowCoupons: false,
       accountId: null,
     });
+    expect(result.totals).toEqual({
+      subtotalCents: 10_000,
+      discountCents: 0,
+      feeCents: 0,
+      totalCents: 10_000,
+    });
+    expect(service.verifyQuoteToken(result.quoteToken, store)).toMatchObject({
+      subtotalCents: 10_000,
+      discountCents: 0,
+      couponId: null,
+    });
+    expect(coupons.resolveForQuote).not.toHaveBeenCalled();
   });
 
   it('a cotacao de RETIRADA continua cotando o cupom com PUBLIC_COUPON ligada (controle do caso acima)', async () => {
