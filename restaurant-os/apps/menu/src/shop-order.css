@@ -43,6 +43,9 @@
   .shop-order__eta-hint { margin: 0.5rem 0 0; font-size: var(--store-text-support); font-weight: 600; color: var(--store-text-muted); }
   .shop-order__card { margin: 1rem 1rem 0; padding: 1.125rem; border-radius: var(--store-radius-sheet); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
   .shop-order__card h2 { margin: 0 0 0.875rem; font-family: var(--store-font-display); font-size: var(--store-text-item); font-weight: 700; letter-spacing: -0.015em; }
+  .shop-order__payment { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+  .shop-order__payment dt { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-order__payment dd { margin: 0; font-weight: 700; }
   .shop-order__timeline ol { list-style: none; padding: 0; margin: 0; }
   .shop-order__timeline li { position: relative; display: flex; align-items: flex-start; gap: 1rem; min-height: 4rem; }
   .shop-order__timeline li > div { padding: 0.125rem 0 1.125rem; min-width: 0; }

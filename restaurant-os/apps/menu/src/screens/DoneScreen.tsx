@@ -1211,7 +1211,7 @@ export function DoneScreen({
     {renderView({ slug, token, store, tracked, step, fulfillment: trackedFulfillment, totalCents,
       displayCode, placedAt: placedAt === null ? null : new Date(placedAt).toISOString(), scheduledAt,
       paymentStatus, onlineMethod, awaitingPayment, secondsLeft, online, checking, trackError, updatedAt,
-      serverNowMs, title: copy.title, body: copy.body, financialNote: paymentNote,
+      serverNowMs, title: copy.title, body: copy.body, financialNote: paymentNote, paymentLabel,
       pixCode, paymentContent, challengeContent, cancelDialog,
       shareActions: <div className="shop-done2__actions shop-order__share">{shareActions}
         {copyError === "link" ? <p className="shop-field__error" role="alert">{t.track.copyFailed}</p> : null}

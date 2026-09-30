@@ -25,6 +25,8 @@ export type OrderViewModel = Readonly<{
   title: string;
   body: string;
   financialNote: string | null;
+  /** Received from placement memory only; never inferred from a reopened link. */
+  paymentLabel?: string | null;
   /** Safe DOM slots owned by the existing payment/receipt engine. */
   pixCode: ReactNode;
   paymentContent: ReactNode;

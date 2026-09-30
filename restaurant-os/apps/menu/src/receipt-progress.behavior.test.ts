@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { act, loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
 import { pathFor } from "./state/steps.ts";
+import type { OrderViewModel } from "./state/order-view.ts";
 
 // Exercise the real receipt DOM before the first tracking response arrives.
 // No production API or payment is contacted by these fixtures.
@@ -29,6 +30,20 @@ const base = {
   newOrderBlocked: false, onTrackingConfirmed: noop, onOrderSettled: noop,
   onNewOrder: noop, onViewMenu: noop,
 };
+
+test("the presentation receives only the placement payment label and loses it with placement memory", async () => {
+  const projections: OrderViewModel[] = [];
+  const renderView = (view: OrderViewModel) => { projections.push(view); return null; };
+  const screen = await mount(DoneScreen, { ...base, fulfillment: "DELIVERY", paymentLabel: "Vale-refeição", renderView });
+  try {
+    assert.equal(projections.at(-1)?.paymentLabel, "Vale-refeição");
+    assert.equal(projections.at(-1)?.totalCents, 3200);
+    assert.equal(projections.at(-1)?.paymentStatus, null);
+    await screen.render({ ...base, fulfillment: null, paymentLabel: null, renderView });
+    assert.equal(projections.at(-1)?.paymentLabel, null, "a reopened link cannot infer the payment intent");
+    assert.equal(projections.at(-1)?.totalCents, 3200);
+  } finally { await screen.unmount(); }
+});
 
 test("the bank challenge opens its root document from the final tracking URL with a fresh one-use registry", async () => {
   const previousUrl = window.location.href;

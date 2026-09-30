@@ -8,6 +8,7 @@ import { isBadEnding } from '../state/journey';
 import { canReviewOrder, orderEta, orderMap, orderServiceTitle, orderTimeline } from '../state/order-presentation';
 import type { OrderScreenProps } from '../state/order-view';
 import { to } from '../strings-order';
+import { t } from '../strings';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { useShopShell } from '../state/shop-shell';
 import { advanceJourney } from '../state/journey';
@@ -76,6 +77,7 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
     {!table && tracked?.deliveryCode && step === 'SAIU_PARA_ENTREGA' ? <section className="shop-order__card shop-order__delivery-code"><h2>{to.tracking.deliveryCode}</h2><strong>{tracked.deliveryCode}</strong><p>{to.tracking.deliveryCodeHint}</p></section> : null}
     {items?.length ? <section className="shop-order__card shop-order__items"><h2>{to.tracking.items(items.reduce((sum, item) => sum + item.quantity, 0))}{view.totalCents !== null ? <span>{money(view.totalCents, store)}</span> : null}</h2><ul>{items.map((item, index) => <li key={`${index}:${item.name}`}><b>{item.quantity}×</b><span>{item.name}</span><strong>{money(item.unitCents * item.quantity, store)}</strong></li>)}</ul></section> : null}
     {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
+    {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}
     {view.shareActions}
     <footer className="shop-order__footer">
       {reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}

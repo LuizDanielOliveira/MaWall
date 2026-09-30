@@ -2761,15 +2761,18 @@ const JOURNEYS = [
       // limita ao topo da pilha quando ha modal aberto, que e a semantica certa
       // para conteudo de fundo. Aqui a pergunta e outra e especifica: o unico
       // caminho de volta de uma remocao esta ao alcance do dedo?
-      await session.tapByText(
-        `${scope} .shop-order__link.is-danger`,
-        "Remover",
-        {
+      if (scope === ".shop-cart") {
+        // Quantity-one lines expose their real removal action in the stepper.
+        await session.tap(`${scope} .shop-cart__line .shop-stepper button[aria-label^="Remover "]`, {
           label: "Remover item (para testar o Desfazer)",
-        },
-      );
+        });
+      } else {
+        await session.tapByText(`${scope} .shop-order__link.is-danger`, "Remover", {
+          label: "Remover item (para testar o Desfazer)",
+        });
+      }
       await session.recordReach(
-        ".shop-undo button",
+        scope === ".shop-cart" ? ".shop-cart__undo button" : ".shop-undo button",
         "Desfazer depois de remover na camada",
       );
     },

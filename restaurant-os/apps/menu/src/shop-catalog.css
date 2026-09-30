@@ -28,7 +28,7 @@
   .shop-product .shop-conf__hero > img { animation: shop-catalog-hero var(--store-dur-hero) var(--store-ease-enter) both; }
   .shop-product .shop-product-media { margin: 0; }
   .shop-product--sheet .shop-sheet__body { padding: 0; }
-  .shop-product--sheet .shop-sheet__head { position: absolute; inset: 0 0 auto; z-index: 3; pointer-events: none; background: transparent; border: 0; }
+  .shop-product--sheet .shop-sheet__head { position: absolute; inset: 0 0 auto; z-index: 5; pointer-events: none; background: transparent; border: 0; }
   .shop-product--sheet .shop-sheet__head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .shop-product--sheet .shop-sheet__close { pointer-events: auto; margin-left: auto; background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
   .shop-product--sheet .shop-sheet__grab { position: relative; z-index: 4; }

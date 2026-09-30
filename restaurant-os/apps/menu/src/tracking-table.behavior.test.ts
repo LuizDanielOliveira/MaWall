@@ -106,3 +106,21 @@ test('server total stays visible when the branch does not publish items', async 
     assert.equal(screen.element.querySelector('.shop-order__items ul'), null);
   } finally { await screen.unmount(); }
 });
+
+test('tracking displays the received payment method without claiming payment or inferring it after F5', async () => {
+  const view = { ...viewOf(parseFresh('PENDING_REVIEW')), paymentLabel: 'Vale-refeição' };
+  const screen = await mount(TrackingScreen, { view });
+  try {
+    assert.equal(screen.element.querySelector('.shop-order__payment dt')?.textContent, 'Pagamento');
+    assert.equal(screen.element.querySelector('.shop-order__payment dd')?.textContent, 'Vale-refeição');
+    assert.equal(screen.element.querySelector('.shop-order__paid'), null, 'a method label is not payment confirmation');
+    assert.match(screen.element.querySelector('.shop-order__items h2')?.textContent ?? '', /32,00/);
+    await screen.render({ view: { ...viewOf(parseFresh('PENDING_REVIEW')), paymentLabel: null } });
+    assert.equal(screen.element.querySelector('.shop-order__payment'), null);
+    assert.doesNotMatch(screen.element.textContent ?? '', /Vale-refeição/);
+    assert.match(screen.element.querySelector('.shop-order__items h2')?.textContent ?? '', /32,00/);
+  } finally { await screen.unmount(); }
+  const reopened = await mount(TrackingScreen, { view: viewOf(parseFresh('PENDING_REVIEW')) });
+  try { assert.equal(reopened.element.querySelector('.shop-order__payment'), null, 'fresh server DTO has no payment intent'); }
+  finally { await reopened.unmount(); }
+});
