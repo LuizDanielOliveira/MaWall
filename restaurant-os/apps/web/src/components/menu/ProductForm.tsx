@@ -229,7 +229,7 @@ export function ProductForm({
       </header>
 
       <form onSubmit={submit} className="menu-product-form">
-        <div className="is-wide">
+        <div className="is-wide menu-product-tags">
           <label>
             {t("menu.storefrontFields.tags")}
             <input
@@ -251,6 +251,7 @@ export function ProductForm({
           </label>
           <button
             type="button"
+            className="menu-product-tags__add"
             disabled={
               saving ||
               tags.length >= 3 ||
@@ -264,17 +265,19 @@ export function ProductForm({
           >
             {t("menu.storefrontFields.addTag")}
           </button>
-          <ul>
+          <ul className="menu-product-tags__list" role="list">
             {tags.map((tag) => (
               <li key={tag}>
-                {tag}{" "}
+                <span>{tag}</span>
                 <button
                   type="button"
+                  className="menu-product-tags__remove"
                   disabled={saving}
                   aria-label={t("menu.storefrontFields.removeTag", { tag })}
+                  title={t("menu.storefrontFields.removeTag", { tag })}
                   onClick={() => setTags(tags.filter((value) => value !== tag))}
                 >
-                  {t("menu.storefrontFields.remove")}
+                  <X size={16} aria-hidden="true" />
                 </button>
               </li>
             ))}

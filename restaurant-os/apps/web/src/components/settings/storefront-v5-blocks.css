@@ -263,6 +263,10 @@
   margin: 0;
 }
 @media print {
+  body:has(.sfv-qr-print) .set-page {
+    animation: none;
+    transform: none;
+  }
   body:has(.sfv-qr-print) * {
     visibility: hidden;
   }
