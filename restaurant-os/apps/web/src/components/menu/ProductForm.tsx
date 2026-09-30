@@ -1,26 +1,27 @@
-import { ImageOff, Save, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { ImageOff, Save, TriangleAlert, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type {
   Category,
   KitchenStation,
   ProductInput,
   ProductType,
-} from '../../lib/api';
-import { useImageProbe } from '../../lib/image-probe';
-import { adviseImage, formatImageBytes } from '../../lib/image-weight';
-import { isProductVideoUrl } from '../../lib/product-video';
+} from "../../lib/api";
+import { useImageProbe } from "../../lib/image-probe";
+import { adviseImage, formatImageBytes } from "../../lib/image-weight";
+import { isProductVideoUrl } from "../../lib/product-video";
 import {
   MAX_PRODUCT_GALLERY_IMAGES,
   productGalleryInput,
   validateProductGallery,
-} from '../../lib/product-gallery';
-import { moneyInputErrorKey } from '../../ui/formatters';
-import type { ProductFormValues } from './menu.types';
-import { menuFormShellRef } from './menu-form-shell';
-import { ProductGalleryField } from './ProductGalleryField';
-import { ProductMediaUpload } from './ProductMediaUpload';
-import { formatMenuMoney, moneyInputValue, parseMenuMoney } from './menu.utils';
+} from "../../lib/product-gallery";
+import { moneyInputErrorKey } from "../../ui/formatters";
+import type { ProductFormValues } from "./menu.types";
+import { menuFormShellRef } from "./menu-form-shell";
+import { ProductGalleryField } from "./ProductGalleryField";
+import { ProductMediaUpload } from "./ProductMediaUpload";
+import { formatMenuMoney, moneyInputValue, parseMenuMoney } from "./menu.utils";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
 
 /**
  * O formulario nao conhece IDENTIDADE.
@@ -50,45 +51,53 @@ export function ProductForm({
 }) {
   const product = values;
   const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [stationId, setStationId] = useState('');
-  const [type, setType] = useState<ProductType>('SIMPLE');
-  const [sku, setSku] = useState('');
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [stationId, setStationId] = useState("");
+  const [type, setType] = useState<ProductType>("SIMPLE");
+  const [sku, setSku] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState("");
+  const [builderKind, setBuilderKind] = useState<"NONE" | "HALF_AND_HALF">(
+    "NONE",
+  );
   const [price, setPrice] = useState(() => moneyInputValue(0));
   const [cost, setCost] = useState(() => moneyInputValue(0));
-  const [prepTime, setPrepTime] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [prepTime, setPrepTime] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [galleryImageUrls, setGalleryImageUrls] = useState<string[]>([]);
-  const [galleryDraft, setGalleryDraft] = useState('');
+  const [galleryDraft, setGalleryDraft] = useState("");
   const [galleryError, setGalleryError] = useState<string | null>(null);
-  const [videoUrl, setVideoUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState("");
   const [mediaBusy, setMediaBusy] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [isAvailable, setIsAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setName(product?.name ?? '');
-    setDescription(product?.description ?? '');
-    setCategoryId(product?.categoryId ?? '');
-    setStationId(product?.kitchenStationId ?? '');
-    setType(product?.type ?? 'SIMPLE');
-    setSku(product?.sku ?? '');
+    setName(product?.name ?? "");
+    setDescription(product?.description ?? "");
+    setCategoryId(product?.categoryId ?? "");
+    setStationId(product?.kitchenStationId ?? "");
+    setType(product?.type ?? "SIMPLE");
+    setSku(product?.sku ?? "");
+    setTags([...(product?.tags ?? [])]);
+    setTagDraft("");
+    setBuilderKind(product?.builderKind ?? "NONE");
     setPrice(moneyInputValue(product?.priceCents ?? 0));
     setCost(moneyInputValue(product?.costCents ?? 0));
     setPrepTime(
       product?.preparationTimeMinutes === null ||
         product?.preparationTimeMinutes === undefined
-        ? ''
+        ? ""
         : String(product.preparationTimeMinutes),
     );
-    setImageUrl(product?.imageUrl ?? '');
+    setImageUrl(product?.imageUrl ?? "");
     setGalleryImageUrls([...(product?.galleryImageUrls ?? [])]);
-    setGalleryDraft('');
+    setGalleryDraft("");
     setGalleryError(null);
-    setVideoUrl(product?.videoUrl ?? '');
+    setVideoUrl(product?.videoUrl ?? "");
     setMediaBusy(false);
     setIsActive(product?.isActive ?? true);
     setIsAvailable(product?.isAvailable ?? true);
@@ -109,10 +118,15 @@ export function ProductForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (authenticationTransitionPending()) return;
     setError(null);
+    if (tagDraft.trim()) {
+      setError(t("menu.storefrontFields.pendingTag"));
+      return;
+    }
 
     if (mediaBusy) {
-      setError(t('menu.productForm.upload.wait'));
+      setError(t("menu.productForm.upload.wait"));
       return;
     }
 
@@ -121,7 +135,7 @@ export function ProductForm({
     const preparationTimeMinutes = prepTime.trim() ? Number(prepTime) : null;
 
     if (name.trim().length < 2) {
-      setError(t('menu.productForm.errors.nameRequired'));
+      setError(t("menu.productForm.errors.nameRequired"));
       return;
     }
 
@@ -142,17 +156,17 @@ export function ProductForm({
       !Number.isInteger(preparationTimeMinutes) ||
       preparationTimeMinutes < 1
     ) {
-      setError(t('menu.productForm.errors.prepTimeRequired'));
+      setError(t("menu.productForm.errors.prepTimeRequired"));
       return;
     }
 
     if (!isProductVideoUrl(videoUrl)) {
-      setError(t('menu.productForm.errors.videoUrlInvalid'));
+      setError(t("menu.productForm.errors.videoUrlInvalid"));
       return;
     }
 
     if (galleryDraft.trim()) {
-      setError(t('menu.productForm.gallery.errors.pending'));
+      setError(t("menu.productForm.gallery.errors.pending"));
       return;
     }
     const gallery = validateProductGallery(galleryImageUrls, imageUrl);
@@ -163,6 +177,8 @@ export function ProductForm({
 
     const saved = await onSave({
       name: name.trim(),
+      tags,
+      builderKind,
       description: description.trim() || null,
       categoryId: categoryId || null,
       kitchenStationId: stationId || null,
@@ -186,11 +202,11 @@ export function ProductForm({
     });
 
     if (!saved) {
-      setError(t('menu.productForm.errors.saveFailed'));
+      setError(t("menu.productForm.errors.saveFailed"));
     }
   }
 
-  const needsStation = type !== 'SERVICE' && !stationId;
+  const needsStation = type !== "SERVICE" && !stationId;
 
   return (
     <aside className="menu-form-panel" ref={menuFormShellRef}>
@@ -198,96 +214,168 @@ export function ProductForm({
         <div>
           <span>
             {editing
-              ? t('menu.productForm.editTitle')
-              : t('menu.productForm.newTitle')}
+              ? t("menu.productForm.editTitle")
+              : t("menu.productForm.newTitle")}
           </span>
-          <h3>{product?.name ?? t('menu.productForm.fallbackTitle')}</h3>
+          <h3>{product?.name ?? t("menu.productForm.fallbackTitle")}</h3>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          aria-label={t('menu.common.closeForm')}
+          aria-label={t("menu.common.closeForm")}
         >
           <X size={17} />
         </button>
       </header>
 
       <form onSubmit={submit} className="menu-product-form">
+        <div className="is-wide menu-product-tags">
+          <label>
+            {t("menu.storefrontFields.tags")}
+            <input
+              value={tagDraft}
+              maxLength={18}
+              disabled={saving || tags.length >= 3}
+              onChange={(event) => setTagDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  const value = tagDraft.trim();
+                  if (value && tags.length < 3 && !tags.includes(value)) {
+                    setTags([...tags, value]);
+                    setTagDraft("");
+                  }
+                }
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="menu-product-tags__add"
+            disabled={
+              saving ||
+              tags.length >= 3 ||
+              !tagDraft.trim() ||
+              tags.includes(tagDraft.trim())
+            }
+            onClick={() => {
+              setTags([...tags, tagDraft.trim()]);
+              setTagDraft("");
+            }}
+          >
+            {t("menu.storefrontFields.addTag")}
+          </button>
+          <ul className="menu-product-tags__list" role="list">
+            {tags.map((tag) => (
+              <li key={tag}>
+                <span>{tag}</span>
+                <button
+                  type="button"
+                  className="menu-product-tags__remove"
+                  disabled={saving}
+                  aria-label={t("menu.storefrontFields.removeTag", { tag })}
+                  title={t("menu.storefrontFields.removeTag", { tag })}
+                  onClick={() => setTags(tags.filter((value) => value !== tag))}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
         <label className="is-wide">
-          {t('menu.productForm.name')}
+          {t("menu.storefrontFields.builderKind")}
+          <select
+            value={builderKind}
+            disabled={saving}
+            onChange={(event) =>
+              setBuilderKind(event.target.value as "NONE" | "HALF_AND_HALF")
+            }
+          >
+            <option value="NONE">
+              {t("menu.storefrontFields.builderNone")}
+            </option>
+            <option value="HALF_AND_HALF">
+              {t("menu.storefrontFields.builderHalf")}
+            </option>
+          </select>
+          <small>{t("menu.storefrontFields.builderHint")}</small>
+        </label>
+        <label className="is-wide">
+          {t("menu.productForm.name")}
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder={t('menu.productForm.namePlaceholder')}
+            placeholder={t("menu.productForm.namePlaceholder")}
             autoFocus
           />
         </label>
 
         <label className="is-wide">
-          {t('menu.productForm.description')}
+          {t("menu.productForm.description")}
           <textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder={t('menu.productForm.descriptionPlaceholder')}
+            placeholder={t("menu.productForm.descriptionPlaceholder")}
             rows={3}
           />
         </label>
 
         <label>
-          {t('menu.productForm.category')}
+          {t("menu.productForm.category")}
           <select
             value={categoryId}
             onChange={(event) => setCategoryId(event.target.value)}
           >
-            <option value="">{t('menu.productForm.noCategory')}</option>
+            <option value="">{t("menu.productForm.noCategory")}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
-                {category.isActive ? '' : t('menu.productForm.inactiveSuffix')}
+                {category.isActive ? "" : t("menu.productForm.inactiveSuffix")}
               </option>
             ))}
           </select>
         </label>
 
         <label>
-          {t('menu.productForm.station')}
+          {t("menu.productForm.station")}
           <select
             value={stationId}
             onChange={(event) => setStationId(event.target.value)}
           >
-            <option value="">{t('menu.productForm.noStation')}</option>
+            <option value="">{t("menu.productForm.noStation")}</option>
             {stations.map((station) => (
               <option key={station.id} value={station.id}>
                 {station.name}
-                {station.isActive ? '' : t('menu.productForm.inactiveSuffix')}
+                {station.isActive ? "" : t("menu.productForm.inactiveSuffix")}
               </option>
             ))}
           </select>
         </label>
 
         <label>
-          {t('menu.productForm.type')}
+          {t("menu.productForm.type")}
           <select
             value={type}
             onChange={(event) => setType(event.target.value as ProductType)}
           >
-            <option value="SIMPLE">{t('menu.productType.simple')}</option>
-            <option value="COMBO">{t('menu.productType.combo')}</option>
-            <option value="SERVICE">{t('menu.productType.service')}</option>
+            <option value="SIMPLE">{t("menu.productType.simple")}</option>
+            <option value="COMBO">{t("menu.productType.combo")}</option>
+            <option value="SERVICE">{t("menu.productType.service")}</option>
           </select>
         </label>
 
         <label>
-          {t('menu.productForm.sku')}
+          {t("menu.productForm.sku")}
           <input
             value={sku}
             onChange={(event) => setSku(event.target.value)}
-            placeholder={t('menu.productForm.skuPlaceholder')}
+            placeholder={t("menu.productForm.skuPlaceholder")}
           />
         </label>
 
         <label>
-          {t('menu.productForm.price')}
+          {t("menu.productForm.price")}
           <input
             value={price}
             onChange={(event) => setPrice(event.target.value.slice(0, 128))}
@@ -298,7 +386,7 @@ export function ProductForm({
         </label>
 
         <label>
-          {t('menu.productForm.cost')}
+          {t("menu.productForm.cost")}
           <input
             value={cost}
             onChange={(event) => setCost(event.target.value.slice(0, 128))}
@@ -309,7 +397,7 @@ export function ProductForm({
         </label>
 
         <label>
-          {t('menu.productForm.prepTime')}
+          {t("menu.productForm.prepTime")}
           <input
             value={prepTime}
             onChange={(event) => setPrepTime(event.target.value)}
@@ -318,7 +406,7 @@ export function ProductForm({
             min="1"
             step="1"
             required
-            placeholder={t('menu.productForm.prepTimePlaceholder')}
+            placeholder={t("menu.productForm.prepTimePlaceholder")}
           />
         </label>
 
@@ -331,7 +419,7 @@ export function ProductForm({
             onUploaded={setImageUrl}
           />
           <label>
-            {t('menu.productForm.imageUrl')}
+            {t("menu.productForm.imageUrl")}
             <input
               value={imageUrl}
               disabled={saving || mediaBusy}
@@ -385,7 +473,7 @@ export function ProductForm({
             onUploaded={setVideoUrl}
           />
           <label>
-            {t('menu.productForm.videoUrl')}
+            {t("menu.productForm.videoUrl")}
             <input
               value={videoUrl}
               disabled={saving || mediaBusy}
@@ -400,8 +488,11 @@ export function ProductForm({
               aria-describedby="menu-product-video-note"
             />
           </label>
-          <p id="menu-product-video-note" className="product-media-upload__hint">
-            {t('menu.productForm.videoHint')}
+          <p
+            id="menu-product-video-note"
+            className="product-media-upload__hint"
+          >
+            {t("menu.productForm.videoHint")}
           </p>
           {videoUrl.trim() && isProductVideoUrl(videoUrl) && (
             <video
@@ -411,18 +502,18 @@ export function ProductForm({
               controls
               playsInline
               preload="none"
-              aria-label={t('menu.productForm.upload.preview')}
+              aria-label={t("menu.productForm.upload.preview")}
             />
           )}
         </div>
 
         {marginPreview && (
           <div className="menu-margin-preview is-wide">
-            <span>{t('menu.productForm.marginPreview')}</span>
+            <span>{t("menu.productForm.marginPreview")}</span>
             <strong>
               {formatMenuMoney(marginPreview.value)}
               {marginPreview.percentage === null
-                ? ''
+                ? ""
                 : ` · ${marginPreview.percentage}%`}
             </strong>
           </div>
@@ -431,7 +522,7 @@ export function ProductForm({
         {needsStation && (
           <div className="menu-form-warning is-wide">
             <TriangleAlert size={16} />
-            <span>{t('menu.productForm.stationWarning')}</span>
+            <span>{t("menu.productForm.stationWarning")}</span>
           </div>
         )}
 
@@ -446,8 +537,8 @@ export function ProductForm({
               }}
             />
             <span>
-              <strong>{t('menu.productForm.activeLabel')}</strong>
-              <small>{t('menu.productForm.activeHint')}</small>
+              <strong>{t("menu.productForm.activeLabel")}</strong>
+              <small>{t("menu.productForm.activeHint")}</small>
             </span>
           </label>
           <label>
@@ -458,8 +549,8 @@ export function ProductForm({
               onChange={(event) => setIsAvailable(event.target.checked)}
             />
             <span>
-              <strong>{t('menu.productForm.availableLabel')}</strong>
-              <small>{t('menu.productForm.availableHint')}</small>
+              <strong>{t("menu.productForm.availableLabel")}</strong>
+              <small>{t("menu.productForm.availableHint")}</small>
             </span>
           </label>
         </div>
@@ -468,7 +559,7 @@ export function ProductForm({
 
         <footer className="is-wide">
           <button type="button" onClick={onCancel}>
-            {t('menu.common.cancel')}
+            {t("menu.common.cancel")}
           </button>
           <button
             type="submit"
@@ -477,10 +568,10 @@ export function ProductForm({
           >
             <Save size={16} />
             {mediaBusy
-              ? t('menu.productForm.upload.wait')
+              ? t("menu.productForm.upload.wait")
               : saving
-                ? t('menu.common.saving')
-                : t('menu.productForm.save')}
+                ? t("menu.common.saving")
+                : t("menu.productForm.save")}
           </button>
         </footer>
       </form>
@@ -507,12 +598,12 @@ function ImageWeightNote({ id, url }: { id: string; url: string }) {
   const { t, i18n } = useTranslation();
   const probe = useImageProbe(url);
 
-  if (probe.status === 'idle') return null;
+  if (probe.status === "idle") return null;
 
-  if (probe.status === 'loading') {
+  if (probe.status === "loading") {
     return (
       <p className="menu-image-note is-wide" id={id} role="status">
-        {t('imageAdvice.measuring')}
+        {t("imageAdvice.measuring")}
       </p>
     );
   }
@@ -520,17 +611,17 @@ function ImageWeightNote({ id, url }: { id: string; url: string }) {
   // Endereco que nao carrega e a falha mais cara e a mais silenciosa: o produto
   // salva, entra no cardapio e aparece sem foto para todo mundo menos para quem
   // cadastrou — que ja tinha a imagem no proprio cache.
-  if (probe.status === 'broken') {
+  if (probe.status === "broken") {
     return (
       <div className="menu-form-warning is-wide" id={id} role="status">
         <ImageOff size={16} />
-        <span>{t('imageAdvice.broken')}</span>
+        <span>{t("imageAdvice.broken")}</span>
       </div>
     );
   }
 
   const { measurement } = probe;
-  const advice = adviseImage('product', measurement);
+  const advice = adviseImage("product", measurement);
 
   return (
     <div
@@ -548,14 +639,14 @@ function ImageWeightNote({ id, url }: { id: string; url: string }) {
       />
       <div className="menu-image-note__text">
         <strong>
-          {t('imageAdvice.size', {
+          {t("imageAdvice.size", {
             width: measurement.width,
             height: measurement.height,
           })}
           {measurement.bytes === null ? null : (
             <>
-              {' · '}
-              {t('imageAdvice.weight', {
+              {" · "}
+              {t("imageAdvice.weight", {
                 size: formatImageBytes(measurement.bytes, i18n.language),
                 seconds: advice.slow4gSeconds,
               })}

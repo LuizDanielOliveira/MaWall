@@ -19,8 +19,9 @@ export const MenuSearch = forwardRef<
     value: string;
     resultCount: number | null;
     onChange: (value: string) => void;
+    placeholder?: string;
   }
->(function MenuSearch({ value, resultCount, onChange }, ref) {
+>(function MenuSearch({ value, resultCount, onChange, placeholder = t.menu.searchPlaceholder }, ref) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
@@ -43,14 +44,14 @@ export const MenuSearch = forwardRef<
   return (
     <div className="shop-search">
       <label className="shop-search__field">
-        <span className="shop-sr">{t.menu.searchPlaceholder}</span>
+        <span className="shop-sr">{placeholder}</span>
         <SearchGlyph />
         <input
           ref={ref}
           type="search"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder={t.menu.searchPlaceholder}
+          placeholder={placeholder}
           autoComplete="off"
           enterKeyHint="search"
         />

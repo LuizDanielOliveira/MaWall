@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -320,11 +320,15 @@ describe('StorefrontAdminService — regras cruzadas (§3.3)', () => {
 
   it('o nome da rede vai para o Tenant; rotulo e frase vao para a filial', async () => {
     const h = montar();
-    await h.service.update(DONO, {
-      networkName: ' Rede do Ze ',
-      branchLabel: 'Centro',
-      tagline: '',
-    });
+    await h.service.update(
+      DONO,
+      {
+        networkName: ' Rede do Ze ',
+        branchLabel: 'Centro',
+        tagline: '',
+      },
+      ['branch.manage', 'tenant.manage'],
+    );
     expect(h.prisma.tenant.update).toHaveBeenCalledWith({
       where: { id: 'tenant-1' },
       data: { publicNetworkName: 'Rede do Ze' },
@@ -332,6 +336,41 @@ describe('StorefrontAdminService — regras cruzadas (§3.3)', () => {
     expect(h.prisma.branch.updateMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-1', id: 'branch-1' },
       data: { publicStoreLabel: 'Centro', publicStoreTagline: null },
+    });
+  });
+
+  it.each(['Outra rede', '', null])(
+    'networkName=%s exige tenant.manage e recusa TODO payload misto antes de escrever',
+    async (networkName) => {
+      const h = montar();
+      await expect(
+        h.service.update(
+          DONO,
+          {
+            networkName,
+            branchLabel: 'Novo rotulo',
+            notice: 'Novo aviso',
+          },
+          ['branch.manage'],
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(h.prisma.tenant.update).not.toHaveBeenCalled();
+      expect(h.prisma.branch.updateMany).not.toHaveBeenCalled();
+      expect(h.prisma.branchSettings.upsert).not.toHaveBeenCalled();
+      expect(h.trilhas).toHaveLength(0);
+    },
+  );
+
+  it('chamada direta sem autoridade recusa nome da rede, mas preserva campos da filial', async () => {
+    const h = montar();
+    await expect(
+      h.service.update(DONO, { networkName: 'Rede' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await h.service.update(DONO, { branchLabel: 'Centro' }, ['branch.manage']);
+    expect(h.prisma.tenant.update).not.toHaveBeenCalled();
+    expect(h.prisma.branch.updateMany).toHaveBeenCalledWith({
+      where: { tenantId: DONO.tenantId, id: DONO.branchId },
+      data: { publicStoreLabel: 'Centro' },
     });
   });
 });

@@ -1,0 +1,20 @@
+/** Lazy TABLE presentation. QR credentials and transport errors are never copy. */
+export const tt = {
+  title:'Finalizar pedido', back:'Voltar à sacola', receiving:'Como receber', mode:'Na mesa',
+  loading:'Conferindo o QR da mesa…', qrHint:'Lida pelo QR code · o garçom leva até você',
+  closed:'Peça ao garçom para abrir o atendimento desta mesa.', unavailable:'O pedido por QR não está disponível nesta mesa agora.',
+  retry:'Conferir mesa', change:'Trocar', changeTitle:'Trocar de mesa', changeHint:'Aponte a câmera do celular para o QR da outra mesa e abra o link. Você continua nesta mesa até confirmar a nova leitura.', continue:'Continuar nesta mesa',
+  payment:'Pagamento na mesa', paymentHint:'O pagamento é feito com o garçom.',
+  noPayment:'Esta filial não oferece uma forma presencial para este valor. Fale com o garçom.',
+  payments:{CASH_ON_DELIVERY:'Dinheiro na mesa',CARD_ON_DELIVERY:'Cartão na mesa',PIX_ON_DELIVERY:'Pix na mesa',VOUCHER_ON_DELIVERY:'Vale-refeição na mesa'},
+  changeQuestion:'Precisa de troco?', noChange:'Não preciso', needsChange:'Sim, preciso', tendered:'Vou pagar com',
+  cardKind:'Na maquininha',credit:'Crédito',debit:'Débito',
+  data:'Seus dados e resumo', name:'Seu nome', phone:'Telefone de contato', local:'Estes dados identificam seu pedido. O telefone não abre uma conta.', remember:'Lembrar meus dados neste aparelho',
+  items:'Itens do pedido', note:'Observações (opcional)', subtotal:'Subtotal', total:'Total', fee:'Sem taxa de entrega',
+  coupon:'Cupons não se aplicam à conta compartilhada da mesa.', invalidQuote:'Confira novamente o resumo da mesa antes de enviar.',
+  privacy:'Aviso de privacidade', privacyAccepted:'Li o aviso de privacidade da loja.',
+  submit:'Enviar pedido à mesa', sending:'Enviando…', offline:'Você está sem conexão. Volte à internet antes de enviar ou conferir o pedido.',
+  unknownTitle:'Vamos conferir o envio anterior', unknown:'O envio ainda não foi confirmado. Mantivemos o mesmo pedido para evitar repetir a sacola.',
+  recover:'Conferir envio', recovering:'Conferindo…', retrySame:'Repetir o mesmo pedido', waiting:'A confirmação ainda está pendente. Conferir não cria outro pedido.',
+  actionFailed:'Não foi possível concluir esta ação. Confira a conexão e tente novamente.',
+} as const;

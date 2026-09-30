@@ -1,0 +1,343 @@
+{
+  "recordedAt": "2026-09-30T19:04:47.914Z",
+  "command": "pnpm gate:local -- --required --fail-fast",
+  "candidate": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+  "headAfter": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+  "result": "FAILED_OR_INCOMPLETE",
+  "environment": "Windows; Node22.23.3; pnpm11.26; Docker actionlint/ShellCheck; PostgreSQL16 and Redis7 explicitly localhost; disposable test databases.",
+  "passedSteps": 21,
+  "totalSteps": 53,
+  "durationMinutes": null,
+  "logSha256": "3d0626b79957397eb7b7db3105a354fc7076e174d1d0bb7cbce09d94b82841b5",
+  "api": {
+    "suites": null,
+    "tests": null
+  },
+  "web": {
+    "tests": null,
+    "pass": null,
+    "fail": null,
+    "skipped": null,
+    "cancelled": null
+  },
+  "menu": {
+    "tests": null,
+    "pass": null,
+    "fail": null,
+    "skipped": null,
+    "cancelled": null
+  },
+  "integration": {
+    "suites": null,
+    "tests": null
+  },
+  "freshAccount": null,
+  "steps": [
+    {
+      "order": 1,
+      "name": "autoteste do roteador e dos workflows",
+      "status": "PASSED",
+      "durationSeconds": 0.4
+    },
+    {
+      "order": 2,
+      "name": "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+      "status": "PASSED",
+      "durationSeconds": 7.5
+    },
+    {
+      "order": 3,
+      "name": "contrato de deploy e workflows",
+      "status": "PASSED",
+      "durationSeconds": 0.3
+    },
+    {
+      "order": 4,
+      "name": "capacidade de release declarada em todo servico que roda pre-deploy",
+      "status": "PASSED",
+      "durationSeconds": 0.3
+    },
+    {
+      "order": 5,
+      "name": "specs compilam para JavaScript valido",
+      "status": "PASSED",
+      "durationSeconds": 18.7
+    },
+    {
+      "order": 6,
+      "name": "credenciais de fixture (ratchet exato de 7 achados legados)",
+      "status": "PASSED",
+      "durationSeconds": 4.4
+    },
+    {
+      "order": 7,
+      "name": "isolamento estrutural de tenant",
+      "status": "PASSED",
+      "durationSeconds": 0.9
+    },
+    {
+      "order": 8,
+      "name": "escopo de tenant",
+      "status": "PASSED",
+      "durationSeconds": 2.4
+    },
+    {
+      "order": 9,
+      "name": "specs de integracao registrados",
+      "status": "PASSED",
+      "durationSeconds": 0.4
+    },
+    {
+      "order": 10,
+      "name": "catalogo de ajuda",
+      "status": "PASSED",
+      "durationSeconds": 0.2
+    },
+    {
+      "order": 11,
+      "name": "lint de workflows (actionlint + shellcheck, sem pular)",
+      "status": "PASSED",
+      "durationSeconds": 3.5
+    },
+    {
+      "order": 12,
+      "name": "toda trava de producao com blocker registrado",
+      "status": "PASSED",
+      "durationSeconds": 0.1
+    },
+    {
+      "order": 13,
+      "name": "goldens de provedor de IA",
+      "status": "PASSED",
+      "durationSeconds": 0.1
+    },
+    {
+      "order": 14,
+      "name": "compatibilidade MFA",
+      "status": "PASSED",
+      "durationSeconds": 2.7
+    },
+    {
+      "order": 15,
+      "name": "linguagem cientifica honesta",
+      "status": "PASSED",
+      "durationSeconds": 2.4
+    },
+    {
+      "order": 16,
+      "name": "avaliacao offline deterministica da IA",
+      "status": "PASSED",
+      "durationSeconds": 2.2
+    },
+    {
+      "order": 17,
+      "name": "contrato operacional",
+      "status": "PASSED",
+      "durationSeconds": 1.2
+    },
+    {
+      "order": 18,
+      "name": "contrato de observabilidade de producao",
+      "status": "PASSED",
+      "durationSeconds": 1.6
+    },
+    {
+      "order": 19,
+      "name": "contratos de backup e restore",
+      "status": "PASSED",
+      "durationSeconds": 3.2
+    },
+    {
+      "order": 20,
+      "name": "contrato do monitor sintetico",
+      "status": "PASSED",
+      "durationSeconds": 1.8
+    },
+    {
+      "order": 21,
+      "name": "contrato do watchdog externo",
+      "status": "PASSED",
+      "durationSeconds": 25.6
+    },
+    {
+      "order": 22,
+      "name": "contratos de recovery/release (baseline LF isolada so no Windows)",
+      "status": "NOT_PASSED"
+    },
+    {
+      "order": 23,
+      "name": "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 24,
+      "name": "contratos canonicos compartilhados",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 25,
+      "name": "SDK publico",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 26,
+      "name": "catalogo compartilhado",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 27,
+      "name": "nucleo monetario",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 28,
+      "name": "sincronizacao offline",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 29,
+      "name": "app desktop (Electron com runtime simulado)",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 30,
+      "name": "cliente Prisma gerado no clone limpo",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 31,
+      "name": "build da API (typecheck do back)",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 32,
+      "name": "unitarios da API",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 33,
+      "name": "orcamento de lint da API",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 34,
+      "name": "typecheck do front",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 35,
+      "name": "orcamento de lint do front",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 36,
+      "name": "build do front",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 37,
+      "name": "contratos do front",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 38,
+      "name": "salao 3D fora do caminho critico do bundle",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 39,
+      "name": "motores 3D inicializam em processo isolado",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 40,
+      "name": "salao 3D no navegador (WebGL real, console e troca de tema)",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 41,
+      "name": "adocao de i18n",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 42,
+      "name": "adocao de tokens",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 43,
+      "name": "contrato de design",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 44,
+      "name": "contrato de acessibilidade",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 45,
+      "name": "seguranca do front",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 46,
+      "name": "build da vitrine publica",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 47,
+      "name": "contratos da vitrine publica",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 48,
+      "name": "isolamento da vitrine publica",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 49,
+      "name": "qualidade do console de plataforma",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 50,
+      "name": "orcamento do bundle do painel",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 51,
+      "name": "exposicao de segredo no front",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 52,
+      "name": "integracao (Postgres real)",
+      "status": "NOT_RUN"
+    },
+    {
+      "order": 53,
+      "name": "conta nova ponta a ponta (Postgres + Redis reais)",
+      "status": "NOT_RUN"
+    }
+  ],
+  "failures": [
+    "a baseline gravada esta na unidade normalizada em LF"
+  ],
+  "receipts": {
+    "web": {
+      "schema": 1,
+      "app": "web",
+      "commit": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+      "sourceHash": "755d7c9545258a688036d3c62dd09d05ec365cba5913b1b838ce59ddb7e17bf6",
+      "artifactHash": "297616ac7309b0a6386dc00e3c311a6296a2e359e00ded88cf5a830e5496e807"
+    },
+    "menu": {
+      "schema": 1,
+      "app": "menu",
+      "commit": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+      "sourceHash": "165fab2f7ecdaaccfdab8fca67dc9aef09bf241bd7a7384366a7af9dc26d4a6d",
+      "artifactHash": "5a3d738b8ea724373f313190e95cd6b8cb9a354279c60e41814dd474185a1590"
+    }
+  },
+  "boundary": "Local required gate only. Browser fixture galleries, Linux performance comparisons, production deployment, real PSP/SMS and external activation have separate evidence. Rebuild timestamps differ from visual receipts; matching sourceHash and candidate establish source identity."
+}

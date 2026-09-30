@@ -2,8 +2,9 @@ import type { Fulfillment } from "../api";
 import { Icon } from "../components/Icon";
 import { useSegmentThumb } from "../state/segment-thumb";
 import { t } from "../strings";
+import { ta } from "../strings-app";
 
-const OPTIONS: Array<{ value: Fulfillment; label: string; hint: string }> = [
+const OPTIONS: Array<{ value: Fulfillment|'TABLE'; label: string; hint: string }> = [
   {
     value: "PICKUP",
     label: t.fulfillment.pickup,
@@ -14,6 +15,7 @@ const OPTIONS: Array<{ value: Fulfillment; label: string; hint: string }> = [
     label: t.fulfillment.delivery,
     hint: t.fulfillment.deliveryHint,
   },
+  {value:'TABLE',label:ta.table.mode,hint:ta.table.hint},
 ];
 
 /**
@@ -45,6 +47,8 @@ export function FulfillmentPicker({
   blockTitle = false,
   note,
   onChange,
+  table,
+  onTable,
 }: {
   value: Fulfillment;
   /** O que a loja aceita hoje. Ausente = ainda carregando o cabecalho. */
@@ -64,12 +68,15 @@ export function FulfillmentPicker({
    */
   note?: string;
   onChange: (next: Fulfillment) => void;
+  table?:{available:boolean;selected:boolean;label?:string|null};
+  onTable?:()=>void;
 }) {
+  const selectedValue=table?.selected?'TABLE':value;
   // Enquanto a loja nao respondeu, oferecer so o que ja esta escolhido: piscar
   // duas opcoes e apagar uma delas meio segundo depois faz o cliente tocar na
   // que estava ali e ver o toque virar outra coisa.
   const options = OPTIONS.filter((option) =>
-    available
+    option.value==='TABLE'?table?.available===true&&onTable!==undefined:available
       ? option.value === "DELIVERY"
         ? available.delivery
         : available.pickup
@@ -79,9 +86,9 @@ export function FulfillmentPicker({
   // A selecao so existe se continua dentro do conjunto autoritativo. Buscar em
   // OPTIONS fazia `available={pickup:false,delivery:false}` ainda anunciar o
   // hint de retirada, exatamente quando retirada estava revogada.
-  const selected = options.find((option) => option.value === value);
+  const selected = options.find((option) => option.value === selectedValue);
   const { trackRef, thumbRef } = useSegmentThumb(
-    options.findIndex((option) => option.value === value),
+    options.findIndex((option) => option.value === selectedValue),
     options.length,
   );
 
@@ -92,7 +99,7 @@ export function FulfillmentPicker({
   // aparece em DOIS contextos com respiros diferentes — o topo da loja (ajuste
   // de contexto) e o fechamento (passo do formulario) — e uma margem fixa no
   // JSX vencia os dois.
-  if (options.length < 2) {
+  if (options.length < 2 && (selected||options.length===0)) {
     return selected ? (
       <p className="shop-field__hint shop-fulfillment__solo" role="status">
         <Icon name="pin" />
@@ -121,8 +128,8 @@ export function FulfillmentPicker({
               type="radio"
               name="fulfillment"
               value={option.value}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
+              checked={selectedValue === option.value}
+              onChange={() => option.value==='TABLE'?onTable?.():onChange(option.value)}
             />
             <span>{option.label}</span>
           </label>

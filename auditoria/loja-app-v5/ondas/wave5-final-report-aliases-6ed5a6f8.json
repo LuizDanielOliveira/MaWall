@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "artifact": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a",
+    "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267"
+  },
+  "method": "Byte-exact copies of newly executed 6ed reports; no historical receipt relabeling or runtime binary equivalence claim.",
+  "aliases": [
+    {
+      "canonical": "wave5-menu-browser-linux-default.json",
+      "versioned": "wave5-menu-browser-linux-default-6ed5a6f8.json",
+      "sha256": "c0389ecb6ad35f1c5895cc58e9499f7317785641dab8b7881ac3626188ac69c0"
+    },
+    {
+      "canonical": "wave5-menu-browser-linux-conditional.json",
+      "versioned": "wave5-menu-browser-linux-conditional-6ed5a6f8.json",
+      "sha256": "9cba5e3fc7c1145f8e5f78339cc4de93561802d097faea8a3b2d5127b8b42c0f"
+    },
+    {
+      "canonical": "wave5-menu-browser-linux-run.json",
+      "versioned": "wave5-menu-browser-linux-run-6ed5a6f8.json",
+      "sha256": "b3184beea14a472ed0ac49d6f89ee576d180479814bb1f0afdcabf3da18efbf3"
+    },
+    {
+      "canonical": "wave5-linux-browser-artifact-before.json",
+      "versioned": "wave5-linux-browser-artifact-before-6ed5a6f8.json",
+      "sha256": "a016d7bb01c6b994272e54449c95e36dea1126acaa2698c423f571572e80c8eb"
+    },
+    {
+      "canonical": "wave5-linux-browser-artifact-after.json",
+      "versioned": "wave5-linux-browser-artifact-after-6ed5a6f8.json",
+      "sha256": "39760fe081101fda1ece0412077ff0b48f0c8289f5b8b9891566bbd5eb91d754"
+    },
+    {
+      "canonical": "wave5-menu-payment-recovery-windows.json",
+      "versioned": "wave5-menu-payment-recovery-windows-6ed5a6f8.json",
+      "sha256": "b54484fe86022cad034c8f87e31272aa089a0884a176380ed754a3d69837ae99"
+    },
+    {
+      "canonical": "wave5-card-reflow-built-final.json",
+      "versioned": "wave5-card-reflow-built-final-6ed5a6f8.json",
+      "sha256": "2d4633a1a1af2486f77a8417fc460d95f7afd66a4bac15ae05874ad158fe710e"
+    },
+    {
+      "canonical": "wave5-functional-run.json",
+      "versioned": "wave5-functional-run-6ed5a6f8.json",
+      "sha256": "ae6005ca4b2dca69bffcb565b7b321d8ea0e33b53ce8efe095cd7e8d0dce27fd"
+    },
+    {
+      "canonical": "wave5-gallery-manifest.json",
+      "versioned": "wave5-gallery-manifest-6ed5a6f8.json",
+      "sha256": "02411ac7d25f94b82d0a9d4fe4223e0d4ff578754e410ece8f184b9393b25e46"
+    }
+  ],
+  "transport": "Audit JSON is serialized with LF, pinned by local .gitattributes. Canonical and versioned reports remain byte-identical; JSON values and compiled artifact receipts are unchanged."
+}

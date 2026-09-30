@@ -473,17 +473,19 @@ export class DeliveryQuoteService {
     request: {
       couponCode?: string | null;
       subtotalCents?: number;
+      /** TABLE previews retain their subtotal but must never resolve a coupon. */
+      allowCoupons?: boolean;
       /** Ver `QuoteRequest.accountId` — o Bearer opcional da conta (S-13). */
       accountId?: string | null;
     },
   ): Promise<PublicDeliveryQuote> {
     const subtotalCents = Math.max(0, Math.trunc(request.subtotalCents ?? 0));
-    // `subtotalCents` ausente e a autoridade explicita para NAO consultar
-    // cupons. O controller usa isso quando PUBLIC_COUPON esta off; assim nem
+    // `subtotalCents` ausente ou allowCoupons=false impede consultar
+    // cupons. O controller usa o segundo para TABLE e o primeiro quando PUBLIC_COUPON esta off; assim nem
     // codigo digitado, nem promocao automatica/free-shipping escapam pela rota
     // de cotacao.
     const coupon =
-      request.subtotalCents !== undefined
+      request.subtotalCents !== undefined && request.allowCoupons !== false
         ? await this.coupons.resolveForQuote(store, {
             code: request.couponCode,
             fulfillment: 'PICKUP',

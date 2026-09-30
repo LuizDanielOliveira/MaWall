@@ -50,6 +50,9 @@ const KEPT = [
   "ct.pay.reasons",
   "ct.stop.door",
   "t.checkout.privacyNotice",
+  "th.states",
+  "to.rate.tagsLabels",
+  "tt.payments",
 ];
 
 test("os fontes reais: o programa renomeado compila, e so os objetos com chave-dado ficam inteiros", () => {
@@ -88,20 +91,22 @@ test("os fontes reais: o programa renomeado compila, e so os objetos com chave-d
  * nada disso muda o que acontece com `t` e `ct`. Sem esta prova, a primeira
  * frase da onda 2a descobriria que o registro estava quebrado no build.
  */
-test("os tres dicionarios da Loja App v5 nascem vazios e ja registrados no plano", () => {
+test("os dicionarios da casca, catalogo e perfil renomeiam suas frases reais", () => {
   const { report } = plan();
-  for (const name of ["ta", "tp", "tu"]) {
+  for (const name of ["tp", "tu", "to", "tx", "tco", "th", "tt", "tcap"]) {
     const entry = report.find((item) => item.path === name);
     assert.ok(entry, `${name} nao esta no plano — registre em DICTIONARIES`);
-    assert.equal(entry.kept, undefined, `${name}: dicionario vazio nao e dado`);
-    assert.equal(entry.renamed, 0, `${name}: nasceu com chave antes da tela`);
-    assert.deepEqual(entry.names, {});
+    assert.equal(entry.kept, undefined, `${name}: frases nao podem viajar como objeto-dado`);
+    assert.ok(entry.renamed > 0, `${name}: as telas precisam de frases reais renomeadas`);
+    assert.ok(Object.keys(entry.names).length > 0);
   }
-  // `t` e `ct` continuam sendo os unicos que renomeiam algo hoje.
+  const app = report.find((item) => item.path === "ta");
+  assert.ok(app?.renamed > 0, "ta precisa renomear as frases reais da casca");
+  assert.equal(app.kept, undefined, "ta não pode viajar como objeto-dado");
   const renamedDictionaries = report
     .filter((entry) => entry.renamed > 0)
     .map((entry) => entry.path.split(".")[0]);
-  assert.deepEqual([...new Set(renamedDictionaries)].sort(), ["ct", "t"]);
+  assert.deepEqual([...new Set(renamedDictionaries)].sort(), ["ct", "t", "ta", "tcap", "tco", "th", "to", "tp", "tt", "tu", "tx"]);
 });
 
 test("um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo", () => {
@@ -424,6 +429,8 @@ test("no artefato: as chaves longas sairam do JS, e as chaves-dado continuam", (
     assert.doesNotMatch(courier, new RegExp(`\\b${key}\\b`), key);
   for (const key of ["closedBySchedule", "platformCredit", "statusChecking"])
     assert.doesNotMatch(store, new RegExp(`\\b${key}\\b`), key);
+  for (const key of ["tablePending", "geoError", "screenPending", "couponsPending"])
+    assert.doesNotMatch(store, new RegExp(`\\b${key}\\b`), `ta.${key}`);
   // As chaves-dado (codigos do servidor) seguem inteiras.
   for (const key of ["CUSTOMER_ABSENT", "CUSTOMER_CLAIMS_PAID_ONLINE", "ONLINE_PENDING"])
     assert.match(courier, new RegExp(`\\b${key}\\b`), key);

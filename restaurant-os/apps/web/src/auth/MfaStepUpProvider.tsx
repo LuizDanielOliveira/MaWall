@@ -15,7 +15,8 @@ import {
   registerMfaStepUpHandler,
   type MfaFactorType,
 } from "../lib/api";
-import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
+import { safeAuthErrorMessage } from "../lib/async-auth-error-message";
+import { readAuthenticationTransition } from "../lib/authorization-session";
 import { Button, Modal } from "../ui/components";
 // O modal abre sem clique anterior em qualquer rota autenticada, entao esta
 // folha tem de estar no CSS do entry — o resto de `mfa.css` viaja com o chunk
@@ -44,6 +45,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const pendingRef = useRef<Deferred | null>(null);
   const mountedRef = useRef(true);
+  const errorRevision = useRef(0);
   const [open, setOpen] = useState(false);
   const [availability, setAvailability] = useState<Availability>("checking");
   const [factorType, setFactorType] = useState<MfaFactorType>("totp");
@@ -53,6 +55,8 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
 
   const requestStepUp = useCallback(() => {
     if (pendingRef.current) return pendingRef.current.promise;
+    const revision = ++errorRevision.current;
+    const scope = JSON.stringify(readAuthenticationTransition());
 
     let resolve!: () => void;
     let reject!: (reason: Error) => void;
@@ -76,19 +80,23 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
         }
         setAvailability(status.enabled ? "ready" : "disabled");
       })
-      .catch((statusError: unknown) => {
+      .catch(async (statusError: unknown) => {
         if (!mountedRef.current || pendingRef.current?.promise !== promise) {
           return;
         }
         setAvailability("error");
-        setError(
-          safeAuthErrorMessage(statusError, {
-            surface: "step-up-status",
-            fallback: i18n.t("auth.stepUp.statusFailed"),
-            translate: (key, values) =>
-              i18n.t(`auth.safeErrors.${key}`, values),
-          }),
-        );
+        const message = await safeAuthErrorMessage(statusError, {
+          surface: "step-up-status",
+          fallback: i18n.t("auth.stepUp.statusFailed"),
+          translate: (key, values) => i18n.t(`auth.safeErrors.${key}`, values),
+        });
+        if (
+          mountedRef.current &&
+          pendingRef.current?.promise === promise &&
+          errorRevision.current === revision &&
+          scope === JSON.stringify(readAuthenticationTransition())
+        )
+          setError(message);
       });
 
     return promise;
@@ -106,6 +114,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
   }, []);
 
   function close() {
+    errorRevision.current += 1;
     const pending = pendingRef.current;
     pendingRef.current = null;
     setCode("");
@@ -134,6 +143,9 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
 
     setSubmitting(true);
     setError(null);
+    const revision = ++errorRevision.current;
+    const scope = JSON.stringify(readAuthenticationTransition());
+    const attempt = pendingRef.current;
     try {
       await api.mfaStepUp(factorType, normalizedCode);
       const pending = pendingRef.current;
@@ -143,19 +155,26 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
       pending?.resolve();
     } catch (submitError) {
       setCode("");
-      setError(
-        safeAuthErrorMessage(submitError, {
-          surface: "step-up",
-          fallback: t("auth.mfa.confirmFailed"),
-          translate: (key, values) => t(`auth.safeErrors.${key}`, values),
-        }),
-      );
+      const message = await safeAuthErrorMessage(submitError, {
+        surface: "step-up",
+        fallback: t("auth.mfa.confirmFailed"),
+        translate: (key, values) => t(`auth.safeErrors.${key}`, values),
+      });
+      if (
+        mountedRef.current &&
+        pendingRef.current === attempt &&
+        errorRevision.current === revision &&
+        scope === JSON.stringify(readAuthenticationTransition())
+      )
+        setError(message);
     } finally {
-      setSubmitting(false);
+      if (!pendingRef.current || pendingRef.current === attempt)
+        setSubmitting(false);
     }
   }
 
   function switchFactor(next: MfaFactorType) {
+    errorRevision.current += 1;
     setFactorType(next);
     setCode("");
     setError(null);
@@ -243,6 +262,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
                     aria-invalid={Boolean(error)}
                     aria-describedby={error ? "mfa-step-error" : undefined}
                     onChange={(event) => {
+                      errorRevision.current += 1;
                       const next =
                         factorType === "totp"
                           ? event.target.value.replace(/\D/g, "").slice(0, 6)

@@ -280,6 +280,56 @@ const DEZ_PORCENTO: CupomFalso = {
   percentOff: 10,
 };
 
+describe('cotacao da mesa preserva o subtotal sem aplicar cupons', () => {
+  it('mantem o valor e a assinatura sem consultar desconto, mesmo com codigo valido', async () => {
+    const { quotes, coupons, banco } = cotador([DEZ_PORCENTO]);
+    const resolver = jest.spyOn(coupons, 'resolveForQuote');
+    const quoted = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 10_000,
+      allowCoupons: false,
+    });
+    expect(quoted.totals).toEqual({
+      subtotalCents: 10_000,
+      feeCents: 0,
+      discountCents: 0,
+      totalCents: 10_000,
+    });
+    expect(quoted.coupon?.applied).toBe(false);
+    expect(quotes.verifyQuoteToken(quoted.quoteToken, STORE)).toMatchObject({
+      subtotalCents: 10_000,
+      discountCents: 0,
+      feeCents: 0,
+      couponId: null,
+    });
+    expect(resolver).not.toHaveBeenCalled();
+    expect(banco.coupon.findFirst).not.toHaveBeenCalled();
+    expect(banco.coupon.findMany).not.toHaveBeenCalled();
+
+    // Contraprova: a retirada continua aplicando o mesmo cupom normalmente.
+    const pickup = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 10_000,
+    });
+    expect(pickup.totals.totalCents).toBe(9_000);
+    expect(pickup.totals.discountCents).toBe(1_000);
+    expect(resolver).toHaveBeenCalledTimes(1);
+    expect(banco.escritas).toEqual([]);
+  });
+
+  it('tambem impede a busca de promocao automatica sem codigo', async () => {
+    const { quotes, coupons } = cotador([DEZ_PORCENTO]);
+    const resolver = jest.spyOn(coupons, 'resolveForQuote');
+    const quoted = await quotes.quotePickup(STORE, {
+      subtotalCents: 10_000,
+      allowCoupons: false,
+    });
+    expect(quoted.coupon).toBeNull();
+    expect(quoted.totals.totalCents).toBe(10_000);
+    expect(resolver).not.toHaveBeenCalled();
+  });
+});
+
 describe('sem oraculo de enumeracao', () => {
   it('codigo inexistente e codigo vencido devolvem a MESMA resposta', async () => {
     const { quotes } = cotador([

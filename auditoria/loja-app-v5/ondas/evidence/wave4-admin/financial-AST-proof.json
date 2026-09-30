@@ -1,0 +1,15 @@
+{
+  "generatedAt": "2026-09-30T19:26:42.285Z",
+  "base": "39df43a3fcc943d21e063bcd6f6c18756f02ca49",
+  "head": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "scope": "Financial JSX subtrees, props, handlers and control order; JSXText layout omitted. Not a full payment engine or production proof.",
+  "before": [
+    "cdf0636703360b78b1670022ac814ce1cd67042066465eaa3cf7000fe386a260",
+    "16088e3b3b2d7e2fce2f0d553f70ddd5e5a4050b8b822f919d3d3d4c76feca36"
+  ],
+  "after": [
+    "cdf0636703360b78b1670022ac814ce1cd67042066465eaa3cf7000fe386a260",
+    "16088e3b3b2d7e2fce2f0d553f70ddd5e5a4050b8b822f919d3d3d4c76feca36"
+  ],
+  "financialSectionsUnchanged": true
+}

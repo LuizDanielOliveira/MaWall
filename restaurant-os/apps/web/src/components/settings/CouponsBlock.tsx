@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Pause, Play, Plus, Ticket } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  api,
   type CouponInput,
   type CouponLifecycle,
   type CouponSummary,
@@ -16,7 +15,6 @@ import {
   couponLedgerMismatch,
   couponLimitsToFirstPurchase,
   couponReachesSomeone,
-  couponRefusalKey,
   couponStatusTone,
   couponValueField,
   couponWallState,
@@ -27,6 +25,13 @@ import {
   formatDateTime,
   parseMoneyInput,
 } from "../../ui/formatters";
+import { storefrontAdminApi as admin } from "../../lib/storefront-admin-api";
+import { AdminCheck, AdminField, AdminStatus } from "./storefront-admin-editor";
+import {
+  dateInput,
+  dateOutput,
+  useStorefrontCommand,
+} from "./storefront-admin-command";
 
 /**
  * Promocoes da filial — a administracao que nunca nasceu.
@@ -64,6 +69,13 @@ type Draft = {
   maxRedemptionsPerPhone: string;
   appliesToPickup: boolean;
   appliesToDelivery: boolean;
+  isPublic: boolean;
+  isWelcome: boolean;
+  firstOrderOnly: boolean;
+  headline: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
 };
 
 const EMPTY_DRAFT: Draft = {
@@ -79,6 +91,13 @@ const EMPTY_DRAFT: Draft = {
   maxRedemptionsPerPhone: "",
   appliesToPickup: true,
   appliesToDelivery: true,
+  isPublic: false,
+  isWelcome: false,
+  firstOrderOnly: false,
+  headline: "",
+  description: "",
+  startsAt: "",
+  endsAt: "",
 };
 
 export function CouponsBlock({
@@ -94,42 +113,62 @@ export function CouponsBlock({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<"ALL" | CouponLifecycle>("ALL");
+  const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const command = useStorefrontCommand(token);
 
-  const queryKey = ["storefront-coupons", status];
+  const queryKey = ["storefront-coupons", command.identity, status, page];
   const list = useQuery({
     queryKey,
-    queryFn: () => api.storefront.coupons(token as string, { status }),
+    queryFn: ({ signal }) =>
+      admin.coupons(token as string, { status, page, limit: 20 }, { signal }),
     enabled: canManage && Boolean(token),
   });
 
   const wall = couponWallState(list.data);
 
-  function fail(cause: unknown) {
-    setError(t(`settings.coupons.errors.${couponRefusalKey(cause)}`));
-  }
-
   function done() {
     setError(null);
     setCreating(false);
     setDraft(EMPTY_DRAFT);
+    setEditingId(null);
     void queryClient.invalidateQueries({ queryKey: ["storefront-coupons"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["storefront-v5-published"],
+    });
   }
 
-  const create = useMutation({
-    mutationFn: (body: CouponInput) => api.storefront.createCoupon(token as string, body),
-    onSuccess: done,
-    onError: fail,
-  });
-
-  const toggle = useMutation({
-    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      api.storefront.setCouponActive(token as string, id, active),
-    onSuccess: done,
-    onError: fail,
-  });
+  const create = {
+    isPending: command.busy,
+    mutate(body: CouponInput) {
+      void command
+        .run(
+          `coupon:${editingId ?? "new"}:${JSON.stringify(body)}`,
+          (token, options) =>
+            editingId
+              ? admin.updateCoupon(token, editingId, body, options)
+              : admin.createCoupon(token, body, options),
+        )
+        .then((value) => {
+          if (value) done();
+        });
+    },
+  };
+  const toggle = {
+    isPending: command.busy,
+    mutate({ id, active }: { id: string; active: boolean }) {
+      void command
+        .run(`coupon:active:${id}:${active}`, (token, options) =>
+          admin.setCouponActive(token, id, active, options),
+        )
+        .then((value) => {
+          if (value) done();
+        });
+    },
+  };
 
   /**
    * Editar o TETO sem abrir formulario: e o gesto de "esta promocao esta saindo
@@ -137,12 +176,18 @@ export function CouponsBlock({
    * permitido de proposito no servidor — encerra a promocao sem apagar o
    * historico.
    */
-  const update = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Partial<CouponInput> }) =>
-      api.storefront.updateCoupon(token as string, id, body),
-    onSuccess: done,
-    onError: fail,
-  });
+  const update = {
+    isPending: command.busy,
+    mutate({ id, body }: { id: string; body: Partial<CouponInput> }) {
+      void command
+        .run(`coupon:patch:${id}:${JSON.stringify(body)}`, (token, options) =>
+          admin.updateCoupon(token, id, body, options),
+        )
+        .then((value) => {
+          if (value) done();
+        });
+    },
+  };
 
   if (!canManage) return null;
 
@@ -160,7 +205,28 @@ export function CouponsBlock({
       type: draft.type,
       appliesToPickup: draft.appliesToPickup,
       appliesToDelivery: draft.appliesToDelivery,
+      isPublic: draft.isPublic,
+      isWelcome: draft.isWelcome,
+      firstOrderOnly: draft.firstOrderOnly,
+      headline: draft.headline.trim() || null,
+      description: draft.description.trim() || null,
+      startsAt: dateOutput(draft.startsAt),
+      endsAt: dateOutput(draft.endsAt),
     };
+    if (
+      (draft.startsAt &&
+        draft.endsAt &&
+        new Date(draft.endsAt) <= new Date(draft.startsAt)) ||
+      (draft.isPublic &&
+        (!body.headline ||
+          !body.endsAt ||
+          !(Number(draft.maxRedemptions) > 0) ||
+          !(Number(draft.maxRedemptionsPerPhone) >= 1))) ||
+      (draft.isWelcome && (!draft.isPublic || !draft.firstOrderOnly))
+    ) {
+      setError(t("storefrontV5.admin.publicCouponRules"));
+      return;
+    }
 
     if (valueField === "percentOff") {
       body.percentOff = Number(draft.percentOff);
@@ -196,7 +262,7 @@ export function CouponsBlock({
 
   return (
     <section
-      data-sfp-section="atendimento"
+      data-sfp-section="cupons"
       className="sfp__block coupons"
       aria-labelledby="coupons-title"
     >
@@ -226,6 +292,7 @@ export function CouponsBlock({
           {error}
         </p>
       )}
+      <AdminStatus {...command} />
 
       <div className="coupons__filters">
         {(["ALL", "ACTIVE", "PAUSED", "SCHEDULED", "EXPIRED"] as const).map(
@@ -235,7 +302,10 @@ export function CouponsBlock({
               type="button"
               className={status === value ? "is-active" : ""}
               aria-pressed={status === value}
-              onClick={() => setStatus(value)}
+              onClick={() => {
+                setStatus(value);
+                setPage(1);
+              }}
             >
               {t(`settings.coupons.status.${value}`)}
             </button>
@@ -244,7 +314,12 @@ export function CouponsBlock({
         <button
           type="button"
           className="cust-primary coupons__new"
-          onClick={() => setCreating((open) => !open)}
+          disabled={command.busy}
+          onClick={() => {
+            setEditingId(null);
+            setDraft(EMPTY_DRAFT);
+            setCreating((open) => !open);
+          }}
         >
           <Plus size={14} aria-hidden="true" />
           {t("settings.coupons.new")}
@@ -253,167 +328,250 @@ export function CouponsBlock({
 
       {creating && (
         <div className="coupons__form">
-          <label>
-            <span>{t("settings.coupons.field.code")}</span>
-            <input
-              value={draft.code}
-              maxLength={64}
-              onChange={(event) =>
-                setDraft({ ...draft, code: event.target.value })
-              }
-              placeholder={t("settings.coupons.field.codePlaceholder")}
-            />
-            {/* A PREVIA da normalizacao. O cliente digita no celular e o
-                servidor guarda o codigo normalizado: sem ver "BEMVINDO10", o
-                dono divulga "Bem Vindo 10" e acha que sao a mesma coisa. */}
-            {draft.code.trim() !== "" && (
-              <small>
-                {t("settings.coupons.field.codePreview", {
-                  code: normalizeCouponCode(draft.code),
-                })}
-              </small>
-            )}
-          </label>
-
-          <label>
-            <span>{t("settings.coupons.field.type")}</span>
-            <select
-              value={draft.type}
-              onChange={(event) =>
-                setDraft({ ...draft, type: event.target.value as CouponType })
-              }
-            >
-              {COUPON_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {t(`settings.coupons.type.${type}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {/* SO o campo do tipo escolhido. Oferecer "percentual" para frete
-              gratis seria convidar a preencher o que sera recusado. */}
-          {valueField === "percentOff" && (
-            <label>
-              <span>{t("settings.coupons.field.percent")}</span>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={draft.percentOff}
-                onChange={(event) =>
-                  setDraft({ ...draft, percentOff: event.target.value })
-                }
-              />
-            </label>
-          )}
-          {valueField === "amountOffCents" && (
-            <label>
-              <span>{t("settings.coupons.field.amount")}</span>
-              <input
-                inputMode="decimal"
-                value={draft.amountOff}
-                onChange={(event) =>
-                  setDraft({ ...draft, amountOff: event.target.value })
-                }
-              />
-            </label>
-          )}
-
-          <label>
-            <span>{t("settings.coupons.field.minSubtotal")}</span>
-            <input
-              inputMode="decimal"
-              value={draft.minSubtotal}
-              onChange={(event) =>
-                setDraft({ ...draft, minSubtotal: event.target.value })
-              }
-              placeholder={t("settings.coupons.field.noFloor")}
-            />
-          </label>
-
-          <label>
-            <span>{t("settings.coupons.field.maxRedemptions")}</span>
-            <input
-              type="number"
-              min={0}
-              value={draft.maxRedemptions}
-              onChange={(event) =>
-                setDraft({ ...draft, maxRedemptions: event.target.value })
-              }
-              placeholder={t("settings.coupons.field.noCap")}
-            />
-          </label>
-
-          <label>
-            <span>{t("settings.coupons.field.perPhone")}</span>
-            <input
-              type="number"
-              min={0}
-              value={draft.maxRedemptionsPerPhone}
-              onChange={(event) =>
+          <fieldset disabled={command.busy}>
+            <AdminCheck
+              field="isPublic"
+              checked={draft.isPublic}
+              onChange={(isPublic) =>
                 setDraft({
                   ...draft,
-                  maxRedemptionsPerPhone: event.target.value,
+                  isPublic,
+                  isWelcome: isPublic && draft.isWelcome,
                 })
               }
-              placeholder="1"
             />
-            {/* O DEFAULT QUE SURPREENDE. Sem este aviso, uma promocao permanente
+            <AdminCheck
+              field="isWelcome"
+              checked={draft.isWelcome}
+              onChange={(isWelcome) =>
+                setDraft({
+                  ...draft,
+                  isWelcome,
+                  isPublic: isWelcome || draft.isPublic,
+                  firstOrderOnly: isWelcome || draft.firstOrderOnly,
+                })
+              }
+            />
+            <AdminCheck
+              field="firstOrderOnly"
+              checked={draft.firstOrderOnly}
+              onChange={(firstOrderOnly) =>
+                setDraft({
+                  ...draft,
+                  firstOrderOnly,
+                  isWelcome: firstOrderOnly && draft.isWelcome,
+                })
+              }
+            />
+            <p className="sfv__hint">
+              {t("storefrontV5.admin.publicCouponRules")}
+            </p>
+            {draft.firstOrderOnly ? (
+              <p className="sfv__hint">
+                {t("storefrontV5.admin.firstOrderWarning")}
+              </p>
+            ) : null}
+            <AdminField
+              field="headline"
+              value={draft.headline}
+              maxLength={48}
+              onChange={(headline) => setDraft({ ...draft, headline })}
+            />
+            <AdminField
+              field="description"
+              value={draft.description}
+              maxLength={120}
+              onChange={(description) => setDraft({ ...draft, description })}
+            />
+            <AdminField
+              field="startsAt"
+              type="datetime-local"
+              value={draft.startsAt}
+              onChange={(startsAt) => setDraft({ ...draft, startsAt })}
+            />
+            <AdminField
+              field="endsAt"
+              type="datetime-local"
+              value={draft.endsAt}
+              onChange={(endsAt) => setDraft({ ...draft, endsAt })}
+            />
+            <div className="sfv__coupon-preview">
+              <strong>
+                {draft.headline || normalizeCouponCode(draft.code)}
+              </strong>
+              <p>{draft.description}</p>
+              <code>{normalizeCouponCode(draft.code)}</code>
+            </div>
+            <label>
+              <span>{t("settings.coupons.field.code")}</span>
+              <input
+                value={draft.code}
+                maxLength={64}
+                onChange={(event) =>
+                  setDraft({ ...draft, code: event.target.value })
+                }
+                placeholder={t("settings.coupons.field.codePlaceholder")}
+              />
+              {/* A PREVIA da normalizacao. O cliente digita no celular e o
+                servidor guarda o codigo normalizado: sem ver "BEMVINDO10", o
+                dono divulga "Bem Vindo 10" e acha que sao a mesma coisa. */}
+              {draft.code.trim() !== "" && (
+                <small>
+                  {t("settings.coupons.field.codePreview", {
+                    code: normalizeCouponCode(draft.code),
+                  })}
+                </small>
+              )}
+            </label>
+
+            <label>
+              <span>{t("settings.coupons.field.type")}</span>
+              <select
+                value={draft.type}
+                onChange={(event) =>
+                  setDraft({ ...draft, type: event.target.value as CouponType })
+                }
+              >
+                {COUPON_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {t(`settings.coupons.type.${type}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* SO o campo do tipo escolhido. Oferecer "percentual" para frete
+              gratis seria convidar a preencher o que sera recusado. */}
+            {valueField === "percentOff" && (
+              <label>
+                <span>{t("settings.coupons.field.percent")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.percentOff}
+                  onChange={(event) =>
+                    setDraft({ ...draft, percentOff: event.target.value })
+                  }
+                />
+              </label>
+            )}
+            {valueField === "amountOffCents" && (
+              <label>
+                <span>{t("settings.coupons.field.amount")}</span>
+                <input
+                  inputMode="decimal"
+                  value={draft.amountOff}
+                  onChange={(event) =>
+                    setDraft({ ...draft, amountOff: event.target.value })
+                  }
+                />
+              </label>
+            )}
+
+            <label>
+              <span>{t("settings.coupons.field.minSubtotal")}</span>
+              <input
+                inputMode="decimal"
+                value={draft.minSubtotal}
+                onChange={(event) =>
+                  setDraft({ ...draft, minSubtotal: event.target.value })
+                }
+                placeholder={t("settings.coupons.field.noFloor")}
+              />
+            </label>
+
+            <label>
+              <span>{t("settings.coupons.field.maxRedemptions")}</span>
+              <input
+                type="number"
+                min={0}
+                value={draft.maxRedemptions}
+                onChange={(event) =>
+                  setDraft({ ...draft, maxRedemptions: event.target.value })
+                }
+                placeholder={t("settings.coupons.field.noCap")}
+              />
+            </label>
+
+            <label>
+              <span>{t("settings.coupons.field.perPhone")}</span>
+              <input
+                type="number"
+                min={0}
+                value={draft.maxRedemptionsPerPhone}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    maxRedemptionsPerPhone: event.target.value,
+                  })
+                }
+                placeholder="1"
+              />
+              {/* O DEFAULT QUE SURPREENDE. Sem este aviso, uma promocao permanente
                 cadastrada sem tocar no campo vale uma vez por telefone — que e
                 "primeira compra com desconto", e o dono so descobre pela
                 reclamacao de quem tentou usar de novo. */}
-            {couponLimitsToFirstPurchase({
-              maxRedemptionsPerPhone: draft.maxRedemptionsPerPhone.trim()
-                ? Number(draft.maxRedemptionsPerPhone)
-                : 1,
-            }) && <small>{t("settings.coupons.field.perPhoneWarning")}</small>}
-          </label>
-
-          <div className="coupons__toggles">
-            <label className="coupons__check">
-              <input
-                type="checkbox"
-                checked={draft.appliesToPickup}
-                onChange={(event) =>
-                  setDraft({ ...draft, appliesToPickup: event.target.checked })
-                }
-              />
-              {t("settings.coupons.field.pickup")}
+              {couponLimitsToFirstPurchase({
+                maxRedemptionsPerPhone: draft.maxRedemptionsPerPhone.trim()
+                  ? Number(draft.maxRedemptionsPerPhone)
+                  : 1,
+              }) && (
+                <small>{t("settings.coupons.field.perPhoneWarning")}</small>
+              )}
             </label>
-            <label className="coupons__check">
-              <input
-                type="checkbox"
-                checked={draft.appliesToDelivery}
-                onChange={(event) =>
-                  setDraft({ ...draft, appliesToDelivery: event.target.checked })
-                }
-              />
-              {t("settings.coupons.field.delivery")}
-            </label>
-          </div>
 
-          <div className="coupons__formActions">
-            <button
-              type="button"
-              className="cust-primary"
-              disabled={create.isPending || !couponReachesSomeone(draft)}
-              onClick={submit}
-            >
-              {t("settings.coupons.save")}
-            </button>
-            <button
-              type="button"
-              className="cust-ghost"
-              onClick={() => {
-                setCreating(false);
-                setDraft(EMPTY_DRAFT);
-                setError(null);
-              }}
-            >
-              {t("settings.coupons.cancel")}
-            </button>
-          </div>
+            <div className="coupons__toggles">
+              <label className="coupons__check">
+                <input
+                  type="checkbox"
+                  checked={draft.appliesToPickup}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      appliesToPickup: event.target.checked,
+                    })
+                  }
+                />
+                {t("settings.coupons.field.pickup")}
+              </label>
+              <label className="coupons__check">
+                <input
+                  type="checkbox"
+                  checked={draft.appliesToDelivery}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      appliesToDelivery: event.target.checked,
+                    })
+                  }
+                />
+                {t("settings.coupons.field.delivery")}
+              </label>
+            </div>
+
+            <div className="coupons__formActions">
+              <button
+                type="button"
+                className="cust-primary"
+                disabled={create.isPending || !couponReachesSomeone(draft)}
+                onClick={submit}
+              >
+                {t("settings.coupons.save")}
+              </button>
+              <button
+                type="button"
+                className="cust-ghost"
+                onClick={() => {
+                  setCreating(false);
+                  setDraft(EMPTY_DRAFT);
+                  setError(null);
+                }}
+              >
+                {t("settings.coupons.cancel")}
+              </button>
+            </div>
+          </fieldset>
         </div>
       )}
 
@@ -436,7 +594,31 @@ export function CouponsBlock({
               key={item.id}
               coupon={item}
               token={token}
+              identity={command.identity}
               busy={toggle.isPending || update.isPending}
+              onEdit={() => {
+                setEditingId(item.id);
+                setCreating(true);
+                setError(null);
+                setDraft({
+                  code: item.code,
+                  type: item.type,
+                  percentOff: String(item.percentOff ?? ""),
+                  amountOff: formatCurrency(item.amountOffCents ?? 0),
+                  minSubtotal: formatCurrency(item.minSubtotalCents),
+                  maxRedemptions: String(item.usage.cap),
+                  maxRedemptionsPerPhone: String(item.maxRedemptionsPerPhone),
+                  appliesToPickup: item.appliesToPickup,
+                  appliesToDelivery: item.appliesToDelivery,
+                  isPublic: item.isPublic,
+                  isWelcome: item.isWelcome,
+                  firstOrderOnly: item.firstOrderOnly,
+                  headline: item.headline ?? "",
+                  description: item.description ?? "",
+                  startsAt: dateInput(item.startsAt),
+                  endsAt: dateInput(item.endsAt),
+                });
+              }}
               onToggle={() =>
                 toggle.mutate({ id: item.id, active: !item.active })
               }
@@ -460,6 +642,27 @@ export function CouponsBlock({
           ))}
         </ul>
       )}
+      {(list.data?.total ?? 0) > 20 ? (
+        <div className="sfv__actions">
+          <button
+            type="button"
+            disabled={page <= 1 || list.isFetching}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            {t("storefrontV5.admin.previous")}
+          </button>
+          <span>
+            {page} / {Math.ceil((list.data?.total ?? 0) / 20)}
+          </span>
+          <button
+            type="button"
+            disabled={page * 20 >= (list.data?.total ?? 0) || list.isFetching}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            {t("storefrontV5.admin.next")}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -470,12 +673,16 @@ function CouponRow({
   busy,
   onToggle,
   onEndNow,
+  onEdit,
+  identity,
 }: {
   coupon: CouponSummary;
   token: string | null;
   busy: boolean;
   onToggle: () => void;
   onEndNow: () => void;
+  onEdit: () => void;
+  identity: string;
 }) {
   const { t } = useTranslation();
   const exhausted = couponExhausted(coupon);
@@ -493,8 +700,9 @@ function CouponRow({
    * bater. Em silencio, ninguem nunca compara os dois.
    */
   const detail = useQuery({
-    queryKey: ["storefront-coupon", coupon.id],
-    queryFn: () => api.storefront.coupon(token as string, coupon.id),
+    queryKey: ["storefront-coupon", identity, coupon.id],
+    queryFn: ({ signal }) =>
+      admin.coupon(token as string, coupon.id, { signal }),
     enabled: open && Boolean(token),
   });
   const mismatch = couponLedgerMismatch(detail.data);
@@ -540,6 +748,9 @@ function CouponRow({
       </span>
 
       <span className="coupons__actions">
+        <button type="button" disabled={busy} onClick={onEdit}>
+          {t("storefrontV5.admin.edit")}
+        </button>
         <button
           type="button"
           className="cust-ghost"
@@ -577,7 +788,9 @@ function CouponRow({
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
-          {t(open ? "settings.coupons.hideUsage" : "settings.coupons.showUsage")}
+          {t(
+            open ? "settings.coupons.hideUsage" : "settings.coupons.showUsage",
+          )}
         </button>
       </span>
 

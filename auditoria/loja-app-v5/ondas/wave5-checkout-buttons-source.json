@@ -1,0 +1,627 @@
+{
+  "fixture": "Declared local fixtures, real App and cross-origin PSP doubles; no real payments or provider homologation",
+  "artifactKind": "source-dev",
+  "sourceHashBefore": "e616bc4649395db06d35c7dcf0a03564c4cee4f8f02c0f961ed3cda7b963f327",
+  "sourceHashAfter": "e616bc4649395db06d35c7dcf0a03564c4cee4f8f02c0f961ed3cda7b963f327",
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "cleanupErrors": [],
+  "results": [
+    {
+      "id": "checkout-buttons-directed",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "confirmed light uses borderless transparent token-font presentation",
+        "confirmed light keeps44px hit targets and visible focus",
+        "confirmed light text contrast is measurable and at least4.5",
+        "confirmed dark uses borderless transparent token-font presentation",
+        "confirmed dark keeps44px hit targets and visible focus",
+        "confirmed dark text contrast is measurable and at least4.5",
+        "Alterar dados opens the real card route without remounting secure fields",
+        "review step retains same secure frame",
+        "review light uses borderless transparent token-font presentation",
+        "review light keeps44px hit targets and visible focus",
+        "review light text contrast is measurable and at least4.5",
+        "review dark uses borderless transparent token-font presentation",
+        "review dark keeps44px hit targets and visible focus",
+        "review dark text contrast is measurable and at least4.5",
+        "review Alterar row1 keeps the same secure field instance",
+        "review Alterar row2 keeps the same secure field instance",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [
+        "evidence/S3a-checkout-buttons-directed-receive.png",
+        "evidence/S3a-checkout-buttons-directed-receive-dark.png",
+        "evidence/S3a-checkout-buttons-directed-card-front-clean.png",
+        "evidence/S3a-checkout-buttons-directed-card-front-clean-dark.png",
+        "evidence/S3a-checkout-buttons-directed-card-back-clean.png",
+        "evidence/S3a-checkout-buttons-directed-card-back-clean-dark.png",
+        "evidence/S3a-checkout-buttons-directed-card-front.png",
+        "evidence/S3a-checkout-buttons-directed-card-front-dark.png",
+        "evidence/S3a-checkout-buttons-directed-card-back.png",
+        "evidence/S3a-checkout-buttons-directed-card-back-dark.png",
+        "evidence/S3a-checkout-buttons-directed-payment-confirmed.png",
+        "evidence/S3a-checkout-buttons-directed-payment-confirmed-dark.png",
+        "evidence/S3a-checkout-buttons-directed-review-awaiting-consent.png",
+        "evidence/S3a-checkout-buttons-directed-review-awaiting-consent-dark.png"
+      ],
+      "photographs": [
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-receive.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-receive-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-front-clean.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-front-clean-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-back-clean.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-back-clean-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-front.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-front-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-back.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-card-back-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-payment-confirmed.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-payment-confirmed-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-review-awaiting-consent.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        },
+        {
+          "screenshot": "evidence/S3a-checkout-buttons-directed-review-awaiting-consent-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        }
+      ],
+      "buttonPresentation": [
+        {
+          "state": "confirmed",
+          "mode": "light",
+          "measures": [
+            {
+              "text": "Alterar dados",
+              "rect": {
+                "x": 51,
+                "y": 429.203125,
+                "width": 273,
+                "height": 44,
+                "top": 429.203125,
+                "right": 324,
+                "bottom": 473.203125,
+                "left": 51
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(169, 48, 23)",
+              "opaqueBackground": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 6.726120071392291,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            }
+          ]
+        },
+        {
+          "state": "confirmed",
+          "mode": "dark",
+          "measures": [
+            {
+              "text": "Alterar dados",
+              "rect": {
+                "x": 51,
+                "y": 429.203125,
+                "width": 273,
+                "height": 44,
+                "top": 429.203125,
+                "right": 324,
+                "bottom": 473.203125,
+                "left": 51
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(255, 138, 109)",
+              "opaqueBackground": {
+                "r": 32,
+                "g": 31,
+                "b": 36,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 7.099793303773724,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            }
+          ]
+        },
+        {
+          "state": "review",
+          "mode": "light",
+          "measures": [
+            {
+              "text": "Alterar",
+              "rect": {
+                "x": 279.921875,
+                "y": 428.59375,
+                "width": 61.078125,
+                "height": 44,
+                "top": 428.59375,
+                "right": 341,
+                "bottom": 472.59375,
+                "left": 279.921875
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(169, 48, 23)",
+              "opaqueBackground": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 6.726120071392291,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            },
+            {
+              "text": "Alterar",
+              "rect": {
+                "x": 279.921875,
+                "y": 429.09375,
+                "width": 61.078125,
+                "height": 44,
+                "top": 429.09375,
+                "right": 341,
+                "bottom": 473.09375,
+                "left": 279.921875
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(169, 48, 23)",
+              "opaqueBackground": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 6.726120071392291,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            },
+            {
+              "text": "Alterar",
+              "rect": {
+                "x": 279.921875,
+                "y": 428.59375,
+                "width": 61.078125,
+                "height": 44,
+                "top": 428.59375,
+                "right": 341,
+                "bottom": 472.59375,
+                "left": 279.921875
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(169, 48, 23)",
+              "opaqueBackground": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 6.726120071392291,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            }
+          ]
+        },
+        {
+          "state": "review",
+          "mode": "dark",
+          "measures": [
+            {
+              "text": "Alterar",
+              "rect": {
+                "x": 279.921875,
+                "y": 428.59375,
+                "width": 61.078125,
+                "height": 44,
+                "top": 428.59375,
+                "right": 341,
+                "bottom": 472.59375,
+                "left": 279.921875
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(255, 138, 109)",
+              "opaqueBackground": {
+                "r": 32,
+                "g": 31,
+                "b": 36,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 7.099793303773724,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            },
+            {
+              "text": "Alterar",
+              "rect": {
+                "x": 279.921875,
+                "y": 429.09375,
+                "width": 61.078125,
+                "height": 44,
+                "top": 429.09375,
+                "right": 341,
+                "bottom": 473.09375,
+                "left": 279.921875
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(255, 138, 109)",
+              "opaqueBackground": {
+                "r": 32,
+                "g": 31,
+                "b": 36,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 7.099793303773724,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            },
+            {
+              "text": "Alterar",
+              "rect": {
+                "x": 279.921875,
+                "y": 428.59375,
+                "width": 61.078125,
+                "height": 44,
+                "top": 428.59375,
+                "right": 341,
+                "bottom": 472.59375,
+                "left": 279.921875
+              },
+              "background": "rgba(0, 0, 0, 0)",
+              "color": "rgb(255, 138, 109)",
+              "opaqueBackground": {
+                "r": 32,
+                "g": 31,
+                "b": 36,
+                "a": 1
+              },
+              "borderWidths": [
+                "0px",
+                "0px",
+                "0px",
+                "0px"
+              ],
+              "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "fontReference": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+              "contrast": 7.099793303773724,
+              "hit": true,
+              "focused": true,
+              "focusVisible": true,
+              "outlineWidth": "3px",
+              "outlineStyle": "solid"
+            }
+          ]
+        }
+      ],
+      "runtimeErrors": []
+    }
+  ]
+}

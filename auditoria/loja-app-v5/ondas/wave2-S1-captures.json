@@ -1,0 +1,1604 @@
+{
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "fixture": "declared local v5 + legacy, no production",
+  "results": [
+    {
+      "id": "capa-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-capa-390.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-capa-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 133.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 318,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 241.328125,
+                  "bottom": 362,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 348.984375,
+                  "bottom": 362,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 107.65625,
+              "height": 44,
+              "top": 318,
+              "right": 133.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-capa-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 133.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 318,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 241.328125,
+                  "bottom": 362,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 348.984375,
+                  "bottom": 362,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 107.65625,
+              "height": 44,
+              "top": 318,
+              "right": 133.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-capa-390-text200.png",
+          "mode": "text200",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 1054.375,
+                  "width": 90.328125,
+                  "height": 210,
+                  "top": 1054.375,
+                  "right": 142.328125,
+                  "bottom": 1264.375,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 142.328125,
+                  "y": 1054.375,
+                  "width": 90.328125,
+                  "height": 210,
+                  "top": 1054.375,
+                  "right": 232.65625,
+                  "bottom": 1264.375,
+                  "left": 142.328125
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 232.65625,
+                  "y": 1054.375,
+                  "width": 90.34375,
+                  "height": 210,
+                  "top": 1054.375,
+                  "right": 323,
+                  "bottom": 1264.375,
+                  "left": 232.65625
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 1054.375,
+              "width": 90.328125,
+              "height": 210,
+              "top": 1054.375,
+              "right": 142.328125,
+              "bottom": 1264.375,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-capa-390-forced-colors.png",
+          "mode": "forced-colors",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(255, 255, 255)",
+            "dark": false,
+            "forcedColors": true,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 133.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 318,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 241.328125,
+                  "bottom": 362,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 348.984375,
+                  "bottom": 362,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 107.65625,
+              "height": 44,
+              "top": 318,
+              "right": 133.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "promo-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-promo-390.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-promo-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 494.21875,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 494.21875,
+                  "right": 133.65625,
+                  "bottom": 538.21875,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 494.21875,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 494.21875,
+                  "right": 241.328125,
+                  "bottom": 538.21875,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 494.21875,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 494.21875,
+                  "right": 348.984375,
+                  "bottom": 538.21875,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 494.21875,
+              "width": 107.65625,
+              "height": 44,
+              "top": 494.21875,
+              "right": 133.65625,
+              "bottom": 538.21875,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-promo-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 494.21875,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 494.21875,
+                  "right": 133.65625,
+                  "bottom": 538.21875,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 494.21875,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 494.21875,
+                  "right": 241.328125,
+                  "bottom": 538.21875,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 494.21875,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 494.21875,
+                  "right": 348.984375,
+                  "bottom": 538.21875,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 494.21875,
+              "width": 107.65625,
+              "height": 44,
+              "top": 494.21875,
+              "right": 133.65625,
+              "bottom": 538.21875,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-promo-390-text200.png",
+          "mode": "text200",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 1235.59375,
+                  "width": 90.328125,
+                  "height": 210,
+                  "top": 1235.59375,
+                  "right": 142.328125,
+                  "bottom": 1445.59375,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 142.328125,
+                  "y": 1235.59375,
+                  "width": 90.328125,
+                  "height": 210,
+                  "top": 1235.59375,
+                  "right": 232.65625,
+                  "bottom": 1445.59375,
+                  "left": 142.328125
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 232.65625,
+                  "y": 1235.59375,
+                  "width": 90.34375,
+                  "height": 210,
+                  "top": 1235.59375,
+                  "right": 323,
+                  "bottom": 1445.59375,
+                  "left": 232.65625
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 1235.59375,
+              "width": 90.328125,
+              "height": 210,
+              "top": 1235.59375,
+              "right": 142.328125,
+              "bottom": 1445.59375,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-promo-390-forced-colors.png",
+          "mode": "forced-colors",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(255, 255, 255)",
+            "dark": false,
+            "forcedColors": true,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 498.21875,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 498.21875,
+                  "right": 133.65625,
+                  "bottom": 542.21875,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 498.21875,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 498.21875,
+                  "right": 241.328125,
+                  "bottom": 542.21875,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 498.21875,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 498.21875,
+                  "right": 348.984375,
+                  "bottom": 542.21875,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 498.21875,
+              "width": 107.65625,
+              "height": 44,
+              "top": 498.21875,
+              "right": 133.65625,
+              "bottom": 542.21875,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "capa-v5-desktop",
+      "status": "passed",
+      "screenshot": "evidence/S1-desktop-1280.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-desktop-1280.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 1280,
+            "scrollWidth": 1265,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 923.34375,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1076.671875,
+                  "bottom": 219.1875,
+                  "left": 923.34375
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 1076.671875,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1230,
+                  "bottom": 219.1875,
+                  "left": 1076.671875
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 923.34375,
+                  "y": 219.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 219.1875,
+                  "right": 1076.671875,
+                  "bottom": 263.1875,
+                  "left": 923.34375
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 923.34375,
+              "y": 175.1875,
+              "width": 153.328125,
+              "height": 88,
+              "top": 175.1875,
+              "right": 1076.671875,
+              "bottom": 263.1875,
+              "left": 923.34375
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-desktop-1280-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 1280,
+            "scrollWidth": 1265,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 923.34375,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1076.671875,
+                  "bottom": 219.1875,
+                  "left": 923.34375
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 1076.671875,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1230,
+                  "bottom": 219.1875,
+                  "left": 1076.671875
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 923.34375,
+                  "y": 219.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 219.1875,
+                  "right": 1076.671875,
+                  "bottom": 263.1875,
+                  "left": 923.34375
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 923.34375,
+              "y": 175.1875,
+              "width": 153.328125,
+              "height": 88,
+              "top": 175.1875,
+              "right": 1076.671875,
+              "bottom": 263.1875,
+              "left": 923.34375
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "navDisplay": "none",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<button type=\"button\" class=\"shop-banner\"><span class=\"shop-campaign-art shop-banner__art\" data-gradient=\"ember\" data-glyph=\"🥤\" aria-hidden=\"true\"></span><span class=\"shop-banner__copy\"><strong>Conheça as bebidas</strong><span>Da nossa filial</span></span><span class=\"shop-sr\">Banner 1 de 2</span><",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "welcome-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-welcome-390.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-welcome-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 138.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 138.65625,
+                  "y": 318,
+                  "width": 112.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 251.328125,
+                  "bottom": 362,
+                  "left": 138.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 251.328125,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 363.984375,
+                  "bottom": 362,
+                  "left": 251.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 112.65625,
+              "height": 44,
+              "top": 318,
+              "right": 138.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-welcome-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 138.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 138.65625,
+                  "y": 318,
+                  "width": 112.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 251.328125,
+                  "bottom": 362,
+                  "left": 138.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 251.328125,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 363.984375,
+                  "bottom": 362,
+                  "left": 251.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 112.65625,
+              "height": 44,
+              "top": 318,
+              "right": 138.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-welcome-390-text200.png",
+          "mode": "text200",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 1054.375,
+                  "width": 95.328125,
+                  "height": 168,
+                  "top": 1054.375,
+                  "right": 147.328125,
+                  "bottom": 1222.375,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 147.328125,
+                  "y": 1054.375,
+                  "width": 95.328125,
+                  "height": 168,
+                  "top": 1054.375,
+                  "right": 242.65625,
+                  "bottom": 1222.375,
+                  "left": 147.328125
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 242.65625,
+                  "y": 1054.375,
+                  "width": 95.34375,
+                  "height": 168,
+                  "top": 1054.375,
+                  "right": 338,
+                  "bottom": 1222.375,
+                  "left": 242.65625
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 1054.375,
+              "width": 95.328125,
+              "height": 168,
+              "top": 1054.375,
+              "right": 147.328125,
+              "bottom": 1222.375,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-welcome-390-forced-colors.png",
+          "mode": "forced-colors",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(255, 255, 255)",
+            "dark": false,
+            "forcedColors": true,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 138.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 138.65625,
+                  "y": 318,
+                  "width": 112.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 251.328125,
+                  "bottom": 362,
+                  "left": 138.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 251.328125,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 363.984375,
+                  "bottom": 362,
+                  "left": 251.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 112.65625,
+              "height": 44,
+              "top": 318,
+              "right": 138.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      },
+      "welcome": {
+        "discount": "10%OFF",
+        "title": "Boas-vindas à casa",
+        "width": 358,
+        "scrollWidth": 358,
+        "close": {
+          "x": 310,
+          "y": 210.28125,
+          "width": 44,
+          "height": 44,
+          "top": 210.28125,
+          "right": 354,
+          "bottom": 254.28125,
+          "left": 310
+        }
+      },
+      "welcomeVariant": "percent",
+      "couponSelectionVerified": true
+    },
+    {
+      "id": "branches-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-branches-390.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-branches-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 138.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 138.65625,
+                  "y": 318,
+                  "width": 112.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 251.328125,
+                  "bottom": 362,
+                  "left": 138.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 251.328125,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 363.984375,
+                  "bottom": 362,
+                  "left": 251.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 112.65625,
+              "height": 44,
+              "top": 318,
+              "right": 138.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-branches-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 138.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 138.65625,
+                  "y": 318,
+                  "width": 112.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 251.328125,
+                  "bottom": 362,
+                  "left": 138.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 251.328125,
+                  "y": 318,
+                  "width": 112.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 363.984375,
+                  "bottom": 362,
+                  "left": 251.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 112.65625,
+              "height": 44,
+              "top": 318,
+              "right": 138.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 390,
+          "height": 80,
+          "top": 764,
+          "right": 390,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<div class=\"shop-branches\"><button class=\"shop-branch is-current\" type=\"button\" aria-current=\"true\"><span class=\"shop-branch__mark\" aria-hidden=\"true\">CM</span><span class=\"shop-branch__copy\"><strong>Matriz</strong><span>Rua Central</span><span>Aberta agora</span><em>Filial atual</em></span><svg cla",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "closed-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-closed-390.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-closed-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 133.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 318,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 241.328125,
+                  "bottom": 362,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 348.984375,
+                  "bottom": 362,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 107.65625,
+              "height": 44,
+              "top": 318,
+              "right": 133.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-closed-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 133.65625,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 133.65625,
+                  "y": 318,
+                  "width": 107.671875,
+                  "height": 44,
+                  "top": 318,
+                  "right": 241.328125,
+                  "bottom": 362,
+                  "left": 133.65625
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 241.328125,
+                  "y": 318,
+                  "width": 107.65625,
+                  "height": 44,
+                  "top": 318,
+                  "right": 348.984375,
+                  "bottom": 362,
+                  "left": 241.328125
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 107.65625,
+              "height": 44,
+              "top": 318,
+              "right": 133.65625,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "capa-v5-320-text200",
+      "status": "passed",
+      "screenshot": "evidence/S1-capa-320-text200.png",
+      "photographs": [
+        {
+          "screenshot": "evidence/S1-capa-320-text200.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 320,
+            "scrollWidth": 305,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 1163.5625,
+                  "width": 88,
+                  "height": 210,
+                  "top": 1163.5625,
+                  "right": 140,
+                  "bottom": 1373.5625,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 119,
+                  "y": 1163.5625,
+                  "width": 88,
+                  "height": 210,
+                  "top": 1163.5625,
+                  "right": 207,
+                  "bottom": 1373.5625,
+                  "left": 119
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 186,
+                  "y": 1163.5625,
+                  "width": 88,
+                  "height": 210,
+                  "top": 1163.5625,
+                  "right": 274,
+                  "bottom": 1373.5625,
+                  "left": 186
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 1163.5625,
+              "width": 66.984375,
+              "height": 210,
+              "top": 1163.5625,
+              "right": 118.984375,
+              "bottom": 1373.5625,
+              "left": 52
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S1-capa-320-text200-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "32px",
+            "width": 320,
+            "scrollWidth": 305,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 52,
+                  "y": 1163.5625,
+                  "width": 88,
+                  "height": 210,
+                  "top": 1163.5625,
+                  "right": 140,
+                  "bottom": 1373.5625,
+                  "left": 52
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 119,
+                  "y": 1163.5625,
+                  "width": 88,
+                  "height": 210,
+                  "top": 1163.5625,
+                  "right": 207,
+                  "bottom": 1373.5625,
+                  "left": 119
+                },
+                "checked": false
+              },
+              {
+                "label": "Na mesa",
+                "rect": {
+                  "x": 186,
+                  "y": 1163.5625,
+                  "width": 88,
+                  "height": 210,
+                  "top": 1163.5625,
+                  "right": 274,
+                  "bottom": 1373.5625,
+                  "left": 186
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 52,
+              "y": 1163.5625,
+              "width": 66.984375,
+              "height": 210,
+              "top": 1163.5625,
+              "right": 118.984375,
+              "bottom": 1373.5625,
+              "left": 52
+            }
+          }
+        }
+      ],
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 561,
+          "width": 305,
+          "height": 283,
+          "top": 561,
+          "right": 305,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<span>Cupons</span>",
+        "scrollY": 0
+      }
+    }
+  ],
+  "cleanupErrors": []
+}

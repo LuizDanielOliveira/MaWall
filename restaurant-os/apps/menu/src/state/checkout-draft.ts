@@ -4,6 +4,8 @@ import type { Fulfillment, PaymentIntent } from "../api";
 export type CheckoutDraft = {
   note: string;
   intent: PaymentIntent | null;
+  /** Choice for the physical terminal; no online card data. */
+  terminalCardKind: "CREDIT" | "DEBIT";
   needsChange: boolean | null;
   tendered: string;
   cashChangeContext: {
@@ -14,12 +16,15 @@ export type CheckoutDraft = {
   scheduleAt: string;
   couponDraft: string;
   contactConfirmed: boolean;
+  /** Visual progress only; never persisted with the payment transaction. */
+  stepIndex: 0 | 1 | 2;
 };
 
 export function createCheckoutDraft(): CheckoutDraft {
   return {
     note: "",
     intent: "CASH_ON_DELIVERY",
+    terminalCardKind: "CREDIT",
     needsChange: null,
     tendered: "",
     cashChangeContext: null,
@@ -27,5 +32,6 @@ export function createCheckoutDraft(): CheckoutDraft {
     scheduleAt: "",
     couponDraft: "",
     contactConfirmed: false,
+    stepIndex: 0,
   };
 }

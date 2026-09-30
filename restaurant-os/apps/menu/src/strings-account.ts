@@ -1,22 +1,47 @@
-/**
- * DICIONARIO DAS TELAS DA PESSOA (Loja App v5, onda 0 — 29/09/2026).
- *
- * `tu` = "textos do usuario". Frases do que e do CLIENTE e nao do cardapio:
- * lista de pedidos (`/pedidos`), cupons (`/cupons`, cupom de boas-vindas),
- * conta do aparelho e login por codigo (`/conta`, `/entrar` — D25, D8, com o
- * aviso de privacidade e o gesto "Apagar meus dados deste aparelho"),
- * enderecos salvos (`customer.ts` v3, ate tres), avaliacao do pedido e o
- * clube de pontos quando a filial o liga (D7, D10) — §1.9 a §1.12 e §1.18 do
- * plano 09-plan-v1.
- *
- * NASCE VAZIO DE PROPOSITO. A onda 0 registra o dicionario em
- * `dictionary-keys.mjs` para que as chaves ja saiam encurtadas no bundle
- * desde a primeira frase — as frases entram na onda 3, com as telas.
- *
- * TOM E REGRAS: os mesmos de `strings.ts` — pt-BR, imperativo quando e acao,
- * erro nunca culpa o cliente e sempre diz COMO resolver, numero sempre com
- * unidade. PII so aparece em frase quando a tela a mostra de proposito (o
- * telefone MASCARADO, nunca inteiro). `as const`: o tipo exato e o que faz o
- * renomeio de chaves provar que nenhuma referencia ficou para tras.
- */
-export const tu = {} as const;
+/** Copy used only by lazy account/entry surfaces. Phone entry is device-local. */
+export const tu = {
+  profile: {
+    title: 'Seu perfil', device: 'Neste aparelho', guest: 'Sua conta',
+    intro: 'Entre com seu telefone para preencher seus próximos pedidos com mais facilidade.',
+    entry: 'Entrar com telefone', edit: 'Editar perfil', name: 'Seu nome', nameHint: 'Como você quer ser chamado',
+    phone: 'Celular', phoneHint: 'DDD e número', invalidPhone: 'Informe um celular com DDD e 11 dígitos.',
+    save: 'Salvar', cancel: 'Cancelar', saved: 'Perfil atualizado neste aparelho.',
+    local: 'Seu telefone fica neste aparelho. Ele não recupera contas de outros celulares.',
+    remember: 'Lembrar meus dados neste aparelho por 30 dias',
+    memory: 'Sem marcar esta opção, seus dados ficam apenas nesta aba.',
+    remove: 'Apagar meus dados deste aparelho', removeTitle: 'Apagar dados salvos?',
+    removeBody: 'O perfil, os endereços e o histórico salvo serão apagados. Pedidos em andamento e os dados necessários para recuperar o envio permanecem disponíveis.',
+    removed: 'Perfil, endereços e histórico salvo apagados.', erase: 'Apagar dados',
+    logout: 'Sair deste perfil', back: 'Voltar',
+  },
+  login: {
+    title: 'Entre e peça em 3 toques', question: 'Qual seu celular?',
+    subtitle: 'Use seu número, sem senha e sem código.', enter: 'Entrar', guest: 'Continuar sem perfil',
+    device: 'Perfil neste aparelho', address: 'Endereços salvos neste aparelho', history: 'Histórico e pedir de novo neste aparelho',
+    privacy: 'Seus dados e privacidade', changed: 'Usar outro telefone?',
+    changedBody: 'Os dados de perfil e endereços deste aparelho serão substituídos. Digitar um número não recupera uma conta existente.',
+    changedConfirm: 'Usar este telefone',
+  },
+  addresses: {
+    title: 'Meus endereços', empty: 'Você ainda não salvou um endereço neste aparelho.',
+    subtitle: 'Até 3 endereços. A taxa de entrega é consultada de novo a cada pedido.',
+    add: 'Novo endereço', edit: 'Editar endereço', label: 'Nome do endereço', labelHint: 'Casa, Trabalho…',
+    postal: 'CEP', number: 'Número', noNumber: 'Sem número', complement: 'Complemento', reference: 'Referência',
+    incomplete: 'Informe um nome, um CEP com 8 dígitos e o número, ou marque sem número.',
+    full: 'Você já tem 3 endereços. Remova um para salvar outro.',
+    saved: 'Endereço salvo neste aparelho.', use: 'Usar neste pedido', remove: 'Remover',
+    removeLabel: (label: string) => `Remover endereço ${label}`, editLabel: (label: string) => `Editar endereço ${label}`,
+    postalLabel: (postal: string, number: string) => `CEP ${postal.slice(0, 5)}-${postal.slice(5)} · ${number}`,
+    unavailable: 'A entrega não está disponível nesta filial.',
+  },
+  options: {
+    payment: 'Formas de pagamento', paymentHint: 'Escolha a cada pedido', paymentBody: 'Veja as formas disponíveis e confirme o pagamento no checkout. Dados de cartão não são guardados neste perfil.',
+    checkout: 'Ir para o checkout', emptyCart: 'Adicione um produto à sacola para escolher o pagamento.',
+    notifications: 'Avisos da loja', notificationsHint: 'Neste navegador', notificationBody: 'Mostrar avisos enquanto a loja estiver aberta neste navegador.',
+    noPush: 'Esta opção não envia SMS e não ativa notificações com a loja fechada.',
+    branch: 'Filial preferida', branchHint: 'Escolha sua filial', preferred: 'Preferida', branchSaved: 'Filial preferida atualizada neste aparelho.',
+    branchBody: 'Salve sua preferência. O link aberto continua na filial indicada no endereço.', help: 'Ajuda e contato', helpHint: 'Fale com a loja',
+    contactUnavailable: 'Esta filial ainda não publicou um telefone de contato.', call: 'Ligar para a loja',
+    privacy: 'Privacidade', privacyHint: 'Uso e controle dos seus dados',
+  },
+} as const;

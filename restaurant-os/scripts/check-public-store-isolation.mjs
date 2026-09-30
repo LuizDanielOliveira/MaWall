@@ -221,6 +221,15 @@ const GLOBAL_SWEEP_ALLOWLIST = [
  * @type {Array<{ file: string, model: string, operation: string, identityKeys: string[], reason: string }>}
  */
 const TENANT_WIDE_ALLOWLIST = [
+  {
+    file: "services/api/src/public-store/public-order-context.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "findFirst",
+    identityKeys: ["id"],
+    reason:
+      "D24: conta da rede revalidada por tenantId + id ja autenticado, sob trava " +
+      "da sessao original, antes da execucao v5; nao consulta telefone nem historico.",
+  },
   // ── Onda 1b / B1 — Loja App v5 (29/09/2026) ───────────────────────────────
   {
     file: "services/api/src/public-store/public-branches.service.ts",

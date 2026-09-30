@@ -1,0 +1,55 @@
+{
+  "recordedAt": "2026-09-30T19:45:25.110Z",
+  "status": "PASS",
+  "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "gateCandidate": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "visualCommit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "apps": [
+    {
+      "app": "menu",
+      "receipt": {
+        "schema": 1,
+        "app": "menu",
+        "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+        "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+        "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+      },
+      "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267"
+    },
+    {
+      "app": "web",
+      "receipt": {
+        "schema": 1,
+        "app": "web",
+        "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+        "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+        "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c"
+      },
+      "htmlSha256": "25e67d84061639a07340a9385742de2dafd6f1cd765f34f78c80d09f2c20b11d"
+    }
+  ],
+  "gallery": {
+    "states": 25,
+    "themePairs": 25
+  },
+  "linuxProfiles": [
+    {
+      "report": "wave5-menu-browser-linux-default.json",
+      "profile": "default",
+      "exitCode": 0
+    },
+    {
+      "report": "wave5-menu-browser-linux-conditional.json",
+      "profile": "conditional",
+      "exitCode": 0
+    }
+  ],
+  "adminArtifact": {
+    "schema": 1,
+    "app": "web",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+    "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c"
+  },
+  "boundary": "Direct replay on the actual final 6ed build used by gate5. The earlier attempted byte-equivalence approach was not used: the web build embeds commit identity and changes chunk names. No old report was relabelled. Browser/PSP fixtures do not certify real production transactions."
+}

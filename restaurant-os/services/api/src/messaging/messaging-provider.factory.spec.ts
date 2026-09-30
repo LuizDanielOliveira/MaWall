@@ -8,6 +8,7 @@ import {
 } from './messaging-provider.factory';
 import { NoopMessenger } from './noop.messenger';
 import type { WhatsAppMessenger } from './whatsapp.messenger';
+import type { TwilioMessenger } from './twilio.messenger';
 
 function config(values: Record<string, string>): ConfigService {
   return {
@@ -21,13 +22,14 @@ describe('selectMessenger (CUSTOMER_OTP_CHANNEL)', () => {
   const fake = new FakeMessenger();
   const noop = new NoopMessenger();
   const whatsapp = { provider: 'whatsapp' } as unknown as WhatsAppMessenger;
-  const adapters = { fake, noop, whatsapp };
+  const sms = { provider: 'sms' } as unknown as TwilioMessenger;
+  const adapters = { fake, noop, whatsapp, sms };
 
-  it('fake → captura; whatsapp → provedor real; noop, sms (sem fornecedor), ausente e lixo → noop', () => {
+  it('fake → captura; whatsapp/sms → adapters explícitos; noop, ausente e lixo → noop', () => {
     expect(selectMessenger('fake', adapters)).toBe(fake);
     expect(selectMessenger('whatsapp', adapters)).toBe(whatsapp);
     expect(selectMessenger('noop', adapters)).toBe(noop);
-    expect(selectMessenger('sms', adapters)).toBe(noop);
+    expect(selectMessenger('sms', adapters)).toBe(sms);
     expect(selectMessenger(undefined, adapters)).toBe(noop);
     expect(selectMessenger('telegram', adapters)).toBe(noop);
   });

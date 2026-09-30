@@ -1,0 +1,1085 @@
+{
+  "generatedAt": "2026-09-30T19:24:08.087Z",
+  "head": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "scope": "Real built React application; explicit API fixtures; no real API, storage, QR rotation, SMS or production changes; baseline files untouched.",
+  "indexSha256": "25e67d84061639a07340a9385742de2dafd6f1cd765f34f78c80d09f2c20b11d",
+  "panelSourceSha256": "044c9c4378f301d242642cadec01ffe7452ea81d2e2999a475d41df765e16ec2",
+  "sourceSha256": {
+    "auth/auth-context.tsx": "c2542f018e36f72e41a3561c8396b10aa2ddd6651b6d75211057b21e2cf1aeb1",
+    "auth/MfaStepUpProvider.tsx": "78786d97a88878d578e871add3ceacf30d037055c524be36fdd0351e069b0869",
+    "lib/authorization-session.ts": "3dedd05e500a048a8deae77b2daa537ff387df58b8ecc2b279f52a9107f0d3fb",
+    "lib/async-auth-error-message.ts": "4f678ec840f9ee9db7d2e3c49daab541442319c3662ecd6509754e1a1ce6c6d2",
+    "components/menu/CatalogIdentityBoundary.tsx": "1afe76c22dba63b88d7ebe4bf54e534c4a3e07053ebd062dffc33cd7acb2806f",
+    "components/menu/catalog-form-request.ts": "4feeefe00b52197c002c1262e9b60b6e77e88cdd5b33460287468885ae1bf339",
+    "components/settings/StorefrontPreview.tsx": "bdc635616eaf5ada4d4b21ce89733fad14cb99341238349f5fb1c0733e7baf65",
+    "components/settings/StorefrontCampaignsBlock.tsx": "a6765fe3e12258348f6b779619a3eb25377f0e9c83a37ef20f8deb0d1fc8ecb1",
+    "components/settings/StorefrontLoyaltyBlock.tsx": "e0fb38134352ad51c4c9c5a564ba90615c30db313e2398855a868416d99fc66f",
+    "components/settings/StorefrontTablesQrBlock.tsx": "b83676803b9fa0dfbefb4c4d29bdd4f8093d68d7386320d40b61e8aa3e453b91",
+    "components/settings/StorefrontAccountsBlock.tsx": "c59e787db15c5a6586a261c998bf0ece14a70100c36b07ebd251feda474ad422",
+    "components/settings/StorefrontReviewsBlock.tsx": "ec45f7a5f76e6e81191db457c6718f2ebe304981e2a324f1a6257831d285c1ae",
+    "components/settings/storefront-preview.css": "dbbfaef273c17a5ca1ec409bb2c2b892841cb939c01b34d3167669a3738e88c6",
+    "components/settings/storefront-v5-blocks.css": "71e1c167cc293bdae73fd7c795cb79c93d9d941aec0a69c3fb1e4459fdee5667",
+    "components/menu/MenuCenter.tsx": "ea56570976be4e47b74349841e4418696a16dcb15030b7819636cb255435ebe0",
+    "components/menu/StationsCenter.tsx": "77e8a0b594a67a7006efdc907d543338a329c9dcc6624c581197326f8b56a93e",
+    "components/menu/ProductForm.tsx": "1fcfebfcfd10027d6b869376e6099e77e65809c4c624c69319197aab0ac41865",
+    "components/menu/menu-workspace.css": "44af35638d001703b551b66aed97299608d75646e1aa54a5ea177b9adf82bcaa",
+    "components/menu/CategoryForm.tsx": "df01f0852c8b199b0cea449e2b6d27cae36671c81bb5d6048928613760a56077",
+    "components/modifiers/ModifierGroupsCenter.tsx": "a74aa9bb1fdadc3729ee1a3286618f1838a1dc890f509aead03790d3bcea124f",
+    "components/modifiers/ModifierGroupForm.tsx": "affd7588dbf602c39c75d652830574ceda22cc4734531a13b1a07608b91a0316",
+    "components/modifiers/ModifierForm.tsx": "c5343e3a402ecb968befd9b9d4c26756a449277c1d4e8da2ef12d921ea5f7a2c"
+  },
+  "cases": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "sections": [
+        {
+          "id": "visao",
+          "title": "Visão geral",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "aparencia",
+          "title": "Aparência",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "vitrine",
+          "title": "Vitrine",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "clube",
+          "title": "Clube de pontos",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "avaliacoes",
+          "title": "Avaliações",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "cupons",
+          "title": "Cupons",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "mesas",
+          "title": "Mesas e QR",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "contas",
+          "title": "Contas e privacidade",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "atendimento",
+          "title": "Atendimento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "acompanhamento",
+          "title": "Acompanhamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "pagamento",
+          "title": "Pagamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "capacidade",
+          "title": "Capacidade e segurança",
+          "overflow": false,
+          "content": 12463
+        }
+      ],
+      "captures": [
+        "1280-light-vitrine.png",
+        "1280-light-phone-draft.png",
+        "1280-light-campaign-draft.png"
+      ],
+      "errors": [],
+      "csp": [],
+      "draftPreviewWithoutWrite": true,
+      "dom": {
+        "width": 1280,
+        "viewport": 1268,
+        "overflow": false,
+        "nav": 12,
+        "invalidLabels": []
+      },
+      "heroColors": [
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "svg",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SMALL",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "H5",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        }
+      ],
+      "previewHeadingContrast": [
+        {
+          "localDark": false,
+          "color": "rgb(28, 25, 23)",
+          "background": "rgb(247, 243, 237)",
+          "ratio": 15.821081125553077
+        },
+        {
+          "localDark": true,
+          "color": "rgb(247, 243, 237)",
+          "background": "rgb(25, 21, 17)",
+          "ratio": 16.42434165543703
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "sections": [
+        {
+          "id": "visao",
+          "title": "Visão geral",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "aparencia",
+          "title": "Aparência",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "vitrine",
+          "title": "Vitrine",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "clube",
+          "title": "Clube de pontos",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "avaliacoes",
+          "title": "Avaliações",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "cupons",
+          "title": "Cupons",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "mesas",
+          "title": "Mesas e QR",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "contas",
+          "title": "Contas e privacidade",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "atendimento",
+          "title": "Atendimento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "acompanhamento",
+          "title": "Acompanhamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "pagamento",
+          "title": "Pagamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "capacidade",
+          "title": "Capacidade e segurança",
+          "overflow": false,
+          "content": 12463
+        }
+      ],
+      "captures": [
+        "1280-dark-vitrine.png",
+        "1280-dark-phone-draft.png",
+        "1280-dark-campaign-draft.png"
+      ],
+      "errors": [],
+      "csp": [],
+      "draftPreviewWithoutWrite": true,
+      "dom": {
+        "width": 1280,
+        "viewport": 1268,
+        "overflow": false,
+        "nav": 12,
+        "invalidLabels": []
+      },
+      "heroColors": [
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "svg",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SMALL",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "H5",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        }
+      ],
+      "previewHeadingContrast": [
+        {
+          "localDark": false,
+          "color": "rgb(28, 25, 23)",
+          "background": "rgb(247, 243, 237)",
+          "ratio": 15.821081125553077
+        },
+        {
+          "localDark": true,
+          "color": "rgb(247, 243, 237)",
+          "background": "rgb(25, 21, 17)",
+          "ratio": 16.42434165543703
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "light",
+      "sections": [
+        {
+          "id": "visao",
+          "title": "Visão geral",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "aparencia",
+          "title": "Aparência",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "vitrine",
+          "title": "Vitrine",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "clube",
+          "title": "Clube de pontos",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "avaliacoes",
+          "title": "Avaliações",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "cupons",
+          "title": "Cupons",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "mesas",
+          "title": "Mesas e QR",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "contas",
+          "title": "Contas e privacidade",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "atendimento",
+          "title": "Atendimento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "acompanhamento",
+          "title": "Acompanhamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "pagamento",
+          "title": "Pagamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "capacidade",
+          "title": "Capacidade e segurança",
+          "overflow": false,
+          "content": 12463
+        }
+      ],
+      "captures": [
+        "390-light-vitrine.png",
+        "390-light-phone-draft.png",
+        "390-light-campaign-draft.png"
+      ],
+      "errors": [],
+      "csp": [],
+      "draftPreviewWithoutWrite": true,
+      "dom": {
+        "width": 390,
+        "viewport": 390,
+        "overflow": false,
+        "nav": 12,
+        "invalidLabels": []
+      },
+      "heroColors": [
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "svg",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SMALL",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "H5",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        }
+      ],
+      "previewHeadingContrast": [
+        {
+          "localDark": false,
+          "color": "rgb(28, 25, 23)",
+          "background": "rgb(247, 243, 237)",
+          "ratio": 15.821081125553077
+        },
+        {
+          "localDark": true,
+          "color": "rgb(247, 243, 237)",
+          "background": "rgb(25, 21, 17)",
+          "ratio": 16.42434165543703
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark",
+      "sections": [
+        {
+          "id": "visao",
+          "title": "Visão geral",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "aparencia",
+          "title": "Aparência",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "vitrine",
+          "title": "Vitrine",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "clube",
+          "title": "Clube de pontos",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "avaliacoes",
+          "title": "Avaliações",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "cupons",
+          "title": "Cupons",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "mesas",
+          "title": "Mesas e QR",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "contas",
+          "title": "Contas e privacidade",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "atendimento",
+          "title": "Atendimento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "acompanhamento",
+          "title": "Acompanhamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "pagamento",
+          "title": "Pagamento",
+          "overflow": false,
+          "content": 12463
+        },
+        {
+          "id": "capacidade",
+          "title": "Capacidade e segurança",
+          "overflow": false,
+          "content": 12463
+        }
+      ],
+      "captures": [
+        "390-dark-vitrine.png",
+        "390-dark-phone-draft.png",
+        "390-dark-campaign-draft.png"
+      ],
+      "errors": [],
+      "csp": [],
+      "draftPreviewWithoutWrite": true,
+      "dom": {
+        "width": 390,
+        "viewport": 390,
+        "overflow": false,
+        "nav": 12,
+        "invalidLabels": []
+      },
+      "heroColors": [
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "svg",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SMALL",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "H5",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "part": "SPAN",
+          "color": "rgb(255, 255, 255)"
+        }
+      ],
+      "previewHeadingContrast": [
+        {
+          "localDark": false,
+          "color": "rgb(28, 25, 23)",
+          "background": "rgb(247, 243, 237)",
+          "ratio": 15.821081125553077
+        },
+        {
+          "localDark": true,
+          "color": "rgb(247, 243, 237)",
+          "background": "rgb(25, 21, 17)",
+          "ratio": 16.42434165543703
+        }
+      ],
+      "status": "passed"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "purpose": "Real AuthProvider support-cookie transition; fixture mutation is not an allowed production support write",
+      "captures": [
+        "1280-light-auth-transition.png"
+      ],
+      "blockedBeforeActorConfirmation": true,
+      "newActorDraftTitle": "",
+      "bannerPostCount": 1,
+      "abortBeforeCookies": true,
+      "errors": [],
+      "csp": [],
+      "status": "passed"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "purpose": "Real catalog forms with controlled CRUD/upload; keyboard, CSS zoom 200% in an admitted desktop viewport, actor replacement",
+      "captures": [
+        "catalog-product-tags-half.png",
+        "catalog-category-public-note.png",
+        "catalog-group-max-invalid.png",
+        "catalog-modifier-image-confirmed.png",
+        "catalog-text-200-percent.png"
+      ],
+      "keyboardProductOpened": true,
+      "tagTargets": [
+        {
+          "width": 138.109375,
+          "height": 44,
+          "label": "Adicionar etiqueta"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "label": "Remover etiqueta Novo"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "label": "Remover etiqueta Brasa"
+        }
+      ],
+      "errorLeavesDraft": true,
+      "product": {
+        "name": "Produto prova A3",
+        "tags": [
+          "Novo",
+          "Brasa"
+        ],
+        "builderKind": "HALF_AND_HALF",
+        "description": null,
+        "categoryId": null,
+        "kitchenStationId": null,
+        "type": "SIMPLE",
+        "sku": null,
+        "priceCents": 2290,
+        "costCents": 810,
+        "preparationTimeMinutes": 20,
+        "imageUrl": null,
+        "isActive": true,
+        "isAvailable": true
+      },
+      "category": {
+        "name": "Peixes prova",
+        "sortOrder": 0,
+        "isActive": true,
+        "publicNote": "Do mar para sua mesa",
+        "isFeatured": true
+      },
+      "groupLayout": {
+        "grid": {
+          "x": 920,
+          "y": 536.640625,
+          "width": 302,
+          "height": 145.125,
+          "top": 536.640625,
+          "right": 1222,
+          "bottom": 681.765625,
+          "left": 920
+        },
+        "pricingLabel": {
+          "x": 920,
+          "y": 536.640625,
+          "width": 302,
+          "height": 83.1875,
+          "top": 536.640625,
+          "right": 1222,
+          "bottom": 619.828125,
+          "left": 920
+        },
+        "select": {
+          "x": 920,
+          "y": 555.578125,
+          "width": 302,
+          "height": 36,
+          "top": 555.578125,
+          "right": 1222,
+          "bottom": 591.578125,
+          "left": 920
+        },
+        "minimumLabel": {
+          "x": 920,
+          "y": 626.828125,
+          "width": 96,
+          "height": 54.9375,
+          "top": 626.828125,
+          "right": 1016,
+          "bottom": 681.765625,
+          "left": 920
+        },
+        "selectStyle": {
+          "width": "302px",
+          "font": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+        },
+        "buttons": [
+          {
+            "rect": {
+              "x": 1060.4375,
+              "y": 852.359375,
+              "width": 58.8125,
+              "height": 44,
+              "top": 852.359375,
+              "right": 1119.25,
+              "bottom": 896.359375,
+              "left": 1060.4375
+            },
+            "label": "Cancelar",
+            "hit": true
+          },
+          {
+            "rect": {
+              "x": 1126.25,
+              "y": 852.359375,
+              "width": 95.75,
+              "height": 44,
+              "top": 852.359375,
+              "right": 1222,
+              "bottom": 896.359375,
+              "left": 1126.25
+            },
+            "label": "Salvar grupo",
+            "hit": true
+          }
+        ],
+        "launcher": "none"
+      },
+      "group": {
+        "name": "Meio a meio prova",
+        "description": null,
+        "minSelected": 1,
+        "maxSelected": 2,
+        "isRequired": false,
+        "isActive": true,
+        "sortOrder": 0,
+        "pricingMode": "MAX_OF_SELECTED"
+      },
+      "stationAction": {
+        "single": true,
+        "focused": true
+      },
+      "waitFeedbackClearedAfterConfirm": true,
+      "modifier": {
+        "name": "Camarão prova",
+        "description": null,
+        "priceCents": 550,
+        "sortOrder": 0,
+        "isActive": true,
+        "imageUrl": "https://media.example.invalid/fixture/photo.webp"
+      },
+      "media": [
+        {
+          "stage": "prepare",
+          "body": {
+            "kind": "PRODUCT_PHOTO",
+            "contentType": "image/webp",
+            "byteSize": 526
+          }
+        },
+        {
+          "stage": "put",
+          "method": "PUT",
+          "credentials": false,
+          "headers": [
+            "Content-Type"
+          ],
+          "byteSize": 526,
+          "type": "image/webp"
+        },
+        {
+          "stage": "confirm",
+          "body": {
+            "kind": "PRODUCT_PHOTO",
+            "storageKey": "fixture/photo.webp"
+          }
+        }
+      ],
+      "text200Stress": {
+        "cssZoom": "2",
+        "width": 2560,
+        "overflow": false,
+        "formCount": 1
+      },
+      "keyboardCancelClosed": true,
+      "newActorName": "",
+      "abortBeforeCookies": true,
+      "errors": [],
+      "csp": [],
+      "status": "passed"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "purpose": "Catalog product.manage denied in admitted desktop viewport",
+      "captures": [],
+      "newProductAbsent": true,
+      "modificationCalls": 0,
+      "errors": [],
+      "csp": [],
+      "status": "passed"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "purpose": "Synthetic QR print media and controlled afterprint cleanup; no real printer or QR mutation",
+      "captures": [
+        "qr-print-media.png"
+      ],
+      "printMedia": {
+        "visible": "visible",
+        "position": "fixed",
+        "headerHidden": "hidden"
+      },
+      "printDebug": [
+        {
+          "tag": "IMG",
+          "cls": "",
+          "display": "block",
+          "visibility": "visible",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "clip",
+          "x": 506,
+          "y": 180.078125,
+          "width": 256,
+          "height": 256
+        },
+        {
+          "tag": "DIV",
+          "cls": "sfv-qr-print",
+          "display": "block",
+          "visibility": "visible",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": 0,
+          "width": 1268,
+          "height": 900
+        },
+        {
+          "tag": "SECTION",
+          "cls": "sfp__block sfv__block",
+          "display": "grid",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 240,
+          "y": 10.40625,
+          "width": 636,
+          "height": 463.640625
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "display": "grid",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 240,
+          "y": 10.40625,
+          "width": 636,
+          "height": 463.640625
+        },
+        {
+          "tag": "DIV",
+          "cls": "sfv__content",
+          "display": "grid",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 240,
+          "y": 10.40625,
+          "width": 636,
+          "height": 463.640625
+        },
+        {
+          "tag": "DIV",
+          "cls": "sfv__layout",
+          "display": "grid",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 240,
+          "y": 10.40625,
+          "width": 1028,
+          "height": 889.09375
+        },
+        {
+          "tag": "DIV",
+          "cls": "sfp sfv-shell",
+          "display": "grid",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 240,
+          "y": -495.40625,
+          "width": 1028,
+          "height": 1394.90625
+        },
+        {
+          "tag": "DIV",
+          "cls": "set-body",
+          "display": "block",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 240,
+          "y": -495.40625,
+          "width": 1028,
+          "height": 1394.90625
+        },
+        {
+          "tag": "DIV",
+          "cls": "set-shell",
+          "display": "grid",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -495.40625,
+          "width": 1268,
+          "height": 1394.90625
+        },
+        {
+          "tag": "DIV",
+          "cls": "set-page",
+          "display": "flex",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "DIV",
+          "cls": "app-section-swap",
+          "display": "block",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "DIV",
+          "cls": "app-content",
+          "display": "block",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "MAIN",
+          "cls": "app-main",
+          "display": "block",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "DIV",
+          "cls": "app-shell app-shell-refined ros-operations-shell ros-nav-v3",
+          "display": "block",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "display": "contents",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "display": "block",
+          "visibility": "hidden",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "BODY",
+          "cls": "",
+          "display": "block",
+          "visibility": "visible",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        },
+        {
+          "tag": "HTML",
+          "cls": "",
+          "display": "block",
+          "visibility": "visible",
+          "transform": "none",
+          "contain": "none",
+          "overflow": "visible",
+          "x": 0,
+          "y": -585,
+          "width": 1268,
+          "height": 1484.5
+        }
+      ],
+      "qrPixels": {
+        "inViewport": true,
+        "black": 30669,
+        "total": 65536,
+        "fraction": 0.4679718017578125
+      },
+      "printCalls": 1,
+      "oneIssue": 1,
+      "secretNotPersisted": true,
+      "errors": [],
+      "csp": [],
+      "status": "passed"
+    }
+  ],
+  "artifact": {
+    "status": "passed",
+    "receipt": {
+      "schema": 1,
+      "app": "web",
+      "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+      "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+      "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c"
+    },
+    "candidate": {
+      "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+      "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e"
+    },
+    "digest": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c",
+    "manifest": {
+      "service": "restaurant-os-web",
+      "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+      "builtAt": "2026-09-30T19:21:10.150Z",
+      "configFingerprint": "sha256:f02b91b194524650"
+    },
+    "checkedAt": "2026-09-30T19:26:02.893Z"
+  },
+  "browserProfile": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\wave4-browser-profile-1790796251184",
+  "status": "passed",
+  "cleanupErrors": []
+}

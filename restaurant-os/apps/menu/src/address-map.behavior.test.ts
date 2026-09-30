@@ -27,6 +27,9 @@ function screen(token: string) {
     platform: "node",
     format: "cjs",
     jsx: "automatic",
+    // JSDOM exercises the real address screen; CSS is checked by the browser
+    // and cascade gates, including sheets imported by its lazy siblings.
+    loader: { ".css": "empty" },
     external: ["react", "react-dom", "react/*", "@restaurant-os/money-core"],
     define: { "import.meta.env": JSON.stringify({ VITE_MAPBOX_PUBLIC_TOKEN: token }) },
     logLevel: "silent",

@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { Controller, Get, type INestApplication, Post } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -11,7 +12,10 @@ import type { CaptchaService } from '../../antifraud/captcha.service';
 import type { JwtPayload } from '../../auth/auth.types';
 import { MemoryQuoteQuotaStore } from '../../common/quota-window.store';
 import { CouponsService } from '../../coupons/coupons.service';
-import { DataSubjectService } from '../../customers/data-subject.service';
+import {
+  anonymizeStoreCustomerAccount,
+  DataSubjectService,
+} from '../../customers/data-subject.service';
 import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
 import type { RoutingProvider } from '../../delivery/routing-provider';
@@ -21,6 +25,9 @@ import type { RealtimeService } from '../../realtime/realtime.service';
 import { BrowserOriginPolicy } from '../../security/browser-origin-policy';
 import { DeliveryQuoteService } from '../delivery-quote.service';
 import { derivedTrackingToken } from '../public-order.service';
+import { PublicOrderContextService } from '../public-order-context.service';
+import { customerContextRefOf } from '../public-order-context';
+import type { IdempotencyService } from '../../domain-events/idempotency.service';
 import type { ResolvedStore } from '../public-store-resolver.service';
 import { StoreCustomerAccountService } from './store-customer-account.service';
 import { StoreCustomerAddressService } from './store-customer-address.service';
@@ -76,6 +83,7 @@ describe('conta do cliente da loja (integracao)', () => {
   let quotes: DeliveryQuoteService;
   let messenger: FakeMessenger;
   let otp: StoreCustomerOtpService;
+  let quota: MemoryQuoteQuotaStore;
   let dataSubject: DataSubjectService;
 
   function ti(name: string, callback: () => Promise<void>) {
@@ -123,10 +131,11 @@ describe('conta do cliente da loja (integracao)', () => {
     const captcha = {
       verify: jest.fn().mockResolvedValue('passed'),
     } as unknown as CaptchaService;
+    quota = new MemoryQuoteQuotaStore();
     otp = new StoreCustomerOtpService(
       prisma,
       config,
-      new MemoryQuoteQuotaStore(),
+      quota,
       signals,
       accounts,
       sessions,
@@ -143,6 +152,362 @@ describe('conta do cliente da loja (integracao)', () => {
       realtime,
     );
   });
+
+  ti(
+    'v5 receipt is read-only; authorized read may finish after logout, following request denies before inspection',
+    async () => {
+      const store = await seedAccountStore(prisma, 'receipt-revocation');
+      const login = await loginDirect(store, '+5511988881010');
+      const bearer = `Bearer ${login.sessionToken}`;
+      const bound = await sessions.resolve(store, bearer);
+      const oldSeen = new Date(Date.now() - 10 * 60_000);
+      await prisma.storeCustomerSession.updateMany({
+        where: { tenantId: store.tenantId, id: bound!.sessionId },
+        data: { lastSeenAt: oldSeen },
+      });
+      const entered = deferred();
+      const release = deferred();
+      const inspect = jest.fn(async () => {
+        entered.resolve();
+        await release.promise;
+        return 'ABSENT' as const;
+      });
+      const contexts = new PublicOrderContextService(prisma, config, sessions, {
+        inspectTransactionalPresence: inspect,
+      } as unknown as IdempotencyService);
+      const input = {
+        orderProtocol: 'v5' as const,
+        customerContextRef: customerContextRefOf(bound!.accountId),
+        clientRequestId: randomUUID(),
+      };
+      const pending = contexts.receipt(store, input, bearer);
+      await entered.promise;
+      try {
+        await accounts.revokeSession({
+          tenantId: store.tenantId,
+          sessionId: bound!.sessionId,
+        });
+      } finally {
+        release.resolve();
+      }
+      await expect(pending).resolves.toEqual({ state: 'ABSENT' });
+      await expect(
+        contexts.receipt(store, input, bearer),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(inspect).toHaveBeenCalledTimes(1);
+      const session = await prisma.storeCustomerSession.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: bound!.sessionId },
+      });
+      expect(session.lastSeenAt).toEqual(oldSeen);
+      expect(
+        await prisma.publicOrderTicket.count({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'PG account lock modes: login non-key update permits FK KEY SHARE; erasure unique phone update does not',
+    async () => {
+      const store = await seedAccountStore(prisma, 'account-lock-modes');
+      const login = await loginDirect(store, '+5511988886060');
+      const bound = await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      );
+      const updated = deferred();
+      const releaseLogin = deferred();
+      const loginUpdate = prisma.$transaction(async (tx) => {
+        // Os mesmos campos nao chave atualizados por loginVerified.
+        await tx.storeCustomerAccount.updateMany({
+          where: { tenantId: store.tenantId, id: bound!.accountId },
+          data: { lastLoginAt: new Date(), privacyNoticeVersion: 'lock-test' },
+        });
+        updated.resolve();
+        await releaseLogin.promise;
+      });
+      await updated.promise;
+      try {
+        await expect(
+          prisma.$transaction((tx) =>
+            tx.$queryRaw(Prisma.sql`
+          SELECT "id" FROM "StoreCustomerAccount"
+          WHERE "tenantId" = ${store.tenantId} AND "id" = ${bound!.accountId}
+          FOR KEY SHARE NOWAIT
+        `),
+          ),
+        ).resolves.toHaveLength(1);
+      } finally {
+        releaseLogin.resolve();
+      }
+      await loginUpdate;
+      const claimed = deferred();
+      const releaseErasure = deferred();
+      const erasure = prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(
+          observeAccountUpdate(tx, undefined, async () => {
+            claimed.resolve();
+            await releaseErasure.promise;
+          }),
+          {
+            tenantId: store.tenantId,
+            accountId: bound!.accountId,
+            now: new Date(),
+            ledgerKind: 'ADJUST',
+          },
+        ),
+      );
+      await claimed.promise;
+      try {
+        await expect(
+          prisma.$transaction((tx) =>
+            tx.$queryRaw(Prisma.sql`
+          SELECT "id" FROM "StoreCustomerAccount"
+          WHERE "tenantId" = ${store.tenantId} AND "id" = ${bound!.accountId}
+          FOR KEY SHARE NOWAIT
+        `),
+          ),
+        ).rejects.toMatchObject({
+          code: 'P2010',
+          meta: {
+            driverAdapterError: { cause: { originalCode: '55P03' } },
+          },
+        });
+      } finally {
+        releaseErasure.resolve();
+      }
+      await expect(erasure).resolves.toMatchObject({ skipped: false });
+    },
+  );
+
+  ti(
+    'v5 negative control: old Session-first admission deadlocks with real account erasure and ticket FK',
+    async () => {
+      const store = await seedAccountStore(prisma, 'execution-old-order');
+      const login = await loginDirect(store, '+5511988883030');
+      const bound = await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      );
+      const sessionLocked = deferred();
+      const insertTicket = deferred();
+      const accountClaimed = deferred();
+      const oldAdmission = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(Prisma.sql`
+          SELECT "id" FROM "StoreCustomerSession"
+          WHERE "tenantId" = ${store.tenantId} AND "id" = ${bound!.sessionId}
+          FOR SHARE
+        `);
+        sessionLocked.resolve();
+        await insertTicket.promise;
+        await tx.publicOrderTicket.create({
+          data: ticketData(store, randomUUID(), {
+            storeCustomerAccountId: bound!.accountId,
+            customerPhone: '11988883030',
+          }),
+        });
+      });
+      await sessionLocked.promise;
+      const erasure = prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(
+          observeAccountUpdate(tx, undefined, () => accountClaimed.resolve()),
+          {
+            tenantId: store.tenantId,
+            accountId: bound!.accountId,
+            now: new Date(),
+            ledgerKind: 'ADJUST',
+          },
+        ),
+      );
+      // A rotina real ja alterou phoneE164 (chave unica), antes de Session.
+      await accountClaimed.promise;
+      insertTicket.resolve();
+      const results = await Promise.allSettled([oldAdmission, erasure]);
+      const rejected = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === 'rejected',
+      );
+      expect(rejected).toHaveLength(1);
+      expect(isPgDeadlock(rejected[0].reason as unknown)).toBe(true);
+      expect(
+        results.filter((result) => result.status === 'fulfilled'),
+      ).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'v5 Account-first admission: erasure committed before lock wins with 401, without ticket or deadlock',
+    async () => {
+      const store = await seedAccountStore(prisma, 'execution-erasure-first');
+      const login = await loginDirect(store, '+5511988884040');
+      const bearer = `Bearer ${login.sessionToken}`;
+      const bound = await sessions.resolve(store, bearer);
+      const accountClaimed = deferred();
+      const releaseErasure = deferred();
+      const erasure = prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(
+          observeAccountUpdate(tx, undefined, async () => {
+            accountClaimed.resolve();
+            await releaseErasure.promise;
+          }),
+          {
+            tenantId: store.tenantId,
+            accountId: bound!.accountId,
+            now: new Date(),
+            ledgerKind: 'ADJUST',
+          },
+        ),
+      );
+      await accountClaimed.promise;
+      const firstLockRequested = deferred();
+      const observed = observeFirstContextLock(prisma, firstLockRequested);
+      const contexts = new PublicOrderContextService(
+        observed,
+        executionConfig(config),
+        sessions,
+      );
+      const execution = contexts.assertCustomerExecution(
+        store,
+        { customerContextRef: customerContextRefOf(bound!.accountId) },
+        bound,
+        bearer,
+      );
+      const executionDenied = expect(execution).rejects.toMatchObject({
+        status: 401,
+      });
+      // A primeira query da admissao esta tentando Account, que a eliminacao segura.
+      await firstLockRequested.promise;
+      releaseErasure.resolve();
+      await expect(erasure).resolves.toMatchObject({
+        skipped: false,
+        revokedSessions: 1,
+      });
+      await executionDenied;
+      expect(
+        await prisma.publicOrderTicket.count({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'v5 Account-first admission: execution holds erasure until commit; real erasure then unlinks ticket and revokes session',
+    async () => {
+      const store = await seedAccountStore(prisma, 'execution-before-erasure');
+      const login = await loginDirect(store, '+5511988885050');
+      const bearer = `Bearer ${login.sessionToken}`;
+      const bound = await sessions.resolve(store, bearer);
+      const contexts = new PublicOrderContextService(
+        prisma,
+        executionConfig(config),
+        sessions,
+      );
+      const executionLocked = deferred();
+      const releaseExecution = deferred();
+      const id = randomUUID();
+      const execution = prisma.$transaction((tx) =>
+        prisma.runWithTransaction(tx, async () => {
+          await contexts.assertCustomerExecution(
+            store,
+            { customerContextRef: customerContextRefOf(bound!.accountId) },
+            bound,
+            bearer,
+          );
+          executionLocked.resolve();
+          await releaseExecution.promise;
+          await tx.publicOrderTicket.create({
+            data: ticketData(store, id, {
+              storeCustomerAccountId: bound!.accountId,
+              customerPhone: '11988885050',
+            }),
+          });
+        }, []),
+      );
+      await executionLocked.promise;
+      const updateRequested = deferred();
+      const erasure = prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(
+          observeAccountUpdate(tx, () => updateRequested.resolve()),
+          {
+            tenantId: store.tenantId,
+            accountId: bound!.accountId,
+            now: new Date(),
+            ledgerKind: 'ADJUST',
+          },
+        ),
+      );
+      await updateRequested.promise;
+      releaseExecution.resolve();
+      await execution;
+      await expect(erasure).resolves.toMatchObject({
+        skipped: false,
+        revokedSessions: 1,
+        unlinkedTickets: 1,
+      });
+      await expect(sessions.resolve(store, bearer)).resolves.toBeNull();
+      await expect(
+        prisma.publicOrderTicket.findFirst({
+          where: { tenantId: store.tenantId, branchId: store.branchId, id },
+          select: { storeCustomerAccountId: true },
+        }),
+      ).resolves.toEqual({ storeCustomerAccountId: null });
+    },
+  );
+
+  ti(
+    'v5 execute-only locks/revalidates customer session; pre-lock revocation wins and admitted transaction prevents concurrent UPDATE',
+    async () => {
+      const store = await seedAccountStore(prisma, 'execution-revocation');
+      const login = await loginDirect(store, '+5511988882020');
+      const bearer = `Bearer ${login.sessionToken}`;
+      const binding = await sessions.resolve(store, bearer);
+      const contexts = new PublicOrderContextService(
+        prisma,
+        executionConfig(config),
+        sessions,
+      );
+      const input = {
+        customerContextRef: customerContextRefOf(binding!.accountId),
+      };
+      const locked = deferred();
+      const release = deferred();
+      const execution = prisma.$transaction((tx) =>
+        prisma.runWithTransaction(tx, async () => {
+          await contexts.assertCustomerExecution(store, input, binding, bearer);
+          locked.resolve();
+          await release.promise;
+        }, []),
+      );
+      await locked.promise;
+      try {
+        await expect(
+          prisma.$transaction((tx) =>
+            tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "StoreCustomerSession" WHERE "tenantId" = ${store.tenantId}
+          AND "id" = ${binding!.sessionId} FOR UPDATE NOWAIT
+      `),
+          ),
+        ).rejects.toMatchObject({ code: 'P2010' });
+      } finally {
+        release.resolve();
+      }
+      await execution;
+      await accounts.revokeSession({
+        tenantId: store.tenantId,
+        sessionId: binding!.sessionId,
+      });
+      await expect(
+        contexts.assertCustomerExecution(store, input, binding, bearer),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(
+        await prisma.publicOrderTicket.count({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+        }),
+      ).toBe(0);
+    },
+  );
 
   afterEach(async () => {
     for (const tenantId of tenantIds) {
@@ -161,6 +526,7 @@ describe('conta do cliente da loja (integracao)', () => {
     }
     tenantIds.clear();
     messenger.reset();
+    await quota.close();
   });
 
   afterAll(async () => {
@@ -888,38 +1254,330 @@ describe('conta do cliente da loja (integracao)', () => {
       ).toBeUndefined();
     });
 
-    it('o preflight da escrita (POST otp/request com Idempotency-Key e Authorization) tambem passa', async () => {
-      const response = await request(app.getHttpServer() as Server)
-        .options('/api/public/v1/s/loja/auth/otp/request')
-        .set('Origin', publicOrigin)
-        .set('Access-Control-Request-Method', 'POST')
-        .set(
-          'Access-Control-Request-Headers',
-          'authorization, content-type, idempotency-key',
+    it.each(['orders', 'orders/receipt', 'quote'])(
+      'o preflight v5 de POST %s aceita protocolo, Authorization, Content-Type e Idempotency-Key sem credenciais',
+      async (route) => {
+        const response = await request(app.getHttpServer() as Server)
+          .options(`/api/public/v1/s/loja/${route}`)
+          .set('Origin', publicOrigin)
+          .set('Access-Control-Request-Method', 'POST')
+          .set(
+            'Access-Control-Request-Headers',
+            'authorization, content-type, idempotency-key, x-public-order-protocol',
+          );
+        expect(response.status).toBeLessThan(300);
+        expect(response.headers['access-control-allow-origin']).toBe(
+          publicOrigin,
         );
-      expect(response.status).toBeLessThan(300);
-      const allowed = String(
-        response.headers['access-control-allow-headers'],
-      ).toLowerCase();
-      expect(allowed).toContain('authorization');
-      expect(allowed).toContain('idempotency-key');
-    });
+        const allowed = String(
+          response.headers['access-control-allow-headers'],
+        ).toLowerCase();
+        expect(allowed).toContain('authorization');
+        expect(allowed).toContain('idempotency-key');
+        expect(allowed).toContain('content-type');
+        expect(allowed).toContain('x-public-order-protocol');
+        expect(
+          response.headers['access-control-allow-credentials'],
+        ).toBeUndefined();
+      },
+    );
 
     it('a origem da loja NAO alcanca a rota administrativa, e uma origem estranha nao alcanca nada', async () => {
       const admin = await request(app.getHttpServer() as Server)
         .options('/api/v1/storefront/accounts')
         .set('Origin', publicOrigin)
         .set('Access-Control-Request-Method', 'GET')
-        .set('Access-Control-Request-Headers', 'authorization');
+        .set(
+          'Access-Control-Request-Headers',
+          'authorization, content-type, idempotency-key, x-public-order-protocol',
+        );
       expect(admin.headers['access-control-allow-origin']).toBeUndefined();
 
       const estranha = await request(app.getHttpServer() as Server)
-        .options('/api/public/v1/s/loja/me')
+        .options('/api/public/v1/s/loja/orders')
         .set('Origin', 'https://atacante.exemplo')
-        .set('Access-Control-Request-Method', 'GET')
-        .set('Access-Control-Request-Headers', 'authorization');
+        .set('Access-Control-Request-Method', 'POST')
+        .set(
+          'Access-Control-Request-Headers',
+          'authorization, content-type, idempotency-key, x-public-order-protocol',
+        );
       expect(estranha.headers['access-control-allow-origin']).toBeUndefined();
     });
+  });
+
+  describe('pre-ativacao: corridas contra PostgreSQL com barreiras', () => {
+    ti(
+      'OTP: controle sem lock deixa dois desafios vivos; reemissao real concorrente deixa so um',
+      async () => {
+        const store = await seedAccountStore(prisma, 'otp-emissao-race');
+        const sibling = await secondBranch(store, 'otp-emissao-race-2');
+        const phoneE164 = '+5598988770142';
+        const afterSupersede = barrier(2);
+        // Controle do algoritmo anterior: ambos substituem zero ANTES de criar.
+        await Promise.all(
+          [store, sibling].map((branch) =>
+            prisma.$transaction(async (tx) => {
+              await tx.storeCustomerOtp.updateMany({
+                where: {
+                  tenantId: store.tenantId,
+                  phoneE164,
+                  consumedAt: null,
+                  supersededAt: null,
+                },
+                data: { supersededAt: new Date() },
+              });
+              await afterSupersede();
+              await tx.storeCustomerOtp.create({
+                data: {
+                  id: randomUUID(),
+                  tenantId: store.tenantId,
+                  branchId: branch.branchId,
+                  phoneE164,
+                  codeHash: 'ab'.repeat(32),
+                  channel: 'FAKE',
+                  expiresAt: new Date(Date.now() + 300_000),
+                  sourceIpHash: 'cd'.repeat(32),
+                },
+              });
+            }),
+          ),
+        );
+        const live = {
+          tenantId: store.tenantId,
+          phoneE164,
+          consumedAt: null,
+          supersededAt: null,
+        };
+        expect(await prisma.storeCustomerOtp.count({ where: live })).toBe(2);
+        await prisma.storeCustomerOtp.deleteMany({
+          where: { tenantId: store.tenantId, phoneE164 },
+        });
+
+        // A barreira de ENTRADA abre duas transacoes juntas. O advisory lock do
+        // servico serializa o trecho que o controle acima deixou intercalar.
+        const concurrent = new StoreCustomerOtpService(
+          simultaneousTransactions(prisma),
+          config,
+          quota,
+          {
+            customerOtpBudgetExhausted: jest.fn(),
+          } as unknown as PublicStorefrontSignalsService,
+          accounts,
+          sessions,
+          {
+            verify: jest.fn().mockResolvedValue('passed'),
+          } as unknown as CaptchaService,
+          messenger,
+        );
+        await Promise.all(
+          [store, sibling].map((branch) =>
+            concurrent.request(branch, {
+              phone: phoneE164,
+              captchaToken: 'ok',
+              ip: '203.0.113.1',
+            }),
+          ),
+        );
+        expect(await prisma.storeCustomerOtp.count({ where: live })).toBe(1);
+        expect(
+          await prisma.storeCustomerOtp.count({
+            where: { tenantId: store.tenantId, phoneE164 },
+          }),
+        ).toBe(2);
+        expect(messenger.sentMessages).toHaveLength(2);
+      },
+    );
+
+    for (const change of ['superseded', 'expired'] as const) {
+      ti(
+        `OTP: ${change} entre reserva e consumo impede sessao, conta e consumo`,
+        async () => {
+          const store = await seedAccountStore(prisma, `otp-consumo-${change}`);
+          const first = await otp.request(store, {
+            phone: '+5598988770142',
+            captchaToken: 'ok',
+            ip: '203.0.113.1',
+          });
+          const code = messenger.sentMessages[0].code;
+          const reached = deferred();
+          const release = deferred();
+          const originalLogin = accounts.loginVerified.bind(accounts);
+          const spy = jest
+            .spyOn(accounts, 'loginVerified')
+            .mockImplementationOnce(async (input) => {
+              reached.resolve();
+              await release.promise;
+              return originalLogin(input);
+            });
+          const result = otp
+            .verify(store, {
+              challengeId: first.challengeId,
+              code,
+              privacyNoticeVersion: '2026-09-29',
+            })
+            .then(
+              (value) => ({ value, error: null }),
+              (error: unknown) => ({ value: null, error }),
+            );
+          try {
+            await reached.promise;
+            if (change === 'superseded') {
+              await otp.request(store, {
+                phone: '+5598988770142',
+                captchaToken: 'ok',
+                ip: '203.0.113.2',
+              });
+            } else {
+              await prisma.storeCustomerOtp.updateMany({
+                where: {
+                  tenantId: store.tenantId,
+                  branchId: store.branchId,
+                  id: first.challengeId,
+                },
+                data: { expiresAt: new Date(Date.now() - 1_000) },
+              });
+            }
+            release.resolve();
+            const outcome = await result;
+            expect(outcome.value).toBeNull();
+            expect(outcome.error).toMatchObject({
+              response: { code: STORE_CUSTOMER_CODES.OTP_INVALID },
+            });
+            expect(
+              await prisma.storeCustomerAccount.count({
+                where: { tenantId: store.tenantId },
+              }),
+            ).toBe(0);
+            expect(
+              await prisma.storeCustomerSession.count({
+                where: { tenantId: store.tenantId },
+              }),
+            ).toBe(0);
+            expect(
+              await prisma.storeCustomerOtp.findFirstOrThrow({
+                where: {
+                  tenantId: store.tenantId,
+                  branchId: store.branchId,
+                  id: first.challengeId,
+                },
+              }),
+            ).toMatchObject({ consumedAt: null, attempts: 1 });
+          } finally {
+            release.resolve();
+            await result;
+            spy.mockRestore();
+          }
+        },
+      );
+    }
+
+    ti(
+      'enderecos: controle count/create chega a seis; adds reais concorrentes respeitam cinco',
+      async () => {
+        const store = await seedAccountStore(prisma, 'endereco-race');
+        const login = await loginDirect(store, '+5598988770142');
+        const binding = await sessions.resolve(
+          store,
+          `Bearer ${login.sessionToken}`,
+        );
+        const accountId = binding!.accountId;
+        const quoteToken = quotes.issueQuoteToken({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          latitude: -2.5307,
+          longitude: -44.3068,
+          precisionSource: 'PIN_CONFIRMED',
+          precisionMeters: 10,
+          distanceMeters: 2_000,
+          feeCents: 700,
+          withinRange: true,
+          estimated: false,
+          address: {
+            street: 'Rua das Flores',
+            number: '120',
+            complement: null,
+            district: 'Centro',
+            city: 'Sao Luis',
+            state: 'MA',
+            postalCode: '65020000',
+            reference: null,
+          },
+          exp: Date.now() + 60_000,
+          fulfillment: 'DELIVERY',
+        });
+        for (let i = 0; i < 4; i += 1)
+          await addresses.add({
+            store,
+            accountId,
+            dto: { label: `Casa ${i}`, quoteToken },
+          });
+        const seed = await prisma.storeCustomerAddress.findFirstOrThrow({
+          where: { tenantId: store.tenantId, accountId },
+        });
+        const afterCount = barrier(2);
+        const controlIds = [randomUUID(), randomUUID()];
+        await Promise.all(
+          controlIds.map((id) =>
+            prisma.$transaction(async (tx) => {
+              const count = await tx.storeCustomerAddress.count({
+                where: { tenantId: store.tenantId, accountId },
+              });
+              expect(count).toBe(4);
+              await afterCount();
+              await tx.storeCustomerAddress.create({
+                data: {
+                  ...seed,
+                  id,
+                  label: 'Controle antigo',
+                  sortOrder: count,
+                },
+              });
+            }),
+          ),
+        );
+        expect(
+          await prisma.storeCustomerAddress.count({
+            where: { tenantId: store.tenantId, accountId },
+          }),
+        ).toBe(6);
+        await prisma.storeCustomerAddress.deleteMany({
+          where: {
+            tenantId: store.tenantId,
+            accountId,
+            id: { in: controlIds },
+          },
+        });
+
+        const concurrent = new StoreCustomerAddressService(
+          simultaneousTransactions(prisma),
+          quotes,
+        );
+        const results = await Promise.allSettled(
+          [0, 1].map((i) =>
+            concurrent.add({
+              store,
+              accountId,
+              dto: { label: `Quinto ${i}`, quoteToken },
+            }),
+          ),
+        );
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        const refused = results.find(
+          (r) => r.status === 'rejected',
+        ) as PromiseRejectedResult;
+        expect(refused.reason).toMatchObject({
+          response: { code: STORE_CUSTOMER_CODES.ADDRESS_LIMIT },
+        });
+        expect(
+          await prisma.storeCustomerAddress.count({
+            where: { tenantId: store.tenantId, accountId },
+          }),
+        ).toBe(5);
+        expect(
+          await addresses.list({ tenantId: store.tenantId, accountId }),
+        ).toHaveLength(5);
+      },
+    );
   });
 
   // ---------------------------------------------------------------------------
@@ -985,6 +1643,149 @@ describe('conta do cliente da loja (integracao)', () => {
     };
   }
 });
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function executionConfig(config: ConfigService): ConfigService {
+  const overrides: Record<string, unknown> = {
+    PUBLIC_STORE_ENABLED: 'true',
+    PUBLIC_STOREFRONT: 'true',
+    PUBLIC_CUSTOMER_LOGIN: 'true',
+    PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+    PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'test-only',
+    PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'test-only',
+    PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'loja.example.com',
+    CUSTOMER_OTP_CHANNEL: 'sms',
+    MESSAGING_PROVIDER_SECRET_REF: 'sealed:v1:test-only',
+    MESSAGING_TWILIO_ACCOUNT_SID: `AC${'a'.repeat(32)}`,
+    MESSAGING_TWILIO_API_KEY_SID: `SK${'a'.repeat(32)}`,
+    MESSAGING_TWILIO_FROM: '+5511999990000',
+  };
+  return {
+    get: (key: string) =>
+      key in overrides ? overrides[key] : config.get<unknown>(key),
+  } as ConfigService;
+}
+
+/** So observa barreiras; a rotina de eliminacao e cada query sao reais. */
+function observeAccountUpdate(
+  tx: Prisma.TransactionClient,
+  before?: () => void | Promise<void>,
+  after?: () => void | Promise<void>,
+): Prisma.TransactionClient {
+  const account = new Proxy(tx.storeCustomerAccount, {
+    get(target, property, receiver) {
+      if (property === 'updateMany') {
+        return async (args: Prisma.StoreCustomerAccountUpdateManyArgs) => {
+          await before?.();
+          const result = await target.updateMany(args);
+          await after?.();
+          return result;
+        };
+      }
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === 'function'
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
+  return new Proxy(tx, {
+    get(target, property, receiver) {
+      if (property === 'storeCustomerAccount') return account;
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === 'function'
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
+}
+
+function observeFirstContextLock(
+  prisma: PrismaService,
+  requested: ReturnType<typeof deferred>,
+): PrismaService {
+  return new Proxy(prisma, {
+    get(target, property, receiver) {
+      if (property === '$transaction') {
+        return (callback: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+          target.$transaction((tx) =>
+            callback(
+              new Proxy(tx, {
+                get(txTarget, txProperty, txReceiver) {
+                  if (txProperty === '$queryRaw') {
+                    return (query: Prisma.Sql) => {
+                      expect(query.strings.join('')).toContain(
+                        'StoreCustomerAccount',
+                      );
+                      requested.resolve();
+                      return txTarget.$queryRaw(query);
+                    };
+                  }
+                  const value: unknown = Reflect.get(
+                    txTarget,
+                    txProperty,
+                    txReceiver,
+                  );
+                  return typeof value === 'function'
+                    ? (value as (...args: unknown[]) => unknown).bind(txTarget)
+                    : value;
+                },
+              }),
+            ),
+          );
+      }
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === 'function'
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
+}
+
+function isPgDeadlock(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === 'P2034' ||
+      (error.code === 'P2010' && error.meta?.code === '40P01'))
+  );
+}
+
+/** Barreira sem sleeps: cada participante continua so depois dos dois chegarem. */
+function barrier(parties: number) {
+  const gate = deferred();
+  let arrived = 0;
+  return async () => {
+    arrived += 1;
+    if (arrived === parties) gate.resolve();
+    await gate.promise;
+  };
+}
+
+/** Mantem todas as queries reais; sincroniza apenas a entrada das transacoes. */
+function simultaneousTransactions(prisma: PrismaService): PrismaService {
+  const enter = barrier(2);
+  return new Proxy(prisma, {
+    get(target, property, receiver) {
+      if (property === '$transaction') {
+        return (callback: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+          target.$transaction(async (tx) => {
+            await enter();
+            return callback(tx);
+          });
+      }
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === 'function'
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  });
+}
 
 async function seedAccountStore(
   prisma: PrismaService,

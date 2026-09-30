@@ -449,8 +449,8 @@ function buildCsp(env: Record<string, string>): string {
   return [
     "default-src 'self'",
     // Sem 'unsafe-inline' em script: o app não injeta script inline. A única
-    // origem externa é o CDN do provedor de pagamento — ver acima.
-    `script-src 'self' ${CARD_SDK_ORIGIN}`,
+    // Origens exatas do pagamento e do desafio antirobo, carregado sob demanda.
+    `script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com`,
     // O estilo inline é usado para a cor de acento da filial, aplicada como
     // variável CSS no elemento raiz.
     "style-src 'self' 'unsafe-inline'",
@@ -470,7 +470,7 @@ function buildCsp(env: Record<string, string>): string {
     // retangulos vazios que nao respondem ao toque — que foi exatamente o que
     // aconteceu em producao enquanto so o CDN estava listado aqui: o documento
     // dos campos NAO vem dele. Ver `CARD_FIELDS_ORIGIN`.
-    `frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS, CARD_DEVICE_ORIGIN].join(' ')}`,
+    `frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS, CARD_DEVICE_ORIGIN].join(' ')} https://challenges.cloudflare.com`,
     // `frame-ancestors` NAO entra aqui: a especificacao manda o navegador IGNORAR
     // essa diretiva quando ela chega por <meta>, e o console avisa isso. A
     // protecao real contra enquadramento vem de `serve.mjs`, por cabecalho HTTP,

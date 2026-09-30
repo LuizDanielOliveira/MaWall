@@ -60,6 +60,8 @@ export type AccentTokens = {
   brandSoft: string;
   /** A cor do TEXTO sobre o accent (`--store-brand-contrast`). */
   brandContrast: string;
+  /** Dark enough for the white identity over the cover gradient. */
+  heroEnd: string;
 };
 
 export type AccentPalette = { light: AccentTokens; dark: AccentTokens };
@@ -109,6 +111,7 @@ export function deriveAccent(
       brandStrong: toHex(darkenUntilReadable(mix(base, BLACK, 0.16), soft)),
       brandSoft: toHex(soft),
       brandContrast: onBrandAccessible(base),
+      heroEnd: toHex(darkenUntilReadable(base, WHITE)),
     },
     dark: {
       brand: toHex(dark),
@@ -118,6 +121,7 @@ export function deriveAccent(
       // inteiro e ele passa a brigar com a superficie.
       brandSoft: rgba(dark, 0.14),
       brandContrast: onBrandAccessible(dark),
+      heroEnd: toHex(darkenUntilReadable(base, WHITE)),
     },
   };
 }
@@ -134,6 +138,7 @@ function declarations(tokens: AccentTokens): string {
     `--store-brand-strong: ${tokens.brandStrong}`,
     `--store-brand-soft: ${tokens.brandSoft}`,
     `--store-brand-contrast: ${tokens.brandContrast}`,
+    `--store-hero-b: ${tokens.heroEnd}`,
   ].join('; ');
 }
 

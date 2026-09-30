@@ -18,9 +18,36 @@ const COMPLETO = {
   [CAPTCHA_ENV.provider]: 'turnstile',
   [CAPTCHA_ENV.secret]: 'segredo-de-verdade',
   [CAPTCHA_ENV.siteKey]: 'chave-publica-do-site',
+  [CAPTCHA_ENV.hostnames]: 'loja.example.com',
 };
 
 describe('captcha do checkout publico: configuracao', () => {
+  it.each([
+    '',
+    '*.example.com',
+    'https://loja.example.com',
+    'loja.example.com:443',
+    'loja.example.com/path',
+  ])('recusa host ausente ou nao exato: %s', (hostnames) => {
+    expect(
+      resolveCaptchaSetup(
+        read({ ...COMPLETO, [CAPTCHA_ENV.hostnames]: hostnames }),
+      ),
+    ).toEqual({ status: 'misconfigured', missing: [CAPTCHA_ENV.hostnames] });
+  });
+  it('normaliza apenas os hosts explicitamente configurados', () => {
+    const setup = resolveCaptchaSetup(
+      read({
+        ...COMPLETO,
+        [CAPTCHA_ENV.hostnames]:
+          ' Loja.Example.com, localhost,loja.example.com ',
+      }),
+    );
+    expect(setup.status === 'on' && setup.config.allowedHostnames).toEqual([
+      'loja.example.com',
+      'localhost',
+    ]);
+  });
   it('sem nenhuma env, o captcha fica desligado', () => {
     // O caminho de quem sobe o repositorio hoje. Ele precisa continuar
     // funcionando, ou a defesa nova quebra todo mundo que nao a pediu.
@@ -89,6 +116,20 @@ describe('captcha do checkout publico: configuracao', () => {
 
     expect(setup.status).toBe('misconfigured');
   });
+
+  it.each(['public.key', 'a'.repeat(201), 'chave com espaco'])(
+    'recusa chave publica que o descriptor do cliente nao aceita: %s',
+    (siteKey) => {
+      expect(
+        resolveCaptchaSetup(
+          read({ ...COMPLETO, [CAPTCHA_ENV.siteKey]: siteKey }),
+        ),
+      ).toEqual({
+        status: 'misconfigured',
+        missing: [CAPTCHA_ENV.siteKey],
+      });
+    },
+  );
 
   it('nao adivinha chave a partir de outra env', () => {
     // Nenhum fallback: uma instalacao com credencial de OUTRO produto no

@@ -50,7 +50,9 @@ export const OTP_RESEND_AFTER_SECONDS = 30;
  *
  *   IP        20 em 10 min  — frouxo de proposito: CGNAT de operadora poe um
  *                             bairro atras do mesmo endereco;
- *   telefone   3 em 10 min e 10 em 24 h — quem recebe tres codigos e nao entra
+ *   telefone   3 em 10 min e 10 em 24 h, na rede E globalmente — abrir outra
+ *                             loja nao multiplica os codigos para a pessoa;
+ *                             quem recebe tres codigos e nao entra
  *                             nao precisa de um quarto;
  *   filial    `publicOtpHourlyCap`/hora (coluna propria, default 30) — o unico
  *                             freio AGREGADO contra o SMS pumping;
@@ -91,6 +93,7 @@ export type OtpRefusal =
   | 'ip_cap'
   | 'phone_locked'
   | 'phone_cap'
+  | 'global_phone_cap'
   | 'branch_cap'
   | 'tenant_budget'
   | 'store_degraded'
@@ -157,7 +160,11 @@ export class StoreCustomerOtpService {
      * `unavailable` recebem o mesmo 202 sem envio.
      */
     const verdict: CaptchaVerdict = this.captcha
-      ? await this.captcha.verify(input.captchaToken, input.ip)
+      ? await this.captcha.verify(
+          input.captchaToken,
+          input.ip,
+          'customer-login',
+        )
       : 'skipped';
     if (verdict !== 'passed') {
       return this.decoy(
@@ -202,6 +209,24 @@ export class StoreCustomerOtpService {
     );
     if (phoneDay === 'degraded') return this.decoy(scope, 'store_degraded');
     if (phoneDay === 'refused') return this.decoy(scope, 'phone_cap');
+
+    // O numero e o mesmo destinatario em qualquer tenant. HMAC de proposito
+    // separado, com o sal GLOBAL da plataforma: Redis nao recebe o telefone.
+    const phoneRef = otpPhoneRef(salt, phoneE164);
+    for (const [window, limit, windowMs] of [
+      ['10m', PHONE_SHORT_LIMIT, PHONE_SHORT_WINDOW_MS],
+      ['24h', PHONE_DAY_LIMIT, DAY_MS],
+    ] as const) {
+      const globalPhone = await this.reserve(
+        `global-phone:${window}:v1:${phoneRef}`,
+        limit,
+        windowMs,
+      );
+      if (globalPhone === 'degraded')
+        return this.decoy(scope, 'store_degraded');
+      if (globalPhone === 'refused')
+        return this.decoy(scope, 'global_phone_cap');
+    }
 
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId: store.tenantId, branchId: store.branchId },
@@ -249,6 +274,10 @@ export class StoreCustomerOtpService {
     const networkName = await this.networkName(store);
 
     await this.prisma.$transaction(async (tx) => {
+      // UPDATE de zero linhas nao trava a chave logica. Sem esta trava, duas
+      // primeiras emissoes poderiam ambas substituir zero e criar codigo vivo.
+      const lockKey = `store-customer-otp:${store.tenantId}:${phoneRef}`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)) IS NULL AS "locked"`;
       /*
        * REEMISSAO SUBSTITUI: so o desafio mais novo vale. Sem isto, tres
        * codigos vivos por telefone triplicariam as tentativas do atacante.
@@ -430,14 +459,19 @@ export class StoreCustomerOtpService {
       // Consome o desafio DENTRO da mesma decisao (CAS): dois `verify`
       // simultaneos com o mesmo codigo produzem UMA sessao.
       beforeIssue: async (tx) => {
+        // Revalida a linha no consumo: resend/expiracao podem ter acontecido
+        // depois da reserva de tentativa. O relogio real tambem pode avancar.
+        const consumeNow = input.now ?? new Date();
         const consumed = await tx.storeCustomerOtp.updateMany({
           where: {
             tenantId: store.tenantId,
             branchId: store.branchId,
             id: challenge.id,
             consumedAt: null,
+            supersededAt: null,
+            expiresAt: { gt: consumeNow },
           },
-          data: { consumedAt: now },
+          data: { consumedAt: consumeNow },
         });
         if (consumed.count !== 1) throw otpInvalid();
       },
@@ -550,6 +584,14 @@ export class StoreCustomerOtpService {
       tenant?.publicNetworkName?.trim() || tenant?.name?.trim() || store.name
     );
   }
+}
+
+/** Identidade global do destinatario sem PII em chaves Redis/locks. */
+function otpPhoneRef(salt: string, phoneE164: string): string {
+  return createHmac('sha256', salt)
+    .update('store-customer-otp-global-phone:v1:')
+    .update(phoneE164)
+    .digest('hex');
 }
 
 export function hashOtpCode(secret: string, challengeId: string, code: string) {

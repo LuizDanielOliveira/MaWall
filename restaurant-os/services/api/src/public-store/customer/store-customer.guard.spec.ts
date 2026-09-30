@@ -39,6 +39,14 @@ const STORE: ResolvedStore = {
 };
 
 const NOW = new Date('2026-09-29T12:00:00.000Z');
+// Resolver/guard entrypoints use the clock internally; keep their fixtures at NOW.
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.setSystemTime(NOW);
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 function sessionRow(
   overrides: Partial<{
@@ -192,6 +200,37 @@ describe('StoreCustomerSessionResolver — um predicado por vez', () => {
     await expect(ok.resolveAccountId(STORE, header)).resolves.toBe('account-1');
     const nao = new StoreCustomerSessionResolver(prismaWith(null).prisma);
     await expect(nao.resolveAccountId(STORE, header)).resolves.toBeNull();
+  });
+
+  it('modo somente leitura preserva todos os predicados e nao carimba a sessao', async () => {
+    const velha = prismaWith(
+      sessionRow({
+        lastSeenAt: new Date(NOW.getTime() - SESSION_TOUCH_INTERVAL_MS - 1),
+      }),
+    );
+    await expect(
+      new StoreCustomerSessionResolver(velha.prisma).resolve(
+        STORE,
+        header,
+        NOW,
+        false,
+      ),
+    ).resolves.toEqual({ accountId: 'account-1', sessionId: 'session-1' });
+    expect(velha.updateMany).not.toHaveBeenCalled();
+    const expirada = prismaWith(
+      sessionRow({
+        lastSeenAt: new Date(NOW.getTime() - SESSION_SLIDING_WINDOW_MS - 1),
+      }),
+    );
+    await expect(
+      new StoreCustomerSessionResolver(expirada.prisma).resolve(
+        STORE,
+        header,
+        NOW,
+        false,
+      ),
+    ).resolves.toBeNull();
+    expect(expirada.updateMany).not.toHaveBeenCalled();
   });
 });
 

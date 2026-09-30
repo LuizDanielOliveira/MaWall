@@ -1,0 +1,2247 @@
+{
+  "schema": 1,
+  "kind": "DoD20 release evidence index; canonical photographs remain under auditoria/loja-app-v5/ondas/evidence.",
+  "canvas": "../../../mockups/loja-app-v5/Loja App - Telas.dc.html",
+  "artifact": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a",
+    "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267"
+  },
+  "screens": [
+    {
+      "id": "1a",
+      "title": "Home · Capa da filial",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-capa-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-capa-390-dark.png",
+        "desktop": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-desktop-1280.png",
+        "text200": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-capa-390-text200.png",
+        "forcedColors": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-capa-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "49958286038e9dfdd8b7b7023bf4a0b3fcbe59a10f81cee36059abf00a500efc",
+        "dark": "53c74faa9ab5b0c140b5e33d2e2eb3e26cdcdaf10c06514fbdbfce8c2c95350b",
+        "desktop": "0aa78d017bb3b4d5276a90b665e62dbd260b63fde707d5b4654fea45914cf5e7",
+        "text200": "ebd3da2c0b198bd87243e9d72093b0a56884706e5a7491b78939944d3cc6f4b8",
+        "forcedColors": "519ea9e9bd6785b2c564ebfa8de6e938db5902dc16fb8fbff3b73d9aa70e5941"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 133.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 318,
+                "width": 107.671875,
+                "height": 44,
+                "top": 318,
+                "right": 241.328125,
+                "bottom": 362,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 348.984375,
+                "bottom": 362,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 107.65625,
+            "height": 44,
+            "top": 318,
+            "right": 133.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 133.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 318,
+                "width": 107.671875,
+                "height": 44,
+                "top": 318,
+                "right": 241.328125,
+                "bottom": 362,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 348.984375,
+                "bottom": 362,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 107.65625,
+            "height": 44,
+            "top": 318,
+            "right": 133.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1265,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 923.34375,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1076.671875,
+                "bottom": 219.1875,
+                "left": 923.34375
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 1076.671875,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1230,
+                "bottom": 219.1875,
+                "left": 1076.671875
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 923.34375,
+                "y": 219.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 219.1875,
+                "right": 1076.671875,
+                "bottom": 263.1875,
+                "left": 923.34375
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 923.34375,
+            "y": 175.1875,
+            "width": 153.328125,
+            "height": 88,
+            "top": 175.1875,
+            "right": 1076.671875,
+            "bottom": 263.1875,
+            "left": 923.34375
+          }
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 52,
+                "y": 1054.375,
+                "width": 90.328125,
+                "height": 210,
+                "top": 1054.375,
+                "right": 142.328125,
+                "bottom": 1264.375,
+                "left": 52
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 142.328125,
+                "y": 1054.375,
+                "width": 90.328125,
+                "height": 210,
+                "top": 1054.375,
+                "right": 232.65625,
+                "bottom": 1264.375,
+                "left": 142.328125
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 232.65625,
+                "y": 1054.375,
+                "width": 90.34375,
+                "height": 210,
+                "top": 1054.375,
+                "right": 323,
+                "bottom": 1264.375,
+                "left": 232.65625
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 52,
+            "y": 1054.375,
+            "width": 90.328125,
+            "height": 210,
+            "top": 1054.375,
+            "right": 142.328125,
+            "bottom": 1264.375,
+            "left": 52
+          }
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 133.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 318,
+                "width": 107.671875,
+                "height": 44,
+                "top": 318,
+                "right": 241.328125,
+                "bottom": 362,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 348.984375,
+                "bottom": 362,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 107.65625,
+            "height": 44,
+            "top": 318,
+            "right": 133.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S1-captures.json",
+      "limit": null
+    },
+    {
+      "id": "1b",
+      "title": "Home · Promo primeiro, grade",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-promo-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-promo-390-dark.png",
+        "text200": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-promo-390-text200.png",
+        "forcedColors": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-promo-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "333a7fb9eae4e1158a042094b1fd48f4b19b5c176d263c7d5dd77e24fc5c8aae",
+        "dark": "b32d03fab6f821ee1ba06a327091231f8dec2e5c9485374cee3a5b9e12a07ad5",
+        "text200": "f227ae2058830bc5c236878796b50a9f708d2a5ef8a3989cc435dd3f30371759",
+        "forcedColors": "7b544228a06bb7bb1cca6aaca3e44e9c2787e51b8bf99e38346525e50c948014"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 494.21875,
+                "width": 107.65625,
+                "height": 44,
+                "top": 494.21875,
+                "right": 133.65625,
+                "bottom": 538.21875,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 494.21875,
+                "width": 107.671875,
+                "height": 44,
+                "top": 494.21875,
+                "right": 241.328125,
+                "bottom": 538.21875,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 494.21875,
+                "width": 107.65625,
+                "height": 44,
+                "top": 494.21875,
+                "right": 348.984375,
+                "bottom": 538.21875,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 494.21875,
+            "width": 107.65625,
+            "height": 44,
+            "top": 494.21875,
+            "right": 133.65625,
+            "bottom": 538.21875,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 494.21875,
+                "width": 107.65625,
+                "height": 44,
+                "top": 494.21875,
+                "right": 133.65625,
+                "bottom": 538.21875,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 494.21875,
+                "width": 107.671875,
+                "height": 44,
+                "top": 494.21875,
+                "right": 241.328125,
+                "bottom": 538.21875,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 494.21875,
+                "width": 107.65625,
+                "height": 44,
+                "top": 494.21875,
+                "right": 348.984375,
+                "bottom": 538.21875,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 494.21875,
+            "width": 107.65625,
+            "height": 44,
+            "top": 494.21875,
+            "right": 133.65625,
+            "bottom": 538.21875,
+            "left": 26
+          }
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 52,
+                "y": 1235.59375,
+                "width": 90.328125,
+                "height": 210,
+                "top": 1235.59375,
+                "right": 142.328125,
+                "bottom": 1445.59375,
+                "left": 52
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 142.328125,
+                "y": 1235.59375,
+                "width": 90.328125,
+                "height": 210,
+                "top": 1235.59375,
+                "right": 232.65625,
+                "bottom": 1445.59375,
+                "left": 142.328125
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 232.65625,
+                "y": 1235.59375,
+                "width": 90.34375,
+                "height": 210,
+                "top": 1235.59375,
+                "right": 323,
+                "bottom": 1445.59375,
+                "left": 232.65625
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 52,
+            "y": 1235.59375,
+            "width": 90.328125,
+            "height": 210,
+            "top": 1235.59375,
+            "right": 142.328125,
+            "bottom": 1445.59375,
+            "left": 52
+          }
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 498.21875,
+                "width": 107.65625,
+                "height": 44,
+                "top": 498.21875,
+                "right": 133.65625,
+                "bottom": 542.21875,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 498.21875,
+                "width": 107.671875,
+                "height": 44,
+                "top": 498.21875,
+                "right": 241.328125,
+                "bottom": 542.21875,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 498.21875,
+                "width": 107.65625,
+                "height": 44,
+                "top": 498.21875,
+                "right": 348.984375,
+                "bottom": 542.21875,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 498.21875,
+            "width": 107.65625,
+            "height": 44,
+            "top": 498.21875,
+            "right": 133.65625,
+            "bottom": 542.21875,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S1-captures.json",
+      "limit": null
+    },
+    {
+      "id": "1c",
+      "title": "Pop-up de cupom na entrada",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-welcome-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-dark.png",
+        "text200": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-text200.png",
+        "forcedColors": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-welcome-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "1b4249b279d3a24e511196e1ac6bdf8ea7384a20b96eccc31fa8283ceb46cbd8",
+        "dark": "2805579b094111fddbb1dda76c2fb6d8d458759348a9221fc9f8290ca6c4a5c6",
+        "text200": "a455dc8355adb329632391eedf52648a96fa94ba2359e2a01110928281caaac5",
+        "forcedColors": "693ceb37b8d5299e2a54c21cdf36eec53e81fd1474864c2e4118f34c5bc65c69"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 138.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 138.65625,
+                "y": 318,
+                "width": 112.671875,
+                "height": 44,
+                "top": 318,
+                "right": 251.328125,
+                "bottom": 362,
+                "left": 138.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 251.328125,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 363.984375,
+                "bottom": 362,
+                "left": 251.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 112.65625,
+            "height": 44,
+            "top": 318,
+            "right": 138.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 138.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 138.65625,
+                "y": 318,
+                "width": 112.671875,
+                "height": 44,
+                "top": 318,
+                "right": 251.328125,
+                "bottom": 362,
+                "left": 138.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 251.328125,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 363.984375,
+                "bottom": 362,
+                "left": 251.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 112.65625,
+            "height": 44,
+            "top": 318,
+            "right": 138.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 52,
+                "y": 1054.375,
+                "width": 95.328125,
+                "height": 168,
+                "top": 1054.375,
+                "right": 147.328125,
+                "bottom": 1222.375,
+                "left": 52
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 147.328125,
+                "y": 1054.375,
+                "width": 95.328125,
+                "height": 168,
+                "top": 1054.375,
+                "right": 242.65625,
+                "bottom": 1222.375,
+                "left": 147.328125
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 242.65625,
+                "y": 1054.375,
+                "width": 95.34375,
+                "height": 168,
+                "top": 1054.375,
+                "right": 338,
+                "bottom": 1222.375,
+                "left": 242.65625
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 52,
+            "y": 1054.375,
+            "width": 95.328125,
+            "height": 168,
+            "top": 1054.375,
+            "right": 147.328125,
+            "bottom": 1222.375,
+            "left": 52
+          }
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 138.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 138.65625,
+                "y": 318,
+                "width": 112.671875,
+                "height": 44,
+                "top": 318,
+                "right": 251.328125,
+                "bottom": 362,
+                "left": 138.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 251.328125,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 363.984375,
+                "bottom": 362,
+                "left": 251.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 112.65625,
+            "height": 44,
+            "top": 318,
+            "right": 138.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S1-captures.json",
+      "limit": null
+    },
+    {
+      "id": "1d",
+      "title": "Trocar filial",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-branches-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-branches-390-dark.png"
+      },
+      "sha256": {
+        "light": "07188447bdc5211f259309bab73f771d1ff4e532c4ab7fc6632f31537c242491",
+        "dark": "3b56ef69ecddf5c92a20a55e7767e6e638f0fadbbec55af8fe13b49891ad5ca3"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 138.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 138.65625,
+                "y": 318,
+                "width": 112.671875,
+                "height": 44,
+                "top": 318,
+                "right": 251.328125,
+                "bottom": 362,
+                "left": 138.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 251.328125,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 363.984375,
+                "bottom": 362,
+                "left": 251.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 112.65625,
+            "height": 44,
+            "top": 318,
+            "right": 138.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 138.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 138.65625,
+                "y": 318,
+                "width": 112.671875,
+                "height": 44,
+                "top": 318,
+                "right": 251.328125,
+                "bottom": 362,
+                "left": 138.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 251.328125,
+                "y": 318,
+                "width": 112.65625,
+                "height": 44,
+                "top": 318,
+                "right": 363.984375,
+                "bottom": 362,
+                "left": 251.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 112.65625,
+            "height": 44,
+            "top": 318,
+            "right": 138.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S1-captures.json",
+      "limit": null
+    },
+    {
+      "id": "1e",
+      "title": "Filial fechada · pedir para depois",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-closed-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S1-closed-390-dark.png"
+      },
+      "sha256": {
+        "light": "bccf9a76c8d10dcfef954e849262534cf34948101b74465c69b1f1f94371ccd5",
+        "dark": "c817ff3fe63a7c01d2fbe64af8031c7a86ab837b6b3123f15f64e89855ff7702"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 133.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 318,
+                "width": 107.671875,
+                "height": 44,
+                "top": 318,
+                "right": 241.328125,
+                "bottom": 362,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 348.984375,
+                "bottom": 362,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 107.65625,
+            "height": 44,
+            "top": 318,
+            "right": 133.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 133.65625,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 133.65625,
+                "y": 318,
+                "width": 107.671875,
+                "height": 44,
+                "top": 318,
+                "right": 241.328125,
+                "bottom": 362,
+                "left": 133.65625
+              },
+              "checked": false
+            },
+            {
+              "label": "Na mesa",
+              "rect": {
+                "x": 241.328125,
+                "y": 318,
+                "width": 107.65625,
+                "height": 44,
+                "top": 318,
+                "right": 348.984375,
+                "bottom": 362,
+                "left": 241.328125
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 107.65625,
+            "height": 44,
+            "top": 318,
+            "right": 133.65625,
+            "bottom": 362,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S1-captures.json",
+      "limit": null
+    },
+    {
+      "id": "1f",
+      "title": "Produto · página cheia",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-product-page-clean-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-product-page-clean-390-dark.png",
+        "desktop": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-product-page-clean-390-desktop-1280.png"
+      },
+      "sha256": {
+        "light": "4541a0b1046dd69f85026dcc20c97049df03be17a59f7ba22b9a31562180ce56",
+        "dark": "9a9ae61de45ac84c6b1aa77648a58564bcb404ebeb780b36ef83cc27bd38027d",
+        "desktop": "e8cbc975c1a2f5b9a030984e196dbb16076f583ca05453970632503f6e5f6228"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1280,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 938.34375,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1091.671875,
+                "bottom": 219.1875,
+                "left": 938.34375
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 1091.671875,
+                "y": 175.1875,
+                "width": 153.328125,
+                "height": 44,
+                "top": 175.1875,
+                "right": 1245,
+                "bottom": 219.1875,
+                "left": 1091.671875
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 938.34375,
+            "y": 175.1875,
+            "width": 153.328125,
+            "height": 44,
+            "top": 175.1875,
+            "right": 1091.671875,
+            "bottom": 219.1875,
+            "left": 938.34375
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S2-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1g",
+      "title": "Produto · gaveta sobre o cardápio",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-product-sheet-clean-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-product-sheet-clean-390-dark.png"
+      },
+      "sha256": {
+        "light": "f02bf3cab1910da67348018b9ea990d4c3bfedff9e37386a64cef8c9a7c9c748",
+        "dark": "8f0cac2a0e7c3dcd11dba5722b859624da135812b9d3d22d8e9a77c20cee5baa"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 169,
+                "height": 44,
+                "top": 318,
+                "right": 195,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 318,
+                "width": 169,
+                "height": 44,
+                "top": 318,
+                "right": 364,
+                "bottom": 362,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 169,
+            "height": 44,
+            "top": 318,
+            "right": 195,
+            "bottom": 362,
+            "left": 26
+          }
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": [
+            {
+              "label": "Retirada",
+              "rect": {
+                "x": 26,
+                "y": 318,
+                "width": 169,
+                "height": 44,
+                "top": 318,
+                "right": 195,
+                "bottom": 362,
+                "left": 26
+              },
+              "checked": true
+            },
+            {
+              "label": "Entrega",
+              "rect": {
+                "x": 195,
+                "y": 318,
+                "width": 169,
+                "height": 44,
+                "top": 318,
+                "right": 364,
+                "bottom": 362,
+                "left": 195
+              },
+              "checked": false
+            }
+          ],
+          "thumb": {
+            "x": 26,
+            "y": 318,
+            "width": 169,
+            "height": 44,
+            "top": 318,
+            "right": 195,
+            "bottom": 362,
+            "left": 26
+          }
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S2-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1h",
+      "title": "Monte sua travessa · meio a meio",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-builder-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-builder-390-dark.png"
+      },
+      "sha256": {
+        "light": "37055be3b394b64e4f5b857fa9bea1621001dbe163e510884734afc114d61f36",
+        "dark": "45aa71e495e7640d08110c6d9d9c7fd3d6d71858372b15269f2d3488850705d7"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S2-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1i",
+      "title": "Sacola · cupom + peça também",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-cart-coupon-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S2-cart-coupon-390-dark.png"
+      },
+      "sha256": {
+        "light": "2b89564968d05f2fff89dfa23bf5bd3e84e09d7592836308fc74762720df61c3",
+        "dark": "ee1e1f9baee795dca3396075b7fd2e3d63793c94c4751003ff721c292235f2de"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S2-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1j",
+      "title": "Checkout · página única",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout-awaiting-consent.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout-awaiting-consent-dark.png",
+        "desktop": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout-awaiting-consent-desktop-1280.png",
+        "text200": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout-awaiting-consent-text200.png",
+        "forcedColors": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-checkout-awaiting-consent-forced-colors.png"
+      },
+      "sha256": {
+        "light": "f6eb10b891da801d2d7eea29aaf36cb1f229ddd4882ffc9e08d0f83f1940ce67",
+        "dark": "a770357d3fa9b52ff3d008f92536c351d4858f058947b30acb3a903103e7359f",
+        "desktop": "8f2ff86a240b7a80b7377ae4c3ee3810a48f2e051a5ba46846405910a5d733f6",
+        "text200": "f8195b1b87476de23e04a0968fc21664d65581fcd01f725daecfa4557a413116",
+        "forcedColors": "e561f756dafae14612f7a2b570622fb77999c1ffa1b6ede750daf8b4ef0ddb4d"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1265,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1k",
+      "title": "Checkout · na mesa",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/1k-TABLE-checkout.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/1k-TABLE-checkout-dark.png"
+      },
+      "sha256": {
+        "light": "12fbb909d55e97371fe7749c1b3742d7f9c902e7c96342638860029c831aa53e",
+        "dark": "fdd52bc579d6722fe6a02f1af120fa536af9550c55f7eeb94224d00f411f6f27"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-table-tracking-browser-probe.json",
+      "limit": "Contrato D26: TABLE não aceita agendamento; a combinação original \"na mesa, agendado\" foi adaptada explicitamente."
+    },
+    {
+      "id": "1l",
+      "title": "Checkout · etapas 1/3",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-receive.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-receive-dark.png"
+      },
+      "sha256": {
+        "light": "1923e89a7b83d5f25d677a2c32d31da98e56c631c650b4312a4b9b883b755a8f",
+        "dark": "369e40eea50aa13c4c9f37b883f161f9dfe2e88c2c63189ec6fffeff5ced4a76"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1m",
+      "title": "Etapas 2/3 · cartão confirmado",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-payment-confirmed.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-payment-confirmed-dark.png"
+      },
+      "sha256": {
+        "light": "6db0792d4e381f5a3499ebf5975003dc271dfa49ef769ea80f617eacca99fcda",
+        "dark": "353fcfc599d4068457e26da6a0ab237e29f29b3fcd33fc04ae7c8f7d8a0f7b73"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-probe.json",
+      "limit": "A confirmação visual não prepara/tokeniza/cobra. Campos seguros permanecem montados e visíveis para preservar a sessãoPSP; não se afirma recolhimento integral do formulário conforme o mock."
+    },
+    {
+      "id": "1n",
+      "title": "Etapas 3/3 · revisão",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-review-awaiting-consent.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-steps-mobile-review-awaiting-consent-dark.png"
+      },
+      "sha256": {
+        "light": "3b02e0fdec465f505d983a120732dae9a726b71196f5de5e5438860a8667af28",
+        "dark": "f184fc120726016c14056f7d926fcfa80ca7b1732bf123d9df130302c9ea3f90"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-probe.json",
+      "limit": "Desvio intencional documentado no handoff S3a: campos seguros CARD_ONLINE continuam montados e visíveis durante a revisão para preservar a sessão PSP. Resumo e Alterar são alcançáveis por controles reais; a fotografia enquadra a região de revisão por scroll e não declara o colapso integral do mock."
+    },
+    {
+      "id": "1o",
+      "title": "Pix · código para pagamento",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/CAP-PIX-isolated-recovered.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/CAP-PIX-isolated-recovered-dark.png"
+      },
+      "sha256": {
+        "light": "c84eab954454eb7a10e53e53623e13128da0a61d13577e6b11d5e8afbe0e2b7a",
+        "dark": "03b1ed3923d02226733a6bfd3e3145729da4116eb000b7ae564827581fbf7dca"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-captcha-App-isolated-policy-probe.json",
+      "limit": "API/PSP declarados; imagem QR gerada na fixture a partir do mesmo payload Pix não pagável. A prova confere imagem carregada e cópia desse payload, sem alegar homologação do PSP."
+    },
+    {
+      "id": "1p",
+      "title": "Pedido em andamento + aviso",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/1p-tracking-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/1p-tracking-390-dark.png",
+        "desktop": "../../../../../auditoria/loja-app-v5/ondas/evidence/1p-tracking-390-desktop-1280.png",
+        "text200": "../../../../../auditoria/loja-app-v5/ondas/evidence/1p-tracking-390-text200.png",
+        "forcedColors": "../../../../../auditoria/loja-app-v5/ondas/evidence/1p-tracking-390-forced-colors.png"
+      },
+      "sha256": {
+        "light": "1c8c345438b267ac1d75cf54eb1e43751c805aa7846e8cb55544fa1521d71ccc",
+        "dark": "75205fa4a75df05f48ffda3e2de9e8a1acafaae9b0ea18a786aad9d1e2cc3179",
+        "desktop": "c4b1022a13aad006461c1648acdbee5e50aebb25b90664b1c3503a6439fafd65",
+        "text200": "d7e4b1acea962fb4d59a2e7cef2895e7674624b649c256afb4f9537f3a57b75c",
+        "forcedColors": "d750d43a7b7d86175843d774def164f55117412d8e6df2062132d9da4c64ef42"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "desktop": {
+          "rootFont": "16px",
+          "width": 1280,
+          "scrollWidth": 1280,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "text200": {
+          "rootFont": "32px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "forcedColors": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(255, 255, 255)",
+          "dark": false,
+          "forcedColors": true,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave3-final-order-app-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1q",
+      "title": "Avaliar pedido",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/1q-rating-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/1q-rating-390-dark.png"
+      },
+      "sha256": {
+        "light": "c9bd7ac79decb2f567d33db60f665678fd726d444d5c71c01fb4f7b3cc57275e",
+        "dark": "d56bb1c1b6b690a267fcdcd4e8f2e96f641f59ff36115c7754c938e0983ecd19"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave3-final-order-app-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1r",
+      "title": "Meus pedidos",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/1r-orders-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/1r-orders-390-dark.png"
+      },
+      "sha256": {
+        "light": "11cdc511810daccac06d00deb423f71356f8e241d987b720d1491f5345149281",
+        "dark": "1c4cdbd5721e7c01f81eabdb7d01fb740db1fec455b09b659d2ea19122a70d88"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave3-final-order-app-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1s",
+      "title": "Cupons e ofertas",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/1s-coupons-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/1s-coupons-390-dark.png"
+      },
+      "sha256": {
+        "light": "747633160eca30a67542e5999a3add6dbf061e5ea4e6836edc3a2d2c6cc81de7",
+        "dark": "3939604b9a738a737d77b158561478a14750d46af16a95de53aefc31277dca91"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave3-final-order-app-probe.json",
+      "limit": null
+    },
+    {
+      "id": "1t",
+      "title": "Conta e perfil deste aparelho",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S5-local-phone-consent-change-f5-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S5-local-phone-consent-change-f5-390-dark.png"
+      },
+      "sha256": {
+        "light": "e7ddf3456273a50edb11c33a6ab6029e94f3d2ee99766f88d1627a0af3134e4d",
+        "dark": "fa72093303234e7a456dc60bb6b37e03ad4533c0bc0684db5157741835a6e87e"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S5-probe.json",
+      "limit": "Entrada somente por telefone é perfil local do aparelho, conforme decisão do dono. Não autentica contas privadas, clube remoto nem autoriza recuperar dados pelo número."
+    },
+    {
+      "id": "1u",
+      "title": "Entrar com telefone neste aparelho",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S5-phone-entry-clean-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S5-phone-entry-clean-390-dark.png"
+      },
+      "sha256": {
+        "light": "455e16376fe67d43f81525379c53c4de6fd03e1f205dab824a5605bcb771b595",
+        "dark": "02df54633b6d83254dc2ea5942c73d0871c0042e379c9cd113266909991bb72e"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 375,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S5-probe.json",
+      "limit": "Substitui WhatsApp do mock pela decisão vigente do dono: telefone sem SMS enquanto o provedor está em trial. Sem autenticação privada fictícia."
+    },
+    {
+      "id": "1v",
+      "title": "Tela do cartão · frente",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-front-clean.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-front-clean-dark.png"
+      },
+      "sha256": {
+        "light": "394b2deb71cbb68ffae33f6971dda4f6dbc2dd0373adfd1f0b9b566df148dea7",
+        "dark": "c2d561c53042db4bcf8917306a9ee06b4e631de817112d29d0689283857062c2"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-probe.json",
+      "limit": "Cartão decorativo exibe placeholders; PAN/validade/CVV reais pertencem somente aos campos seguros do PSP."
+    },
+    {
+      "id": "1w",
+      "title": "Cartão vira no CVV",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-back-clean.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-checkout-single-mobile-card-back-clean-dark.png"
+      },
+      "sha256": {
+        "light": "7f496c70807e349e477819917e6d71b7cc019ee806511f252691c7b09a47f0c0",
+        "dark": "70f1c3cc74791ea99de5eb3cf02beb50a70718ce3d7b62acad0158c98744caae"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-probe.json",
+      "limit": "Captura limpa com controles reais de virar. Foco trusted no iframe CVV e retorno ao número foram verificados separadamente sem ler conteúdo cross-origin."
+    },
+    {
+      "id": "1x",
+      "title": "Banco pede confirmação",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-bank-action-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-bank-action-390-dark.png"
+      },
+      "sha256": {
+        "light": "27e1aa8854d6756b70ca801f216a3655f932537579612abcaf07a4fb65b20953",
+        "dark": "a7a7f18df516175bc27bd027136d9a970326ff6a62cae6f75daaf344d7bd8b1e"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-3ds-probe.json",
+      "limit": "Fotografia do estado real do App que oferece a confirmação do banco; a interface do emissor é externa e não é replicada pelo mock da loja. O desafio foi exercitado separadamente com ACS/PSP declarados, POST creq real em TLS loopback e documento3DS do produto. Não é homologação do emissor."
+    },
+    {
+      "id": "1y",
+      "title": "Cartão aprovado",
+      "files": {
+        "light": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-card-approved-390.png",
+        "dark": "../../../../../auditoria/loja-app-v5/ondas/evidence/S3a-card-approved-390-dark.png"
+      },
+      "sha256": {
+        "light": "512cc74eee4e65cb63e6c79eeabb15cbd469e80ee5a783f04c99e98ad07980cb",
+        "dark": "fa1affec9d7169e50feb4f0f8e0ea672099e4b2a7a5ebb8e60ad4a31eb04e990"
+      },
+      "measurements": {
+        "light": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(247, 243, 237)",
+          "dark": false,
+          "forcedColors": false,
+          "fulfillment": []
+        },
+        "dark": {
+          "rootFont": "16px",
+          "width": 390,
+          "scrollWidth": 390,
+          "height": 844,
+          "selectedText": "",
+          "dataTheme": "auto",
+          "background": "rgb(23, 22, 26)",
+          "dark": true,
+          "forcedColors": false,
+          "fulfillment": []
+        }
+      },
+      "evidence": "../../../../../auditoria/loja-app-v5/ondas/wave2-S3a-3ds-probe.json",
+      "limit": "Selo apenas após projeção PAID do servidor declarado e F5; não é inferido do clique ou da confirmação visual."
+    }
+  ],
+  "totalStates": 25,
+  "themePairs": 25,
+  "limits": [
+    "Photographs use declared store/catalog/PSP/API fixtures and real built App, trusted controls and isolated browser profiles. Data and imagery differ from the illustrative MaWall canvas.",
+    "Images document state and layout; financial assertions and canonical accessibility/performance results remain in their own reports.",
+    "Dark/media/text200/forced-colors are Chromium/Edge on Windows; external PSP/SMS/maps/production validation remain separate."
+  ],
+  "canonicalManifest": {
+    "file": "../../../../../auditoria/loja-app-v5/ondas/wave5-gallery-manifest.json",
+    "sha256": "02411ac7d25f94b82d0a9d4fe4223e0d4ff578754e410ece8f184b9393b25e46"
+  },
+  "buildIdentityPolicy": {
+    "method": "DIRECT_REPLAY_OF_DECLARED_BUILT_ARTIFACT",
+    "binaryEquivalenceClaim": false,
+    "historicalCommit": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+    "historicalPacket": "The prior 6cf packet, including its original photographs, reports, hashes and receipt, was preserved locally before this replay.",
+    "note": "Compiled chunk names change with the build SHA. No filename normalization, binary equivalence assertion or relabeling of historical proof is used."
+  }
+}

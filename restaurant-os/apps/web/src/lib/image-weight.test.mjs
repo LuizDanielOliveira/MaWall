@@ -202,7 +202,7 @@ test("as duas telas medem a foto e traduzem o veredito pelo namespace comum", ()
 
   // Cada tela pede a régua do próprio lugar: produto num lado, capa e logo no
   // outro. Um `usage` trocado julgaria a capa pela régua do card.
-  assert.match(productForm, /adviseImage\('product', measurement\)/);
+  assert.match(productForm, /adviseImage\(["']product["'],\s*measurement\)/);
   assert.match(identityBlock, /usage="logo"/);
   assert.match(identityBlock, /usage="cover"/);
 });

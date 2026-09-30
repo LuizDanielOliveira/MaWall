@@ -90,15 +90,21 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
  *      teste "as telas de depois da escolha nao viajam no chunk de entrada"
  *      abaixo e o modelo: cada onda acrescenta os seus nomes la.
  *   2. A ENTRADA (Home) CRESCE NO MAXIMO 12 KiB Brotli ao longo da campanha
- *      inteira — de ~112 KiB para no maximo ~124 KiB. O teto de 128 e a
+ *      inteira — de 81.427 B (onda 0) para no maximo 93.715 B. O teto de 128 e a
  *      margem de erro da medicao, nao licenca para chegar la.
  */
+// Fechamento v5 (30/09/2026): artefato com TABLE + CAPTCHA mede 212.970 B
+// de JS total Brotli Q11 (inclui courier). Reaperta o teto de desenvolvimento
+// para o medido + 8 KiB, conforme D1. A entrada continua limitada a 93.715 B
+// pela assercao da campanha abaixo. Os preloads sao reportados separadamente:
+// tamanho do index sozinho nao representa todo o download inicial.
 const LIMITS = {
   entryJs: 128 * 1024,
-  totalJs: 256 * 1024,
+  totalJs: 212_970 + 8 * 1024,
   css: 96 * 1024,
   fonts: 120 * 1024,
 };
+const HOME_BASELINE_BROTLI = 81_427;
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
@@ -135,7 +141,12 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
   );
 
   const entryJs = brotli(entryFiles[0]);
+  const html = readFileSync(join(DIST, "index.html"), "utf8");
+  const preloads = [...html.matchAll(/<link\s+rel="modulepreload"[^>]+href="\/assets\/([^"]+)"/g)]
+    .map((match) => join(DIST, "assets", match[1]));
+  const startupJs = entryJs + preloads.reduce((sum, file) => sum + brotli(file), 0);
   const totalJs = scripts.reduce((sum, file) => sum + brotli(file), 0);
+  context.diagnostic(`Brotli Q11: entrada ${entryJs} B; entrada + preloads ${startupJs} B; JS total ${totalJs} B`);
   const css = files
     .filter((file) => extname(file) === ".css")
     .reduce((sum, file) => sum + brotli(file), 0);
@@ -147,6 +158,8 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
     entryJs <= LIMITS.entryJs,
     `JS de ENTRADA Brotli ${entryJs} > ${LIMITS.entryJs} — e o que o cliente espera para ver o cardapio`,
   );
+  assert.ok(entryJs <= HOME_BASELINE_BROTLI + 12 * 1024,
+    `entrada ${entryJs} > ${HOME_BASELINE_BROTLI + 12 * 1024} — Home cresceu além dos 12 KiB da campanha`);
   assert.ok(
     totalJs <= LIMITS.totalJs,
     `JS TOTAL Brotli ${totalJs} > ${LIMITS.totalJs}`,
@@ -176,7 +189,13 @@ test("as telas de depois da escolha nao viajam no chunk de entrada", (context) =
     .filter((file) => extname(file) === ".js")
     .map((file) => basename(file));
 
-  for (const screen of ["CheckoutScreen", "AddressStep", "DoneScreen"]) {
+  for (const screen of [
+    "ProductScreen", "BuilderScreen", "CartScreen", "CheckoutScreen",
+    "AddressStep", "CardPaymentForm", "DoneScreen", "PixScreen",
+    "TrackingScreen", "RateScreen", "OrdersScreen", "CouponsScreen",
+    "AccountScreen", "LoginScreen", "TableCheckoutScreen", "BagDrawer",
+    "StoreInfoDrawer", "CaptchaDialog",
+  ]) {
     assert.ok(
       names.some((name) => name.startsWith(`${screen}-`)),
       `${screen} deixou de ter chunk proprio — algum import estatico o puxou de volta para a entrada`,

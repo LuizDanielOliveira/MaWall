@@ -248,6 +248,70 @@ describe('Onda 3 schema preflight', () => {
     });
   });
 
+  it('requires the durable TABLE migration and column even when PUBLIC_TABLE is off', () => {
+    expect(ONDA3_REQUIRED_MIGRATIONS.map(({ name }) => name)).toContain(
+      '20260930100000_contexto_duravel_do_pedido_na_mesa',
+    );
+    expect(ONDA3_REQUIRED_COLUMNS).toContainEqual([
+      'PublicOrderTicket',
+      'tableSessionId',
+    ]);
+  });
+
+  it.each([
+    'absent',
+    'single-column',
+    'other-scope',
+    'cascade-delete',
+    'unvalidated',
+  ])('refuses incomplete TABLE authority: foreign key %s', (failure) => {
+    const name = 'PublicOrderTicket_public_table_session_fkey';
+    const rows = validConstraints().flatMap((row) => {
+      if (row.name !== name) return [row];
+      if (failure === 'absent') return [];
+      if (failure === 'single-column') {
+        return [
+          { ...row, columns: ['tableSessionId'], referencedColumns: ['id'] },
+        ];
+      }
+      if (failure === 'other-scope') {
+        return [{ ...row, referencedColumns: ['branchId', 'tenantId', 'id'] }];
+      }
+      if (failure === 'cascade-delete') return [{ ...row, deleteAction: 'c' }];
+      return [{ ...row, validated: false }];
+    });
+    expect(evaluateOnda3ConstraintCatalog(rows)).toEqual([
+      { edge: `catalog.constraint.${name}`, violations: 1 },
+    ]);
+  });
+
+  it('accepts the real TABLE check shape but refuses an OR bypass or unvalidated check', () => {
+    const name = 'PublicOrderTicket_table_session_requires_table_check';
+    const authoritative = validConstraints().map((row) =>
+      row.name === name
+        ? {
+            ...row,
+            definition:
+              'CHECK ((("tableSessionId" IS NULL) OR (("tableId" IS NOT NULL) AND (channel = \'DINE_IN\'::"OrderChannel"))))',
+          }
+        : row,
+    );
+    expect(evaluateOnda3ConstraintCatalog(authoritative)).toEqual([]);
+    for (const mutate of [
+      (row: Onda3ConstraintCatalogRow) => ({ ...row, validated: false }),
+      (row: Onda3ConstraintCatalogRow) => ({
+        ...row,
+        definition: row.definition?.replace('AND', 'OR') ?? null,
+      }),
+    ]) {
+      expect(
+        evaluateOnda3ConstraintCatalog(
+          authoritative.map((row) => (row.name === name ? mutate(row) : row)),
+        ),
+      ).toEqual([{ edge: `catalog.constraint.${name}`, violations: 1 }]);
+    }
+  });
+
   it('fails closed without a valid mode or database URL', async () => {
     await expect(onda3SchemaPreflightCli([], {})).resolves.toBe(1);
     await expect(onda3SchemaPreflightCli(['strict'], {})).resolves.toBe(1);

@@ -265,6 +265,149 @@ const dto = {
   comment: '  Chegou quentinho <b>!</b> ',
 };
 
+describe('StoreOrderReviewService.eligibility (read only)', () => {
+  it('uses the same inclusive delivery window as submit', async () => {
+    const world = buildWorld({ settings: { publicReviewWindowDays: 3 } });
+    const svc = new StoreOrderReviewService(world.prisma);
+    const last = new Date(ENTREGUE_EM.getTime() + 3 * 86_400_000);
+    await expect(svc.eligibility(STORE, HASH, last)).resolves.toEqual({
+      canReview: true,
+      review: null,
+    });
+    await expect(
+      svc.eligibility(STORE, HASH, new Date(last.getTime() + 1)),
+    ).resolves.toEqual({ canReview: false, review: null });
+    await expect(
+      svc.submit(STORE, HASH, dto, new Date(last.getTime() + 1)),
+    ).rejects.toMatchObject({ response: { code: 'REVIEW_WINDOW_CLOSED' } });
+    expect(world.mocks.$transaction).not.toHaveBeenCalled();
+    expect(world.tx.storeOrderReview.create).not.toHaveBeenCalled();
+  });
+
+  it('pickup READY is not delivered and cannot be reviewed', async () => {
+    const world = buildWorld({ order: { status: OrderStatus.READY } });
+    const svc = new StoreOrderReviewService(world.prisma);
+    await expect(svc.eligibility(STORE, HASH, AGORA)).resolves.toEqual({
+      canReview: false,
+      review: null,
+    });
+    await expect(svc.submit(STORE, HASH, dto, AGORA)).rejects.toMatchObject({
+      response: { code: 'REVIEW_NOT_TERMINAL' },
+    });
+  });
+
+  it('delivery uses deliveredAt before a later order.updatedAt', async () => {
+    const world = buildWorld({
+      ticket: { channel: OrderChannel.DELIVERY },
+      settings: { publicReviewWindowDays: 1 },
+      order: { updatedAt: AGORA },
+      delivery: {
+        status: DeliveryStatus.DELIVERED,
+        deliveredAt: new Date(AGORA.getTime() - 2 * 86_400_000),
+        promisedAt: null,
+        promisedDeadlineAt: null,
+      },
+    });
+    await expect(
+      new StoreOrderReviewService(world.prisma).eligibility(STORE, HASH, AGORA),
+    ).resolves.toEqual({ canReview: false, review: null });
+  });
+
+  it.each([null, { publicReviewsEnabled: false }])(
+    'disabled or absent settings are uniform 404 (%p)',
+    async (settings) => {
+      const world = buildWorld({ settings });
+      await expect(
+        new StoreOrderReviewService(world.prisma).eligibility(
+          STORE,
+          HASH,
+          AGORA,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(world.mocks.publicOrderTicket.findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it('missing/rotated token hash is uniform 404 and never writes', async () => {
+    const world = buildWorld({ ticket: null });
+    await expect(
+      new StoreOrderReviewService(world.prisma).eligibility(STORE, HASH, AGORA),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(world.mocks.publicOrderTicket.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: STORE.tenantId,
+          branchId: STORE.branchId,
+          trackingTokenHash: HASH,
+        },
+      }),
+    );
+    expect(world.mocks.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('projects only the existing rating, without private comment, tags, bonus or account', async () => {
+    const world = buildWorld({
+      reviews: [
+        {
+          ...STORE,
+          id: 'review-a',
+          ticketId: 'tk-1',
+          rating: 4,
+          tags: ['SABOR'],
+          comment: 'private',
+          accountId: 'private-account',
+          createdAt: AGORA,
+        },
+      ],
+    });
+    const result = await new StoreOrderReviewService(world.prisma).eligibility(
+      STORE,
+      HASH,
+      AGORA,
+    );
+    expect(result).toEqual({ canReview: false, review: { rating: 4 } });
+    expect(world.mocks.storeOrderReview.findFirst).toHaveBeenCalledWith({
+      where: { ...STORE, ticketId: 'tk-1' },
+      select: { rating: true },
+    });
+    const select = world.mocks.publicOrderTicket.findFirst.mock
+      .calls[0][0] as unknown as { select: Record<string, unknown> };
+    for (const key of [
+      'customerPhone',
+      'customerName',
+      'storeCustomerAccountId',
+      'addressSnapshot',
+      'itemsSnapshot',
+    ])
+      expect(select.select).not.toHaveProperty(key);
+    expect(world.mocks.$transaction).not.toHaveBeenCalled();
+    expect(world.mocks.order.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('every eligibility lookup keeps the supplied tenant and branch', async () => {
+    const world = buildWorld({ ticket: { channel: OrderChannel.DELIVERY } });
+    const scope = { tenantId: 'tenant-b', branchId: 'branch-b' };
+    await new StoreOrderReviewService(world.prisma).eligibility(
+      scope,
+      HASH,
+      AGORA,
+    );
+    for (const mock of [
+      world.mocks.branchSettings.findFirst,
+      world.mocks.publicOrderTicket.findFirst,
+      world.mocks.storeOrderReview.findFirst,
+      world.mocks.order.findFirst,
+      world.mocks.deliveryOrder.findFirst,
+    ]) {
+      const calls = mock.mock.calls as unknown as Array<
+        [{ where: typeof scope }]
+      >;
+      expect(calls.length).toBeGreaterThan(0);
+      for (const [call] of calls) expect(call.where).toMatchObject(scope);
+    }
+  });
+});
+
 describe('StoreOrderReviewService.submit', () => {
   it('grava a avaliacao de um pedido ENTREGUE e materializa a nota na MESMA transacao', async () => {
     const world = buildWorld({});

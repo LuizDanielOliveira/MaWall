@@ -1,4 +1,11 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,8 +30,11 @@ import {
   summarizeCatalog,
   type ProductState,
 } from "../../lib/menu-product-state";
-import { ModifierGroupsCenter } from "../modifiers/ModifierGroupsCenter";
-import { StationsCenter } from "./StationsCenter";
+import {
+  ModifierGroupsCenter,
+  type ModifierGroupsCenterActions,
+} from "../modifiers/ModifierGroupsCenter";
+import { StationsCenter, type StationsCenterActions } from "./StationsCenter";
 import { CategoryForm } from "./CategoryForm";
 import { CategoryRail } from "./CategoryRail";
 import { AvailabilityNow } from "./AvailabilityNow";
@@ -32,6 +42,9 @@ import { BulkBar, type BulkAction, type BulkOutcome } from "./BulkBar";
 import { MenuFiltersPopover } from "./MenuFiltersPopover";
 import { MenuShowcase } from "./MenuShowcase";
 import { ProductForm } from "./ProductForm";
+import { CatalogIdentityBoundary } from "./CatalogIdentityBoundary";
+import { catalogFormApi, useCatalogFormRequests } from "./catalog-form-request";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
 import { ProductInspector } from "./ProductInspector";
 import { ProductRow } from "./ProductTable";
 import type { MenuPanelState, WorkspaceFilters } from "./menu.types";
@@ -60,7 +73,15 @@ type Tab = "products" | "modifiers" | "production";
  */
 type Mode = "catalog" | "now" | "showcase";
 
-export function MenuCenter({
+export function MenuCenter(props: ComponentProps<typeof MenuWorkspace>) {
+  return (
+    <CatalogIdentityBoundary>
+      <MenuWorkspace {...props} />
+    </CatalogIdentityBoundary>
+  );
+}
+
+function MenuWorkspace({
   token,
   canView,
   canManage,
@@ -83,6 +104,7 @@ export function MenuCenter({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
+  const formRequests = useCatalogFormRequests();
 
   const [tab, setTab] = useState<Tab>("products");
   const [mode, setMode] = useState<Mode>("catalog");
@@ -100,6 +122,8 @@ export function MenuCenter({
   const [bulkFailures, setBulkFailures] = useState<BulkOutcome[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
+  const modifierCreateAction = useRef<ModifierGroupsCenterActions>(null);
+  const stationCreateAction = useRef<StationsCenterActions>(null);
 
   const search = useDeferredValue(filters.search.trim());
 
@@ -257,7 +281,9 @@ export function MenuCenter({
   }
 
   async function saveProduct(input: ProductInput) {
-    if (!token) return false;
+    const signal = formRequests.current.signal;
+    if (!token || signal.aborted || authenticationTransitionPending())
+      return false;
     setSaving(true);
     setMessage(null);
     try {
@@ -265,11 +291,15 @@ export function MenuCenter({
       // IDENTIDADE do painel. Decidir pela existencia de valores no formulario
       // era o que transformava toda duplicacao em PATCH sem id (404).
       const target = productSaveTarget(panel);
-      const product =
-        target.action === "update"
-          ? await api.updateProduct(token, target.productId, input)
-          : await api.createProduct(token, input);
+      const product = await catalogFormApi.product(
+        token,
+        target.action === "update" ? target.productId : null,
+        input,
+        signal,
+      );
+      if (signal.aborted) return false;
       await refresh();
+      if (signal.aborted) return false;
       setPanel({ mode: "detail", productId: product.id });
       setMessage(
         target.action === "update"
@@ -289,16 +319,20 @@ export function MenuCenter({
     name: string;
     sortOrder: number;
     isActive: boolean;
+    publicNote: string | null;
+    isFeatured: boolean;
   }) {
-    if (!token) return false;
+    const signal = formRequests.current.signal;
+    if (!token || signal.aborted || authenticationTransitionPending())
+      return false;
     setSaving(true);
     setMessage(null);
     try {
       const current = panel.mode === "category-form" ? panel.category : null;
-      await (current
-        ? api.updateCategory(token, current.id, input)
-        : api.createCategory(token, input));
+      await catalogFormApi.category(token, current?.id ?? null, input, signal);
+      if (signal.aborted) return false;
       await refresh();
+      if (signal.aborted) return false;
       setPanel({ mode: "detail", productId: selectedId });
       setMessage(
         current
@@ -444,8 +478,14 @@ export function MenuCenter({
           run: () => setPanel(newProductPanel()),
         }
       : tab === "modifiers"
-        ? { label: t("menu.workspace.create.group"), run: () => undefined }
-        : { label: t("menu.workspace.create.station"), run: () => undefined };
+        ? {
+            label: t("menu.workspace.create.group"),
+            run: () => modifierCreateAction.current?.openCreate(),
+          }
+        : {
+            label: t("menu.workspace.create.station"),
+            run: () => stationCreateAction.current?.openCreate(),
+          };
 
   return (
     <RemoteDataGroup
@@ -481,404 +521,421 @@ export function MenuCenter({
       ]}
     >
       <section className="mw">
-      {/* Cabeçalho compacto: título, o que a tela faz, e o resumo em UMA linha.
+        {/* Cabeçalho compacto: título, o que a tela faz, e o resumo em UMA linha.
           O banner de 160px que só repetia o nome do módulo saiu — ele empurrava
           o catálogo para baixo da dobra, que é o oposto do que esta tela é. */}
-      <header className="mw-head">
-        <div className="mw-head__id">
-          <h2>{t("menu.center.title")}</h2>
-          <p>{t("menu.workspace.subtitle")}</p>
-        </div>
-        <p className="mw-head__summary">
-          {t("menu.workspace.summary", {
-            total: health.total,
-            paused: health.paused,
-            pending: pendingTotal,
-          })}
-        </p>
-        <div className="mw-head__actions">
-          <button
-            type="button"
-            className="mw-icon-btn"
-            onClick={() => void refresh()}
-            aria-label={t("menu.workspace.moreActions")}
-          >
-            <RefreshCw
-              size={15}
-              className={productsQuery.isFetching ? "is-spinning" : ""}
-            />
-          </button>
-          {canManage && (
-            <button
-              type="button"
-              className="mw-btn is-primary"
-              onClick={primaryAction.run}
-            >
-              <Plus size={15} />
-              {primaryAction.label}
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="mw-tabs" role="tablist">
-        {(
-          [
-            ["products", PackageSearch, health.total],
-            ["modifiers", Settings2, null],
-            ["production", ChefHat, stations.length],
-          ] as const
-        ).map(([key, Icon, count]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            className={tab === key ? "is-active" : ""}
-            onClick={() => setTab(key)}
-          >
-            <Icon size={15} />
-            {t(`menu.workspace.tabs.${key}`)}
-            {count !== null && <em>{count}</em>}
-          </button>
-        ))}
-      </div>
-
-      {tab === "production" ? (
-        token && <StationsCenter token={token} canManage={canManage} />
-      ) : tab === "modifiers" ? (
-        token && (
-          <ModifierGroupsCenter
-            token={token}
-            canManage={canManage}
-            realtimeActive={realtimeActive}
-          />
-        )
-      ) : (
-        <>
-          {/* Faixa de saúde: uma linha, três pesos distintos, números que
-              filtram. Substitui os cinco KPIs e as seis caixas verdes. */}
-          <div
-            className="mw-health"
-            aria-label={t("menu.workspace.health.aria")}
-          >
-            <span
-              className={
-                health.blocked === 0
-                  ? "mw-health__ok"
-                  : "mw-health__ok is-quiet"
-              }
-            >
-              {t("menu.workspace.health.ready")}
-            </span>
-            <button
-              type="button"
-              className="mw-health__stat is-block"
-              onClick={() => setFilters((f) => ({ ...f, pending: "BLOCK" }))}
-            >
-              {t("menu.workspace.health.blocked", { count: health.blocked })}
-            </button>
-            <button
-              type="button"
-              className="mw-health__stat is-attention"
-              onClick={() =>
-                setFilters((f) => ({ ...f, pending: "ATTENTION" }))
-              }
-            >
-              {t("menu.workspace.health.attention", {
-                count: health.attention,
-              })}
-            </button>
-            <button
-              type="button"
-              className="mw-health__stat is-polish"
-              onClick={() => setFilters((f) => ({ ...f, pending: "POLISH" }))}
-            >
-              {t("menu.workspace.health.polish", { count: health.polish })}
-            </button>
-            <button
-              type="button"
-              className="mw-health__stat is-paused"
-              onClick={() =>
-                setFilters((f) => ({ ...f, availability: "UNAVAILABLE" }))
-              }
-            >
-              {t("menu.workspace.health.paused", { count: health.paused })}
-            </button>
-
-            <div
-              className="mw-health__modes"
-              role="tablist"
-              aria-label={t("menu.workspace.modes.aria")}
-            >
-              {(["catalog", "now", "showcase"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === value}
-                  className={mode === value ? "is-active" : ""}
-                  onClick={() => setMode(value)}
-                >
-                  {t(`menu.workspace.modes.${value}`)}
-                </button>
-              ))}
-            </div>
+        <header className="mw-head">
+          <div className="mw-head__id">
+            <h2>{t("menu.center.title")}</h2>
+            <p>{t("menu.workspace.subtitle")}</p>
           </div>
-
-          {mode === "showcase" ? (
-            <MenuShowcase
-              token={token}
-              products={products}
-              categories={categories}
-              canManage={canManage}
-              onRefresh={refresh}
-            />
-          ) : mode === "now" ? (
-            <AvailabilityNow
-              products={products}
-              states={states}
-              stations={stations}
-              categories={categories}
-              canManage={canManage}
-              busyId={busyId}
-              onToggle={(product, available) =>
-                void setAvailability(product, available)
-              }
-            />
-          ) : (
-            <div className="mw-workspace">
-              <CategoryRail
-                categories={categories}
-                products={products}
-                selectedId={filters.categoryId}
-                collapsed={railCollapsed}
-                canManage={canManage}
-                onSelect={(categoryId) =>
-                  setFilters((current) => ({ ...current, categoryId }))
-                }
-                onEdit={(category) =>
-                  setPanel({ mode: "category-form", category })
-                }
-                onCreate={() =>
-                  setPanel({ mode: "category-form", category: null })
-                }
-                onToggleCollapsed={() => setRailCollapsed((value) => !value)}
+          <p className="mw-head__summary">
+            {t("menu.workspace.summary", {
+              total: health.total,
+              paused: health.paused,
+              pending: pendingTotal,
+            })}
+          </p>
+          <div className="mw-head__actions">
+            <button
+              type="button"
+              className="mw-icon-btn"
+              onClick={() => void refresh()}
+              aria-label={t("menu.workspace.moreActions")}
+            >
+              <RefreshCw
+                size={15}
+                className={productsQuery.isFetching ? "is-spinning" : ""}
               />
-
-              <section
-                className="mw-list"
-                aria-label={t("menu.workspace.list.aria")}
+            </button>
+            {canManage && (
+              <button
+                type="button"
+                className="mw-btn is-primary"
+                onClick={primaryAction.run}
               >
-                {selection.size > 0 ? (
-                  <BulkBar
-                    selected={products.filter((item) => selection.has(item.id))}
-                    states={states}
-                    running={bulkRunning}
-                    failures={bulkFailures}
-                    onRun={(action) => void runBulk(action)}
-                    onClear={() => setSelection(new Set())}
-                    onDismissFailures={() => setBulkFailures(null)}
-                  />
-                ) : null}
+                <Plus size={15} />
+                {primaryAction.label}
+              </button>
+            )}
+          </div>
+        </header>
 
-                <div className="mw-toolbar" hidden={selection.size > 0}>
-                  <label className="mw-search">
-                    <Search size={15} aria-hidden="true" />
-                    <input
-                      type="search"
-                      value={filters.search}
-                      placeholder={t("menu.workspace.list.searchPlaceholder")}
-                      aria-label={t("menu.workspace.list.searchAria")}
+        <div className="mw-tabs" role="tablist">
+          {(
+            [
+              ["products", PackageSearch, health.total],
+              ["modifiers", Settings2, null],
+              ["production", ChefHat, stations.length],
+            ] as const
+          ).map(([key, Icon, count]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              className={tab === key ? "is-active" : ""}
+              onClick={() => setTab(key)}
+            >
+              <Icon size={15} />
+              {t(`menu.workspace.tabs.${key}`)}
+              {count !== null && <em>{count}</em>}
+            </button>
+          ))}
+        </div>
+
+        {tab === "production" ? (
+          token && (
+            <StationsCenter
+              token={token}
+              canManage={canManage}
+              createActionRef={stationCreateAction}
+            />
+          )
+        ) : tab === "modifiers" ? (
+          token && (
+            <ModifierGroupsCenter
+              token={token}
+              canManage={canManage}
+              realtimeActive={realtimeActive}
+              createActionRef={modifierCreateAction}
+            />
+          )
+        ) : (
+          <>
+            {/* Faixa de saúde: uma linha, três pesos distintos, números que
+              filtram. Substitui os cinco KPIs e as seis caixas verdes. */}
+            <div
+              className="mw-health"
+              aria-label={t("menu.workspace.health.aria")}
+            >
+              <span
+                className={
+                  health.blocked === 0
+                    ? "mw-health__ok"
+                    : "mw-health__ok is-quiet"
+                }
+              >
+                {t("menu.workspace.health.ready")}
+              </span>
+              <button
+                type="button"
+                className="mw-health__stat is-block"
+                onClick={() => setFilters((f) => ({ ...f, pending: "BLOCK" }))}
+              >
+                {t("menu.workspace.health.blocked", { count: health.blocked })}
+              </button>
+              <button
+                type="button"
+                className="mw-health__stat is-attention"
+                onClick={() =>
+                  setFilters((f) => ({ ...f, pending: "ATTENTION" }))
+                }
+              >
+                {t("menu.workspace.health.attention", {
+                  count: health.attention,
+                })}
+              </button>
+              <button
+                type="button"
+                className="mw-health__stat is-polish"
+                onClick={() => setFilters((f) => ({ ...f, pending: "POLISH" }))}
+              >
+                {t("menu.workspace.health.polish", { count: health.polish })}
+              </button>
+              <button
+                type="button"
+                className="mw-health__stat is-paused"
+                onClick={() =>
+                  setFilters((f) => ({ ...f, availability: "UNAVAILABLE" }))
+                }
+              >
+                {t("menu.workspace.health.paused", { count: health.paused })}
+              </button>
+
+              <div
+                className="mw-health__modes"
+                role="tablist"
+                aria-label={t("menu.workspace.modes.aria")}
+              >
+                {(["catalog", "now", "showcase"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === value}
+                    className={mode === value ? "is-active" : ""}
+                    onClick={() => setMode(value)}
+                  >
+                    {t(`menu.workspace.modes.${value}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {mode === "showcase" ? (
+              <MenuShowcase
+                token={token}
+                products={products}
+                categories={categories}
+                canManage={canManage}
+                onRefresh={refresh}
+              />
+            ) : mode === "now" ? (
+              <AvailabilityNow
+                products={products}
+                states={states}
+                stations={stations}
+                categories={categories}
+                canManage={canManage}
+                busyId={busyId}
+                onToggle={(product, available) =>
+                  void setAvailability(product, available)
+                }
+              />
+            ) : (
+              <div className="mw-workspace">
+                <CategoryRail
+                  categories={categories}
+                  products={products}
+                  selectedId={filters.categoryId}
+                  collapsed={railCollapsed}
+                  canManage={canManage}
+                  onSelect={(categoryId) =>
+                    setFilters((current) => ({ ...current, categoryId }))
+                  }
+                  onEdit={(category) =>
+                    setPanel({ mode: "category-form", category })
+                  }
+                  onCreate={() =>
+                    setPanel({ mode: "category-form", category: null })
+                  }
+                  onToggleCollapsed={() => setRailCollapsed((value) => !value)}
+                />
+
+                <section
+                  className="mw-list"
+                  aria-label={t("menu.workspace.list.aria")}
+                >
+                  {selection.size > 0 ? (
+                    <BulkBar
+                      selected={products.filter((item) =>
+                        selection.has(item.id),
+                      )}
+                      states={states}
+                      running={bulkRunning}
+                      failures={bulkFailures}
+                      onRun={(action) => void runBulk(action)}
+                      onClear={() => setSelection(new Set())}
+                      onDismissFailures={() => setBulkFailures(null)}
+                    />
+                  ) : null}
+
+                  <div className="mw-toolbar" hidden={selection.size > 0}>
+                    <label className="mw-search">
+                      <Search size={15} aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={filters.search}
+                        placeholder={t("menu.workspace.list.searchPlaceholder")}
+                        aria-label={t("menu.workspace.list.searchAria")}
+                        onChange={(event) =>
+                          setFilters((current) => ({
+                            ...current,
+                            search: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+
+                    <select
+                      className="mw-select"
+                      value={filters.sort}
+                      aria-label={t("menu.workspace.list.sortAria")}
                       onChange={(event) =>
                         setFilters((current) => ({
                           ...current,
-                          search: event.target.value,
+                          sort: event.target.value as WorkspaceFilters["sort"],
                         }))
                       }
-                    />
-                  </label>
-
-                  <select
-                    className="mw-select"
-                    value={filters.sort}
-                    aria-label={t("menu.workspace.list.sortAria")}
-                    onChange={(event) =>
-                      setFilters((current) => ({
-                        ...current,
-                        sort: event.target.value as WorkspaceFilters["sort"],
-                      }))
-                    }
-                  >
-                    {(
-                      [
-                        "state",
-                        "name",
-                        "priceDesc",
-                        "priceAsc",
-                        "marginDesc",
-                      ] as const
-                    ).map((value) => (
-                      <option key={value} value={value}>
-                        {t(`menu.workspace.list.sort.${value}`)}
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    ref={filtersButton}
-                    type="button"
-                    className={`mw-btn ${activeChips.length > 0 ? "is-on" : ""}`}
-                    aria-expanded={filtersOpen}
-                    onClick={() => setFiltersOpen((open) => !open)}
-                  >
-                    <ListFilter size={15} />
-                    {activeChips.length > 0
-                      ? t("menu.workspace.list.filtersActive", {
-                          count: activeChips.length,
-                        })
-                      : t("menu.workspace.list.filters")}
-                  </button>
-
-                  <span className="mw-toolbar__count">
-                    {t("menu.workspace.list.count", { count: visible.length })}
-                  </span>
-                </div>
-
-                {activeChips.length > 0 && (
-                  <div className="mw-chips is-removable">
-                    {activeChips.map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        onClick={() =>
-                          setFilters((current) => ({
-                            ...current,
-                            ...chip.reset,
-                          }))
-                        }
-                        aria-label={t("menu.workspace.list.removeFilter", {
-                          label: chip.label,
-                        })}
-                      >
-                        {chip.label}
-                        <X size={12} />
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="mw-chips__clear"
-                      onClick={() => setFilters(emptyFilters)}
                     >
-                      {t("menu.workspace.list.clearAll")}
+                      {(
+                        [
+                          "state",
+                          "name",
+                          "priceDesc",
+                          "priceAsc",
+                          "marginDesc",
+                        ] as const
+                      ).map((value) => (
+                        <option key={value} value={value}>
+                          {t(`menu.workspace.list.sort.${value}`)}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      ref={filtersButton}
+                      type="button"
+                      className={`mw-btn ${activeChips.length > 0 ? "is-on" : ""}`}
+                      aria-expanded={filtersOpen}
+                      onClick={() => setFiltersOpen((open) => !open)}
+                    >
+                      <ListFilter size={15} />
+                      {activeChips.length > 0
+                        ? t("menu.workspace.list.filtersActive", {
+                            count: activeChips.length,
+                          })
+                        : t("menu.workspace.list.filters")}
                     </button>
+
+                    <span className="mw-toolbar__count">
+                      {t("menu.workspace.list.count", {
+                        count: visible.length,
+                      })}
+                    </span>
                   </div>
+
+                  {activeChips.length > 0 && (
+                    <div className="mw-chips is-removable">
+                      {activeChips.map((chip) => (
+                        <button
+                          key={chip.key}
+                          type="button"
+                          onClick={() =>
+                            setFilters((current) => ({
+                              ...current,
+                              ...chip.reset,
+                            }))
+                          }
+                          aria-label={t("menu.workspace.list.removeFilter", {
+                            label: chip.label,
+                          })}
+                        >
+                          {chip.label}
+                          <X size={12} />
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="mw-chips__clear"
+                        onClick={() => setFilters(emptyFilters)}
+                      >
+                        {t("menu.workspace.list.clearAll")}
+                      </button>
+                    </div>
+                  )}
+
+                  <ProductRows
+                    products={visible}
+                    states={states}
+                    stationById={stationById}
+                    loading={productsQuery.isLoading}
+                    hasProducts={products.length > 0}
+                    filtered={activeChips.length > 0 || search.length > 0}
+                    canManage={canManage}
+                    selectedId={selectedId}
+                    selection={selection}
+                    onSelect={(product) =>
+                      setPanel({ mode: "detail", productId: product.id })
+                    }
+                    onToggleCheck={(product) =>
+                      setSelection((current) => {
+                        const next = new Set(current);
+                        if (next.has(product.id)) next.delete(product.id);
+                        else next.add(product.id);
+                        return next;
+                      })
+                    }
+                    onOpenActions={(product) =>
+                      setPanel(editProductPanel(product))
+                    }
+                  />
+                </section>
+
+                {panel.mode === "product-form" ? (
+                  <ProductForm
+                    values={panel.values}
+                    editing={panel.productId !== null}
+                    categories={categories}
+                    stations={stations}
+                    saving={saving}
+                    onSave={saveProduct}
+                    onCancel={() =>
+                      setPanel({ mode: "detail", productId: selectedId })
+                    }
+                  />
+                ) : panel.mode === "category-form" ? (
+                  <CategoryForm
+                    category={panel.category}
+                    saving={saving}
+                    onSave={saveCategory}
+                    onCancel={() =>
+                      setPanel({ mode: "detail", productId: selectedId })
+                    }
+                  />
+                ) : (
+                  <ProductInspector
+                    token={token}
+                    canViewInventory={canViewInventory}
+                    canManageInventory={canManageInventory}
+                    product={selected}
+                    state={selected ? (states.get(selected.id) ?? null) : null}
+                    station={
+                      selected?.kitchenStationId
+                        ? (stationById.get(selected.kitchenStationId) ?? null)
+                        : null
+                    }
+                    canManage={canManage}
+                    busy={busyId === selected?.id}
+                    onEdit={() =>
+                      selected && setPanel(editProductPanel(selected))
+                    }
+                    onToggleAvailability={() =>
+                      selected &&
+                      void setAvailability(selected, !selected.isAvailable)
+                    }
+                    onToggleActive={() =>
+                      selected && void toggleActive(selected)
+                    }
+                    onDuplicate={() => selected && duplicate(selected)}
+                    onClose={() =>
+                      setPanel({ mode: "detail", productId: null })
+                    }
+                  />
                 )}
+              </div>
+            )}
 
-                <ProductRows
-                  products={visible}
-                  states={states}
-                  stationById={stationById}
-                  loading={productsQuery.isLoading}
-                  hasProducts={products.length > 0}
-                  filtered={activeChips.length > 0 || search.length > 0}
-                  canManage={canManage}
-                  selectedId={selectedId}
-                  selection={selection}
-                  onSelect={(product) =>
-                    setPanel({ mode: "detail", productId: product.id })
-                  }
-                  onToggleCheck={(product) =>
-                    setSelection((current) => {
-                      const next = new Set(current);
-                      if (next.has(product.id)) next.delete(product.id);
-                      else next.add(product.id);
-                      return next;
-                    })
-                  }
-                  onOpenActions={(product) =>
-                    setPanel(editProductPanel(product))
-                  }
-                />
-              </section>
+            {filtersOpen && (
+              <MenuFiltersPopover
+                filters={filters}
+                categories={categories}
+                stations={stations}
+                onChange={(next) =>
+                  setFilters((current) => ({ ...current, ...next }))
+                }
+                onClose={() => {
+                  setFiltersOpen(false);
+                  filtersButton.current?.focus();
+                }}
+              />
+            )}
+          </>
+        )}
 
-              {panel.mode === "product-form" ? (
-                <ProductForm
-                  values={panel.values}
-                  editing={panel.productId !== null}
-                  categories={categories}
-                  stations={stations}
-                  saving={saving}
-                  onSave={saveProduct}
-                  onCancel={() =>
-                    setPanel({ mode: "detail", productId: selectedId })
-                  }
-                />
-              ) : panel.mode === "category-form" ? (
-                <CategoryForm
-                  category={panel.category}
-                  saving={saving}
-                  onSave={saveCategory}
-                  onCancel={() =>
-                    setPanel({ mode: "detail", productId: selectedId })
-                  }
-                />
-              ) : (
-                <ProductInspector
-                  token={token}
-                  canViewInventory={canViewInventory}
-                  canManageInventory={canManageInventory}
-                  product={selected}
-                  state={selected ? (states.get(selected.id) ?? null) : null}
-                  station={
-                    selected?.kitchenStationId
-                      ? (stationById.get(selected.kitchenStationId) ?? null)
-                      : null
-                  }
-                  canManage={canManage}
-                  busy={busyId === selected?.id}
-                  onEdit={() => selected && setPanel(editProductPanel(selected))}
-                  onToggleAvailability={() =>
-                    selected &&
-                    void setAvailability(selected, !selected.isAvailable)
-                  }
-                  onToggleActive={() => selected && void toggleActive(selected)}
-                  onDuplicate={() => selected && duplicate(selected)}
-                  onClose={() => setPanel({ mode: "detail", productId: null })}
-                />
-              )}
-            </div>
-          )}
-
-          {filtersOpen && (
-            <MenuFiltersPopover
-              filters={filters}
-              categories={categories}
-              stations={stations}
-              onChange={(next) =>
-                setFilters((current) => ({ ...current, ...next }))
-              }
-              onClose={() => {
-                setFiltersOpen(false);
-                filtersButton.current?.focus();
-              }}
-            />
-          )}
-        </>
-      )}
-
-      {message && (
-        <div className="mw-message" role="status">
-          <span>{message}</span>
-          <button
-            type="button"
-            onClick={() => setMessage(null)}
-            aria-label={t("menu.center.closeMessage")}
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
+        {message && (
+          <div className="mw-message" role="status">
+            <span>{message}</span>
+            <button
+              type="button"
+              onClick={() => setMessage(null)}
+              aria-label={t("menu.center.closeMessage")}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
       </section>
     </RemoteDataGroup>
   );

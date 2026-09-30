@@ -67,6 +67,38 @@ let browser;
 let artifact;
 let profile;
 
+/** The v5 bag is a route. Keep recovery/financial assertions below unchanged. */
+async function driveRecoveryJourney(session, journeyId) {
+  await session.waitFor('.shop-card__add');
+  await session.tap('.shop-card__add');
+  await session.tap('.shop-orderbar__btn');
+  await session.waitFor('.shop-cart .shop-order__cta');
+  await session.tap('.shop-cart .shop-order__cta');
+  await session.waitFor('.shop-co');
+  if (journeyId === 'card-online') {
+    await session.tapByText('.shop-pay__card', 'Cartão de crédito');
+    await session.waitForCardForm();
+    await session.typeIntoSecureField('card-secure-number', '5031433215406351');
+    await session.typeIntoSecureField('card-secure-expiry', '1130');
+    await session.typeIntoSecureField('card-secure-cvc', '123');
+    await session.fill('.shop-cardpay input[autocomplete="cc-name"]', 'CLIENTE QUALIDADE');
+    await session.fill('.shop-cardpay input[inputmode="numeric"]', '11144477735');
+    await session.fill('.shop-cardpay input[type=email]', 'cliente@exemplo.com');
+  } else {
+    await session.tapByText('.shop-pay__card', 'Pix');
+  }
+  await session.fill('.shop-co__block input[type=tel]', '11987654321');
+  await session.fill('.shop-co__block input[autocomplete=name]', 'Cliente Qualidade');
+  await session.tap('.shop-co__consent');
+  await session.advanceClock(4000);
+  await session.tap('.shop-bar button[type=submit]');
+  // The logical confirmation wait is intercepted by runCase's unknown-outcome proof.
+  await session.waitFor('.shop-done2');
+  if (journeyId === 'card-online') await session.waitFor('.shop-order__paid');
+  else await session.waitFor('.shop-order--pix button');
+  await session.recordCspEvidence();
+}
+
 // This is the server double's journal, deliberately separate from product
 // localStorage. It survives a document reload just as a real API database does.
 function loseAcceptedResponse() {
@@ -268,9 +300,9 @@ async function runCase(browserUrl, previewUrl, journeyId, reload) {
           });
         }
       }
-      return waitFor(selector, ...args);
+      return waitFor(selector === '.shop-done2' ? '[data-screen="pix"], [data-screen="tracking"]' : selector, ...args);
     };
-    await journey.drive(session);
+    await driveRecoveryJourney(session, journeyId);
     const journal = await evaluate(cdp, () =>
       JSON.parse(sessionStorage.getItem("quality-server-order-journal")),
     );

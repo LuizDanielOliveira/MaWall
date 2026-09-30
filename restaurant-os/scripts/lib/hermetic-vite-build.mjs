@@ -180,7 +180,7 @@ function menuContentSecurityPolicy(env) {
   }
   return [
     "default-src 'self'",
-    `script-src 'self' ${MENU_CARD_SDK_ORIGIN}`,
+    `script-src 'self' ${MENU_CARD_SDK_ORIGIN} https://challenges.cloudflare.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "media-src 'self' https:",
@@ -191,7 +191,7 @@ function menuContentSecurityPolicy(env) {
     // provider — never by us, and never inside our JavaScript's reach. The CDN
     // stays listed because the SDK itself is framed from it; the field
     // documents come from the other two. See MENU_CARD_FIELDS_ORIGIN.
-    `frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS, MENU_CARD_DEVICE_ORIGIN].join(" ")}`,
+    `frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS, MENU_CARD_DEVICE_ORIGIN].join(" ")} https://challenges.cloudflare.com`,
     "base-uri 'none'",
     "form-action 'none'",
     "object-src 'none'",

@@ -469,7 +469,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `customer-address.remove`) e 4 rotas LGPD da conta em `http`
   // (`storefront-accounts`). Os quatro numeros abaixo sao UM para B1/B2/B3 na
   // mesma arvore: quem roda por ultimo re-mede e cola.
-  total: 342,
+  total: 343,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -509,9 +509,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // duplo clique agora e resolvido pela trava da mesa no servico. `total`
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   required: 288,
-  explicitSkip: 54,
+  explicitSkip: 55,
   legacy: 0,
-  sha256: '753681a1fc61aa5690a469093bdac5ea366638edebbfd91878bd2fd19e5a0c75',
+  sha256: 'ab8179a8e2ef866564d0ef5981f83c183bbe4fe33f3cd1a26638df8097fbc6ae',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -607,6 +607,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /public/v1/run/:token/position': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
+  'POST /public/v1/s/:storeSlug/orders/receipt': 'READ_ONLY_POST',
   // Loja App v5 / B2 — o protocolo de login do cliente da loja, `AUTH_PROTOCOL`
   // como TODA mutacao de credencial deste projeto: o pedido do codigo emite um
   // desafio por chamada (um recibo devolveria um challengeId ja substituido

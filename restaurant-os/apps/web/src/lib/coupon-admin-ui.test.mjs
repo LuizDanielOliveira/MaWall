@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
 import {
   COUPON_REFUSAL_CODES,
   COUPON_TYPES,
@@ -233,13 +234,57 @@ test("as CINCO rotas de cupom sao chamadas por uma tela", () => {
     new URL("../components/settings/CouponsBlock.tsx", import.meta.url),
     "utf8",
   );
-  for (const call of [
-    "api.storefront.coupons(",
-    "api.storefront.createCoupon(",
-    "api.storefront.updateCoupon(",
-    "api.storefront.setCouponActive(",
+  const syntax = ts.createSourceFile(
+    "CouponsBlock.tsx",
+    screen,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const helperImport = syntax.statements.find(
+    (node) =>
+      ts.isImportDeclaration(node) &&
+      node.moduleSpecifier.text === "../../lib/storefront-admin-api",
+  );
+  const bindings = helperImport?.importClause?.namedBindings;
+  assert.ok(
+    bindings && ts.isNamedImports(bindings),
+    "cliente lazy nao esta importado pela tela",
+  );
+  const binding = bindings.elements.find(
+    (node) => (node.propertyName ?? node.name).text === "storefrontAdminApi",
+  );
+  assert.ok(binding, "tela nao usa o cliente administrativo lazy");
+  const calls = new Set();
+  function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === binding.name.text
+    ) {
+      calls.add(node.expression.name.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(syntax);
+  const helper = readFileSync(
+    new URL("./storefront-admin-api.ts", import.meta.url),
+    "utf8",
+  );
+  for (const method of [
+    "coupons",
+    "coupon",
+    "createCoupon",
+    "updateCoupon",
+    "setCouponActive",
   ]) {
-    assert.ok(screen.includes(call), `a tela nao chama ${call}`);
+    assert.ok(calls.has(method), `a tela nao chama ${method}`);
+    assert.match(
+      helper,
+      new RegExp(`\\b${method}\\(`),
+      `cliente lazy nao expoe ${method}`,
+    );
   }
 });
 

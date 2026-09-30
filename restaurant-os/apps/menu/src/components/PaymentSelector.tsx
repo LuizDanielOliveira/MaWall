@@ -3,6 +3,7 @@ import type { PaymentIntent } from '../api';
 import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format';
 import { paymentCardsFor, type PaymentPolicy } from '../state/online-payment';
 import { t } from '../strings';
+import { tx } from '../strings-checkout';
 
 /**
  * COMO O CLIENTE VAI PAGAR.
@@ -29,6 +30,7 @@ export function PaymentSelector({
   disabled = false,
   expansion,
   expansionError = false,
+  experience = false,
 }: {
   value: PaymentIntent | null;
   onChange: (intent: PaymentIntent) => void;
@@ -51,6 +53,7 @@ export function PaymentSelector({
    * o card, onde o olho já está.
    */
   expansionError?: boolean;
+  experience?: boolean;
 }) {
   // A lista vem PRONTA do módulo puro: este componente não descreve cartão
   // nenhum, e é isso que faz o conjunto de formas de pagamento ser provável por
@@ -96,7 +99,7 @@ export function PaymentSelector({
       ) : null}
 
       <div className="shop-pay__grid">
-        {options.map((option) => {
+        {options.map((option, index) => {
           const selected = value === option.intent;
           // Parcelamento ajuda a escolher a forma; os outros detalhes só
           // precisam aparecer depois da escolha, junto dos campos necessários.
@@ -106,6 +109,8 @@ export function PaymentSelector({
           );
           return (
             <Fragment key={option.intent}>
+              {experience && (index === 0 || option.intent.endsWith('_ONLINE') !== options[index - 1].intent.endsWith('_ONLINE')) ?
+                <p className="shop-pay__group">{option.intent.endsWith('_ONLINE') ? tx.payment.online : pickup ? tx.payment.pickup : tx.payment.delivery}</p> : null}
               <label
                 className={[
                   'shop-pay__card',

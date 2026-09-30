@@ -3652,6 +3652,8 @@ export type User = {
 };
 
 export type Category = {
+  publicNote?: string | null;
+  isFeatured?: boolean;
   id: string;
   tenantId: string;
   branchId: string;
@@ -3814,6 +3816,8 @@ export type TableStatusHistory = {
 };
 
 export type Product = {
+  tags?: string[];
+  builderKind?: "NONE" | "HALF_AND_HALF";
   id: string;
   tenantId: string;
   branchId: string;
@@ -3864,6 +3868,7 @@ export type Product = {
 };
 
 export type Modifier = {
+  imageUrl?: string | null;
   id: string;
   tenantId: string;
   branchId: string;
@@ -3878,6 +3883,7 @@ export type Modifier = {
 };
 
 export type ModifierGroup = {
+  pricingMode?: "ADDITIVE" | "MAX_OF_SELECTED";
   id: string;
   tenantId: string;
   branchId: string;
@@ -3909,6 +3915,7 @@ export type ProductModifierGroup = {
 };
 
 export type ModifierGroupInput = {
+  pricingMode?: "ADDITIVE" | "MAX_OF_SELECTED";
   name: string;
   description?: string | null;
   minSelected: number;
@@ -3919,6 +3926,7 @@ export type ModifierGroupInput = {
 };
 
 export type ModifierInput = {
+  imageUrl?: string | null;
   name: string;
   description?: string | null;
   priceCents?: number;
@@ -3941,6 +3949,8 @@ export type ProductsQuery = QueryParams & {
 };
 
 export type ProductInput = {
+  tags?: string[];
+  builderKind?: "NONE" | "HALF_AND_HALF";
   categoryId?: string | null;
   kitchenStationId?: string | null;
   type?: ProductType;
@@ -9062,6 +9072,8 @@ export const api = {
   createCategory(
     token: string,
     body: {
+      publicNote?: string | null;
+      isFeatured?: boolean;
       name: string;
       sortOrder?: number;
       isActive?: boolean;
@@ -9078,6 +9090,8 @@ export const api = {
     token: string,
     id: string,
     body: Partial<{
+      publicNote?: string | null;
+      isFeatured?: boolean;
       name: string;
       sortOrder: number;
       isActive: boolean;
@@ -13529,23 +13543,42 @@ export const api = {
       );
     },
 
-    config(token: string) {
-      return apiFetch<StorefrontConfig>("/v1/storefront/config", { token });
+    /** Le a projecao anonima sem cookies, CSRF, Bearer ou refresh de operador. */
+    publishedState(slug: string, signal?: AbortSignal) {
+      return fetchJson<StorefrontPublishedState>(
+        buildUrl(`/public/v1/s/${encodeURIComponent(slug)}`),
+        {
+          credentials: "omit",
+          headers: { Accept: "application/json" },
+        },
+        { timeoutMs: 20_000, signal },
+      );
+    },
+    setFreeDelivery(token: string, minSubtotalCents: number | null, signal?: AbortSignal) {
+      return apiFetch<{ freeDeliveryAboveCents: number | null }>(
+        "/v1/storefront/config/free-delivery",
+        { token, method: "PUT", body: { minSubtotalCents }, signal },
+      );
+    },
+    config(token: string, signal?: AbortSignal) {
+      return apiFetch<StorefrontConfig>("/v1/storefront/config", { token, signal });
     },
 
-    claimSlug(token: string, slug: string) {
+    claimSlug(token: string, slug: string, signal?: AbortSignal) {
       return apiFetch<{ slug: string }>("/v1/storefront/config/slug", {
         method: "PUT",
         token,
         body: { slug },
+        signal,
       });
     },
 
-    update(token: string, body: Partial<StorefrontConfigInput>) {
+    update(token: string, body: Partial<StorefrontConfigInput>, signal?: AbortSignal) {
       return apiFetch<StorefrontConfig>("/v1/storefront/config", {
         method: "PUT",
         token,
         body,
+        signal,
       });
     },
 
@@ -13557,10 +13590,10 @@ export const api = {
      * a partir de respostas parciais — depois de gravar, o que aparece e o que
      * o servidor leu de volta.
      */
-    openingHours(token: string) {
+    openingHours(token: string, signal?: AbortSignal) {
       return apiFetch<StorefrontOpeningHours>(
         "/v1/storefront/config/opening-hours",
-        { token },
+        { token, signal },
       );
     },
 
@@ -13569,10 +13602,10 @@ export const api = {
      * grade nova toda vale, ou a antiga continua. Lista vazia apaga a grade —
      * e sem grade a loja volta a abrir e fechar junto com o turno do caixa.
      */
-    saveOpeningHours(token: string, windows: StorefrontOpeningWindowInput[]) {
+    saveOpeningHours(token: string, windows: StorefrontOpeningWindowInput[], signal?: AbortSignal) {
       return apiFetch<StorefrontOpeningHours>(
         "/v1/storefront/config/opening-hours",
-        { method: "PUT", token, body: { windows } },
+        { method: "PUT", token, body: { windows }, signal },
       );
     },
 
@@ -13580,17 +13613,18 @@ export const api = {
     saveOpeningException(
       token: string,
       exception: StorefrontOpeningExceptionInput,
+      signal?: AbortSignal,
     ) {
       return apiFetch<StorefrontOpeningHours>(
         "/v1/storefront/config/opening-exceptions",
-        { method: "PUT", token, body: exception },
+        { method: "PUT", token, body: exception, signal },
       );
     },
 
-    deleteOpeningException(token: string, date: string) {
+    deleteOpeningException(token: string, date: string, signal?: AbortSignal) {
       return apiFetch<StorefrontOpeningHours>(
         `/v1/storefront/config/opening-exceptions/${date}`,
-        { method: "DELETE", token },
+        { method: "DELETE", token, signal },
       );
     },
 
@@ -13598,11 +13632,12 @@ export const api = {
      * Pausar e despausar pelo MESMO comando: `minutes: 0` despausa. O teto de
      * 480 min e do DTO — acima disso nao e pausa, e excecao por data.
      */
-    pause(token: string, minutes: number, reason?: string) {
+    pause(token: string, minutes: number, reason?: string, signal?: AbortSignal) {
       return apiFetch<StorefrontOpeningHours>("/v1/storefront/config/pause", {
         method: "PUT",
         token,
         body: reason ? { minutes, reason } : { minutes },
+        signal,
       });
     },
 
@@ -13799,7 +13834,214 @@ export type StorefrontCaps = {
   autoAcceptHourlyCap: number;
 };
 
-export type StorefrontConfig = StorefrontCaps & {
+/** Chaves gravaveis: nomes exatos do UpdateStorefrontDto, sem campos do GET. */
+export type StorefrontV5ConfigInput = {
+  networkName: string | null;
+  branchLabel: string | null;
+  tagline: string | null;
+  contactWhatsApp: boolean;
+  homeVariant: "CAPA" | "PROMO";
+  productVariant: "PAGE" | "SHEET";
+  checkoutVariant: "SINGLE" | "STEPS";
+  featuredCategoryId: string | null;
+  showRating: boolean;
+  ratingMinReviews: number;
+  showDistance: boolean;
+  showBranchSwitcher: boolean;
+  newBadgeDays: number;
+  upsellProductIds: string[];
+  acceptsTable: boolean;
+  deliveryExtraMinutes: number;
+  scheduleEnabled: boolean;
+  scheduleMinLeadMinutes: number;
+  scheduleMaxDays: number;
+  scheduleSlotMinutes: 15 | 30 | 60;
+  scheduleSlotCapacity: number;
+  reviewsEnabled: boolean;
+  reviewWindowDays: number;
+  customerLoginEnabled: boolean;
+  otpHourlyCap: number;
+  trackingShowsItems: boolean;
+  trackingShowsCourier: boolean;
+  trackingShowsMap: boolean;
+  trackingMapMonthlyCap: number;
+  acceptsDebitOnDelivery: boolean;
+};
+export type StorefrontGradientKey =
+  | "fry"
+  | "ember"
+  | "shrimp"
+  | "beer"
+  | "soda"
+  | "broth"
+  | "flan"
+  | "mand"
+  | "sea";
+export type StorefrontBannerInput = {
+  title: string;
+  eyebrow?: string | null;
+  subtitle?: string | null;
+  imageUrl?: string | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  gradientKey?: StorefrontGradientKey | null;
+  emoji?: string | null;
+  targetKind?:
+    "PRODUCT" | "CATEGORY" | "COUPON" | "BUILDER" | "SCREEN" | "NONE";
+  targetRef?: string | null;
+  active?: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  sortOrder?: number;
+};
+export type StorefrontBanner = StorefrontBannerInput & {
+  id: string;
+  active: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type StorefrontStoryInput = {
+  label: string;
+  imageUrl?: string | null;
+  gradientKey?: StorefrontGradientKey | null;
+  emoji?: string | null;
+  targetKind: "PRODUCT" | "CATEGORY";
+  targetRef: string;
+  active?: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  sortOrder?: number;
+};
+export type StorefrontStory = StorefrontStoryInput & {
+  id: string;
+  active: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type StorefrontLoyaltyRewardInput = {
+  name: string;
+  emoji?: string | null;
+  imageUrl?: string | null;
+  costPoints: number;
+  productId: string;
+  active?: boolean;
+  sortOrder?: number;
+};
+export type StorefrontLoyaltyReward = StorefrontLoyaltyRewardInput & {
+  id: string;
+  active: boolean;
+  sortOrder: number;
+};
+export type StorefrontLoyaltyInput = {
+  enabled: boolean;
+  name: string;
+  pointsPerReal: number;
+  ratingBonusPoints: number;
+  maxPointsPerDay: number;
+  levels: { name: string; minPoints: number }[];
+  pointsExpireMonths: number;
+};
+export type StorefrontLoyalty = StorefrontLoyaltyInput & {
+  customerLoginResolved: boolean;
+  rewards: StorefrontLoyaltyReward[];
+};
+export type StorefrontReview = {
+  id: string;
+  rating: number;
+  tags: string[];
+  comment: string | null;
+  displayCode: string;
+  createdAt: string;
+};
+export type StorefrontReviews = {
+  items: StorefrontReview[];
+  page: number;
+  limit: number;
+  total: number;
+};
+export type StorefrontReviewSummary = {
+  average: number | null;
+  count: number;
+  tags: Record<string, number>;
+  minReviews: number;
+  enabled: boolean;
+  windowDays: number;
+};
+export type StorefrontAccount = {
+  id: string;
+  phoneMasked: string;
+  name: string | null;
+  since: string;
+  lastLoginAt: string | null;
+  erased: boolean;
+};
+export type StorefrontAccountExport = {
+  generatedAt: string;
+  policyVersion: string;
+  subject: "StoreCustomerAccount";
+  account: Record<string, unknown>;
+  addresses: Record<string, unknown>[];
+  sessions: Record<string, unknown>[];
+  orders: { basis: string; tickets: Record<string, unknown>[] };
+  loyalty: { pointsBalance: number; ledger: Record<string, unknown>[] };
+  reviews: Record<string, unknown>[];
+  coupons: Record<string, unknown>[];
+};
+export type StorefrontAccountErasure = {
+  accountId: string;
+  erasedAt: string;
+  policyVersion: string;
+  deletedRows: Record<string, number>;
+  redactedRows: Record<string, number>;
+  loyalty: { pointsZeroed: number };
+  remainders: unknown[];
+};
+export type StorefrontTableQrList = {
+  activeCount: number;
+  tables: {
+    tableId: string;
+    tableLabel: string;
+    code: string;
+    active: { tokenHash: string; createdAt: string } | null;
+    rotatedCount: number;
+  }[];
+};
+export type StorefrontTableQrIssue = {
+  tableId: string;
+  tableLabel: string;
+  token: string;
+  tokenHash: string;
+  createdAt: string;
+  rotated: boolean;
+  fragment: string;
+};
+export type StorefrontPublishedState = {
+  name: string;
+  slug: string;
+  accentColor: string | null;
+  welcomeCoupon: { id: string; code: string; headline: string | null } | null;
+  capabilities: {
+    coupon: boolean;
+    customerLogin: boolean;
+    reviews: boolean;
+    loyalty: boolean;
+    branches: boolean;
+    couponsList: boolean;
+    table: boolean;
+  };
+  fulfillment: { pickup: boolean; delivery: boolean; table: boolean };
+  rating: { average: number; count: number } | null;
+  banners: StorefrontBanner[];
+  stories: StorefrontStory[];
+};
+
+export type StorefrontConfig = StorefrontCaps & StorefrontV5ConfigInput & {
+  rating: { average: number | null; count: number };
+  activeTableQrCount: number;
+  freeDeliveryAboveCents: number | null;
+  imageStorageActive: boolean;
   enabled: boolean;
   slug: string | null;
   /** Enderecos aposentados: seguem reservados e redirecionam para o atual. */
@@ -13933,7 +14175,7 @@ export type StorefrontConfig = StorefrontCaps & {
   };
 };
 
-export type StorefrontConfigInput = StorefrontCaps & {
+export type StorefrontConfigInput = StorefrontCaps & StorefrontV5ConfigInput & {
   enabled: boolean;
   autoAccept: boolean;
   acceptsDelivery: boolean;
@@ -13983,6 +14225,11 @@ export type CouponLifecycle = "ACTIVE" | "PAUSED" | "SCHEDULED" | "EXPIRED";
 
 export type CouponSummary = {
   id: string;
+  isPublic: boolean;
+  isWelcome: boolean;
+  firstOrderOnly: boolean;
+  headline: string | null;
+  description: string | null;
   code: string;
   type: CouponType;
   active: boolean;
@@ -14034,6 +14281,11 @@ export type CouponListPage = {
 
 export type CouponInput = {
   code: string;
+  isPublic?: boolean;
+  isWelcome?: boolean;
+  firstOrderOnly?: boolean;
+  headline?: string | null;
+  description?: string | null;
   type: CouponType;
   percentOff?: number;
   amountOffCents?: number;

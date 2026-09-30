@@ -33,6 +33,9 @@ import { StorefrontAdminService } from './storefront-admin.service';
 import { StoreAccountGate } from './store-account-gate';
 import { PublicBranchesService } from './public-branches.service';
 import { PublicCatalogController } from './public-catalog.controller';
+import { PublicOrderProtocolGuard } from './public-order-protocol.guard';
+import { PublicOrderContextService } from './public-order-context.service';
+import { PublicOrderReceiptController } from './public-order-receipt.controller';
 import { PublicStoreVitrineService } from './public-store-vitrine.service';
 import { StorefrontBannersController } from './storefront-banners.controller';
 import { StorefrontBannersService } from './storefront-banners.service';
@@ -119,6 +122,7 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
   ],
   controllers: [
     PublicStoreController,
+    PublicOrderReceiptController,
     PublicOrderInboxController,
     StorefrontAdminController,
     // Loja App v5 (onda 1b/B1): o catalogo anonimo da vitrine (filiais irmas,
@@ -143,6 +147,8 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
   ],
   providers: [
     PublicStoreResolverService,
+    PublicOrderProtocolGuard,
+    PublicOrderContextService,
     /*
      * A VITRINE v5. Registrados aqui e nao so injetados: o `PublicStoreController`
      * declara `PublicStoreVitrineService` como `@Optional` para os specs por

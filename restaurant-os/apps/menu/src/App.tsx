@@ -1,5 +1,25 @@
+import { ShopShellProvider, type ShopShell, type ShopAccount, type ShopNotification } from "./state/shop-shell";
+import { enqueueModal, removeModal, type ShopModal } from "./state/modal-queue";
+import { captureTableTabProof,adoptTableTabCandidate,liveTableTabToken,liveTableReceiptToken,type TableTabProof } from "./state/table-tab-proof";
+import { tableSnapshotOf,tableIntentsFor,isTableIntent,tableFailureDisposition,type TableOrderSnapshot,type TableReceiptPresence } from "./state/table-order";
+import { tableCandidateMatches,canRetryTableOrder,type TableProof } from "./state/table-lifecycle";
+import { restoredTableSelection } from "./state/table-navigation";
+import { distanceKm, type Coordinates } from "./state/branches";
+import { prefersReducedMotion } from "./state/motion";
+import { supportsQuickAdd } from "./state/menu-view";
+import { TabBar } from "./components/TabBar";
+import { NotificationBanner } from "./components/NotificationBanner";
+import { HomeContent } from "./components/HomeContent";
+import { LoyaltyTeaser } from "./components/LoyaltyTeaser";
+import { Icon } from "./components/Icon";
+import { ta } from "./strings-app";
+import { tcap } from "./strings-captcha";
+import { CaptchaCancelled, useCheckoutCaptcha } from "./state/checkout-captcha";
+import type { CaptchaDescriptor } from "./state/turnstile";
+import { showToast } from "./state/toasts";
 import {
   Suspense,
+  createElement,
   useCallback,
   useEffect,
   useMemo,
@@ -28,16 +48,11 @@ import {
   type SealedCard,
   type Store,
 } from "./api";
-import { OrderFooter, OrderPanel } from "./components/OrderPanel";
-import {
-  ProductConfigurator,
-  type ConfiguratorDraft,
-} from "./components/ProductConfigurator";
+import type { ConfiguratorDraft } from "./components/ProductConfigurator";
 import { Sheet } from "./components/Sheet";
 import {
   StoreBar,
   StoreHero,
-  StoreInfoDrawer,
   useStickyHeader,
 } from "./components/StoreIdentity";
 import { hasServerVerdict } from "./state/checkout-failure";
@@ -49,7 +64,8 @@ import {
 import { ActiveOrderStrips } from "./components/ActiveOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { OfflineBanner, ToastHost, UndoToast } from "./components/Toast";
-import { money } from "./format";
+import { money,parseMoney,isValidPhone,brazilPhoneDigits } from "./format";
+import { PRIVACY_NOTICE_VERSION } from "./privacy-notice";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
   EMPTY_ADDRESS_FORM,
@@ -63,8 +79,23 @@ import {
  */
 import {
   AddressStep,
+  BagDrawer,
+  StoreInfoDrawer,
   CheckoutScreen,
+  TableCheckoutScreen,
   DoneScreen,
+  OrdersScreen,
+  CouponsScreen,
+  AccountScreen,
+  LoginScreen,
+  ProductScreen,
+  BuilderScreen,
+  CartScreen,
+  PixScreen,
+  TrackingScreen,
+  RateScreen,
+  BranchSwitcher,
+  WelcomeCouponPopup,
   prefetchCheckout,
 } from "./state/lazy-screens";
 import { MenuScreen } from "./screens/MenuScreen";
@@ -77,12 +108,13 @@ import {
 import { bootOpenedAt } from "./state/boot-clock";
 import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
 import { createCheckoutDraft } from "./state/checkout-draft";
-import { allowsOrderAtAvailability, changeLimitFor } from "./state/checkout-rules";
+import { allowsOrderAtAvailability, changeLimitFor,submitBlock,validateChange } from "./state/checkout-rules";
 import { submittedScheduleProblem, scheduleProblemMessage } from "./state/schedule";
 import {
   addCartLine,
   cartSubtotalCents,
   reconcileLines,
+  restoreCartLine,
   useCart,
   type CartChange,
   type CartLine,
@@ -99,7 +131,7 @@ import {
   maximumOrderState,
   minimumOrderState,
 } from "./state/menu-view";
-import { configuredUnitCents, fromChoices, summarize } from "./state/modifiers";
+import { allSatisfied, groupStates, configuredUnitCents, fromChoices, summarize } from "./state/modifiers";
 import {
   paymentCardsFor,
   paymentLabelOf,
@@ -163,6 +195,7 @@ import {
   routeFromPath,
   slugFromPath,
   type Step,
+  type Route,
 } from "./state/steps";
 import { currentTrafficOrigin, reachedFunnelRung } from "./telemetry";
 import { t } from "./strings";
@@ -212,7 +245,36 @@ function ScreenLoading() {
 const STALE_GRACE_MS = 10_000;
 
 export function App() {
+  const { request: requestCaptcha, pending: captchaPending, dialog: captchaDialog } = useCheckoutCaptcha();
   const slug = useMemo(() => slugFromPath(window.location.pathname), []);
+  const [tableBoot]=useState(()=>{
+    const saved=slug?readOrderTransaction(slug):null;
+    let selected=false;
+    if(saved&&isReplayOrderTransaction(saved)){try{selected=tableSnapshotOf(saved.snapshot,saved.id)!==null;}catch{selected=true;}}
+    if(!slug)return{selected,activeTable:selected,token:null,candidateToken:null,expiresAt:null};
+    let proof:TableTabProof;
+    try{proof=captureTableTabProof(slug,window.location,window.history,sessionStorage,selected);}catch{proof=captureTableTabProof(slug,window.location,window.history,{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},selected);}
+    return{...proof,activeTable:selected,selected:selected||proof.token!==null};
+  });
+  const [tableProof,setTableProof]=useState<TableTabProof>(tableBoot);
+  const tableProofRef=useRef(tableProof);tableProofRef.current=tableProof;
+  const captureTableFragmentRef=useRef<(()=>void)|null>(null);
+  const tableToken=liveTableTabToken(tableProof);
+  const [tableSelected,setTableSelected]=useState(tableBoot.selected&&(tableBoot.activeTable||bootRoute(window.location.pathname).step!=='address'));
+  const [table, setTable] = useState<Omit<ShopShell["table"],'selected'>>({ token: tableToken,contextRef:null,label: null, sessionOpen: false, state: tableToken ? "loading" : "none" });
+  const tableStateRef=useRef(table);tableStateRef.current=table;
+  const [tablePresence,setTablePresence]=useState<TableReceiptPresence|null>(null);
+  const [tableError,setTableError]=useState<string|null>(null);
+  const [tablePrivacy,setTablePrivacy]=useState(false);
+  const [tableAttempt, setTableAttempt] = useState(0);
+  const [geoLocation, setGeoLocation] = useState<Coordinates | null>(null);
+  const [routeParam, setRouteParam] = useState<string | undefined>(() => bootRoute(window.location.pathname).param);
+  const [categoryRequest, setCategoryRequest] = useState<{ id: string; sequence: number } | null>(null);
+  const [account, setAccount] = useState<ShopAccount | null>(null);
+  const [modalQueue, setModalQueue] = useState<ShopModal[]>([]);
+  const [notification, setNotification] = useState<ShopNotification | null>(null);
+  const notificationSeq = useRef(0);
+  const welcomeSeen = useRef(false);
   /**
    * A ROTA DE ABERTURA, resolvida uma vez.
    *
@@ -230,6 +292,7 @@ export function App() {
    */
   const online = useOnline();
   const [store, setStore] = useState<Store | null>(null);
+  const storeStateRef=useRef(store);storeStateRef.current=store;
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
   /**
    * O ESQUELETO E ADIADO — só aparece se a carga demorar de verdade.
@@ -254,13 +317,14 @@ export function App() {
   const [availability, setAvailability] =
     useState<StoreAvailabilityObservation>(UNKNOWN_AVAILABILITY);
   const orderingEnabled = Boolean(
-    store?.fulfillment.pickup || store?.fulfillment.delivery,
+    store?.fulfillment.pickup || store?.fulfillment.delivery || store?.capabilities.table&&store?.fulfillment.table,
   );
-  const canScheduleWhenClosed = canScheduleFromClosedStore(availability);
+  const canScheduleWhenClosed = canScheduleFromClosedStore(availability) && store?.schedule?.enabled !== false;
   const canOrder = orderingEnabled &&
-    (availability.state === "open" || canScheduleWhenClosed);
+    (availability.state === "open" || !tableSelected&&canScheduleWhenClosed);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
   const [step, setStep] = useState<Step>(boot.step);
+  const [ratingOpen, setRatingOpen] = useState(() => boot.step === "done" && window.history.state?.rate === true);
   /**
    * O TOKEN DO ACOMPANHAMENTO que esta na URL.
    *
@@ -283,6 +347,9 @@ export function App() {
     draft?: ConfiguratorDraft;
   } | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
+  const acceptedConfigurationRef = useRef(false);
+  const productReturnRef = useRef<Step>("menu");
+  const productOpenerRef = useRef<{ id: string; element: HTMLElement; selector: ".shop-card__hit" | ".shop-card__add" } | null>(null);
   /**
    * A gaveta de "Informações" — onde foram parar "Sobre o restaurante",
    * endereço, telefone, prazo e o histórico deste aparelho. Fechada por padrão:
@@ -378,7 +445,7 @@ export function App() {
   const [checkoutDraft, setCheckoutDraft] = useState(createCheckoutDraft);
   const couponAttempt = useRef(0);
   const couponContext = JSON.stringify([slug, fulfillment, addressForm,
-    store?.capabilities.coupon, store?.capabilities.addressMap]);
+    store?.capabilities.coupon, store?.capabilities.addressMap,tableSelected]);
   const couponContextRef = useRef(couponContext);
   couponContextRef.current = couponContext;
   /**
@@ -409,12 +476,7 @@ export function App() {
     Array<{ item: MenuItem; draft: ConfiguratorDraft }>
   >([]);
   /** Abre o proximo item da fila de revisao, ou fecha a camada. */
-  const openNextReview = useCallback(() => {
-    const [next, ...rest] = reviewQueueRef.current;
-    reviewQueueRef.current = rest;
-    if (next) setSheet({ item: next.item, editingIndex: null, draft: next.draft });
-    else setSheet(null);
-  }, []);
+
   /**
    * O token da última cotação ACEITA, guardado pela sessão inteira.
    *
@@ -458,6 +520,11 @@ export function App() {
   const [rememberCustomer, setRememberCustomer] = useState(
     initialCustomer.current.remembered,
   );
+  const [deviceMemory, setDeviceMemory] = useState<Pick<CustomerMemory, "address" | "addresses">>(() => ({ address: initialCustomer.current.address, addresses: initialCustomer.current.addresses }));
+  const [notificationsEnabled, setNotificationsEnabledState] = useState(() => {
+    try { return localStorage.getItem(`shop:notifications:v1:${slug}`) !== "false"; }
+    catch { return true; }
+  });
   /*
    * O RELOGIO DA ISCA ATRAVESSA O F5 (S-10, 29/09/2026). `elapsedMs` e
    * calculado no bloco congelado `submit` como `performance.now() -
@@ -475,6 +542,7 @@ export function App() {
   );
   const transactionRef = useRef(transaction);
   transactionRef.current = transaction;
+  const tableRecoveryNavigation=useRef<(()=>void)|null>(null);
   /**
    * Os pedidos CONFIRMADOS ainda em andamento nesta loja (Onda 5).
    *
@@ -525,6 +593,7 @@ export function App() {
       }
       transactionRef.current = stored.active;
       setTransaction(stored.active);
+      if(stored.active){try{if(tableSnapshotOf(stored.active.snapshot,stored.active.id)){setTableSelected(true);tableRecoveryNavigation.current?.();}}catch{setTableSelected(true);tableRecoveryNavigation.current?.();}}
       if (!stored.active) {
         // Sem comando ativo nao ha trava: tombstone confirmado deixou de
         // bloquear pedido novo — o lock vale por ENVIO, nao por pedido ativo.
@@ -547,7 +616,9 @@ export function App() {
    * `pushState` por passo e `popstate` de volta resolvem os dois sentidos.
    */
   const goTo = useCallback(
-    (next: Step, options?: { replace?: boolean; token?: string | null }) => {
+    (destination: Step | Route, options?: { replace?: boolean; token?: string | null }) => {
+      const route = typeof destination === "string" ? { step: destination } : destination;
+      const next = route.step;
       if (submissionLockedRef.current && next !== "checkout" && next !== "done")
         return;
       /*
@@ -583,6 +654,10 @@ export function App() {
        */
       if (next === "address") void quoteMemory.ensureSession();
       setStep(next);
+      setRatingOpen(false);
+      setRouteParam(route.param);
+      if (next === "done" && (route.token || options?.token))
+        setTrackToken(route.token ?? options?.token ?? null);
       if (!slug) return;
       // O token entra no CAMINHO quando existe: `/pedir/:slug/p/:token` e o
       // endereco que sobrevive ao F5, e e ele que o botao "copiar link" copia.
@@ -590,17 +665,21 @@ export function App() {
       // nunca viaja para terceiros.
       const url = pathFor(slug, {
         step: next,
-        token: options?.token ?? undefined,
+        token: route.token ?? options?.token ?? undefined,
+        param: route.param,
       });
       // `replace` para a confirmacao: depois de enviar, o passo anterior e um
       // checkout de sacola VAZIA. Voltar para ele seria oferecer ao cliente uma
       // tela morta em vez do cardapio.
+      const depth = Number.isInteger(window.history.state?.shopDepth) && window.history.state.shopDepth >= 0 ? window.history.state.shopDepth : 0;
       if (options?.replace)
-        window.history.replaceState({ step: next, fulfillment }, "", url);
-      else window.history.pushState({ step: next, fulfillment }, "", url);
+        window.history.replaceState({ step: next, fulfillment,tableSelected, shopDepth: depth }, "", url);
+      else window.history.pushState({ step: next, fulfillment,tableSelected, shopDepth: depth + 1 }, "", url);
     },
-    [quoteMemory, slug, fulfillment],
+    [quoteMemory, slug, fulfillment,tableSelected],
   );
+  tableRecoveryNavigation.current=()=>goTo('checkout',{replace:true});
+  useEffect(()=>{window.history.replaceState({...window.history.state,tableSelected},'',window.location.pathname+window.location.search);},[tableSelected]);
 
   /**
    * Reabrir um pedido antigo pelo token que o aparelho guardou.
@@ -625,15 +704,31 @@ export function App() {
    * mudaram NÃO entra sozinha: ela vai para uma fila e o cliente confirma no
    * configurador, uma por vez.
    */
+  const openNextReview = useCallback(() => {
+    const [next, ...rest] = reviewQueueRef.current;
+    reviewQueueRef.current = rest;
+    if (next) {
+      acceptedConfigurationRef.current = false;
+      setSheet({ item: next.item, editingIndex: null, draft: next.draft });
+      goTo({ step: next.item.builderKind === "HALF_AND_HALF" ? "builder" : "product", param: next.item.id }, { replace: true });
+    } else setSheet(null);
+  }, [goTo]);
+
   const reorderPastOrder = useCallback(
     (order: PastOrder) => {
-      if (!categories) return;
+      if (!categories || submissionLockedRef.current) return;
       const available = new Map(
         categories
           .flatMap((category) => category.items)
           .map((item) => [item.id, item] as const),
       );
       const { lines, missing, review } = rebuildCart(order, available);
+      const projected = lines.reduce((current, line) => addCartLine(current, line, line.quantity), cart.lines);
+      if (maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, line) => sum + line.quantity, 0), store?.maxOrderCents, store?.maxItems).blocked) {
+        showToast("bad", t.errors.maximumOrder); return;
+      }
+      productReturnRef.current = "cart";
+      productOpenerRef.current = null;
       for (const line of lines) {
         const item = available.get(line.productId);
         cart.add(
@@ -673,10 +768,11 @@ export function App() {
         setOrderOpen(false);
         openNextReview();
       } else {
-        setOrderOpen(lines.length > 0);
+        setOrderOpen(false);
+        if (lines.length > 0) goTo("cart"); else goTo("menu");
       }
     },
-    [categories, cart, openNextReview],
+    [categories, cart, openNextReview, goTo, store?.maxOrderCents, store?.maxItems],
   );
 
   /**
@@ -690,6 +786,8 @@ export function App() {
    */
   const changeFulfillment = useCallback(
     (next: Fulfillment) => {
+      if(submissionLockedRef.current)return;
+      setTableSelected(false);setTableError(null);setTablePrivacy(false);
       setFulfillment(next);
       // O texto do endereço fica como rascunho; nunca é cobrado em retirada.
       setQuote(null);
@@ -698,6 +796,11 @@ export function App() {
     },
     [goTo],
   );
+  const selectTable=useCallback(()=>{
+    if(submissionLockedRef.current||!store?.capabilities.table||!store.fulfillment.table)return;
+    setTableSelected(true);setQuote(null);setCouponCode("");setTablePrivacy(false);setTableError(null);
+    setCheckoutDraft(previous=>({...previous,scheduleMode:'now',scheduleAt:'',couponDraft:'',needsChange:null,tendered:'',cashChangeContext:null}));
+  },[store]);
 
   /**
    * O PRIMEIRO ITEM NA SACOLA É O SINAL DE QUE VAI HAVER FECHAMENTO.
@@ -756,8 +859,14 @@ export function App() {
    */
   const openItem = useCallback((item: MenuItem) => {
     if (!canOrder || submissionLocked || !item.available) return;
+    const opener = document.activeElement;
+    productOpenerRef.current = opener instanceof HTMLElement && opener.matches(".shop-card__hit, .shop-card__add") && opener.closest<HTMLElement>("[data-product-id]")?.dataset.productId === item.id
+      ? { id: item.id, element: opener, selector: opener.matches(".shop-card__add") ? ".shop-card__add" : ".shop-card__hit" } : null;
+    acceptedConfigurationRef.current = false;
+    productReturnRef.current = step;
     setSheet({ item, editingIndex: null });
-  }, [canOrder, submissionLocked]);
+    goTo({ step: item.builderKind === "HALF_AND_HALF" ? "builder" : "product", param: item.id });
+  }, [canOrder, submissionLocked, step, goTo]);
 
   const placedRef = useRef(false);
   placedRef.current = placed !== null;
@@ -770,20 +879,28 @@ export function App() {
     // apagaria o token da barra de enderecos no primeiro render — o
     // comprovante morreria exatamente na tela que existe para guarda-lo.
     window.history.replaceState(
-      { step: boot.step, fulfillment },
+      { step: boot.step, fulfillment,tableSelected, shopDepth: 0 },
       "",
       pathFor(slug, boot),
     );
     const onPop = (event: PopStateEvent) => {
+      // Fragment navigation emits popstate before hashchange. Capture D28
+      // before a locked checkout rewrite can remove a newly scanned QR.
+      captureTableFragmentRef.current?.();
+      const active=transactionRef.current;let activeTable=false;
+      if(active&&isReplayOrderTransaction(active)){try{activeTable=tableSnapshotOf(active.snapshot,active.id)!==null;}catch{activeTable=true;}}
       if (submissionLockedRef.current) {
         window.history.pushState(
-          { step: "checkout" },
+          { step: "checkout",tableSelected:activeTable },
           "",
           pathFor(slug, { step: "checkout" }),
         );
         return;
       }
       const next = routeFromPath(window.location.pathname);
+      const currentStore=storeStateRef.current,currentTable=tableStateRef.current;
+      setTableSelected(restoredTableSelection({activeTable,step:next.step,historic:event.state?.tableSelected,available:currentStore?.capabilities.table===true&&currentStore.fulfillment.table===true,proofLive:liveTableTabToken(tableProofRef.current)!==null,sessionOpen:currentTable.sessionOpen&&currentTable.contextRef!==null}));
+      if(activeTable){tableRecoveryNavigation.current?.();return;}
       // `/endereco` IMPOE a entrega; os outros passos restauram o que o
       // historico carimbou. A regra mora em `steps.ts`, onde tem teste — um
       // deep link em `/endereco` com a memoria em retirada nao pode cotar uma
@@ -792,6 +909,8 @@ export function App() {
         restoredFulfillment(next.step, event.state?.fulfillment, current),
       );
       setTrackToken(next.token ?? null);
+      setRouteParam(next.param);
+      setRatingOpen(next.step === "done" && window.history.state?.rate === true);
       // Voltar para `/enviado` sem pedido em memoria cai no cardapio; voltar
       // para `/p/:token` continua valendo, porque o token se reidrata sozinho.
       const dead = next.step === "done" && !next.token && !placedRef.current;
@@ -829,6 +948,18 @@ export function App() {
       return;
     }
     window.scrollTo(0, 0);
+    const productOpener = productOpenerRef.current;
+    if (step === "menu" && productOpener) {
+      productOpenerRef.current = null;
+      const equivalent = productOpener.element.isConnected ? productOpener.element
+        : [...document.querySelectorAll<HTMLElement>(".shop-card[data-product-id]")].find(card => card.dataset.productId === productOpener.id)?.querySelector<HTMLElement>(productOpener.selector);
+      if (equivalent && !equivalent.closest("[inert]")) {
+        equivalent.focus({ preventScroll: true });
+        equivalent.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        return;
+      }
+    }
+    if (step !== "product" && step !== "builder") productOpenerRef.current = null;
     // `preventScroll`: sem ele o `focus` rola o titulo para dentro da vista e
     // DESFAZ o `scrollTo` da linha acima — medido, a tela abria em 285px. O
     // efeito seria o defeito de volta, so que por outro caminho.
@@ -893,7 +1024,8 @@ export function App() {
         }
         const pickupAvailable = loadedStore.fulfillment?.pickup === true;
         const deliveryAvailable = loadedStore.fulfillment?.delivery === true;
-        if (!pickupAvailable && !deliveryAvailable) {
+        const tableAvailable=loadedStore.capabilities.table===true&&loadedStore.fulfillment.table===true;
+        if (!pickupAvailable && !deliveryAvailable&&!tableAvailable&&!tableBoot.selected) {
           // O cardapio continua legivel e a sacola continua local, mas nenhum
           // passo de pedido pode nascer de uma modalidade que o payload
           // autoritativo acabou de negar.
@@ -910,6 +1042,7 @@ export function App() {
           }
           return;
         }
+        if(tableBoot.activeTable){setTableSelected(true);return;}
         // O padrao e retirada, mas `/endereco` so existe na entrega: o boot
         // nesse caminho impoe a modalidade, e loja sem entrega degrada o passo
         // para o checkout. A regra mora em `steps.ts` (`enforceAddressBoot`),
@@ -921,6 +1054,7 @@ export function App() {
           loadedStore.fulfillment?.delivery === true,
         );
         if (enforced.fulfillment) {
+          setTableSelected(false);
           setFulfillment(enforced.fulfillment);
         } else if (enforced.step !== boot.step) {
           setStep(enforced.step);
@@ -1147,7 +1281,7 @@ export function App() {
    */
   const applyCoupon = useCallback(
     async (code: string): Promise<boolean> => {
-      if (!slug || !store?.capabilities.coupon) return false;
+      if (!slug || tableSelected || !store?.capabilities.coupon) return false;
       if (fulfillment === "DELIVERY" && !addressForm) return false;
       const attempt = ++couponAttempt.current;
       const context = couponContextRef.current;
@@ -1197,7 +1331,7 @@ export function App() {
       setCouponCode(accepted ? fresh.coupon!.code! : "");
       return accepted;
     },
-    [slug, store, addressForm, fulfillment, cart.subtotalCents, quoteMemory],
+    [slug, store, addressForm, fulfillment, cart.subtotalCents, quoteMemory,tableSelected],
   );
 
   // A mesma autoridade de cupom atende retirada; sem esta cotacao inicial o
@@ -1205,8 +1339,9 @@ export function App() {
   useEffect(() => {
     if (
       !slug ||
-      step !== "checkout" ||
+      (step !== "checkout" && step !== "cart") ||
       fulfillment !== "PICKUP" ||
+      tableSelected ||
       cart.count === 0 ||
       !store?.capabilities.coupon ||
       quote
@@ -1234,13 +1369,21 @@ export function App() {
     quote,
     quoteMemory,
     store,
+    tableSelected,
   ]);
+  useEffect(()=>{
+    if(!slug||!tableSelected||step!=='checkout'||!store?.capabilities.table||!store.fulfillment.table||cart.count===0)return;
+    const controller=new AbortController();setQuote(null);
+    void import('./api-order-context').then(({apiOrderContext})=>apiOrderContext.quoteTable(slug,{subtotalCents:cart.subtotalCents},controller.signal))
+      .then(fresh=>{if(!controller.signal.aborted)setQuote(fresh);}).catch(()=>{if(!controller.signal.aborted)setTableError(ta.table.unavailable);});
+    return()=>controller.abort();
+  },[slug,tableSelected,step,store?.capabilities.table,store?.fulfillment.table,cart.subtotalCents,cart.count]);
 
   // [freeze:completePlacement:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs
   const completePlacement = useCallback(
     async (
       result: PlaceOrderResult,
-      submittedPayload: PlaceOrderPayload | null = null,
+      submittedPayload: PlaceOrderPayload | TableOrderSnapshot | null = null,
     ) => {
       if (!slug) return;
       let trackedPlacedAt: number | null = null;
@@ -1277,7 +1420,7 @@ export function App() {
       // O payload ainda em memoria sustenta a primeira pintura; quando o
       // tracking respondeu, o ticket e a autoridade inclusive apos F5.
       const resolvedFulfillment =
-        trackedFulfillment ?? submittedPayload?.fulfillment ?? null;
+        trackedFulfillment ?? (submittedPayload?.fulfillment==='TABLE'?'PICKUP':submittedPayload?.fulfillment) ?? null;
       if (resolvedFulfillment) setFulfillment(resolvedFulfillment);
       setTrackToken(result.trackingToken);
       setPlaced({
@@ -1286,7 +1429,7 @@ export function App() {
         totalCents: result.totalCents,
         paymentIntent: submittedPayload?.paymentIntent ?? null,
         fulfillment: resolvedFulfillment,
-        charge: submittedPayload ? (result.payment ?? null) : null,
+        charge: submittedPayload&&submittedPayload.fulfillment!=='TABLE' ? (result.payment ?? null) : null,
         /*
          * O DESAFIO DO BANCO — so do envio REAL, nunca do replay.
          *
@@ -1296,7 +1439,7 @@ export function App() {
          * `submittedPayload` e exatamente "este envio saiu agora", que e a
          * mesma guarda que o QR do Pix ja usa na linha acima.
          */
-        cardChallenge: submittedPayload ? (result.cardChallenge ?? null) : null,
+        cardChallenge: submittedPayload&&submittedPayload.fulfillment!=='TABLE' ? (result.cardChallenge ?? null) : null,
         // Sem a guarda do `submittedPayload`: ao contrario do QR e do desafio
         // do banco, o agendamento nao e segredo nem de uso unico — ele e o
         // fato central do pedido, e o replay do recibo o devolve de proposito.
@@ -1304,6 +1447,7 @@ export function App() {
       });
       cart.clear();
       setCheckoutDraft(createCheckoutDraft());
+      setTablePrivacy(false);setTablePresence(null);setTableError(null);
       setQuote(null);
       setCouponCode("");
       // O tombstone deste pedido ja esta na lista (gravado por `sendFrozen`
@@ -1339,12 +1483,28 @@ export function App() {
      * Ele viaja como parametro separado, vivo so nesta chamada, e a costura
      * com o corpo acontece dentro de `api.placeOrderSnapshot`.
      */
-    async (frozen: ReplayOrderTransaction, sealedCard?: SealedCard | null) => {
+    async (frozen: ReplayOrderTransaction, sealedCard?: SealedCard | null,tableProof?:TableProof,captchaDescriptor?:CaptchaDescriptor|null) => {
       if (!slug) return;
+      const tablePayload=tableSnapshotOf(frozen.snapshot,frozen.id);
+      if(tablePayload&&(!tableProof||tableProof.contextRef!==tablePayload.tableContextRef||sealedCard))throw new ShopError(SHOP_REFUSED,ta.table.proofRequired);
+      const hadPreviousAttempt = frozen.outcome.state === 'unknown' || frozen.outcome.attempts > 0;
+      let captchaToken: string | null;
+      try {
+        // Undefined is recovery: fetch the current policy. Explicit null is a fresh disabled policy.
+        const descriptor = captchaDescriptor === undefined ? (await api.store(slug)).captcha : captchaDescriptor;
+        captchaToken = await requestCaptcha(descriptor);
+      } catch (caught) {
+        // No new POST occurred. Only a command that has NEVER been dispatched may be discarded.
+        if (!hadPreviousAttempt) {
+          const rejected = markRejected(frozen, SHOP_REFUSED, 'captcha_not_dispatched');
+          writeOrderTransaction(slug, rejected); transactionRef.current = rejected; setTransaction(rejected); setTransactionState('idle');
+        } else { transactionRef.current = frozen; setTransaction(frozen); setTransactionState('unknown'); }
+        throw caught instanceof CaptchaCancelled ? new ShopError(SHOP_REFUSED, tcap.cancelled) : caught;
+      }
       const attempted = markAttempt(frozen);
       const submittedPayload = JSON.parse(
         attempted.snapshot,
-      ) as PlaceOrderPayload;
+      ) as PlaceOrderPayload|TableOrderSnapshot;
       // A transicao para `attempts > 0` precisa estar duravel antes do POST.
       // Se ela falhar, nenhum byte cruza a rede: caso contrario um F5 tardio
       // poderia tratar como descartavel um comando que talvez tenha sido aceito.
@@ -1360,14 +1520,19 @@ export function App() {
       }
       transactionRef.current = attempted;
       setTransaction(attempted);
+      let confirmedOutcome:ConfirmedOrderTransaction|null=null;
       try {
-        const result = await api.placeOrderSnapshot(
+        const result = tablePayload
+          ? await import('./api-order-context').then(({apiOrderContext})=>apiOrderContext.placeTableSnapshot(slug,attempted,tableProof!,captchaToken))
+          : await api.placeOrderSnapshot(
           slug,
           attempted.snapshot,
           attempted.key,
           sealedCard,
+          captchaToken,
         );
         if (result.totalCents <= 0) {
+          if(tablePayload||hadPreviousAttempt)throw new ShopError(SHOP_REFUSED,t.errors.notPlaced);
           const rejected = markRejected(
             attempted,
             SHOP_REFUSED,
@@ -1380,12 +1545,24 @@ export function App() {
           throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
         }
         const confirmed = markConfirmed(attempted, result);
+        confirmedOutcome=confirmed;
         // Fecha a janela resposta -> F5 antes de qualquer navegacao/render.
         writeOrderTransaction(slug, confirmed);
         transactionRef.current = confirmed;
         setTransaction(confirmed);
         await completePlacement(result, submittedPayload);
       } catch (caught) {
+        // A resposta confirmada já é um recibo: uma falha de apresentação
+        // depois dela não pode voltar a classificar o POST nem trocar sua UUID.
+        if(confirmedOutcome){transactionRef.current=confirmedOutcome;setTransaction(confirmedOutcome);setTransactionState('unknown');throw caught;}
+        if(tablePayload||hadPreviousAttempt){
+          if(hadPreviousAttempt||tableFailureDisposition(frozen,caught)==='unknown'){
+            const unknown=markUnknown(attempted);writeOrderTransaction(slug,unknown);transactionRef.current=unknown;setTransaction(unknown);setTransactionState('unknown');
+          }else{
+            const rejected=markRejected(attempted,caught instanceof ShopError?caught.status:-1,caught instanceof ShopError?caught.code:'client_error');writeOrderTransaction(slug,rejected);transactionRef.current=rejected;setTransaction(rejected);setTransactionState('idle');
+          }
+          throw caught;
+        }
         // Sem VEREDITO do servidor o desfecho e desconhecido. Um 503 com
         // `code` declarado (ex.: teto de pedidos da loja) e recusa, nao
         // incerteza: nada nasceu, e a chave pode ser reutilizada.
@@ -1418,7 +1595,7 @@ export function App() {
         throw caught;
       }
     },
-    [slug, completePlacement],
+    [slug, completePlacement, requestCaptcha],
   );
   // [freeze:sendFrozen:end]
 
@@ -1428,7 +1605,10 @@ export function App() {
     await withOrderSubmissionLock(slug, async () => {
       const saved = readOrderTransaction(slug) ?? transactionRef.current;
       if (!saved) return setTransactionState("idle");
+      let tablePayload:TableOrderSnapshot|null=null;
+      if(isReplayOrderTransaction(saved)){try{tablePayload=tableSnapshotOf(saved.snapshot,saved.id);}catch{setTableSelected(true);setTransactionState('unknown');setTableError(ta.table.unavailable);return;}}
       if (!(await verifyOrderTransaction(saved))) {
+        if(tablePayload){setTableSelected(true);setTransactionState('unknown');setTableError(ta.table.unavailable);return;}
         forgetOrderTransaction(slug);
         transactionRef.current = null;
         setTransaction(null);
@@ -1440,6 +1620,18 @@ export function App() {
         await completePlacement(saved.outcome.result as PlaceOrderResult);
       } else if (isReplayOrderTransaction(saved)) {
         setTransactionState("recovering");
+        if(tablePayload){
+          setTableSelected(true);setTableError(null);
+          try{
+            const {inspectTableReceipt}=await import('./state/table-lifecycle');
+            const presence=await inspectTableReceipt(slug,saved,liveTableReceiptToken(tableProofRef.current));setTablePresence(presence);
+            if(presence.state==='COMPLETED'){
+              const confirmed=markConfirmed(saved,presence.receipt);writeOrderTransaction(slug,confirmed);transactionRef.current=confirmed;setTransaction(confirmed);
+              await completePlacement(presence.receipt);
+            }else{setTransactionState('unknown');setTableError(presence.state==='IN_PROGRESS'?ta.table.waiting:ta.table.absent);}
+          }catch{setTransactionState('unknown');setTableError(liveTableReceiptToken(tableProofRef.current)?ta.table.unavailable:ta.table.proofRequired);}
+          return;
+        }
         try {
           await sendFrozen(saved);
         } catch {
@@ -1451,6 +1643,29 @@ export function App() {
     });
   }, [slug, completePlacement, sendFrozen]);
   // [freeze:recoverOrder:end]
+  const retryTableOrder=useCallback(async()=>{
+    if(!slug)return;
+    setTableError(null);
+    await withOrderSubmissionLock(slug,async()=>{
+      const saved=readOrderTransaction(slug)??transactionRef.current;
+      if(!saved||!isReplayOrderTransaction(saved))return;
+      const payload=tableSnapshotOf(saved.snapshot,saved.id);
+      if(!payload||!(await verifyOrderTransaction(saved)))throw new ShopError(SHOP_REFUSED,t.errors.notPlaced);
+      transactionRef.current=saved;setTransaction(saved);setTableSelected(true);setTransactionState('recovering');
+      try{
+        const token=liveTableTabToken(tableProofRef.current);
+        if(!token)throw new ShopError(SHOP_REFUSED,ta.table.proofRequired);
+        const fresh=await api.store(slug);setStore(fresh);
+        if(!fresh.capabilities.table||!fresh.fulfillment.table)throw new ShopError(SHOP_REFUSED,ta.table.disabled);
+        const {resolveTableContext}=await import('./state/table-lifecycle');
+        const resolved=await resolveTableContext(slug,token,payload.tableContextRef);
+        if(!resolved.proof)throw new ShopError(SHOP_REFUSED,ta.table.changed);
+        if(tablePresence?.state==='IN_PROGRESS')throw new ShopError(SHOP_REFUSED,ta.table.waiting);
+        setTablePresence(null);setTransactionState('sending');
+        await sendFrozen(saved,null,resolved.proof,fresh.captcha??null);
+      }catch(caught){setTransactionState((transactionRef.current as PublicOrderTransaction|null)?.outcome.state==='rejected'?'idle':'unknown');setTableError(caught instanceof ShopError&&caught.status===SHOP_REFUSED?caught.message:ta.table.unavailable);}
+    });
+  },[slug,sendFrozen,tablePresence]);
 
   useEffect(() => {
     /*
@@ -1498,8 +1713,9 @@ export function App() {
         /** Token emitido no navegador. Nao ha PAN em lugar nenhum daqui. */
         card?: SealedCard | null;
       };
-    }) => {
+    }, tableProof?:TableProof) => {
       if (!slug) return;
+      const wantsTable=tableProof!==undefined;
       await withOrderSubmissionLock(slug, async () => {
         /*
          * Comando NAO-resolvido deixado por outra aba ou por um F5 no meio do
@@ -1513,6 +1729,7 @@ export function App() {
           transactionRef.current = stored;
           setTransaction(stored);
           setTransactionState("recovering");
+          if(tableSnapshotOf(stored.snapshot,stored.id)){setTableSelected(true);setTransactionState('unknown');goTo('checkout',{replace:true});throw new ShopError(SHOP_REFUSED,ta.table.waiting);}
           await sendFrozen(stored);
           return;
         }
@@ -1526,9 +1743,24 @@ export function App() {
         setStore(freshStore);
         setCategories(freshMenu.categories);
         setAvailability(observed);
-        const scheduleProblem = submittedScheduleProblem(form.scheduledFor, freshStatus.serverNow);
+        let tableExecutionProof:TableProof|null=null;
+        let orderQuote=quote;
+        if(wantsTable){
+          if(!freshStore.capabilities.table||!freshStore.fulfillment.table||form.scheduledFor!==null)throw new ShopError(SHOP_REFUSED,ta.table.disabled);
+          const token=liveTableTabToken(tableProofRef.current);
+          if(!token||token!==tableProof.token)throw new ShopError(SHOP_REFUSED,ta.table.proofRequired);
+          const {resolveTableContext}=await import('./state/table-lifecycle');
+          const resolved=await resolveTableContext(slug,token,tableProof.contextRef);
+          if(!resolved.proof)throw new ShopError(SHOP_REFUSED,ta.table.changed);
+          tableExecutionProof=resolved.proof;
+          const {apiOrderContext}=await import('./api-order-context');
+          orderQuote=await apiOrderContext.quoteTable(slug,{subtotalCents:cart.subtotalCents});
+          if(!orderQuote.totals||orderQuote.totals.subtotalCents!==cart.subtotalCents||orderQuote.totals.feeCents!==0||orderQuote.totals.discountCents!==0||orderQuote.coupon?.applied===true)throw new ShopError(SHOP_REFUSED,t.coupon.refreshHint);
+          setQuote(orderQuote);
+        }
+        const scheduleProblem = submittedScheduleProblem(form.scheduledFor, freshStatus.serverNow, freshStore.schedule);
         if (scheduleProblem) {
-          throw new ShopError(400, scheduleProblemMessage(scheduleProblem), null,
+          throw new ShopError(400, scheduleProblemMessage(scheduleProblem, freshStore.schedule), null,
             "validation", "PUBLIC_ORDER_SCHEDULE_REFUSED");
         }
         if (!allowsOrderAtAvailability(observed.state,
@@ -1549,7 +1781,7 @@ export function App() {
         if (!freshStore.capabilities.addressMap && addressForm) {
           setAddressForm({ ...addressForm, pin: null, gps: null });
         }
-        if (capabilityState.couponRevoked || capabilityState.mapRevoked) {
+        if (!wantsTable&&(capabilityState.couponRevoked || capabilityState.mapRevoked)) {
           // O snapshot que assinou token/cupom perdeu autoridade enquanto o
           // cliente preenchia o checkout. Preserve sacola e dados de contato,
           // descarte apenas o envelope revogado e exija nova confirmacao.
@@ -1581,23 +1813,23 @@ export function App() {
         ) {
           throw new ShopError(400, t.errors.itemGone);
         }
-        if (
+        if (!wantsTable&&(
           (fulfillment === "PICKUP" && !freshStore.fulfillment.pickup) ||
           (fulfillment === "DELIVERY" && !freshStore.fulfillment.delivery) ||
           (fulfillment === "DELIVERY" && !quote?.quoteToken) ||
           (Boolean(couponCode) && !quote?.quoteToken)
-        ) {
+        )) {
           throw new ShopError(409, t.errors.fulfillmentUnavailable);
         }
-        if (couponNeedsRefresh(quote, cart.subtotalCents)) {
+        if (!wantsTable&&couponNeedsRefresh(quote, cart.subtotalCents)) {
           throw new ShopError(422, t.coupon.refreshHint, null,
             "validation", "PUBLIC_COUPON_UNAVAILABLE");
         }
         const totals = checkoutTotals({
           subtotalCents: cart.subtotalCents,
           feeCents:
-            fulfillment === "DELIVERY" ? (quote?.delivery.feeCents ?? 0) : 0,
-          quote,
+            !wantsTable&&fulfillment === "DELIVERY" ? (quote?.delivery.feeCents ?? 0) : 0,
+          quote:orderQuote,
         });
         if (totals.totalCents > MAX_PUBLIC_ORDER_CENTS) {
           throw new ShopError(400, t.errors.maximumOrder);
@@ -1614,7 +1846,7 @@ export function App() {
           totals.totalCents,
         );
         if (
-          !paymentCardsFor(policy, fulfillment === "PICKUP").some(
+          wantsTable?!tableIntentsFor(policy).some(intent=>intent===form.payment.intent):!paymentCardsFor(policy, fulfillment === "PICKUP").some(
             (option) => option.intent === form.payment.intent,
           )
         ) {
@@ -1627,7 +1859,7 @@ export function App() {
             (!Number.isSafeInteger(tendered) ||
               tendered < totals.totalCents ||
               tendered > MAX_MONEY_INPUT_CENTS ||
-              tendered - totals.totalCents > changeLimitFor(freshStore, fulfillment))
+              tendered - totals.totalCents > changeLimitFor(freshStore, wantsTable?'PICKUP':fulfillment))
           ) {
             throw new ShopError(400, t.payment.changeInvalid);
           }
@@ -1656,7 +1888,16 @@ export function App() {
           throw new ShopError(400, t.errors.paymentUnavailable);
         }
 
-        const frozen = await createOrderTransaction(
+        if(wantsTable&&(!tableExecutionProof||!isTableIntent(form.payment.intent)))throw new ShopError(SHOP_REFUSED,ta.table.proofRequired);
+        const frozen = wantsTable
+          ? await import('./state/table-order').then(({prepareTableOrder})=>prepareTableOrder({
+            customerName:form.name,customerPhone:form.phone,note:form.note||undefined,
+            paymentIntent:form.payment.intent as import('./state/table-order').TableIntent,cashTenderedCents:form.payment.tenderedCents,paymentIntentNote:form.payment.note||undefined,
+            website:form.trap||undefined,privacyNoticeVersion:form.privacyNoticeVersion??undefined,
+            elapsedMs:Math.max(0,Math.round(performance.now()-openedAt.current)),
+            items:cart.lines.map(line=>({productId:line.productId,quantity:line.quantity,note:line.note??undefined,modifiers:line.modifiers?.length?[...line.modifiers].sort((a,b)=>a.modifierId.localeCompare(b.modifierId)):undefined})),
+          },tableExecutionProof!.contextRef,newClientRequestId()))
+          : await createOrderTransaction(
           (clientRequestId) =>
             ({
               clientRequestId,
@@ -1706,7 +1947,7 @@ export function App() {
         transactionRef.current = frozen;
         setTransaction(frozen);
         setTransactionState("sending");
-        await sendFrozen(frozen, sealedCard);
+        await sendFrozen(frozen, sealedCard,tableExecutionProof??undefined,freshStore.captcha??null);
       });
     },
     [
@@ -1717,9 +1958,134 @@ export function App() {
       couponCode,
       addressForm,
       sendFrozen,
+      goTo,
     ],
   );
   // [freeze:submit:end]
+
+  const minimum = minimumOrderState(
+    cart.subtotalCents,
+    store?.minOrderCents ?? 0,
+  );
+  // Os tetos que o servidor aplica no envio, medidos aqui: o bloqueio nasce na
+  // sacola, e nao depois de o cliente ter digitado tudo.
+  const maximum = maximumOrderState(
+    cart.subtotalCents,
+    cart.count,
+    store?.maxOrderCents,
+    store?.maxItems,
+  );
+  const tableTotal=quote?.totals?.totalCents??cart.subtotalCents;
+  const tablePolicy=paymentPolicy(store?.onlinePayment,store?.onDeliveryPayment,tableTotal);
+  const tableMethods=tableIntentsFor(tablePolicy);
+  const tableIntent=isTableIntent(checkoutDraft.intent)&&tableMethods.includes(checkoutDraft.intent)?checkoutDraft.intent:tableMethods[0]??null;
+  const tableCashError=store&&tableIntent==='CASH_ON_DELIVERY'?validateChange({needsChange:checkoutDraft.needsChange,tendered:checkoutDraft.tendered,totalCents:tableTotal,maxChangeCents:changeLimitFor(store,'PICKUP'),currency:store.currency,locale:store.locale}):null;
+  const tableBlock=submitBlock({availability:availability.state,hasStore:store!==null,itemCount:cart.count,minimumReached:minimum.reached,maximumBlocked:maximum.blocked,fulfillment:'PICKUP',storeFulfillment:{pickup:store?.capabilities.table===true&&store.fulfillment.table===true,delivery:false},addressReady:true,phoneValid:isValidPhone(customer.phone),nameValid:customer.name.trim().length>=2,changeError:tableCashError,privacyAccepted:tablePrivacy});
+  const submitTable=async()=>{
+    setTableError(null);
+    if(tableBlock||!tableIntent||!table.contextRef){setTableError(tableBlock?.title??ta.table.unavailable);return;}
+    const token=liveTableTabToken(tableProofRef.current);
+    if(!token){setTableError(ta.table.proofRequired);return;}
+    const parsed=tableIntent==='CASH_ON_DELIVERY'&&checkoutDraft.needsChange===true&&store?parseMoney(checkoutDraft.tendered,store,{minCents:0,maxCents:MAX_MONEY_INPUT_CENTS,allowNegative:false}):null;
+    if(parsed&&!parsed.ok){setTableError(t.payment.changeInvalid);return;}
+    setTransactionState('sending');
+    try{await submit({name:customer.name.trim(),phone:brazilPhoneDigits(customer.phone),note:checkoutDraft.note.trim(),trap:'',scheduledFor:null,privacyNoticeVersion:tablePrivacy?PRIVACY_NOTICE_VERSION:null,payment:{intent:tableIntent,tenderedCents:parsed?.ok?parsed.cents:null,note:tableIntent==='CARD_ON_DELIVERY'?(checkoutDraft.terminalCardKind==='DEBIT'?ta.table.debit:ta.table.credit):'',card:null}},{token,contextRef:table.contextRef});}
+    catch(caught){
+      const saved=transactionRef.current;
+      if(saved&&isReplayOrderTransaction(saved)&&(saved.outcome.state==='unknown'||saved.outcome.attempts>0))setTransactionState('unknown');else setTransactionState('idle');
+      setTableError(caught instanceof ShopError?caught.message:ta.table.unavailable);
+    }
+  };
+
+  /**
+   * As sugestões que fecham o mínimo, para a GAVETA do celular.
+   *
+   * CÁLCULO SIMPLES, e não `useMemo`. Este ponto do arquivo fica DEPOIS dos
+   * retornos antecipados do passo "done" (logo acima): um hook aqui não roda
+   * naquele caminho, a contagem de hooks entre renders diverge e o React derruba
+   * a tela de acompanhamento inteira no error boundary. Foi exatamente o que
+   * aconteceu — e nem o typecheck nem os testes unitários enxergam, só o gate de
+   * navegador, que abre a tela de verdade.
+   *
+   * Sem `useMemo` também não custa nada: `gapFillers` é uma varredura do
+   * cardápio, e um cardápio tem o tamanho de um cardápio.
+   */
+  const cartFillers =
+    minimum.required && !minimum.reached
+      ? gapFillers(
+          categories ?? [],
+          new Set(cart.lines.map((line) => line.productId)),
+          minimum.missingCents,
+        )
+      : [];
+
+
+  /** Abre o configurador para EDITAR uma linha que já está na sacola. */
+  const editLine = (index: number) => {
+    if (submissionLocked) return;
+    const line = cart.lines[index];
+    if (!line || !categories) return;
+    const item = categories
+      .flatMap((category) => category.items)
+      .find((candidate) => candidate.id === line.productId);
+    if (!item) return;
+    acceptedConfigurationRef.current = false;
+    productReturnRef.current = step;
+    productOpenerRef.current = null;
+    setOrderOpen(false);
+    setSheet({
+      item,
+      editingIndex: index,
+      draft: {
+        quantity: line.quantity,
+        note: line.note ?? "",
+        // Reabre com as escolhas marcadas: pedir para o cliente reconfigurar
+        // tudo ao editar a quantidade seria punir quem só queria mais um.
+        modifiers: line.modifiers ?? [],
+      },
+    });
+    goTo({ step: item.builderKind === "HALF_AND_HALF" ? "builder" : "product", param: item.id });
+  };
+
+  const removeLine = (index: number) => {
+    if (submissionLocked) return;
+    const removed = cart.removeAt(index);
+    if (removed) setUndo({ ...removed, id: ++undoSeq.current });
+  };
+
+  const enterCheckout = async () => {
+    if (!slug || submissionLocked || !canOrder) return;
+    // O pre-checkout SEMPRE revalida (ver `shouldRefreshMenu`): e o ultimo
+    // instante antes de o cliente digitar nome e telefone.
+    if (
+      shouldRefreshMenu({
+        trigger: "checkout",
+        step,
+        visibility: document.visibilityState,
+        inFlight: false,
+      })
+    ) {
+      try {
+        const fresh = await api.menu(slug);
+        setCategories(fresh.categories);
+        const available = new Map(
+          fresh.categories
+            .flatMap((category) => category.items)
+            .filter((item) => item.available)
+            .map((item) => [item.id, item] as const),
+        );
+        const reconciled = reconcileLines(cart.lines, available);
+        if (reconciled.changes.length > 0) {
+          cart.reconcile(available);
+          setChanges(reconciled.changes);
+          return;
+        }
+      } catch {
+        // O submit faz a mesma leitura e falha fechado; a sacola nao se perde.
+      }
+    }
+    goTo("checkout");
+  };
 
   /* A casa do seletor de modalidade muda com o viewport — ver o import. */
   const wideViewport = useMediaQuery("(min-width: 62rem)");
@@ -1741,6 +2107,24 @@ export function App() {
     },
     [rememberCustomer],
   );
+  const updateDeviceProfile = useCallback((patch: Partial<CustomerMemory>) => {
+    if (submissionLockedRef.current) return;
+    const next = { ...readCustomer(), ...deviceMemory, ...customer, remembered: rememberCustomer, ...patch };
+    setCustomer({ name: next.name, phone: next.phone });
+    setDeviceMemory({ address: next.address, addresses: next.addresses });
+    setRememberCustomer(next.remembered);
+    writeCustomer(next, undefined, next.remembered);
+    if (patch.phone !== undefined && patch.phone !== customer.phone) { setAddressForm(null); setQuote(null); }
+  }, [customer, deviceMemory, rememberCustomer]);
+  const forgetDeviceProfile = useCallback(() => {
+    if (submissionLockedRef.current) return;
+    forgetCustomer(); forgetOrders();
+    setRememberCustomer(false); setCustomer({ name: "", phone: "" });
+    setDeviceMemory({ address: null, addresses: [] }); setPastOrders([]);
+    setAddressForm(null); setQuote(null); setCouponCode("");
+    setNotificationsEnabledState(true); setNotification(null);
+    try { localStorage.removeItem(`shop:notifications:v1:${slug}`); } catch { /* storage unavailable */ }
+  }, [slug]);
   const resolveTrackedOrder = useCallback((resolvedToken: string) => {
     const saved = transactionRef.current;
     if (
@@ -1767,17 +2151,155 @@ export function App() {
     [slug],
   );
 
+  const modal = modalQueue[0] ?? null;
+  const closeSheet = useCallback((id?: ShopModal) => {
+    const closing = id ?? modal;
+    if (closing === "product") { reviewQueueRef.current = []; setSheet(null); }
+    if (closing === "bag") setOrderOpen(false);
+    if (closing === "info") setInfoOpen(false);
+    setModalQueue((queue) => removeModal(queue, closing ?? undefined));
+  }, [modal]);
+  const dismissWelcome = useCallback(() => {
+    welcomeSeen.current = true;
+    try { if (slug) sessionStorage.setItem('shop:welcome-seen:v1:' + slug, '1'); } catch { /* private mode */ }
+    setModalQueue((queue) => removeModal(queue, "welcome"));
+  }, [slug]);
+  const openSheet = useCallback((id: ShopModal) => {
+    if (submissionLockedRef.current) return;
+    if (id === "branches") {
+      welcomeSeen.current = true;
+      try { if (slug) sessionStorage.setItem('shop:welcome-seen:v1:' + slug, '1'); } catch { /* private mode */ }
+    }
+    if (id === "bag") setOrderOpen(true);
+    if (id === "info") setInfoOpen(true);
+    setModalQueue((queue) => enqueueModal(queue, id));
+  }, [slug]);
+  useEffect(() => {
+    setModalQueue((queue) => {
+      let next = queue.filter((id) => id === "product" ? sheet !== null : id === "bag" ? orderOpen : id === "info" ? infoOpen : true);
+      if (sheet) next = enqueueModal(next, "product");
+      if (orderOpen) next = enqueueModal(next, "bag");
+      if (infoOpen) next = enqueueModal(next, "info");
+      return next;
+    });
+  }, [sheet, orderOpen, infoOpen]);
+  useEffect(() => {
+    if (!slug || step !== "menu" || modalQueue.length || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
+    try { if (sessionStorage.getItem('shop:welcome-seen:v1:' + slug)) { welcomeSeen.current = true; return; } } catch { /* private mode */ }
+    setModalQueue((queue) => enqueueModal(queue, "welcome"));
+  }, [slug, step, modalQueue.length, store?.welcomeCoupon, store?.capabilities.coupon]);
+  useEffect(() => {
+    if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); setOrderOpen(false); return; }
+    if (step === "menu") { setSheet(null); return; }
+    if (step === "cart") { setModalQueue((queue) => queue.filter((id) => id === "cart-address")); setInfoOpen(false); setOrderOpen(false); setSheet(null); return; }
+    setModalQueue([]); setInfoOpen(false); setOrderOpen(false); setSheet(null);
+  }, [step]);
+  useEffect(() => {
+    if (!slug || !store) return;
+    if(!tableToken){setTable({token:null,contextRef:null,label:null,sessionOpen:false,state:tableSelected?'unavailable':'none'});return;}
+    if (!store.capabilities.table || !store.fulfillment.table) { setTable({ token: tableToken,contextRef:null,label: null, sessionOpen: false, state: "unavailable" }); return; }
+    const controller = new AbortController();
+    setTable({ token: tableToken,contextRef:null,label: null, sessionOpen: false, state: "loading" });
+    void import("./api-order-context").then(({ apiOrderContext }) => apiOrderContext.resolveTable(slug, tableToken, controller.signal))
+      .then((result) => { if (!controller.signal.aborted) setTable({ token: tableToken,contextRef:result.tableContextRef,label: result.tableLabel, sessionOpen: result.sessionOpen, state: "resolved" }); })
+      .catch(() => { if (!controller.signal.aborted) setTable({ token: tableToken,contextRef:null,label: null, sessionOpen: false, state: "unavailable" }); });
+    return () => controller.abort();
+  }, [slug, tableToken, store?.capabilities.table, store?.fulfillment.table, tableAttempt,tableSelected]);
+  useEffect(()=>{
+    if(!slug)return;
+    const capture=()=>{
+      if(!window.location.hash.startsWith('#mesa='))return;
+      const active=transactionRef.current;let protect=false;
+      if(active&&isReplayOrderTransaction(active)){try{protect=tableSnapshotOf(active.snapshot,active.id)!==null;}catch{protect=true;}}
+      let next:TableTabProof;
+      try{next=captureTableTabProof(slug,window.location,window.history,sessionStorage,protect);}catch{next=captureTableTabProof(slug,window.location,window.history,{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},protect);}
+      setTableProof(current=>protect?{...current,candidateToken:next.candidateToken,candidateExpiresAt:next.candidateExpiresAt}:next);
+      if(!protect&&next.token){setTableSelected(true);setQuote(null);setCouponCode('');}
+    };
+    captureTableFragmentRef.current=capture;
+    window.addEventListener('hashchange',capture);return()=>{window.removeEventListener('hashchange',capture);if(captureTableFragmentRef.current===capture)captureTableFragmentRef.current=null;};
+  },[slug]);
+  useEffect(()=>{
+    const candidate=tableProof.candidateToken;
+    if(!slug||!candidate||!store?.capabilities.table||!store.fulfillment.table)return;
+    const controller=new AbortController();
+    void import('./api-order-context').then(({apiOrderContext})=>apiOrderContext.resolveTable(slug,candidate,controller.signal)).then(resolved=>{
+      if(controller.signal.aborted)return;
+      const active=transactionRef.current;
+      if(active&&isReplayOrderTransaction(active)&&!tableCandidateMatches(active,resolved)){setTableError(ta.table.changed);return;}
+      if(!resolved.sessionOpen||!resolved.tableContextRef){setTableError(ta.table.unavailable);return;}
+      let adopted:TableTabProof;
+      try{adopted=adoptTableTabCandidate(slug,candidate,{pathname:window.location.pathname,search:window.location.search},window.history,sessionStorage);}catch{adopted=adoptTableTabCandidate(slug,candidate,{pathname:window.location.pathname,search:window.location.search},window.history,{getItem:()=>null,setItem:()=>{},removeItem:()=>{}});}
+      setTableProof(adopted);setTableSelected(true);setTableError(null);
+    }).catch(()=>{if(!controller.signal.aborted)setTableError(ta.table.unavailable);});
+    return()=>controller.abort();
+  },[slug,tableProof.candidateToken,store?.capabilities.table,store?.fulfillment.table,tableAttempt]);
+  useEffect(() => {
+    if (!slug) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("shop:switched-from:v1") ?? "null");
+      sessionStorage.removeItem("shop:switched-from:v1");
+      if (saved && saved.to === slug && typeof saved.label === "string" && saved.label.length <= 120 && saved.expiresAt > Date.now() && saved.expiresAt <= Date.now() + 60000)
+        showToast("ok", ta.branches.switched(saved.label));
+    } catch { /* private mode or old handoff */ }
+  }, [slug]);
+  const dismissNotification = useCallback(() => setNotification(null), []);
+  const notify = useCallback((title: string, text: string) => { if (notificationsEnabled) setNotification({ id: ++notificationSeq.current, title, text }); }, [notificationsEnabled]);
+  const setShellCoupon = useCallback((code: string) => { if(tableSelected&&code)return;setCouponCode(code.trim().toUpperCase()); setQuote(null); }, [tableSelected]);
+  const shellTotals = checkoutTotals({ subtotalCents: cart.subtotalCents, feeCents: !tableSelected&&fulfillment === "DELIVERY" ? quote?.delivery.feeCents ?? 0 : 0, quote });
+  const savedCustomer = readCustomer();
+  const catalogVisible = step === "menu" || (step === "product" && (wideViewport || store?.variants?.product !== "PAGE"));
+  const shell: ShopShell = {
+    store, categories, availability, capabilities: store?.capabilities ?? null, canOrder, canScheduleWhenClosed:!tableSelected&&canScheduleWhenClosed,
+    fulfillment, changeFulfillment, table:{...table,selected:tableSelected},selectTable, retryTable: () => setTableAttempt((attempt) => attempt + 1), cart,
+    addConfigured: (item, draft, editingIndex) => {
+      const current = categories?.flatMap((category) => category.items).find((candidate) => candidate.id === item.id);
+      if (submissionLocked || !canOrder || !current?.available) return false;
+      if (!Number.isSafeInteger(draft.quantity) || draft.quantity < 1 || draft.quantity > 20 || draft.note.length > 280 || (editingIndex !== undefined && (!Number.isSafeInteger(editingIndex) || !cart.lines[editingIndex] || cart.lines[editingIndex].productId !== current.id))) return false;
+      const optionIds = new Set(current.modifierGroups.flatMap((group) => group.options.filter((option) => option.available).map((option) => option.id)));
+      if (new Set(draft.modifiers.map((choice) => choice.modifierId)).size !== draft.modifiers.length || !draft.modifiers.every((choice) => optionIds.has(choice.modifierId) && Number.isSafeInteger(choice.quantity) && choice.quantity >= 1 && choice.quantity <= 10)) return false;
+      const selection = fromChoices(draft.modifiers);
+      if (!allSatisfied(groupStates(current, selection))) return false;
+      const unitCents = configuredUnitCents(current, selection);
+      const line = { productId: current.id, name: current.name, priceCents: unitCents, modifiers: draft.modifiers, modifierSummary: summarize(current, selection) || null, note: draft.note || null };
+      const projected = editingIndex === undefined ? addCartLine(cart.lines, line, draft.quantity) : cart.lines.map((entry, index) => index === editingIndex ? { ...line, quantity: draft.quantity } : entry);
+      if (maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, entry) => sum + entry.quantity, 0), store?.maxOrderCents, store?.maxItems).blocked) { showToast("bad", t.errors.maximumOrder); return false; }
+      if (editingIndex === undefined) cart.add(line, draft.quantity); else cart.replace(editingIndex, line, draft.quantity);
+      acceptedConfigurationRef.current = true;
+      setAnnouncement(editingIndex === undefined && store ? t.item.added(current.name, money(cartSubtotalCents(projected), store)) : current.name);
+      return true;
+    },
+    quickAdd, openProduct: openItem,
+    openCategory: (id) => { if (!submissionLockedRef.current && categories?.some((category) => category.id === id)) { if (step !== "menu") goTo("menu"); setCategoryRequest((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 })); } },
+    editLine, removeLine, undo, couponCode, setCouponCode: setShellCoupon, applyCoupon, quote, totals: shellTotals,
+    feeLabel: tableSelected?ta.table.mode:fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
+    pointsPreview: account && store?.capabilities.loyalty && store.loyalty ? Math.floor(Math.max(0, shellTotals.subtotalCents - shellTotals.discountCents) / 100 * store.loyalty.pointsPerReal) : null,
+    freeDeliveryRemainingCents: !tableSelected&&fulfillment === "DELIVERY" && store?.delivery?.freeAboveCents != null ? Math.max(0, store.delivery.freeAboveCents - cart.subtotalCents) : null,
+    inCart: (productId) => cart.lines.filter((line) => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0),
+    supportsQuickAdd, upsell: (store?.upsellProductIds ?? []).flatMap((id) => categories?.flatMap((category) => category.items).filter((item) => item.id === id && item.available && !cart.lines.some((line) => line.productId === id)) ?? []).slice(0, 4),
+    customer: { ...savedCustomer, ...deviceMemory, ...customer, remembered: rememberCustomer }, updateCustomer,
+    updateDeviceProfile, forgetDeviceProfile,
+    useSavedAddress: (address) => { if (!submissionLockedRef.current && store?.fulfillment.delivery) { setTableSelected(false);setAddressForm({ ...EMPTY_ADDRESS_FORM, ...address, withoutNumber: address.number === "S/N" }); setQuote(null); setFulfillment("DELIVERY"); goTo("address"); } },
+    notificationsEnabled, setNotificationsEnabled: (enabled) => { setNotificationsEnabledState(enabled); if (!enabled) setNotification(null); try { localStorage.setItem(`shop:notifications:v1:${slug}`, String(enabled)); } catch { /* storage unavailable */ } },
+    account, setAccount,
+    route: { step, param: routeParam, token: step === "done" ? trackToken ?? undefined : undefined }, goTo: (route, options) => goTo(route, options),
+    back: () => { if (!submissionLockedRef.current) { if (window.history.state?.shopDepth > 0) window.history.back(); else goTo("menu", { replace: true }); } },
+    pushHistoryState: (state) => { if (!submissionLockedRef.current) { const depth = Number.isInteger(window.history.state?.shopDepth) ? window.history.state.shopDepth : 0; window.history.pushState({ ...window.history.state, ...state, shopDepth: depth + 1 }, "", window.location.pathname + window.location.search); setRatingOpen(state.rate); } },
+    enterCheckout, toast: showToast, notify, notification, dismissNotification, modal, openSheet, closeSheet,
+    activeOrders, pastOrders, wideViewport, reducedMotion: prefersReducedMotion(), paymentOpen: submissionLocked,
+  };
+
   if (!slug || loadError?.status === 404) {
-    return <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />;
+    return <><Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />{captchaDialog}</>;
   }
 
   if (loadError) {
     return (
-      <Fallback
+      <><Fallback
         title={t.errors.network}
         body={t.errors.networkHint}
         action={{ label: t.errors.retry, onClick: () => location.reload() }}
-      />
+      />{captchaDialog}</>
     );
   }
 
@@ -1797,7 +2319,7 @@ export function App() {
   if (step === "done" && store && (placed || trackToken)) {
     const token = trackingToken;
     return token ? (
-      <PublicErrorBoundary
+      <ShopShellProvider value={shell}><PublicErrorBoundary
         surface="public-done"
         resetKey={`done:${token}`}
         contactPhone={store.contactPhone}
@@ -1857,6 +2379,9 @@ export function App() {
           newOrderBlocked={submissionLocked}
           onTrackingConfirmed={resolveTrackedOrder}
           onOrderSettled={settleActiveOrder}
+          onRate={() => shell.pushHistoryState({ rate: true })}
+          onBackFromRate={() => { if (window.history.state?.rate === true && window.history.state.shopDepth > 0) window.history.back(); else { window.history.replaceState({ ...window.history.state, rate: false }, "", window.location.href); setRatingOpen(false); } }}
+          renderView={(view) => <Suspense fallback={<ScreenLoading />}>{ratingOpen ? <RateScreen view={view} /> : view.onlineMethod !== "CARD" && (view.awaitingPayment || view.paymentStatus === "PENDING") && (view.onlineMethod === "PIX" || view.pixCode !== null) ? <PixScreen view={view} /> : <TrackingScreen view={view} />}</Suspense>}
           // O circulo de voltar do ck-head (Tela 03): devolve ao cardapio SEM
           // mexer no pedido — a faixa de pedido ativo continua apontando de
           // volta para ca.
@@ -1879,113 +2404,16 @@ export function App() {
           }}
         />
         </Suspense>
-      </PublicErrorBoundary>
+      </PublicErrorBoundary></ShopShellProvider>
     ) : null;
   }
 
-  const minimum = minimumOrderState(
-    cart.subtotalCents,
-    store?.minOrderCents ?? 0,
-  );
-  // Os tetos que o servidor aplica no envio, medidos aqui: o bloqueio nasce na
-  // sacola, e nao depois de o cliente ter digitado tudo.
-  const maximum = maximumOrderState(
-    cart.subtotalCents,
-    cart.count,
-    store?.maxOrderCents,
-    store?.maxItems,
-  );
-
-  /**
-   * As sugestões que fecham o mínimo, para a GAVETA do celular.
-   *
-   * CÁLCULO SIMPLES, e não `useMemo`. Este ponto do arquivo fica DEPOIS dos
-   * retornos antecipados do passo "done" (logo acima): um hook aqui não roda
-   * naquele caminho, a contagem de hooks entre renders diverge e o React derruba
-   * a tela de acompanhamento inteira no error boundary. Foi exatamente o que
-   * aconteceu — e nem o typecheck nem os testes unitários enxergam, só o gate de
-   * navegador, que abre a tela de verdade.
-   *
-   * Sem `useMemo` também não custa nada: `gapFillers` é uma varredura do
-   * cardápio, e um cardápio tem o tamanho de um cardápio.
-   */
-  const cartFillers =
-    minimum.required && !minimum.reached
-      ? gapFillers(
-          categories ?? [],
-          new Set(cart.lines.map((line) => line.productId)),
-          minimum.missingCents,
-        )
-      : [];
-
-
-  /** Abre o configurador para EDITAR uma linha que já está na sacola. */
-  const editLine = (index: number) => {
-    if (submissionLocked) return;
-    const line = cart.lines[index];
-    if (!line || !categories) return;
-    const item = categories
-      .flatMap((category) => category.items)
-      .find((candidate) => candidate.id === line.productId);
-    if (!item) return;
-    setOrderOpen(false);
-    setSheet({
-      item,
-      editingIndex: index,
-      draft: {
-        quantity: line.quantity,
-        note: line.note ?? "",
-        // Reabre com as escolhas marcadas: pedir para o cliente reconfigurar
-        // tudo ao editar a quantidade seria punir quem só queria mais um.
-        modifiers: line.modifiers ?? [],
-      },
-    });
-  };
-
-  const removeLine = (index: number) => {
-    if (submissionLocked) return;
-    const removed = cart.removeAt(index);
-    if (removed) setUndo({ ...removed, id: ++undoSeq.current });
-  };
-
-  const enterCheckout = async () => {
-    if (!slug || submissionLocked || !canOrder) return;
-    // O pre-checkout SEMPRE revalida (ver `shouldRefreshMenu`): e o ultimo
-    // instante antes de o cliente digitar nome e telefone.
-    if (
-      shouldRefreshMenu({
-        trigger: "checkout",
-        step,
-        visibility: document.visibilityState,
-        inFlight: false,
-      })
-    ) {
-      try {
-        const fresh = await api.menu(slug);
-        setCategories(fresh.categories);
-        const available = new Map(
-          fresh.categories
-            .flatMap((category) => category.items)
-            .filter((item) => item.available)
-            .map((item) => [item.id, item] as const),
-        );
-        const reconciled = reconcileLines(cart.lines, available);
-        if (reconciled.changes.length > 0) {
-          cart.reconcile(available);
-          setChanges(reconciled.changes);
-          return;
-        }
-      } catch {
-        // O submit faz a mesma leitura e falha fechado; a sacola nao se perde.
-      }
-    }
-    goTo("checkout");
-  };
 
   return (
-    <div
+    <ShopShellProvider value={shell}><div
       className={[
         "shop",
+        "shop-app",
         online ? "" : "is-offline",
         // O rail de categorias so desce (top 3.25rem) quando a barra
         // compacta esta DE FATO visivel — antes ficava um vao de 52px com
@@ -2005,24 +2433,32 @@ export function App() {
         estado e "Sobre" ali custava 532px medidos (66% de um viewport de
         celular) de rolagem antes de a pessoa ver o primeiro campo do pagamento.
       */}
-      {step === "menu" ? (
+      {catalogVisible ? (
         <>
           <StoreHero
             store={store}
             availability={availability}
+            fulfillment={fulfillment}
             skeletonVisible={skeletonVisible}
-            onOpenInfo={() => setInfoOpen(true)}
+            onOpenInfo={() => openSheet("info")}
+            onOpenBranch={store?.capabilities.branches ? () => openSheet("branches") : undefined}
+            avatar={<button className="shop-home-avatar" type="button" disabled={submissionLocked} aria-label={ta.home.account} onClick={() => goTo("account")}><Icon name="person" /></button>}
+            distance={store?.location && geoLocation ? distanceKm(store.location, geoLocation) : null}
+            controls={<><div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div><button className="shop-home-avatar" type="button" disabled={submissionLocked} aria-label={ta.home.account} onClick={() => goTo("account")}><Icon name="person" /></button></>}
             side={
               wideViewport ? (
                 <FulfillmentPicker
                   value={fulfillment}
                   available={store?.fulfillment ?? null}
-                  disabled={!canOrder}
+                  disabled={!canOrder||submissionLocked}
                   onChange={changeFulfillment}
+                  table={{available:store?.capabilities.table===true&&store.fulfillment.table===true,selected:tableSelected,label:table.label}}
+                  onTable={selectTable}
                 />
               ) : null
             }
           />
+          {wideViewport && store ? <TabBar desktop /> : null}
           <StoreBar
             store={store}
             availability={availability}
@@ -2036,7 +2472,7 @@ export function App() {
               afterMotion(() => searchRef.current?.focus(), 220);
             }}
             onOpenOrder={() => {
-              if (!submissionLocked) setOrderOpen(true);
+              if (!submissionLocked) goTo("cart");
             }}
           />
         </>
@@ -2127,7 +2563,7 @@ export function App() {
           silêncio é como o cliente confere o total, acha estranho e não tem
           como descobrir o que mudou — a mesma regra da reconciliação da
           sacola, logo acima. */}
-      {rebuilt && step === "menu" ? (
+      {rebuilt && (step === "menu" || step === "cart") ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <div className="shop-changed" role="status">
             <strong>
@@ -2156,36 +2592,73 @@ export function App() {
         </div>
       ) : null}
 
-      {step === "menu" ? (
+      {catalogVisible ? (
         <PublicErrorBoundary
           surface="public-menu"
           resetKey={`menu:${slug}`}
           contactPhone={store?.contactPhone}
         >
           <MenuScreen
+            categoryRequest={categoryRequest}
+            beforeMode={<HomeContent beforeMode />}
+            afterMode={<HomeContent />}
+            loyaltyTeaser={<LoyaltyTeaser />}
             store={store}
             categories={categories}
             skeletonVisible={skeletonVisible}
             cart={cart}
             availability={availability.state}
             orderingEnabled={orderingEnabled}
-            canScheduleWhenClosed={canScheduleWhenClosed}
+            canScheduleWhenClosed={!tableSelected&&canScheduleWhenClosed}
             // QUALQUER camada aberta esconde a pill — nao so a da sacola: a
             // captura do dono (28/08) mostra a pill flutuando POR CIMA da
             // gaveta de Informacoes; com o configurador aberto era igual.
-            orderOpen={orderOpen || infoOpen || sheet !== null}
+            orderOpen={modal !== null || step === "product"}
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
+            table={{available:store?.capabilities.table===true&&store.fulfillment.table===true,selected:tableSelected,label:table.label}}
+            onTable={selectTable}
             searchRef={searchRef}
             stickySentinelRef={sentinelRef}
             onPick={openItem}
             onQuickAdd={quickAdd}
-            onOpenOrder={() => setOrderOpen(true)}
+            onOpenOrder={() => goTo("cart")}
             onEditLine={editLine}
             onRemoveLine={removeLine}
             onCheckout={() => void enterCheckout()}
           />
         </PublicErrorBoundary>
+      ) : step === "cart" && store ? (
+        <PublicErrorBoundary surface="public-cart" resetKey={`cart:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          <CartScreen couponsReady={true} onStepQuantity={(index, delta) => {
+            if (submissionLocked || (delta > 0 && !canOrder)) return false;
+            const line = cart.lines[index]; if (!line || line.quantity + delta < 1 || line.quantity + delta > 20) return false;
+            const projected = cart.lines.map((entry, at) => at === index ? { ...entry, quantity: entry.quantity + delta } : entry);
+            if (delta > 0 && maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, entry) => sum + entry.quantity, 0), store.maxOrderCents, store.maxItems).blocked) { showToast("bad", t.errors.maximumOrder); return false; }
+            cart.stepQuantity(index, delta); return true;
+          }} onUndo={() => { if (submissionLocked || !undo) return; const projected = restoreCartLine(cart.lines, undo.index, undo.line); if (projected === cart.lines || maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, entry) => sum + entry.quantity, 0), store.maxOrderCents, store.maxItems).blocked) { showToast("bad", t.errors.maximumOrder); return; } cart.restore(undo.index, undo.line); setUndo(null); }}
+          addressSheetOpen={modal === "cart-address"} onOpenAddressSheet={() => openSheet("cart-address")} onCloseAddressSheet={() => closeSheet("cart-address")}
+          onNewAddress={() => { if (submissionLocked) return; closeSheet("cart-address"); setAddressForm(null); setQuote(null); goTo("address"); }}
+          addressLabel={addressForm?.postalCode ? `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : null} />
+        </Suspense></PublicErrorBoundary>
+      ) : step === "product" || step === "builder" ? null : step === "orders" && store ? (
+        <PublicErrorBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          <OrdersScreen orders={pastOrders} store={store} activeOrders={activeOrders} disabled={submissionLocked}
+            onTrack={trackPastOrder} onOpenActive={(token) => goTo("done", { token })}
+            onSettled={settleActiveOrder}
+            onRate={(order) => { trackPastOrder(order); window.history.replaceState({ ...window.history.state, rate: true }, "", location.href); setRatingOpen(true); }}
+            onReorder={reorderPastOrder} onForget={() => { forgetOrders(); setPastOrders([]); }} onBack={() => goTo("menu")} />
+        </Suspense></PublicErrorBoundary>
+      ) : step === "coupons" && store ? (
+        <PublicErrorBoundary surface="public-coupons" resetKey={`coupons:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          <CouponsScreen />
+        </Suspense></PublicErrorBoundary>
+      ) : (step === "account" || step === "login") && store ? (
+        <PublicErrorBoundary surface={`public-${step}`} resetKey={`${step}:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          {step === "account" ? <AccountScreen /> : <LoginScreen />}
+        </Suspense></PublicErrorBoundary>
+      ) : step !== "checkout" && step !== "card" && step !== "address" ? (
+        <main className="shop-destination" id="conteudo-principal"><h1 data-step-title={step} tabIndex={-1}>{step === "coupons" ? ta.tabs.coupons : step === "account" || step === "login" ? ta.tabs.account : ta.home.screenPending}</h1><p>{step === "coupons" ? ta.home.couponsPending : step === "account" || step === "login" ? ta.home.accountPending : ta.home.screenPending}</p><button type="button" className="shop-action" onClick={() => goTo("menu")}>{ta.home.returnMenu}</button></main>
       ) : step === "address" && store ? (
         <PublicErrorBoundary
           surface="public-address"
@@ -2209,17 +2682,15 @@ export function App() {
               // O endereço CONFIRMADO é o que o aparelho lembra — não o
               // rascunho. Guardar cada tecla faria o próximo pedido nascer com
               // um CEP que o cliente estava justamente corrigindo.
-              writeCustomer(
+              updateDeviceProfile(
                 {
                   address: {
                     postalCode: confirmed.postalCode,
-                    number: confirmed.number,
+                    number: confirmed.withoutNumber ? "S/N" : confirmed.number,
                     complement: confirmed.complement,
                     reference: confirmed.reference,
                   },
                 },
-                undefined,
-                rememberCustomer,
               );
               setQuote(confirmedQuote);
               goTo("checkout");
@@ -2236,6 +2707,20 @@ export function App() {
           />
           </Suspense>
         </PublicErrorBoundary>
+      ) : tableSelected&&store ? (
+        <PublicErrorBoundary surface="public-table-checkout" resetKey={`table:${slug}`} contactPhone={store.contactPhone}>
+          <Suspense fallback={<ScreenLoading/>}>
+            <TableCheckoutScreen store={store} table={table} contact={customer} rememberContact={rememberCustomer} lines={cart.lines} subtotalCents={cart.subtotalCents} quote={quote}
+              policy={tablePolicy} paymentIntent={tableIntent} terminalCardKind={checkoutDraft.terminalCardKind} onTerminalCardKind={terminalCardKind=>setCheckoutDraft(previous=>({...previous,terminalCardKind}))}
+              cash={{needsChange:checkoutDraft.needsChange,tendered:checkoutDraft.tendered,error:tableCashError}} note={checkoutDraft.note} privacyAccepted={tablePrivacy} online={online} busy={transactionState==='sending'||transactionState==='recovering'}
+              canSubmit={tableBlock===null&&tableToken!==null&&table.contextRef!==null&&table.sessionOpen} blockedMessage={tableBlock?.title??null}
+              recovery={{state:transactionState==='unknown'?'unknown':transactionState==='recovering'?'recovering':'none',message:tableError,canRetry:transaction!==null&&isReplayOrderTransaction(transaction)&&canRetryTableOrder(transaction,{tableLabel:table.label??ta.table.mode,sessionOpen:table.sessionOpen,tableContextRef:table.contextRef},tableToken,tablePresence)}} error={tableError}
+              onContact={updateCustomer} onRemember={remembered=>updateDeviceProfile({remembered})} onPayment={intent=>setCheckoutDraft(previous=>({...previous,intent}))}
+              onNeedsChange={needsChange=>setCheckoutDraft(previous=>({...previous,needsChange,tendered:needsChange?previous.tendered:''}))} onTendered={tendered=>setCheckoutDraft(previous=>({...previous,tendered}))}
+              onNote={note=>setCheckoutDraft(previous=>({...previous,note}))} onPrivacy={setTablePrivacy} onRetryTable={()=>setTableAttempt(previous=>previous+1)}
+              onChangeTable={()=>showToast('ok',ta.table.hint)} onBack={()=>goTo('cart')} onSubmit={submitTable} onRecover={recoverOrder} onRetrySameOrder={retryTableOrder}/>
+          </Suspense>
+        </PublicErrorBoundary>
       ) : (
         <PublicErrorBoundary
           surface="public-checkout"
@@ -2245,6 +2730,13 @@ export function App() {
           <Suspense fallback={<ScreenLoading />}>
           <CheckoutScreen
             store={store}
+            cardPage={step === "card"}
+            onCardPageChange={(open) => goTo(open ? "card" : "checkout", { replace: true })}
+            checkoutStep={checkoutDraft.stepIndex}
+            onCheckoutStepChange={(next) => setCheckoutDraft((previous) => ({ ...previous, stepIndex: next }))}
+            savedAddresses={deviceMemory.addresses ?? []}
+            onSelectAddress={shell.useSavedAddress}
+            onNewAddress={() => { if (submissionLocked) return; setAddressForm(null); setQuote(null); goTo("address"); }}
             cart={cart}
             availability={availability.state}
             /* A hora da volta, para o agendamento com a loja FECHADA (29/08):
@@ -2269,46 +2761,24 @@ export function App() {
             rememberCustomer={rememberCustomer}
             onCustomerChange={updateCustomer}
             onRememberCustomer={(remember) => {
-              setRememberCustomer(remember);
-              if (remember) {
-                writeCustomer(
-                  {
-                    ...customer,
-                    address: addressForm?.postalCode ? addressForm : null,
-                  },
-                  undefined,
-                  true,
-                );
-              } else {
-                forgetCustomer();
-              }
+              updateDeviceProfile({ remembered: remember,
+                address: addressForm?.postalCode ? { postalCode: addressForm.postalCode, number: addressForm.withoutNumber ? "S/N" : addressForm.number, complement: addressForm.complement, reference: addressForm.reference } : deviceMemory.address,
+              });
             }}
             transactionState={transactionState}
+            captchaPending={captchaPending}
             onRecover={recoverOrder}
             hasActiveOrder={activeOrders.length > 0}
-            onForget={() => {
-              // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
-              // telefone deixaria metade da identidade para trás.
-              forgetCustomer();
-              setRememberCustomer(false);
-              setCustomer({ name: "", phone: "" });
-              // O HISTÓRICO SAI JUNTO. "Esquecer meus dados neste aparelho" que
-              // deixasse para trás a lista dos últimos pedidos — com o token de
-              // cada um — cumpriria metade do que promete, e a metade que fica é
-              // justamente a que reabre pedido.
-              forgetOrders();
-              setPastOrders([]);
-              setAddressForm(null);
-              setQuote(null);
-              setCouponCode("");
-            }}
+            onForget={forgetDeviceProfile}
             onSubmit={submit}
           />
           </Suspense>
         </PublicErrorBoundary>
       )}
 
-      {infoOpen && store ? (
+      {modal === "info" && infoOpen && store ? (
+        <PublicErrorBoundary surface="public-info" resetKey={`info:${slug}`} contactPhone={store.contactPhone}>
+        <Suspense fallback={<Sheet title={t.store.infoTitle} onClose={() => setInfoOpen(false)}><p role="status">{t.a11y.loading}</p></Sheet>}>
         <StoreInfoDrawer store={store} onClose={() => setInfoOpen(false)}>
           <RecentOrderList
             orders={pastOrders}
@@ -2321,109 +2791,46 @@ export function App() {
             }}
           />
         </StoreInfoDrawer>
+        </Suspense></PublicErrorBoundary>
       ) : null}
 
-      {sheet && store ? (
-        <ProductConfigurator
-          item={sheet.item}
-          currency={store.currency}
-          locale={store.locale}
-          initial={sheet.draft}
-          editing={sheet.editingIndex !== null}
-          onClose={() => {
-            // Fechar no meio da revisao e desistir DELA: as linhas restantes
-            // continuam fora da sacola, e o aviso ja disse os nomes.
-            reviewQueueRef.current = [];
-            setSheet(null);
-          }}
-          onConfirm={({ quantity, note, modifiers }) => {
-            if (!canOrder || submissionLocked || !sheet.item.available) return false;
-            const selection = fromChoices(modifiers);
-            const line = {
-              productId: sheet.item.id,
-              name: sheet.item.name,
-              // O preço da LINHA já inclui os complementos. Guardar só o preço
-              // base faria a sacola somar menos do que o servidor vai cobrar.
-              priceCents: configuredUnitCents(sheet.item, selection),
-              note: note || null,
-              modifiers,
-              modifierSummary: summarize(sheet.item, selection) || null,
-            };
-            // Devolve se uma linha ENTROU na sacola: e o que autoriza o voo
-            // ate a pill no configurador. Edicao nao soma nada e devolve
-            // `false` — atualizar um item nao pode parecer um item a mais.
-            let added = false;
-            if (sheet.editingIndex !== null) {
-              cart.replace(sheet.editingIndex, line, quantity);
-            } else {
-              const projected = addCartLine(cart.lines, line, quantity);
-              if (projected === cart.lines) {
-                setAnnouncement(t.errors.maximumOrder);
-                return false;
-              }
-              cart.add(line, quantity);
-              setAnnouncement(
-                t.item.added(
-                  sheet.item.name,
-                  money(cartSubtotalCents(projected), store),
-                ),
-              );
-              added = true;
-            }
-            // Confirmou: se o "pedir de novo" deixou linhas em revisao, a
-            // proxima abre no lugar desta. Fila vazia so fecha a camada.
-            openNextReview();
-            return added;
-          }}
-        />
+      {(step === "product" || step === "builder") && store ? (
+        <PublicErrorBoundary surface="public-product" resetKey={routeParam ?? sheet?.item.id ?? "product"} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          {createElement(step === "builder" ? BuilderScreen : ProductScreen, {
+            key: routeParam ?? sheet?.item.id,
+            itemId: routeParam ?? sheet?.item.id, initial: sheet?.draft,
+            editingIndex: sheet?.editingIndex ?? undefined,
+            onClose: () => {
+              if (acceptedConfigurationRef.current && reviewQueueRef.current.length) { acceptedConfigurationRef.current = false; openNextReview(); return; }
+              acceptedConfigurationRef.current = false; closeSheet("product");
+              goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" ? "menu" : productReturnRef.current, { replace: true });
+            },
+          })}
+        </Suspense></PublicErrorBoundary>
       ) : null}
 
       {/* A sacola do mobile: a MESMA lista do painel do desktop, dentro da
           camada. Dois componentes seriam duas verdades sobre o mesmo pedido. */}
-      {orderOpen && store ? (
-        <Sheet
-          title={t.cart.title}
+      {modal === "bag" && orderOpen && store ? (
+        <PublicErrorBoundary surface="public-bag" resetKey={`bag:${slug}`} contactPhone={store.contactPhone}>
+        <Suspense fallback={<Sheet title={t.cart.title} onClose={() => setOrderOpen(false)}><p role="status">{t.a11y.loading}</p></Sheet>}>
+        <BagDrawer
           onClose={() => setOrderOpen(false)}
-          // O CTA vive no RODAPÉ FIXO da camada, e não no fim do corpo
-          // rolável. Com 6 a 8 itens — o pedido de família, o de maior ticket —
-          // "Continuar" nascia abaixo da dobra, e quem mais gasta era quem mais
-          // precisava rolar para conseguir pagar. O `Sheet` já suportava
-          // `footer`; só a sacola não usava.
-          footer={
-            cart.lines.length > 0 ? (
-              <OrderFooter
-                minimum={minimum}
-                maximum={maximum}
-                currency={store.currency}
-                locale={store.locale}
-                fillers={cartFillers}
-                onAddFiller={quickAdd}
-                disabled={!canOrder}
-                checkoutLabel={canScheduleWhenClosed ? t.schedule.startOrder : undefined}
-                onCheckout={() => {
-                  setOrderOpen(false);
-                  void enterCheckout();
-                }}
-              />
-            ) : undefined
-          }
-        >
-          <OrderPanel
-            lines={cart.lines}
-            currency={store.currency}
-            locale={store.locale}
-            subtotalCents={cart.subtotalCents}
-            minimum={minimum}
-            disabled={!canOrder}
-            onEdit={editLine}
-            onRemove={removeLine}
-            onStepQuantity={cart.stepQuantity}
-            onBrowse={() => setOrderOpen(false)}
-          />
-        </Sheet>
+          footer={cart.lines.length > 0 ? {
+            minimum, maximum, currency: store.currency, locale: store.locale,
+            fillers: cartFillers, onAddFiller: quickAdd, disabled: !canOrder,
+            checkoutLabel: canScheduleWhenClosed ? t.schedule.startOrder : undefined,
+            onCheckout: () => { setOrderOpen(false); void enterCheckout(); },
+          } : undefined}
+          panel={{ lines: cart.lines, currency: store.currency, locale: store.locale,
+            subtotalCents: cart.subtotalCents, minimum, disabled: !canOrder,
+            onEdit: editLine, onRemove: removeLine, onStepQuantity: cart.stepQuantity,
+            onBrowse: () => setOrderOpen(false),
+          }}
+        /></Suspense></PublicErrorBoundary>
       ) : null}
 
-      {undo ? (
+      {step !== "cart" && undo && (!notification || modal !== null || submissionLocked) ? (
         <UndoToast
           key={undo.id}
           message={t.cart.removed(undo.line.name)}
@@ -2437,14 +2844,19 @@ export function App() {
 
       {/* A fila de avisos (B-02): qualquer código chama `showToast`; quem
           estiver montado mostra, um por vez. */}
-      <ToastHost />
+      {modal === "branches" ? <PublicErrorBoundary surface="public-branches" resetKey={`branches:${slug}`} contactPhone={store?.contactPhone}><Suspense fallback={<Sheet title={ta.branches.title} onClose={() => closeSheet("branches")}><p role="status">{ta.branches.loading}</p></Sheet>}><BranchSwitcher onLocated={setGeoLocation} /></Suspense></PublicErrorBoundary> : null}
+      {modal === "welcome" ? <PublicErrorBoundary surface="public-welcome" resetKey={`welcome:${slug}`} contactPhone={store?.contactPhone}><Suspense fallback={<Sheet title={ta.welcome.title} onClose={dismissWelcome}><p role="status">{t.a11y.loading}</p></Sheet>}><WelcomeCouponPopup dismiss={dismissWelcome} /></Suspense></PublicErrorBoundary> : null}
+      {store && (step === "menu" || step === "orders" || step === "coupons" || step === "account" || step === "login") ? <TabBar /> : null}
+      <NotificationBanner />
+      {captchaDialog}
+      <ToastHost paused={notification !== null && modal === null && !submissionLocked} />
 
       {/* Live region: quem usa leitor de tela ouve o item somado e o total sem
           precisar navegar até a sacola. */}
       <span className="shop-sr" role="status" aria-live="polite">
         {announcement}
       </span>
-    </div>
+    </div></ShopShellProvider>
   );
 }
 

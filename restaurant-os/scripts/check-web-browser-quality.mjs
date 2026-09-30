@@ -4712,6 +4712,11 @@ class CdpClient {
 function launchBrowser({ debuggingPort, userDataDirectory }) {
   const executable = findBrowserExecutable();
   const args = [
+    // Edge may relaunch and exit the original process before its CDP endpoint
+    // is ready. Keep this isolated headless probe attached to its launcher.
+    ...(process.platform === "win32" && /(?:^|[\\/])msedge\.exe$/i.test(executable)
+      ? ["--edge-skip-compat-layer-relaunch"]
+      : []),
     "--headless=new",
     "--disable-background-networking",
     "--disable-component-update",

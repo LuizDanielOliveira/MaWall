@@ -1,18 +1,50 @@
-/*
- * AS TELAS DA PESSOA (Loja App v5, onda 0 — 29/09/2026).
- *
- * Folha da camada `screens` para o que e do CLIENTE e nao do cardapio:
- * pedidos (`/pedidos`), cupons (`/cupons`), conta do aparelho e login por
- * codigo (`/conta`, `/entrar`, D25/D8), avaliacao do pedido e o clube de
- * pontos quando a filial o liga — §1.9 a §1.12 do plano 09-plan-v1. Nasce
- * VAZIA de proposito: a onda 0 so registra a camada e a ordem de import, para
- * que a primeira regra escrita na onda 3 ja entre dentro de camada — regra
- * fora de camada vence TODAS as camadas.
- *
- * Regras herdadas da casa: `font-size` so por papel da escala
- * (`var(--store-text-*)`); nenhum `!important` (orcamento zero em
- * css-cascade.test.mjs); cursor de acao so em elemento que o TSX renderiza
- * como controle.
- */
 @layer screens {
+.shop-account { max-width: 34rem; margin: 0 auto; padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1rem calc(var(--shop-tabbar-height) + 2rem); }
+.shop-account__identity { display: flex; align-items: center; gap: .875rem; }
+.shop-account__identity > div { min-width: 0; }
+.shop-account h1 { margin: 0; font: 700 var(--store-text-title)/var(--store-lh-title) var(--store-font-display); letter-spacing: var(--store-track-tight); overflow-wrap: anywhere; }
+.shop-account__identity p { margin: .25rem 0 0; font-size: var(--store-text-support); color: var(--store-text-muted); }
+.shop-account__avatar { display: grid; place-items: center; flex: 0 0 3.875rem; height: 3.875rem; border-radius: 50%; background: var(--store-ink-surface); color: var(--store-ink-on); font: 700 var(--store-text-title)/1 var(--store-font-display); }
+.shop-account__entry { padding: 1rem 0; }
+.shop-account__notice { margin: 1rem 0; color: var(--store-text-muted); font-size: var(--store-text-support); }
+.shop-account__edit, .shop-account__logout, .shop-account__erase { min-height: 2.75rem; margin-top: .5rem; padding: .5rem .75rem; border: 0; border-radius: 999px; background: var(--store-bg); color: var(--store-brand-strong); font-size: var(--store-text-support); font-weight: 700; }
+.shop-account__rows { margin: 1rem 0; padding: .25rem 1rem; border-radius: 1.375rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop-account__row { display: flex; align-items: center; gap: .75rem; width: 100%; --store-target-block: 4rem; min-height: var(--store-target-block); padding: .875rem 0; border: 0; border-bottom: 1px solid var(--store-border); background: var(--store-surface); color: var(--store-text); text-align: left; }
+.shop-account__row:last-child { border-bottom: 0; }
+.shop-account__row > span { flex: 1; min-width: 0; }
+.shop-account__row strong, .shop-account__row small { display: block; overflow-wrap: anywhere; }
+.shop-account__row strong { font-size: var(--store-text-body); }
+.shop-account__row small { margin-top: .25rem; font-size: var(--store-text-support); color: var(--store-text-muted); }
+.shop-account__row > .shop-icon { flex: 0 0 1rem; color: var(--store-text-muted); }
+.shop-account__logout { display: block; margin: .5rem auto 0; color: var(--store-text-muted); }
+.shop-account__erase { display: block; margin: 1rem auto 0; }
+.shop-account__form { display: grid; gap: 1rem; }
+.shop-account__form input:not([type=checkbox]) { width: 100%; --store-target-block: 3rem; min-height: var(--store-target-block); padding: .75rem; border: 1px solid var(--store-border); border-radius: 1rem; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-body); }
+.shop-account__form-actions { display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+.shop-account__form-actions > button, .shop-account__address button { min-width: 2.75rem; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--store-border); border-radius: 999px; color: var(--store-text); background: var(--store-surface); }
+.shop-account__addresses { display: grid; gap: .75rem; }
+.shop-account__address { padding: .875rem; border: 1px solid var(--store-border); border-radius: 1.25rem; background: var(--store-surface); }
+.shop-account__address p { margin: .375rem 0 .75rem; overflow-wrap: anywhere; color: var(--store-text-muted); font-size: var(--store-text-support); }
+.shop-account__address > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.shop-account__privacy { padding-left: 1.25rem; display: grid; gap: .75rem; }
+.shop-entry { max-width: 34rem; margin: 0 auto; padding-bottom: calc(var(--shop-tabbar-height) + 1rem); background: var(--store-bg); }
+.shop-entry__hero { position: relative; overflow: hidden; padding: calc(1rem + env(safe-area-inset-top, 0px)) 1.375rem 2rem; background: var(--store-hero-solid); color: var(--store-hero-on); }
+.shop-entry__back { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; margin-bottom: 1.25rem; padding: .5rem; border: 1px solid currentColor; border-radius: 50%; background: var(--store-hero-solid); color: var(--store-hero-on); }
+.shop-entry__watermark { position: absolute; right: -.1em; top: .25em; pointer-events: none; opacity: .1; font-family: var(--store-font-display); font-size: var(--store-glyph-cover); transform: scale(4); transform-origin: top right; font-weight: 900; }
+.shop-entry__watermark::before { content: attr(data-letter); }
+.shop-entry__mark { display: grid; place-items: center; width: 3.75rem; height: 3.75rem; border-radius: 50%; color: var(--store-brand-strong); background: var(--store-surface); font: 700 var(--store-text-title)/1 var(--store-font-display); }
+.shop-entry h1 { position: relative; margin: 1.25rem 0 .75rem; max-width: 13ch; font: 700 var(--store-text-display)/var(--store-lh-display) var(--store-font-display); letter-spacing: var(--store-track-tight); }
+.shop-entry__hero p { margin: 0; }
+.shop-entry__form { position: relative; padding: 1.5rem 1.25rem; border-radius: 1.875rem 1.875rem 0 0; background: var(--store-bg); color: var(--store-text); margin-top: -.75rem; }
+.shop-entry__form h2 { font: 700 var(--store-text-title)/var(--store-lh-title) var(--store-font-display); letter-spacing: var(--store-track-tight); margin: 0 0 .5rem; }
+.shop-entry__form p { font-size: var(--store-text-support); color: var(--store-text-muted); }
+.shop-entry__phone { display: flex; align-items: center; gap: .625rem; --store-target-block: 3.625rem; min-height: var(--store-target-block); padding: .5rem; border: 1px solid var(--store-border); border-radius: 1.125rem; background: var(--store-surface); }
+.shop-entry__phone > span:first-child { display: grid; place-items: center; min-height: 2.625rem; padding: 0 .75rem; border-radius: .75rem; background: var(--store-bg); font-weight: 800; }
+.shop-entry__phone input { flex: 1; min-width: 0; min-height: 2.75rem; border: 0; padding: .5rem 0; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-body); }
+.shop-entry__benefits { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; }
+.shop-entry__benefits li { display: flex; gap: .5rem; align-items: center; font-size: var(--store-text-support); color: var(--store-text-muted); }
+.shop-entry__benefits .shop-icon { flex: 0 0 1rem; color: var(--store-success); }
+.shop-entry__submit { width: 100%; --store-target-block: 3.625rem; min-height: var(--store-target-block); margin-top: 1rem; border: 0; border-radius: 999px; background: var(--store-brand-strong); color: var(--store-brand-contrast); font-size: var(--store-text-body); font-weight: 800; box-shadow: var(--store-shadow-md); }
+.shop-entry__guest, .shop-entry__privacy { width: 100%; min-height: 2.75rem; margin-top: .25rem; padding: .5rem; border: 0; border-radius: 999px; background: var(--store-bg); color: var(--store-text-muted); font-size: var(--store-text-support); font-weight: 700; }
+@media (forced-colors: active) { .shop-account__avatar, .shop-account__rows, .shop-account__address, .shop-entry__hero, .shop-entry__phone, .shop-entry__submit { border: 1px solid CanvasText; } .shop-entry__watermark { display: none; } }
 }

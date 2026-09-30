@@ -1,0 +1,644 @@
+{
+  "artifactKind": "source-dev",
+  "sourceHashBefore": "39e1c8d6f5fca5bb915940030db6665759568ae67b6cdec912b2f5a5f220e4e2",
+  "sourceHashAfter": "39e1c8d6f5fca5bb915940030db6665759568ae67b6cdec912b2f5a5f220e4e2",
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/154.0.8037.58",
+    "revision": "@a654841425914cbb703a2931e07b70a83aedbafd",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36",
+    "jsVersion": "15.4.80.11"
+  },
+  "fixture": "declared local v5 + legacy, no production",
+  "results": [
+    {
+      "id": "promo-390-normal",
+      "banner": {
+        "button": {
+          "x": 16,
+          "y": 128.21875,
+          "width": 343,
+          "height": 256,
+          "top": 128.21875,
+          "right": 359,
+          "bottom": 384.21875,
+          "left": 16
+        },
+        "copy": {
+          "x": 38,
+          "y": 193.765625,
+          "width": 243.015625,
+          "height": 124.90625,
+          "top": 193.765625,
+          "right": 281.015625,
+          "bottom": 318.671875,
+          "left": 38
+        },
+        "title": {
+          "x": 44,
+          "y": 199.765625,
+          "width": 231.015625,
+          "height": 27.40625,
+          "top": 199.765625,
+          "right": 275.015625,
+          "bottom": 227.171875,
+          "left": 44
+        },
+        "offer": {
+          "x": 44,
+          "y": 271.671875,
+          "width": 97.109375,
+          "height": 41,
+          "top": 271.671875,
+          "right": 141.109375,
+          "bottom": 312.671875,
+          "left": 44
+        },
+        "wordRects": [
+          {
+            "x": 44,
+            "y": 197.765625,
+            "width": 100.828125,
+            "height": 30,
+            "top": 197.765625,
+            "right": 144.828125,
+            "bottom": 227.765625,
+            "left": 44
+          }
+        ],
+        "font": "23.84px",
+        "buttonPadding": "22px",
+        "copyPadding": "6px",
+        "offerPadding": "10px 16px",
+        "titleText": "Conheça as bebidas",
+        "hit": true,
+        "documentWidth": 375,
+        "viewport": 390
+      },
+      "status": "passed",
+      "geometry": {
+        "rootFont": "16px",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 375,
+          "height": 112.21875,
+          "top": 0,
+          "right": 375,
+          "bottom": 112.21875,
+          "left": 0
+        },
+        "names": {
+          "x": 74,
+          "y": 16,
+          "width": 229,
+          "height": 82.21875,
+          "top": 16,
+          "right": 303,
+          "bottom": 98.21875,
+          "left": 74
+        },
+        "title": {
+          "x": 74,
+          "y": 41,
+          "width": 229,
+          "height": 57.21875,
+          "top": 41,
+          "right": 303,
+          "bottom": 98.21875,
+          "left": 74
+        },
+        "titleText": "Cantina da Esquina",
+        "lineHeight": 28.608,
+        "fontSize": 23.84,
+        "containerWidth": "375px",
+        "controls": [
+          {
+            "class": "shop-promo-header__mark",
+            "label": "Informações",
+            "rect": {
+              "x": 16,
+              "y": 34.109375,
+              "width": 46,
+              "height": 46,
+              "top": 34.109375,
+              "right": 62,
+              "bottom": 80.109375,
+              "left": 16
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-promo-header__branch",
+            "label": "Cantina da Esquina",
+            "rect": {
+              "x": 74,
+              "y": 41,
+              "width": 229,
+              "height": 57.21875,
+              "top": 41,
+              "right": 303,
+              "bottom": 98.21875,
+              "left": 74
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-home-avatar",
+            "label": "Sua conta",
+            "rect": {
+              "x": 315,
+              "y": 35.109375,
+              "width": 44,
+              "height": 44,
+              "top": 35.109375,
+              "right": 359,
+              "bottom": 79.109375,
+              "left": 315
+            },
+            "hit": true
+          }
+        ],
+        "width": 375,
+        "viewport": 390,
+        "runtime": [],
+        "csp": [],
+        "orderPosts": 0
+      },
+      "screenshot": "evidence/S1-promo-header-source-390-normal.png",
+      "checks": 11
+    },
+    {
+      "id": "promo-1280-normal",
+      "banner": {
+        "button": {
+          "x": 32,
+          "y": 293.6875,
+          "width": 409.5,
+          "height": 256,
+          "top": 293.6875,
+          "right": 441.5,
+          "bottom": 549.6875,
+          "left": 32
+        },
+        "copy": {
+          "x": 54,
+          "y": 356.84375,
+          "width": 283.328125,
+          "height": 129.6875,
+          "top": 356.84375,
+          "right": 337.328125,
+          "bottom": 486.53125,
+          "left": 54
+        },
+        "title": {
+          "x": 60,
+          "y": 362.84375,
+          "width": 271.328125,
+          "height": 32.1875,
+          "top": 362.84375,
+          "right": 331.328125,
+          "bottom": 395.03125,
+          "left": 60
+        },
+        "offer": {
+          "x": 60,
+          "y": 439.53125,
+          "width": 97.109375,
+          "height": 41,
+          "top": 439.53125,
+          "right": 157.109375,
+          "bottom": 480.53125,
+          "left": 60
+        },
+        "wordRects": [
+          {
+            "x": 60,
+            "y": 360.84375,
+            "width": 118.421875,
+            "height": 36,
+            "top": 360.84375,
+            "right": 178.421875,
+            "bottom": 396.84375,
+            "left": 60
+          }
+        ],
+        "font": "28px",
+        "buttonPadding": "22px",
+        "copyPadding": "6px",
+        "offerPadding": "10px 16px",
+        "titleText": "Conheça as bebidas",
+        "hit": true,
+        "documentWidth": 1265,
+        "viewport": 1280
+      },
+      "status": "passed",
+      "geometry": {
+        "rootFont": "16px",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 1265,
+          "height": 99,
+          "top": 0,
+          "right": 1265,
+          "bottom": 99,
+          "left": 0
+        },
+        "names": {
+          "x": 74,
+          "y": 16,
+          "width": 1119,
+          "height": 69,
+          "top": 16,
+          "right": 1193,
+          "bottom": 85,
+          "left": 74
+        },
+        "title": {
+          "x": 74,
+          "y": 41,
+          "width": 1119,
+          "height": 44,
+          "top": 41,
+          "right": 1193,
+          "bottom": 85,
+          "left": 74
+        },
+        "titleText": "Cantina da Esquina",
+        "lineHeight": 33.6,
+        "fontSize": 28,
+        "containerWidth": "1265px",
+        "controls": [
+          {
+            "class": "shop-promo-header__mark",
+            "label": "Informações",
+            "rect": {
+              "x": 16,
+              "y": 27.5,
+              "width": 46,
+              "height": 46,
+              "top": 27.5,
+              "right": 62,
+              "bottom": 73.5,
+              "left": 16
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-promo-header__branch",
+            "label": "Cantina da Esquina",
+            "rect": {
+              "x": 74,
+              "y": 41,
+              "width": 283.171875,
+              "height": 44,
+              "top": 41,
+              "right": 357.171875,
+              "bottom": 85,
+              "left": 74
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-home-avatar",
+            "label": "Sua conta",
+            "rect": {
+              "x": 1205,
+              "y": 28.5,
+              "width": 44,
+              "height": 44,
+              "top": 28.5,
+              "right": 1249,
+              "bottom": 72.5,
+              "left": 1205
+            },
+            "hit": true
+          }
+        ],
+        "width": 1265,
+        "viewport": 1280,
+        "runtime": [],
+        "csp": [],
+        "orderPosts": 0
+      },
+      "screenshot": "evidence/S1-promo-header-source-1280-normal.png",
+      "checks": 11
+    },
+    {
+      "id": "promo-390-text200",
+      "banner": {
+        "button": {
+          "x": 32,
+          "y": 165.59375,
+          "width": 311,
+          "height": 512,
+          "top": 165.59375,
+          "right": 343,
+          "bottom": 677.59375,
+          "left": 32
+        },
+        "copy": {
+          "x": 54,
+          "y": 289.5,
+          "width": 267,
+          "height": 264.1875,
+          "top": 289.5,
+          "right": 321,
+          "bottom": 553.6875,
+          "left": 54
+        },
+        "title": {
+          "x": 59,
+          "y": 295.5,
+          "width": 257,
+          "height": 101.1875,
+          "top": 295.5,
+          "right": 316,
+          "bottom": 396.6875,
+          "left": 59
+        },
+        "offer": {
+          "x": 59,
+          "y": 485.6875,
+          "width": 162.21875,
+          "height": 62,
+          "top": 485.6875,
+          "right": 221.21875,
+          "bottom": 547.6875,
+          "left": 59
+        },
+        "wordRects": [
+          {
+            "x": 59,
+            "y": 292.5,
+            "width": 186.078125,
+            "height": 56,
+            "top": 292.5,
+            "right": 245.078125,
+            "bottom": 348.5,
+            "left": 59
+          }
+        ],
+        "font": "44px",
+        "buttonPadding": "22px",
+        "copyPadding": "6px 5px",
+        "offerPadding": "10px 16px",
+        "titleText": "Conheça as bebidas",
+        "hit": true,
+        "documentWidth": 375,
+        "viewport": 390
+      },
+      "status": "passed",
+      "geometry": {
+        "rootFont": "32px",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 375,
+          "height": 331.59375,
+          "top": 0,
+          "right": 375,
+          "bottom": 331.59375,
+          "left": 0
+        },
+        "names": {
+          "x": 32,
+          "y": 148,
+          "width": 311,
+          "height": 155.59375,
+          "top": 148,
+          "right": 343,
+          "bottom": 303.59375,
+          "left": 32
+        },
+        "title": {
+          "x": 32,
+          "y": 198,
+          "width": 311,
+          "height": 105.59375,
+          "top": 198,
+          "right": 343,
+          "bottom": 303.59375,
+          "left": 32
+        },
+        "titleText": "Cantina da Esquina",
+        "lineHeight": 52.8,
+        "fontSize": 44,
+        "containerWidth": "375px",
+        "controls": [
+          {
+            "class": "shop-promo-header__mark",
+            "label": "Informações",
+            "rect": {
+              "x": 32,
+              "y": 32,
+              "width": 92,
+              "height": 92,
+              "top": 32,
+              "right": 124,
+              "bottom": 124,
+              "left": 32
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-promo-header__branch",
+            "label": "Cantina da Esquina",
+            "rect": {
+              "x": 32,
+              "y": 198,
+              "width": 311,
+              "height": 105.59375,
+              "top": 198,
+              "right": 343,
+              "bottom": 303.59375,
+              "left": 32
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-home-avatar",
+            "label": "Sua conta",
+            "rect": {
+              "x": 255,
+              "y": 34,
+              "width": 88,
+              "height": 88,
+              "top": 34,
+              "right": 343,
+              "bottom": 122,
+              "left": 255
+            },
+            "hit": true
+          }
+        ],
+        "width": 375,
+        "viewport": 390,
+        "runtime": [],
+        "csp": [],
+        "orderPosts": 0
+      },
+      "screenshot": "evidence/S1-promo-header-source-390-text200.png",
+      "checks": 11
+    },
+    {
+      "id": "promo-320-text200",
+      "banner": {
+        "button": {
+          "x": 32,
+          "y": 166.390625,
+          "width": 241,
+          "height": 512,
+          "top": 166.390625,
+          "right": 273,
+          "bottom": 678.390625,
+          "left": 32
+        },
+        "copy": {
+          "x": 54,
+          "y": 265,
+          "width": 197,
+          "height": 314.78125,
+          "top": 265,
+          "right": 251,
+          "bottom": 579.78125,
+          "left": 54
+        },
+        "title": {
+          "x": 59,
+          "y": 271,
+          "width": 187,
+          "height": 151.78125,
+          "top": 271,
+          "right": 246,
+          "bottom": 422.78125,
+          "left": 59
+        },
+        "offer": {
+          "x": 59,
+          "y": 511.78125,
+          "width": 162.21875,
+          "height": 62,
+          "top": 511.78125,
+          "right": 221.21875,
+          "bottom": 573.78125,
+          "left": 59
+        },
+        "wordRects": [
+          {
+            "x": 59,
+            "y": 268,
+            "width": 186.078125,
+            "height": 56,
+            "top": 268,
+            "right": 245.078125,
+            "bottom": 324,
+            "left": 59
+          }
+        ],
+        "font": "44px",
+        "buttonPadding": "22px",
+        "copyPadding": "6px 5px",
+        "offerPadding": "10px 16px",
+        "titleText": "Conheça as bebidas",
+        "hit": true,
+        "documentWidth": 305,
+        "viewport": 320
+      },
+      "status": "passed",
+      "geometry": {
+        "rootFont": "32px",
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 305,
+          "height": 384.390625,
+          "top": 0,
+          "right": 305,
+          "bottom": 384.390625,
+          "left": 0
+        },
+        "names": {
+          "x": 32,
+          "y": 148,
+          "width": 241,
+          "height": 208.390625,
+          "top": 148,
+          "right": 273,
+          "bottom": 356.390625,
+          "left": 32
+        },
+        "title": {
+          "x": 32,
+          "y": 198,
+          "width": 241,
+          "height": 158.390625,
+          "top": 198,
+          "right": 273,
+          "bottom": 356.390625,
+          "left": 32
+        },
+        "titleText": "Cantina da Esquina",
+        "lineHeight": 52.8,
+        "fontSize": 44,
+        "containerWidth": "305px",
+        "controls": [
+          {
+            "class": "shop-promo-header__mark",
+            "label": "Informações",
+            "rect": {
+              "x": 32,
+              "y": 32,
+              "width": 92,
+              "height": 92,
+              "top": 32,
+              "right": 124,
+              "bottom": 124,
+              "left": 32
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-promo-header__branch",
+            "label": "Cantina da Esquina",
+            "rect": {
+              "x": 32,
+              "y": 198,
+              "width": 241,
+              "height": 158.390625,
+              "top": 198,
+              "right": 273,
+              "bottom": 356.390625,
+              "left": 32
+            },
+            "hit": true
+          },
+          {
+            "class": "shop-home-avatar",
+            "label": "Sua conta",
+            "rect": {
+              "x": 185,
+              "y": 34,
+              "width": 88,
+              "height": 88,
+              "top": 34,
+              "right": 273,
+              "bottom": 122,
+              "left": 185
+            },
+            "hit": true
+          }
+        ],
+        "width": 305,
+        "viewport": 320,
+        "runtime": [],
+        "csp": [],
+        "orderPosts": 0
+      },
+      "screenshot": "evidence/S1-promo-header-source-320-text200.png",
+      "checks": 11
+    }
+  ],
+  "cleanupErrors": []
+}

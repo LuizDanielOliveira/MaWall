@@ -15,6 +15,7 @@ import { safeErrorDescriptor } from '../../observability/safe-log';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { journeyStepOf } from '../public-order-tracking';
 import { sanitizeText } from '../sanitize';
+import { reviewAdmission } from './review-eligibility';
 import {
   REVIEW_COMMENT_MAX,
   REVIEW_TAGS,
@@ -71,6 +72,11 @@ export type ReviewReceipt = {
   thanksPoints: number;
 };
 
+export type PublicReviewEligibility = {
+  canReview: boolean;
+  review: { rating: number } | null;
+};
+
 export type AdminReviewRow = {
   id: string;
   rating: number;
@@ -116,6 +122,98 @@ export class StoreOrderReviewService {
     private readonly prisma: PrismaService,
     @Optional() private readonly loyalty?: LoyaltyService,
   ) {}
+
+  /** Read-only public receipt/admission; no account, comment, tags or bonus. */
+  async eligibility(
+    store: Scope,
+    trackingTokenHash: string,
+    now: Date = new Date(),
+  ): Promise<PublicReviewEligibility> {
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: store.tenantId, branchId: store.branchId },
+      select: { publicReviewsEnabled: true, publicReviewWindowDays: true },
+    });
+    if (!settings?.publicReviewsEnabled) throw naoEncontrado();
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        trackingTokenHash,
+      },
+      select: {
+        id: true,
+        status: true,
+        channel: true,
+        totalCents: true,
+        createdAt: true,
+        reviewedAt: true,
+        updatedAt: true,
+        orderId: true,
+      },
+    });
+    if (!ticket) throw naoEncontrado();
+    const review = await this.prisma.storeOrderReview.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        ticketId: ticket.id,
+      },
+      select: { rating: true },
+    });
+    if (review) return { canReview: false, review: { rating: review.rating } };
+    const order = ticket.orderId
+      ? await this.prisma.order.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: ticket.orderId,
+          },
+          select: { status: true, updatedAt: true },
+        })
+      : null;
+    const delivery =
+      ticket.orderId && ticket.channel === OrderChannel.DELIVERY
+        ? await this.prisma.deliveryOrder.findFirst({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              orderId: ticket.orderId,
+            },
+            select: {
+              status: true,
+              deliveredAt: true,
+              promisedAt: true,
+              promisedDeadlineAt: true,
+            },
+          })
+        : null;
+    const step = journeyStepOf({
+      ticket: {
+        status: ticket.status,
+        channel: ticket.channel,
+        totalCents: ticket.totalCents,
+        createdAt: ticket.createdAt,
+        reviewedAt: ticket.reviewedAt,
+        rejectReason: null,
+      },
+      order: order ? { status: order.status } : null,
+      delivery,
+      prepMinutes: null,
+      charge: null,
+    });
+    return {
+      canReview:
+        reviewAdmission({
+          step,
+          deliveredAt: delivery?.deliveredAt,
+          orderUpdatedAt: order?.updatedAt,
+          ticketUpdatedAt: ticket.updatedAt,
+          windowDays: settings.publicReviewWindowDays,
+          now,
+        }) === null,
+      review: null,
+    };
+  }
 
   async submit(
     store: Scope,
@@ -205,7 +303,15 @@ export class StoreOrderReviewService {
       prepMinutes: null,
       charge: null,
     });
-    if (step !== 'ENTREGUE') {
+    const admission = reviewAdmission({
+      step,
+      deliveredAt: delivery?.deliveredAt,
+      orderUpdatedAt: order?.updatedAt,
+      ticketUpdatedAt: ticket.updatedAt,
+      windowDays: settings.publicReviewWindowDays,
+      now,
+    });
+    if (admission === 'not-terminal') {
       throw new ConflictException({
         code: 'REVIEW_NOT_TERMINAL',
         message:
@@ -213,10 +319,8 @@ export class StoreOrderReviewService {
       });
     }
 
-    const concluidoEm =
-      delivery?.deliveredAt ?? order?.updatedAt ?? ticket.updatedAt;
     const janelaDias = settings.publicReviewWindowDays ?? 7;
-    if (now.getTime() > concluidoEm.getTime() + janelaDias * 86_400_000) {
+    if (admission === 'window-closed') {
       throw new ConflictException({
         code: 'REVIEW_WINDOW_CLOSED',
         message: `A avaliacao deste pedido fechou: ela fica aberta por ${janelaDias} dia(s) depois da entrega.`,

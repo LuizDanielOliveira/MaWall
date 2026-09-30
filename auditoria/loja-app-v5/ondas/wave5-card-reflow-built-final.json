@@ -1,0 +1,3780 @@
+{
+  "fixture": "Declared local fixtures, real App and cross-origin PSP doubles; no real payments or provider homologation",
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "cleanupErrors": [],
+  "results": [
+    {
+      "id": "card-reflow-390-text100-normal",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [
+        "evidence/S3a-card-reflow-390-text100-normal-receive.png",
+        "evidence/S3a-card-reflow-390-text100-normal-receive-dark.png",
+        "evidence/S3a-card-reflow-390-text100-normal-card-front.png",
+        "evidence/S3a-card-reflow-390-text100-normal-card-front-dark.png",
+        "evidence/S3a-card-reflow-390-text100-normal-card-back.png",
+        "evidence/S3a-card-reflow-390-text100-normal-card-back-dark.png",
+        "evidence/S3a-card-reflow-390-text100-normal-payment-confirmed.png",
+        "evidence/S3a-card-reflow-390-text100-normal-payment-confirmed-dark.png",
+        "evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent.png",
+        "evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent-dark.png"
+      ],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 16,
+            "y": 92.703125,
+            "width": 115.328125,
+            "height": 5,
+            "top": 92.703125,
+            "right": 131.328125,
+            "bottom": 97.703125,
+            "left": 16
+          },
+          {
+            "x": 137.328125,
+            "y": 92.703125,
+            "width": 115.328125,
+            "height": 5,
+            "top": 92.703125,
+            "right": 252.65625,
+            "bottom": 97.703125,
+            "left": 137.328125
+          },
+          {
+            "x": 258.65625,
+            "y": 92.703125,
+            "width": 115.34375,
+            "height": 5,
+            "top": 92.703125,
+            "right": 374,
+            "bottom": 97.703125,
+            "left": 258.65625
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 31.90625,
+                "y": 104.703125,
+                "width": 56.203125,
+                "height": 20,
+                "top": 104.703125,
+                "right": 88.109375,
+                "bottom": 124.703125,
+                "left": 31.90625
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 153.234375,
+                "y": 104.703125,
+                "width": 39.203125,
+                "height": 20,
+                "top": 104.703125,
+                "right": 192.4375,
+                "bottom": 124.703125,
+                "left": 153.234375
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 274.5625,
+                "y": 104.703125,
+                "width": 50.453125,
+                "height": 20,
+                "top": 104.703125,
+                "right": 325.015625,
+                "bottom": 124.703125,
+                "left": 274.5625
+              }
+            ]
+          }
+        ]
+      },
+      "photographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-receive.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-receive-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-card-front.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-card-front-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-card-back.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-card-back-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-payment-confirmed.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-payment-confirmed-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-review-awaiting-consent-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        }
+      ],
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.296875,
+            "width": 343,
+            "height": 228.265625,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-normal-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.296875,
+            "width": 343,
+            "height": 228.265625,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": false,
+        "glare": "shop-cardpay-glare",
+        "frameTransition": "0.42s, 0.42s, 0.42s, 0.42s, 0.3s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 16,
+          "y": -40.703125,
+          "width": 343,
+          "height": 228.265625,
+          "top": -40.703125,
+          "right": 359,
+          "bottom": 187.5625,
+          "left": 16
+        },
+        "numberWidth": 303,
+        "numberHeight": 36,
+        "numberFont": "23.84px",
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 16,
+              "y": -112.859375,
+              "width": 44,
+              "height": 44,
+              "top": -112.859375,
+              "right": 60,
+              "bottom": -68.859375,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 16,
+              "y": -40.703125,
+              "width": 343,
+              "height": 228.265625,
+              "top": -40.703125,
+              "right": 359,
+              "bottom": 187.5625,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 16,
+              "y": 1372.1875,
+              "width": 343,
+              "height": 84,
+              "top": 1372.1875,
+              "right": 359,
+              "bottom": 1456.1875,
+              "left": 16
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-390-text100-reduce",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [
+        "evidence/S3a-card-reflow-390-text100-reduce-receive.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-receive-dark.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-card-front.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-card-front-dark.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-card-back.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-card-back-dark.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed-dark.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent.png",
+        "evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent-dark.png"
+      ],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 16,
+            "y": 92.703125,
+            "width": 115.328125,
+            "height": 5,
+            "top": 92.703125,
+            "right": 131.328125,
+            "bottom": 97.703125,
+            "left": 16
+          },
+          {
+            "x": 137.328125,
+            "y": 92.703125,
+            "width": 115.328125,
+            "height": 5,
+            "top": 92.703125,
+            "right": 252.65625,
+            "bottom": 97.703125,
+            "left": 137.328125
+          },
+          {
+            "x": 258.65625,
+            "y": 92.703125,
+            "width": 115.34375,
+            "height": 5,
+            "top": 92.703125,
+            "right": 374,
+            "bottom": 97.703125,
+            "left": 258.65625
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 31.90625,
+                "y": 104.703125,
+                "width": 56.203125,
+                "height": 20,
+                "top": 104.703125,
+                "right": 88.109375,
+                "bottom": 124.703125,
+                "left": 31.90625
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 153.234375,
+                "y": 104.703125,
+                "width": 39.203125,
+                "height": 20,
+                "top": 104.703125,
+                "right": 192.4375,
+                "bottom": 124.703125,
+                "left": 153.234375
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 274.5625,
+                "y": 104.703125,
+                "width": 50.453125,
+                "height": 20,
+                "top": 104.703125,
+                "right": 325.015625,
+                "bottom": 124.703125,
+                "left": 274.5625
+              }
+            ]
+          }
+        ]
+      },
+      "photographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-receive.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-receive-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-card-front.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-card-front-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-card-back.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-card-back-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-payment-confirmed-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-review-awaiting-consent-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        }
+      ],
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.296875,
+            "width": 343,
+            "height": 228.265625,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text100-reduce-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.296875,
+            "width": 343,
+            "height": 228.265625,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 100,
+            "width": 319,
+            "height": 59,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 319,
+            "height": 52,
+            "faceWidth": 343,
+            "faceHeight": 228
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": true,
+        "glare": "none",
+        "frameTransition": "1e-05s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 16,
+          "y": -40.703125,
+          "width": 343,
+          "height": 228.265625,
+          "top": -40.703125,
+          "right": 359,
+          "bottom": 187.5625,
+          "left": 16
+        },
+        "numberWidth": 303,
+        "numberHeight": 36,
+        "numberFont": "23.84px",
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 16,
+              "y": -112.859375,
+              "width": 44,
+              "height": 44,
+              "top": -112.859375,
+              "right": 60,
+              "bottom": -68.859375,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 16,
+              "y": -40.703125,
+              "width": 343,
+              "height": 228.265625,
+              "top": -40.703125,
+              "right": 359,
+              "bottom": 187.5625,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 16,
+              "y": 1372.1875,
+              "width": 343,
+              "height": 84,
+              "top": 1372.1875,
+              "right": 359,
+              "bottom": 1456.1875,
+              "left": 16
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-390-text200-normal",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 32,
+            "y": 345.78125,
+            "width": 311,
+            "height": 10,
+            "top": 345.78125,
+            "right": 343,
+            "bottom": 355.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 445.78125,
+            "width": 311,
+            "height": 10,
+            "top": 445.78125,
+            "right": 343,
+            "bottom": 455.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 545.78125,
+            "width": 311,
+            "height": 10,
+            "top": 545.78125,
+            "right": 343,
+            "bottom": 555.78125,
+            "left": 32
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 370.78125,
+                "width": 112.40625,
+                "height": 39,
+                "top": 370.78125,
+                "right": 176.21875,
+                "bottom": 409.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 470.78125,
+                "width": 78.390625,
+                "height": 39,
+                "top": 470.78125,
+                "right": 142.203125,
+                "bottom": 509.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 570.78125,
+                "width": 100.890625,
+                "height": 39,
+                "top": 570.78125,
+                "right": 164.703125,
+                "bottom": 609.78125,
+                "left": 63.8125
+              }
+            ]
+          }
+        ]
+      },
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text200-normal-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 311,
+            "height": 790,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text200-normal-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32.003211975097656,
+            "y": 32,
+            "width": 310.99359130859375,
+            "height": 790,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": false,
+        "glare": "shop-cardpay-glare",
+        "frameTransition": "0.42s, 0.42s, 0.42s, 0.42s, 0.3s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 32.29060745239258,
+          "y": -1108,
+          "width": 310.41876220703125,
+          "height": 790,
+          "top": -1108,
+          "right": 342.7093696594238,
+          "bottom": -318,
+          "left": 32.29060745239258
+        },
+        "numberWidth": 231,
+        "numberHeight": 132,
+        "numberFont": "44px",
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 32,
+              "y": -1322.5,
+              "width": 88,
+              "height": 88,
+              "top": -1322.5,
+              "right": 120,
+              "bottom": -1234.5,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 32.29060745239258,
+              "y": -1108,
+              "width": 310.41876220703125,
+              "height": 790,
+              "top": -1108,
+              "right": 342.7093696594238,
+              "bottom": -318,
+              "left": 32.29060745239258
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 32,
+              "y": 3411.34375,
+              "width": 311,
+              "height": 264,
+              "top": 3411.34375,
+              "right": 343,
+              "bottom": 3675.34375,
+              "left": 32
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-390-text200-reduce",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 32,
+            "y": 345.78125,
+            "width": 311,
+            "height": 10,
+            "top": 345.78125,
+            "right": 343,
+            "bottom": 355.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 445.78125,
+            "width": 311,
+            "height": 10,
+            "top": 445.78125,
+            "right": 343,
+            "bottom": 455.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 545.78125,
+            "width": 311,
+            "height": 10,
+            "top": 545.78125,
+            "right": 343,
+            "bottom": 555.78125,
+            "left": 32
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 370.78125,
+                "width": 112.40625,
+                "height": 39,
+                "top": 370.78125,
+                "right": 176.21875,
+                "bottom": 409.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 470.78125,
+                "width": 78.390625,
+                "height": 39,
+                "top": 470.78125,
+                "right": 142.203125,
+                "bottom": 509.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 570.78125,
+                "width": 100.890625,
+                "height": 39,
+                "top": 570.78125,
+                "right": 164.703125,
+                "bottom": 609.78125,
+                "left": 63.8125
+              }
+            ]
+          }
+        ]
+      },
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text200-reduce-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 311,
+            "height": 790,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-390-text200-reduce-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 311,
+            "height": 790,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 220,
+            "width": 247,
+            "height": 148,
+            "faceWidth": 311,
+            "faceHeight": 790
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": true,
+        "glare": "none",
+        "frameTransition": "1e-05s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 32,
+          "y": -1108,
+          "width": 311,
+          "height": 790,
+          "top": -1108,
+          "right": 343,
+          "bottom": -318,
+          "left": 32
+        },
+        "numberWidth": 231,
+        "numberHeight": 132,
+        "numberFont": "44px",
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 32,
+              "y": -1322.5,
+              "width": 88,
+              "height": 88,
+              "top": -1322.5,
+              "right": 120,
+              "bottom": -1234.5,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 32,
+              "y": -1108,
+              "width": 311,
+              "height": 790,
+              "top": -1108,
+              "right": 343,
+              "bottom": -318,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 32,
+              "y": 3411.34375,
+              "width": 311,
+              "height": 264,
+              "top": 3411.34375,
+              "right": 343,
+              "bottom": 3675.34375,
+              "left": 32
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-320-text100-normal",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [
+        "evidence/S3a-card-reflow-320-text100-normal-receive.png",
+        "evidence/S3a-card-reflow-320-text100-normal-receive-dark.png",
+        "evidence/S3a-card-reflow-320-text100-normal-card-front.png",
+        "evidence/S3a-card-reflow-320-text100-normal-card-front-dark.png",
+        "evidence/S3a-card-reflow-320-text100-normal-card-back.png",
+        "evidence/S3a-card-reflow-320-text100-normal-card-back-dark.png",
+        "evidence/S3a-card-reflow-320-text100-normal-payment-confirmed.png",
+        "evidence/S3a-card-reflow-320-text100-normal-payment-confirmed-dark.png",
+        "evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent.png",
+        "evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent-dark.png"
+      ],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 16,
+            "y": 91.34375,
+            "width": 92,
+            "height": 5,
+            "top": 91.34375,
+            "right": 108,
+            "bottom": 96.34375,
+            "left": 16
+          },
+          {
+            "x": 114,
+            "y": 91.34375,
+            "width": 92,
+            "height": 5,
+            "top": 91.34375,
+            "right": 206,
+            "bottom": 96.34375,
+            "left": 114
+          },
+          {
+            "x": 212,
+            "y": 91.34375,
+            "width": 92,
+            "height": 5,
+            "top": 91.34375,
+            "right": 304,
+            "bottom": 96.34375,
+            "left": 212
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 31.90625,
+                "y": 103.34375,
+                "width": 56.203125,
+                "height": 20,
+                "top": 103.34375,
+                "right": 88.109375,
+                "bottom": 123.34375,
+                "left": 31.90625
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 129.90625,
+                "y": 103.34375,
+                "width": 39.203125,
+                "height": 20,
+                "top": 103.34375,
+                "right": 169.109375,
+                "bottom": 123.34375,
+                "left": 129.90625
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 227.90625,
+                "y": 103.34375,
+                "width": 50.453125,
+                "height": 20,
+                "top": 103.34375,
+                "right": 278.359375,
+                "bottom": 123.34375,
+                "left": 227.90625
+              }
+            ]
+          }
+        ]
+      },
+      "photographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-receive.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-receive-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-card-front.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-card-front-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-card-back.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-card-back-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-payment-confirmed.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-payment-confirmed-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-review-awaiting-consent-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        }
+      ],
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.390625,
+            "width": 273,
+            "height": 226.578125,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-normal-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16.00213050842285,
+            "y": 16.390625,
+            "width": 272.9957275390625,
+            "height": 226.578125,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": false,
+        "glare": "shop-cardpay-glare",
+        "frameTransition": "0.42s, 0.42s, 0.42s, 0.42s, 0.3s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 16.23114013671875,
+          "y": -81.609375,
+          "width": 272.5377197265625,
+          "height": 226.578125,
+          "top": -81.609375,
+          "right": 288.76885986328125,
+          "bottom": 144.96875,
+          "left": 16.23114013671875
+        },
+        "numberWidth": 233,
+        "numberHeight": 34,
+        "numberFont": "22.72px",
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 16,
+              "y": -164.3125,
+              "width": 44,
+              "height": 44,
+              "top": -164.3125,
+              "right": 60,
+              "bottom": -120.3125,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 16.23114013671875,
+              "y": -81.609375,
+              "width": 272.5377197265625,
+              "height": 226.578125,
+              "top": -81.609375,
+              "right": 288.76885986328125,
+              "bottom": 144.96875,
+              "left": 16.23114013671875
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 16,
+              "y": 1416.59375,
+              "width": 273,
+              "height": 84,
+              "top": 1416.59375,
+              "right": 289,
+              "bottom": 1500.59375,
+              "left": 16
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-320-text100-reduce",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [
+        "evidence/S3a-card-reflow-320-text100-reduce-receive.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-receive-dark.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-card-front.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-card-front-dark.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-card-back.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-card-back-dark.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed-dark.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent.png",
+        "evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent-dark.png"
+      ],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 16,
+            "y": 91.34375,
+            "width": 92,
+            "height": 5,
+            "top": 91.34375,
+            "right": 108,
+            "bottom": 96.34375,
+            "left": 16
+          },
+          {
+            "x": 114,
+            "y": 91.34375,
+            "width": 92,
+            "height": 5,
+            "top": 91.34375,
+            "right": 206,
+            "bottom": 96.34375,
+            "left": 114
+          },
+          {
+            "x": 212,
+            "y": 91.34375,
+            "width": 92,
+            "height": 5,
+            "top": 91.34375,
+            "right": 304,
+            "bottom": 96.34375,
+            "left": 212
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 31.90625,
+                "y": 103.34375,
+                "width": 56.203125,
+                "height": 20,
+                "top": 103.34375,
+                "right": 88.109375,
+                "bottom": 123.34375,
+                "left": 31.90625
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 129.90625,
+                "y": 103.34375,
+                "width": 39.203125,
+                "height": 20,
+                "top": 103.34375,
+                "right": 169.109375,
+                "bottom": 123.34375,
+                "left": 129.90625
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 227.90625,
+                "y": 103.34375,
+                "width": 50.453125,
+                "height": 20,
+                "top": 103.34375,
+                "right": 278.359375,
+                "bottom": 123.34375,
+                "left": 227.90625
+              }
+            ]
+          }
+        ]
+      },
+      "photographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-receive.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-receive-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-card-front.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-card-front-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-card-back.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-card-back-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-payment-confirmed-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-review-awaiting-consent-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 320,
+            "scrollWidth": 320,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          },
+          "framing": "Real target region selected by browser scroll",
+          "targetSelector": ".shop-checkout-review"
+        }
+      ],
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.390625,
+            "width": 273,
+            "height": 226.578125,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text100-reduce-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 16,
+            "y": 16.390625,
+            "width": 273,
+            "height": 226.578125,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 12,
+            "top": 76,
+            "width": 249,
+            "height": 59,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 12,
+            "top": 69,
+            "width": 249,
+            "height": 50,
+            "faceWidth": 273,
+            "faceHeight": 227
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": true,
+        "glare": "none",
+        "frameTransition": "1e-05s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 16,
+          "y": -81.609375,
+          "width": 273,
+          "height": 226.578125,
+          "top": -81.609375,
+          "right": 289,
+          "bottom": 144.96875,
+          "left": 16
+        },
+        "numberWidth": 233,
+        "numberHeight": 34,
+        "numberFont": "22.72px",
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 16,
+              "y": -164.3125,
+              "width": 44,
+              "height": 44,
+              "top": -164.3125,
+              "right": 60,
+              "bottom": -120.3125,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 16,
+              "y": -81.609375,
+              "width": 273,
+              "height": 226.578125,
+              "top": -81.609375,
+              "right": 289,
+              "bottom": 144.96875,
+              "left": 16
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 16,
+              "y": 1416.59375,
+              "width": 273,
+              "height": 84,
+              "top": 1416.59375,
+              "right": 289,
+              "bottom": 1500.59375,
+              "left": 16
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-320-text200-normal",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 32,
+            "y": 390.78125,
+            "width": 241,
+            "height": 10,
+            "top": 390.78125,
+            "right": 273,
+            "bottom": 400.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 490.78125,
+            "width": 241,
+            "height": 10,
+            "top": 490.78125,
+            "right": 273,
+            "bottom": 500.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 590.78125,
+            "width": 241,
+            "height": 10,
+            "top": 590.78125,
+            "right": 273,
+            "bottom": 600.78125,
+            "left": 32
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 415.78125,
+                "width": 112.40625,
+                "height": 39,
+                "top": 415.78125,
+                "right": 176.21875,
+                "bottom": 454.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 515.78125,
+                "width": 78.390625,
+                "height": 39,
+                "top": 515.78125,
+                "right": 142.203125,
+                "bottom": 554.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 615.78125,
+                "width": 100.890625,
+                "height": 39,
+                "top": 615.78125,
+                "right": 164.703125,
+                "bottom": 654.78125,
+                "left": 63.8125
+              }
+            ]
+          }
+        ]
+      },
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text200-normal-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 241,
+            "height": 835,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text200-normal-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 241,
+            "height": 889,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": false,
+        "glare": "shop-cardpay-glare",
+        "frameTransition": "0.42s, 0.42s, 0.42s, 0.42s, 0.3s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 32,
+          "y": -1448,
+          "width": 241,
+          "height": 889,
+          "top": -1448,
+          "right": 273,
+          "bottom": -559,
+          "left": 32
+        },
+        "numberWidth": 161,
+        "numberHeight": 132,
+        "numberFont": "44px",
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 32,
+              "y": -1735,
+              "width": 88,
+              "height": 88,
+              "top": -1735,
+              "right": 120,
+              "bottom": -1647,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 32,
+              "y": -1448,
+              "width": 241,
+              "height": 889,
+              "top": -1448,
+              "right": 273,
+              "bottom": -559,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 32,
+              "y": 3804.34375,
+              "width": 241,
+              "height": 312,
+              "top": 3804.34375,
+              "right": 273,
+              "bottom": 4116.34375,
+              "left": 32
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    },
+    {
+      "id": "card-reflow-320-text200-reduce",
+      "status": "passed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "step markers share one row at normal text and preserve whole label words at text200",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face",
+        "direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 1 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 1 card-secure-number owns focus and projects the correct face",
+        "direct cycle 1 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 2 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 2 card-secure-number owns focus and projects the correct face",
+        "direct cycle 2 card-secure-number highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 3 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 3 card-secure-number owns focus and projects the correct face",
+        "direct cycle 3 card-secure-number highlights only its decorative span within the correct face",
+        "decorative glare/frame respects the actual reduced-motion preference",
+        "decorative number stays visible, page has no horizontal overflow and card actions retain 44px targets",
+        "decorative card flip is real operable button",
+        "visual confirmation retains iframe and holder across real root navigation",
+        "visual confirmation does not tokenize or submit",
+        "review step retains same secure frame",
+        "backward review keeps holder",
+        "privacy consent never prechecked",
+        "three provider fields mounted once across navigation",
+        "all presentation/step operations leave financial request count zero",
+        "test PAN absent from application storage",
+        "presentation has no runtime or ResizeObserver loop errors",
+        "F5 resets nonpersistent card and affirmative consent",
+        "F5 starts a fresh visual checkout draft",
+        "trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        },
+        {
+          "surface": "checkout ready, unsubmitted",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [],
+      "stepsGeometry": {
+        "markers": [
+          {
+            "x": 32,
+            "y": 390.78125,
+            "width": 241,
+            "height": 10,
+            "top": 390.78125,
+            "right": 273,
+            "bottom": 400.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 490.78125,
+            "width": 241,
+            "height": 10,
+            "top": 490.78125,
+            "right": 273,
+            "bottom": 500.78125,
+            "left": 32
+          },
+          {
+            "x": 32,
+            "y": 590.78125,
+            "width": 241,
+            "height": 10,
+            "top": 590.78125,
+            "right": 273,
+            "bottom": 600.78125,
+            "left": 32
+          }
+        ],
+        "words": [
+          {
+            "label": "1. Receber",
+            "word": "Receber",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 415.78125,
+                "width": 112.40625,
+                "height": 39,
+                "top": 415.78125,
+                "right": 176.21875,
+                "bottom": 454.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "2. Pagar",
+            "word": "Pagar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 515.78125,
+                "width": 78.390625,
+                "height": 39,
+                "top": 515.78125,
+                "right": 142.203125,
+                "bottom": 554.78125,
+                "left": 63.8125
+              }
+            ]
+          },
+          {
+            "label": "3. Revisar",
+            "word": "Revisar",
+            "fragments": [
+              {
+                "x": 63.8125,
+                "y": 615.78125,
+                "width": 100.890625,
+                "height": 39,
+                "top": 615.78125,
+                "right": 164.703125,
+                "bottom": 654.78125,
+                "left": 63.8125
+              }
+            ]
+          }
+        ]
+      },
+      "reflowPhotographs": [
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text200-reduce-built-dist-initial-clean.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 241,
+            "height": 835,
+            "scale": 1
+          }
+        },
+        {
+          "screenshot": "evidence/S3a-card-reflow-320-text200-reduce-built-dist-filled-front.png",
+          "purpose": "Only decorative card own DOM, no PSP credential fields",
+          "box": {
+            "x": 32,
+            "y": 32,
+            "width": 241,
+            "height": 889,
+            "scale": 1
+          }
+        }
+      ],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 1,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 2,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 216,
+            "width": 177,
+            "height": 102,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        },
+        {
+          "cycle": 3,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-front",
+            "left": 32,
+            "top": 274,
+            "width": 177,
+            "height": 148,
+            "faceWidth": 241,
+            "faceHeight": 889
+          }
+        }
+      ],
+      "motionProjection": {
+        "reduced": true,
+        "glare": "none",
+        "frameTransition": "1e-05s"
+      },
+      "reflowGeometry": {
+        "card": {
+          "x": 32,
+          "y": -1448,
+          "width": 241,
+          "height": 889,
+          "top": -1448,
+          "right": 273,
+          "bottom": -559,
+          "left": 32
+        },
+        "numberWidth": 161,
+        "numberHeight": 132,
+        "numberFont": "44px",
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "targets": [
+          {
+            "class": "",
+            "rect": {
+              "x": 32,
+              "y": -1735,
+              "width": 88,
+              "height": 88,
+              "top": -1735,
+              "right": 120,
+              "bottom": -1647,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__preview-card",
+            "rect": {
+              "x": 32,
+              "y": -1448,
+              "width": 241,
+              "height": 889,
+              "top": -1448,
+              "right": 273,
+              "bottom": -559,
+              "left": 32
+            }
+          },
+          {
+            "class": "shop-cardpay__confirm",
+            "rect": {
+              "x": 32,
+              "y": 3804.34375,
+              "width": 241,
+              "height": 312,
+              "top": 3804.34375,
+              "right": 273,
+              "bottom": 4116.34375,
+              "left": 32
+            }
+          }
+        ]
+      },
+      "runtimeErrors": []
+    }
+  ]
+}

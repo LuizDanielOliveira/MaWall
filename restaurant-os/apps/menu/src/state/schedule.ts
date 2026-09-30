@@ -6,12 +6,11 @@ import { t } from '../strings.ts';
  *
  * O servidor aceita `scheduledFor` (ISO com fuso) há meses e a loja nunca
  * ofereceu. Três regras decidem lá: antecedência mínima, teto de dias e a
- * AGENDA da filial. As duas primeiras são números fixos e cabem aqui — quem
+ * AGENDA da filial. As duas primeiras vêm da configuração pública e cabem aqui — quem
  * escolhe "daqui a dez minutos" precisa descobrir isso antes de preencher o
- * formulário inteiro. A terceira NÃO cabe: o payload público da loja não
- * publica os horários de funcionamento, e inventar uma janela seria a tela
- * prometendo um atendimento que a agenda pode recusar. Ela fica com o
- * servidor, e a recusa vira frase (ver `t.schedule.refusedHint`).
+ * formulário inteiro. As janelas publicadas ajudam o seletor, mas exceções e
+ * mudanças posteriores ainda dependem do servidor. O pré-envio recebe a
+ * configuração e o relógio frescos; a agenda da filial tem a palavra final.
  *
  * TUDO NO FUSO DA LOJA, nunca no do aparelho. O cliente pode estar viajando ou
  * com o relógio errado: "sábado às 20h" digitado em Lisboa vale para a cozinha
@@ -36,6 +35,26 @@ const MINUTE_MS = 60_000;
  * escolher; "20:07", que é o piso corrido, parece defeito de arredondamento.
  */
 const SUGGESTION_STEP_MINUTES = 15;
+
+/** Optional v5 public configuration; missing fields retain the legacy policy. */
+export type ScheduleSettings = {
+  enabled?: boolean;
+  minLeadMinutes?: number;
+  maxDays?: number;
+  slotMinutes?: number;
+} | null;
+
+function schedulePolicy(settings?: ScheduleSettings) {
+  const lead = settings?.minLeadMinutes;
+  const days = settings?.maxDays;
+  const step = settings?.slotMinutes;
+  return {
+    enabled: settings?.enabled !== false,
+    lead: typeof lead === 'number' && Number.isSafeInteger(lead) && lead >= 0 ? lead : SCHEDULE_LEAD_MINUTES,
+    days: typeof days === 'number' && Number.isSafeInteger(days) && days > 0 ? days : SCHEDULE_HORIZON_DAYS,
+    step: typeof step === 'number' && Number.isSafeInteger(step) && step > 0 ? step : SUGGESTION_STEP_MINUTES,
+  };
+}
 
 /** O formato exato que `<input type="datetime-local">` lê e escreve. */
 const LOCAL_INPUT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -123,15 +142,16 @@ export function resolveSchedule(
 export function submittedScheduleProblem(
   scheduledFor: string | null,
   serverNow: string,
+  settings?: ScheduleSettings,
 ): ScheduleProblem | null {
   if (scheduledFor === null) return null;
   const atMs = Date.parse(scheduledFor);
   const nowMs = Date.parse(serverNow);
   if (!Number.isFinite(atMs) || !Number.isFinite(nowMs)) return 'invalid';
-  return scheduleProblem({ iso: scheduledFor, atMs }, nowMs);
+  return scheduleProblem({ iso: scheduledFor, atMs }, nowMs, settings);
 }
 
-export type ScheduleProblem = 'invalid' | 'tooSoon' | 'tooFar';
+export type ScheduleProblem = 'invalid' | 'disabled' | 'tooSoon' | 'tooFar';
 
 /**
  * As duas travas que a tela consegue provar, na ordem em que o servidor as
@@ -141,20 +161,25 @@ export type ScheduleProblem = 'invalid' | 'tooSoon' | 'tooFar';
 export function scheduleProblem(
   choice: ScheduleChoice | null,
   nowMs: number,
+  settings?: ScheduleSettings,
 ): ScheduleProblem | null {
-  if (!choice) return 'invalid';
+  const policy = schedulePolicy(settings);
+  if (!policy.enabled) return 'disabled';
+  if (!choice || !Number.isFinite(choice.atMs) || !Number.isFinite(nowMs)) return 'invalid';
   const minutes = (choice.atMs - nowMs) / MINUTE_MS;
-  if (minutes < SCHEDULE_LEAD_MINUTES) return 'tooSoon';
-  if (minutes > SCHEDULE_HORIZON_DAYS * 24 * 60) return 'tooFar';
+  if (minutes < policy.lead) return 'tooSoon';
+  if (minutes > policy.days * 24 * 60) return 'tooFar';
   return null;
 }
 
 /** A frase da recusa que a própria tela mediu. */
-export function scheduleProblemMessage(problem: ScheduleProblem): string {
+export function scheduleProblemMessage(problem: ScheduleProblem, settings?: ScheduleSettings): string {
+  const policy = schedulePolicy(settings);
+  if (problem === 'disabled') return t.schedule.disabled;
   if (problem === 'tooSoon') {
-    return t.schedule.tooSoon(SCHEDULE_LEAD_MINUTES);
+    return t.schedule.tooSoon(policy.lead);
   }
-  if (problem === 'tooFar') return t.schedule.tooFar(SCHEDULE_HORIZON_DAYS);
+  if (problem === 'tooFar') return t.schedule.tooFar(policy.days);
   return t.schedule.invalid;
 }
 
@@ -168,20 +193,23 @@ export function scheduleProblemMessage(problem: ScheduleProblem): string {
 export function scheduleBounds(
   nowMs: number,
   timeZone: string,
+  settings?: ScheduleSettings,
 ): { min: string; max: string } {
+  const policy = schedulePolicy(settings);
   return {
-    min: wallClockIn(timeZone, nowMs + SCHEDULE_LEAD_MINUTES * MINUTE_MS),
+    min: wallClockIn(timeZone, Math.ceil((nowMs + policy.lead * MINUTE_MS) / MINUTE_MS) * MINUTE_MS),
     max: wallClockIn(
       timeZone,
-      nowMs + SCHEDULE_HORIZON_DAYS * 24 * 60 * MINUTE_MS,
+      nowMs + policy.days * 24 * 60 * MINUTE_MS,
     ),
   };
 }
 
 /** O primeiro horário oferecido: o piso, arredondado para cima. */
-export function suggestedSchedule(nowMs: number, timeZone: string): string {
-  const floor = nowMs + SCHEDULE_LEAD_MINUTES * MINUTE_MS;
-  const step = SUGGESTION_STEP_MINUTES * MINUTE_MS;
+export function suggestedSchedule(nowMs: number, timeZone: string, settings?: ScheduleSettings): string {
+  const policy = schedulePolicy(settings);
+  const floor = nowMs + policy.lead * MINUTE_MS;
+  const step = policy.step * MINUTE_MS;
   return wallClockIn(timeZone, Math.ceil(floor / step) * step);
 }
 
@@ -214,16 +242,18 @@ export function suggestedScheduleFromOpening(
   nowMs: number,
   timeZone: string,
   nextOpenAt: string | null,
+  settings?: ScheduleSettings,
 ): string {
+  const policy = schedulePolicy(settings);
   if (nextOpenAt) {
     const openMs = Date.parse(nextOpenAt);
-    const floor = nowMs + SCHEDULE_LEAD_MINUTES * MINUTE_MS;
-    const ceiling = nowMs + SCHEDULE_HORIZON_DAYS * 24 * 60 * MINUTE_MS;
+    const floor = nowMs + policy.lead * MINUTE_MS;
+    const ceiling = nowMs + policy.days * 24 * 60 * MINUTE_MS;
     if (Number.isFinite(openMs) && openMs >= floor && openMs <= ceiling) {
       return wallClockIn(timeZone, openMs);
     }
   }
-  return suggestedSchedule(nowMs, timeZone);
+  return suggestedSchedule(nowMs, timeZone, settings);
 }
 
 export type ScheduledView = {

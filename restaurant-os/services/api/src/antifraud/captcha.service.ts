@@ -90,8 +90,8 @@ export class CaptchaService {
        */
       throw new Error(
         `Captcha do checkout publico configurado pela metade: falta ${setup.missing.join(', ')}. ` +
-          `Declare as tres (${CAPTCHA_ENV.provider}, ${CAPTCHA_ENV.secret}, ${CAPTCHA_ENV.siteKey}) ` +
-          'ou nenhuma delas — nenhuma significa captcha desligado.',
+          `Declare provedor, segredo e chave publica; Turnstile tambem requer ${CAPTCHA_ENV.hostnames}. ` +
+          'Nenhuma chave/provedor significa captcha desligado.',
       );
     }
 
@@ -128,6 +128,7 @@ export class CaptchaService {
   async verify(
     token: string | undefined | null,
     remoteIp?: string,
+    expectedAction: 'checkout' | 'customer-login' = 'checkout',
   ): Promise<CaptchaVerdict> {
     const config = this.config;
     if (!config) return 'skipped';
@@ -168,7 +169,18 @@ export class CaptchaService {
       // `success` precisa ser o booleano `true`. Qualquer outra coisa —
       // inclusive a string "true" — é contrato desconhecido, e adivinhar o
       // contrato do provedor num caminho de segurança é como não ter o caminho.
-      if (success === true) return 'passed';
+      if (success === true) {
+        const proof = payload as { hostname?: unknown; action?: unknown };
+        if (
+          config.allowedHostnames.length &&
+          (typeof proof.hostname !== 'string' ||
+            !config.allowedHostnames.includes(proof.hostname.toLowerCase()))
+        )
+          return 'failed';
+        if (config.provider === 'turnstile' && proof.action !== expectedAction)
+          return 'failed';
+        return 'passed';
+      }
       if (success === false) return 'failed';
       return 'unavailable';
     } catch (error) {

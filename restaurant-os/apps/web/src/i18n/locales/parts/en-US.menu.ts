@@ -1,6 +1,30 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    storefrontFields: {
+      publicNote: "Public category note (up to 160 characters)",
+      isFeatured: "Feature this category",
+      featuredHint: "This category may appear in the store featured section.",
+      tags: "Public tags (up to 3, 18 characters each)",
+      addTag: "Add tag",
+      removeTag: "Remove tag {{tag}}",
+      remove: "Remove",
+      pendingTag: "Add or clear the entered tag before saving.",
+      identityTransition: "Confirming the account and branch before continuing the catalog…",
+      builderKind: "Public store presentation",
+      builderNone: "Regular product",
+      builderHalf: "Build half and half",
+      builderHint:
+        "Half and half needs a linked group charging the most expensive selection with at least two selectable options. Check groups after saving.",
+      pricingMode: "How to charge options",
+      additive: "Add all selected options",
+      maxOfSelected: "Charge only the most expensive option",
+      pricingHint:
+        "The most expensive selection requires a maximum of at least 2. Server quantity and pricing rules still apply.",
+      modifierImage: "Option image",
+      imageHint:
+        "Use an image hosted in approved storage. Upload completes only after server confirmation; unavailability is shown as an error.",
+    },
     common: {
       cancel: "Cancel",
       saving: "Saving...",

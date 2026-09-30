@@ -318,7 +318,7 @@ test('CONTRATO: as TRES paredes da loja fechada cederam ao agendado', () => {
     'utf8',
   );
   // 1. O campo deixou de depender de a loja estar aberta.
-  assert.match(checkout, /const canSchedule = store !== null;/);
+  assert.match(checkout, /const canSchedule = store !== null && store\.schedule\?\.enabled !== false;/);
   assert.doesNotMatch(checkout, /const canSchedule = open && store !== null;/);
   // 2. O botao mede a parede nova, que ja considera o agendamento.
   assert.match(

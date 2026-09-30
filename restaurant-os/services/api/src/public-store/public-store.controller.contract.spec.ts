@@ -5,6 +5,7 @@ import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { handlerOf } from '../testing/controller-metadata';
 import { PublicStoreController } from './public-store.controller';
 import type { ResolvedStore } from './public-store-resolver.service';
+import type { PublicOrderContextService } from './public-order-context.service';
 
 const STORE: ResolvedStore = {
   tenantId: 'tenant-1',
@@ -68,7 +69,10 @@ function request(): CreatePublicOrderDto {
   };
 }
 
-function buildController(releaseOverrides: Record<string, unknown> = {}) {
+function buildController(
+  releaseOverrides: Record<string, unknown> = {},
+  orderContexts?: PublicOrderContextService,
+) {
   const runTransactional = jest.fn(
     async (options: {
       executePrecondition?: () => void | Promise<void>;
@@ -123,22 +127,194 @@ function buildController(releaseOverrides: Record<string, unknown> = {}) {
       return values[key];
     },
   } as ConfigService;
+  const quotes = {
+    quotePickup: jest.fn().mockResolvedValue({ deliveryFeeCents: 0 }),
+    verifyCartSession: jest.fn().mockReturnValue(true),
+  };
+  const prisma = {
+    branchSettings: {
+      findFirst: jest.fn().mockResolvedValue({
+        publicOrderAcceptsDelivery: false,
+        publicQuoteHourlyCap: 0,
+      }),
+    },
+  };
   const controller = new PublicStoreController(
     {} as never,
     orders as never,
     {} as never,
+    quotes as never,
+    prisma as never,
     {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
+    { quoteWithoutCartSession: jest.fn() } as never,
     {} as never,
     config,
     { runTransactional } as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    orderContexts,
   );
-  return { controller, orders, runTransactional };
+  return { controller, orders, runTransactional, quotes, prisma };
 }
 
 describe('PublicStoreController PUB-01 contracts', () => {
+  it('TABLE quote uses its own capability, without requiring delivery or charging route providers', async () => {
+    const probe = buildController({
+      PUBLIC_TABLE: 'true',
+      PUBLIC_DELIVERY: 'false',
+    });
+    await expect(
+      probe.controller.quote(STORE, { fulfillment: 'TABLE' }),
+    ).resolves.toEqual({ deliveryFeeCents: 0 });
+    expect(probe.quotes.quotePickup).toHaveBeenCalledWith(STORE, {
+      couponCode: undefined,
+      subtotalCents: undefined,
+      allowCoupons: false,
+      accountId: null,
+    });
+    const disabled = buildController({ PUBLIC_TABLE: 'false' });
+    await expect(
+      disabled.controller.quote(STORE, { fulfillment: 'TABLE' }),
+    ).rejects.toMatchObject({
+      response: { code: 'PUBLIC_FULFILLMENT_UNAVAILABLE' },
+    });
+    expect(disabled.prisma.branchSettings.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('TABLE admission capability is execute-only before domain handler/providers', async () => {
+    const contexts = {
+      authorizePlacement: jest.fn().mockResolvedValue(null),
+      assertCustomerExecution: jest.fn(),
+    };
+    const probe = buildController(
+      { PUBLIC_TABLE: 'false' },
+      contexts as unknown as PublicOrderContextService,
+    );
+    await expect(
+      probe.controller.create(
+        STORE,
+        { ...request(), fulfillment: 'TABLE', orderProtocol: 'v5' },
+        '203.0.113.7',
+        REQUEST_ID,
+        undefined,
+        'v5',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'PUBLIC_FULFILLMENT_UNAVAILABLE' },
+    });
+    expect(contexts.assertCustomerExecution).not.toHaveBeenCalled();
+    expect(probe.orders.create).not.toHaveBeenCalled();
+    expect(probe.orders.cobrarCartaoSeNecessario).not.toHaveBeenCalled();
+    expect(probe.orders.emitirPixSeNecessario).not.toHaveBeenCalled();
+  });
+  it.each(Object.values(PublicOrderPaymentIntent))(
+    'v5 guest context preserves existing kernel/financial phase contract for %s',
+    async (paymentIntent) => {
+      const contexts = {
+        authorizePlacement: jest.fn().mockResolvedValue(null),
+        assertCustomerExecution: jest.fn().mockResolvedValue(undefined),
+      };
+      const legacy = buildController();
+      const marked = buildController(
+        {},
+        contexts as unknown as PublicOrderContextService,
+      );
+      const receipt = {
+        trackingToken: 'receipt-token',
+        status: 'PENDING_REVIEW',
+        totalCents: 3000,
+      };
+      legacy.orders.create.mockResolvedValue(receipt);
+      marked.orders.create.mockResolvedValue(receipt);
+      const body = { ...request(), paymentIntent };
+      await expect(
+        legacy.controller.create(STORE, body, '203.0.113.7', REQUEST_ID),
+      ).resolves.toEqual(receipt);
+      await expect(
+        marked.controller.create(
+          STORE,
+          { ...body, orderProtocol: 'v5' },
+          '203.0.113.7',
+          REQUEST_ID,
+          undefined,
+          'v5',
+        ),
+      ).resolves.toEqual(receipt);
+      const oldOptions = legacy.runTransactional.mock
+        .calls[0][0] as unknown as Record<string, unknown>;
+      const newOptions = marked.runTransactional.mock
+        .calls[0][0] as unknown as Record<string, unknown>;
+      expect(newOptions).toMatchObject({
+        scope: oldOptions.scope,
+        key: oldOptions.key,
+        receiptVersion: oldOptions.receiptVersion,
+        resourceType: oldOptions.resourceType,
+      });
+      expect(newOptions.request).toEqual({
+        ...(oldOptions.request as object),
+        orderProtocol: 'v5',
+      });
+      expect(marked.orders.create).toHaveBeenCalledWith(
+        STORE,
+        { ...body, orderProtocol: 'v5' },
+        '203.0.113.7',
+        null,
+      );
+      for (const probe of [legacy, marked]) {
+        expect(probe.orders.cobrarCartaoSeNecessario).toHaveBeenCalledTimes(1);
+        expect(probe.orders.emitirPixSeNecessario).toHaveBeenCalledTimes(1);
+        expect(probe.orders.create.mock.invocationCallOrder[0]).toBeLessThan(
+          probe.orders.cobrarCartaoSeNecessario.mock.invocationCallOrder[0],
+        );
+        expect(
+          probe.orders.cobrarCartaoSeNecessario.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+          probe.orders.emitirPixSeNecessario.mock.invocationCallOrder[0],
+        );
+      }
+      expect(
+        contexts.authorizePlacement.mock.invocationCallOrder[0],
+      ).toBeLessThan(marked.runTransactional.mock.invocationCallOrder[0]);
+      expect(
+        contexts.assertCustomerExecution.mock.invocationCallOrder[0],
+      ).toBeLessThan(marked.orders.create.mock.invocationCallOrder[0]);
+    },
+  );
+
+  it('v5 invalid context is denied before kernel and every financial phase', async () => {
+    const contexts = {
+      authorizePlacement: jest
+        .fn()
+        .mockRejectedValue(new Error('account switched')),
+    };
+    const probe = buildController(
+      {},
+      contexts as unknown as PublicOrderContextService,
+    );
+    await expect(
+      probe.controller.create(
+        STORE,
+        { ...request(), orderProtocol: 'v5' },
+        '203.0.113.7',
+        REQUEST_ID,
+        'Bearer private',
+        'v5',
+      ),
+    ).rejects.toThrow('account switched');
+    expect(probe.runTransactional).not.toHaveBeenCalled();
+    expect(probe.orders.create).not.toHaveBeenCalled();
+    expect(probe.orders.cobrarCartaoSeNecessario).not.toHaveBeenCalled();
+    expect(probe.orders.emitirPixSeNecessario).not.toHaveBeenCalled();
+  });
+
   it('amarra header/body e passa codec v2 com payload sem elapsedMs', async () => {
     const { controller, runTransactional } = buildController();
     const body = request();

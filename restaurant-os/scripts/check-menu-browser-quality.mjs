@@ -2445,6 +2445,8 @@ function pub03RuntimeAudit({ label, expected }) {
 
   const theme = {
     dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    appliedTheme: document.documentElement.dataset.theme ?? null,
+    bodyBackground: getComputedStyle(document.body).backgroundColor,
     forcedColors: matchMedia("(forced-colors: active)").matches,
     reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
     rootFontPx: Number.parseFloat(
@@ -2454,6 +2456,16 @@ function pub03RuntimeAudit({ label, expected }) {
   };
   if (theme.dark !== (expected.colorScheme === "dark")) {
     failures.push(`tema ${expected.colorScheme} nao foi aplicado`);
+  }
+  const appliedDark = theme.appliedTheme === "dark" || (theme.appliedTheme === "auto" && theme.dark);
+  if (appliedDark !== (expected.colorScheme === "dark")) {
+    failures.push(`tema efetivo ${theme.appliedTheme} diverge do perfil ${expected.colorScheme}`);
+  }
+  const backgroundRgb = theme.bodyBackground.match(/^rgba?\(\s*(\d+(?:\.\d+)?)[, ]+\s*(\d+(?:\.\d+)?)[, ]+\s*(\d+(?:\.\d+)?)/);
+  const backgroundBrightness = backgroundRgb ? (0.2126 * Number(backgroundRgb[1]) + 0.7152 * Number(backgroundRgb[2]) + 0.0722 * Number(backgroundRgb[3])) / 255 : null;
+  theme.backgroundBrightness = backgroundBrightness;
+  if (!expected.forcedColors && (backgroundBrightness === null || (backgroundBrightness < 0.5) !== appliedDark)) {
+    failures.push(`fundo CSS efetivo ${theme.bodyBackground} diverge do tema ${expected.colorScheme}`);
   }
   if (theme.forcedColors !== expected.forcedColors) {
     failures.push("emulacao de alto contraste nao corresponde ao perfil");
@@ -2497,9 +2509,10 @@ async function openOrderSurface(session) {
     await session.tap(".shop-orderbar__btn", {
       label: "Ver pedido (barra do celular)",
     });
-    await session.waitFor(".shop-sheet .shop-order__cta");
-    await session.probe("sacola (camada)");
-    return ".shop-sheet";
+    await session.waitFor(".shop-cart .shop-order__cta, .shop-sheet .shop-order__cta");
+    const scope = await session.visible(".shop-cart .shop-order__cta") ? ".shop-cart" : ".shop-sheet";
+    await session.probe(scope === ".shop-cart" ? "sacola (pagina)" : "sacola (camada)");
+    return scope;
   }
   await session.waitFor(".shop-layout__aside .shop-order__cta");
   await session.probe("sacola (painel lateral)");
@@ -2560,7 +2573,7 @@ async function fillIdentityAndSend(
   await session.tap(".shop-bar button[type='submit']", {
     label: "Enviar pedido",
   });
-  await session.waitFor(".shop-done2");
+  await session.waitFor("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
   await session.probe("confirmacao");
 }
 
@@ -2748,15 +2761,18 @@ const JOURNEYS = [
       // limita ao topo da pilha quando ha modal aberto, que e a semantica certa
       // para conteudo de fundo. Aqui a pergunta e outra e especifica: o unico
       // caminho de volta de uma remocao esta ao alcance do dedo?
-      await session.tapByText(
-        `${scope} .shop-order__link.is-danger`,
-        "Remover",
-        {
+      if (scope === ".shop-cart") {
+        // Quantity-one lines expose their real removal action in the stepper.
+        await session.tap(`${scope} .shop-cart__line .shop-stepper button[aria-label^="Remover "]`, {
           label: "Remover item (para testar o Desfazer)",
-        },
-      );
+        });
+      } else {
+        await session.tapByText(`${scope} .shop-order__link.is-danger`, "Remover", {
+          label: "Remover item (para testar o Desfazer)",
+        });
+      }
       await session.recordReach(
-        ".shop-undo button",
+        scope === ".shop-cart" ? ".shop-cart__undo button" : ".shop-undo button",
         "Desfazer depois de remover na camada",
       );
     },
@@ -2899,7 +2915,7 @@ const JOURNEYS = [
       await fillIdentityAndSend(session);
       // O SELO DE PAGO. `.shop-done2` ja foi esperado dentro do envio; o que
       // falta e o desfecho do DINHEIRO chegando a tela.
-      await session.waitFor(".shop-paid");
+      await session.waitFor(".shop-order__paid, .shop-paid");
       await session.probe("confirmacao (cartao pago)");
       await session.recordCspEvidence();
     },
@@ -3516,13 +3532,13 @@ function createSession({ cdp, viewport, journey }) {
      */
     async attestOrderOutcome() {
       const outcome = await evaluate(cdp, () => {
-        const done = document.querySelector(".shop-done2");
+        const done = document.querySelector("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
         const facts = done
           ? [...done.querySelectorAll("dd")].map((node) =>
               (node.textContent ?? "").replace(/\s+/g, " ").trim(),
             )
           : [];
-        const total = facts.find((text) => text.startsWith("R$")) ?? null;
+        const total = done?.querySelector(".shop-order__items h2 > span, .shop-order__amount")?.textContent?.trim() ?? facts.find((text) => text.startsWith("R$")) ?? null;
         return {
           order: globalThis.__menuGate?.order ?? null,
           quotes: globalThis.__menuGate?.publicLinkQuotes ?? [],
@@ -3752,15 +3768,15 @@ function createSession({ cdp, viewport, journey }) {
           onBin: undefined,
         },
         confirmation: (() => {
-          const done = document.querySelector(".shop-done2");
+          const done = document.querySelector("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
           if (!done) return null;
-          const total = [...done.querySelectorAll("dd")]
+          const total = done.querySelector(".shop-order__items h2 > span, .shop-order__amount")?.textContent?.trim() ?? [...done.querySelectorAll("dd")]
             .map((node) => (node.textContent ?? "").trim())
             .find((text) => text.startsWith("R$"));
           return {
             visible: true,
             title: (
-              done.querySelector(".shop-done2__title")?.textContent ?? ""
+              done.querySelector(".shop-order__heading h1, .shop-done2__title")?.textContent ?? ""
             ).trim(),
             total: total ?? null,
           };
@@ -4012,6 +4028,31 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
     top = Math.max(top, 0);
     right = Math.min(right, globalThis.innerWidth);
     bottom = Math.min(bottom, globalThis.innerHeight);
+    // A barra de abas delimita a janela de conteúdo rolável. Um controle do
+    // fluxo inteiramente abaixo dela não está disponível nesta dobra; ele é
+    // medido depois de rolar. Só recortar se há rolagem suficiente para trazer
+    // o controle inteiro acima da barra. Um controle fixo (p.ex. Desfazer), um
+    // ancestral fixo/sticky ou o último controle sem espaço continuam cobertos.
+    const navigation = document.querySelector(".shop-tabbar");
+    if (navigation && !navigation.contains(element) && visible(navigation)) {
+      const navStyle = getComputedStyle(navigation);
+      const navRect = navigation.getBoundingClientRect();
+      let inFlow = true;
+      for (let node = element; node; node = node.parentElement) {
+        const position = getComputedStyle(node).position;
+        if (position === "fixed" || position === "sticky") { inFlow = false; break; }
+      }
+      const scroller = document.scrollingElement;
+      const remainingScroll = scroller ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : 0;
+      const scrollBlocked = [document.documentElement, document.body].some((node) =>
+        /^(hidden|clip)$/.test(getComputedStyle(node).overflowY));
+      if (inFlow && !scrollBlocked && navStyle.position === "fixed" &&
+          navRect.left <= 0 && navRect.right >= document.documentElement.clientWidth &&
+          navRect.bottom >= globalThis.innerHeight && navRect.top > 0 &&
+          remainingScroll >= Math.max(0, rect.bottom - navRect.top)) {
+        bottom = Math.min(bottom, navRect.top);
+      }
+    }
     if (right <= left || bottom <= top) return null;
     return {
       left,
@@ -5638,6 +5679,7 @@ async function installProviderDouble(
  * segundo item do percurso.
  */
 const STORE_FIXTURE = {
+  theme: "auto",
   name: "Cantina da Esquina",
   slug: SLUG,
   logoUrl: null,

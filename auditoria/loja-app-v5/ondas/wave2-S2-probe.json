@@ -1,0 +1,782 @@
+{
+  "fixture": "Declared v5 test fixtures, not production; no payment submission",
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "cleanupErrors": [],
+  "results": [
+    {
+      "id": "product-page",
+      "status": "passed",
+      "checks": [
+        "page/sheet variant respects mobile + desktop",
+        "required group blocks CTA",
+        "required native choice enables CTA",
+        "note max280 enforced",
+        "canonical line preserves note",
+        "edit preserves draft quantity/note",
+        "F5 product route resolves opaque catalog id",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "product configured",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "photographs": [
+        {
+          "screenshot": "evidence/S2-product-page-clean-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-page-clean-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-page-clean-390-desktop-1280.png",
+          "mode": "desktop",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 1280,
+            "scrollWidth": 1280,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 938.34375,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1091.671875,
+                  "bottom": 219.1875,
+                  "left": 938.34375
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 1091.671875,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1245,
+                  "bottom": 219.1875,
+                  "left": 1091.671875
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 938.34375,
+              "y": 175.1875,
+              "width": 153.328125,
+              "height": 44,
+              "top": 175.1875,
+              "right": 1091.671875,
+              "bottom": 219.1875,
+              "left": 938.34375
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-page-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-page-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-page-390-desktop-1280.png",
+          "mode": "desktop",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 1280,
+            "scrollWidth": 1280,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 938.34375,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1091.671875,
+                  "bottom": 219.1875,
+                  "left": 938.34375
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 1091.671875,
+                  "y": 175.1875,
+                  "width": 153.328125,
+                  "height": 44,
+                  "top": 175.1875,
+                  "right": 1245,
+                  "bottom": 219.1875,
+                  "left": 1091.671875
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 938.34375,
+              "y": 175.1875,
+              "width": 153.328125,
+              "height": 44,
+              "top": 175.1875,
+              "right": 1091.671875,
+              "bottom": 219.1875,
+              "left": 938.34375
+            }
+          }
+        }
+      ],
+      "screenshot": "evidence/S2-product-page-390.png"
+    },
+    {
+      "id": "product-page-text200",
+      "status": "passed",
+      "checks": [
+        "page/sheet variant respects mobile + desktop",
+        "200% product footer stays in flow with all controls",
+        "required group blocks CTA",
+        "200% native radio keyboard choice remains operable",
+        "required native choice enables CTA",
+        "note max280 enforced",
+        "canonical line preserves note",
+        "edit preserves draft quantity/note",
+        "F5 product route resolves opaque catalog id",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "product configured",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ]
+    },
+    {
+      "id": "product-sheet",
+      "status": "passed",
+      "checks": [
+        "page/sheet variant respects mobile + desktop",
+        "Escape restores the equivalent product card control",
+        "Escape restores the configurable plus of the same product",
+        "required group blocks CTA",
+        "required native choice enables CTA",
+        "note max280 enforced",
+        "canonical line preserves note",
+        "edit preserves draft quantity/note",
+        "F5 product route resolves opaque catalog id",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "product configured",
+          "deadControls": [
+            "<div.shop-sheet__grab>"
+          ],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "escapeFocus": {
+        "active": "<button type=\"button\" class=\"shop-card__hit\"><span class=\"shop-card__body\"><span class=\"shop-card__name\" id=\"p-prod-complemento-_r_1_\">Burger da Casa</span><span class=\"shop-card__desc\">Blend 180g, queijo e molho da casa.</span><span class=\"shop-card__price\"><span class=\"shop-price__cur\">R$</span>38,00</span></span><span class=\"shop-card__media\"><span class=\"shop-card__thumb is-fallback\" aria-hidden=\"true\" style=\"--h: 292;\"><i class=\"shop-card__ghost\">B</i><b class=\"shop-card__disc\">BD</b></span></span></button>",
+        "opener": "<button type=\"button\" class=\"shop-card__hit\"><span class=\"shop-card__body\"><span class=\"shop-card__name\" id=\"p-prod-simples-_r_0_\">Sanduiche Simples</span><span class=\"shop-card__desc\">Pao, queijo e presunto.</span><span class=\"shop-card__price\"><span class=\"shop-price__cur\">R$</span>32,00</span></span><span class=\"shop-card__media\"><span class=\"shop-card__thumb is-fallback\" aria-hidden=\"true\" style=\"--h: 1;\"><i class=\"shop-card__ghost\">S</i><b class=\"shop-card__disc\">SS</b></span></span></button>"
+      },
+      "photographs": [
+        {
+          "screenshot": "evidence/S2-product-sheet-clean-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 195,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 364,
+                  "bottom": 362,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 169,
+              "height": 44,
+              "top": 318,
+              "right": 195,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-sheet-clean-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 195,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 364,
+                  "bottom": 362,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 169,
+              "height": 44,
+              "top": 318,
+              "right": 195,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-sheet-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 195,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 364,
+                  "bottom": 362,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 169,
+              "height": 44,
+              "top": 318,
+              "right": 195,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        },
+        {
+          "screenshot": "evidence/S2-product-sheet-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": [
+              {
+                "label": "Retirada",
+                "rect": {
+                  "x": 26,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 195,
+                  "bottom": 362,
+                  "left": 26
+                },
+                "checked": true
+              },
+              {
+                "label": "Entrega",
+                "rect": {
+                  "x": 195,
+                  "y": 318,
+                  "width": 169,
+                  "height": 44,
+                  "top": 318,
+                  "right": 364,
+                  "bottom": 362,
+                  "left": 195
+                },
+                "checked": false
+              }
+            ],
+            "thumb": {
+              "x": 26,
+              "y": 318,
+              "width": 169,
+              "height": 44,
+              "top": 318,
+              "right": 195,
+              "bottom": 362,
+              "left": 26
+            }
+          }
+        }
+      ],
+      "screenshot": "evidence/S2-product-sheet-390.png"
+    },
+    {
+      "id": "product-desktop-sheet",
+      "status": "passed",
+      "checks": [
+        "page/sheet variant respects mobile + desktop",
+        "Escape restores the equivalent product card control",
+        "Escape restores the configurable plus of the same product",
+        "required group blocks CTA",
+        "required native choice enables CTA",
+        "note max280 enforced",
+        "canonical line preserves note",
+        "F5 product route resolves opaque catalog id",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "product configured",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "escapeFocus": {
+        "active": "<button type=\"button\" class=\"shop-card__hit\"><span class=\"shop-card__body\"><span class=\"shop-card__name\" id=\"p-prod-complemento-_r_1_\">Burger da Casa</span><span class=\"shop-card__desc\">Blend 180g, queijo e molho da casa.</span><span class=\"shop-card__price\"><span class=\"shop-price__cur\">R$</span>38,00</span></span><span class=\"shop-card__media\"><span class=\"shop-card__thumb is-fallback\" aria-hidden=\"true\" style=\"--h: 292;\"><i class=\"shop-card__ghost\">B</i><b class=\"shop-card__disc\">BD</b></span></span></button>",
+        "opener": "<button type=\"button\" class=\"shop-card__hit\"><span class=\"shop-card__body\"><span class=\"shop-card__name\" id=\"p-prod-simples-_r_0_\">Sanduiche Simples</span><span class=\"shop-card__desc\">Pao, queijo e presunto.</span><span class=\"shop-card__price\"><span class=\"shop-price__cur\">R$</span>32,00</span></span><span class=\"shop-card__media\"><span class=\"shop-card__thumb is-fallback\" aria-hidden=\"true\" style=\"--h: 1;\"><i class=\"shop-card__ghost\">S</i><b class=\"shop-card__disc\">SS</b></span></span></button>"
+      }
+    },
+    {
+      "id": "builder-one-or-two",
+      "status": "passed",
+      "checks": [
+        "empty builder blocks CTA",
+        "builder page does not leave Home in front for product Sheet variant",
+        "published minimum governs one-half CTA",
+        "third half replaces second and preserves first",
+        "MAX price + size + side equals R$131.90",
+        "unavailable half stays visible disabled",
+        "canonical builder unit price correct",
+        "cart builder name true",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "builder two halves",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "photographs": [
+        {
+          "screenshot": "evidence/S2-builder-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-builder-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        }
+      ],
+      "screenshot": "evidence/S2-builder-390.png"
+    },
+    {
+      "id": "builder-with-product-sheet",
+      "status": "passed",
+      "checks": [
+        "empty builder blocks CTA",
+        "builder page does not leave Home in front for product Sheet variant",
+        "published minimum governs one-half CTA",
+        "third half replaces second and preserves first",
+        "MAX price + size + side equals R$131.90",
+        "unavailable half stays visible disabled",
+        "canonical builder unit price correct",
+        "cart builder name true",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "builder two halves",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "photographs": [
+        {
+          "screenshot": "evidence/S2-builder-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-builder-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 375,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        }
+      ],
+      "screenshot": "evidence/S2-builder-390.png"
+    },
+    {
+      "id": "builder-min-two-text200",
+      "status": "passed",
+      "checks": [
+        "empty builder blocks CTA",
+        "200% builder footer stays in document flow while required choices pending",
+        "builder page does not leave Home in front for product Sheet variant",
+        "published minimum governs one-half CTA",
+        "third half replaces second and preserves first",
+        "MAX price + size + side equals R$131.90",
+        "unavailable half stays visible disabled",
+        "canonical builder unit price correct",
+        "cart builder name true",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "builder two halves",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ]
+    },
+    {
+      "id": "cart-undo-coupon-address",
+      "status": "passed",
+      "checks": [
+        "remove last line exposes empty + undo",
+        "inline undo restores exact quantity",
+        "coupon chip requires quote applied",
+        "saved address prefilled for fresh confirmation",
+        "F5 cart restores persisted canonical line",
+        "real trusted browser controls used"
+      ],
+      "surfaces": [
+        {
+          "surface": "cart configured",
+          "deadControls": [],
+          "coveredControls": [],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "photographs": [
+        {
+          "screenshot": "evidence/S2-cart-coupon-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-cart-coupon-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-cart-390.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/S2-cart-390-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        }
+      ],
+      "screenshot": "evidence/S2-cart-390.png"
+    },
+    {
+      "id": "account-address-focus-local-profile",
+      "status": "passed",
+      "checks": [
+        "address editor retains focus inside new form",
+        "address cancel retains focus inside dialog",
+        "forget profile clears local phone and addresses",
+        "phone-only entry remains local and creates no private credential",
+        "real trusted browser controls used"
+      ],
+      "surfaces": []
+    }
+  ]
+}

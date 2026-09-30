@@ -1,8 +1,17 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { Modifier, ModifierInput } from "../../lib/api";
 import { moneyInputValue, parseMenuMoney } from "../menu/menu.utils";
+import { ProductMediaUpload } from "../menu/ProductMediaUpload";
+
+type ModifierFormError = "MEDIA_WAIT" | "NAME_REQUIRED" | "PRICE_INVALID";
+const errorMessageKeys: Record<ModifierFormError, string> = {
+  MEDIA_WAIT: "menu.productForm.upload.wait",
+  NAME_REQUIRED: "modifiers.optionForm.errors.nameRequired",
+  PRICE_INVALID: "modifiers.optionForm.errors.priceInvalid",
+};
 
 export function ModifierForm({
   modifier,
@@ -25,7 +34,15 @@ export function ModifierForm({
   const [price, setPrice] = useState(() => moneyInputValue(0));
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [imageUrl, setImageUrl] = useState("");
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [error, setError] = useState<ModifierFormError | null>(null);
+
+  useEffect(() => {
+    if (!mediaBusy) {
+      setError((current) => (current === "MEDIA_WAIT" ? null : current));
+    }
+  }, [mediaBusy]);
 
   useEffect(() => {
     setName(modifier?.name ?? "");
@@ -33,20 +50,27 @@ export function ModifierForm({
     setPrice(moneyInputValue(modifier?.priceCents ?? 0));
     setSortOrder(modifier?.sortOrder ?? 0);
     setIsActive(modifier?.isActive ?? true);
+    setImageUrl(modifier?.imageUrl ?? "");
+    setMediaBusy(false);
     setError(null);
   }, [modifier]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (authenticationTransitionPending()) return;
+    if (mediaBusy) {
+      setError("MEDIA_WAIT");
+      return;
+    }
     const priceResult = parseMenuMoney(price);
 
     if (!name.trim()) {
-      setError(t("modifiers.optionForm.errors.nameRequired"));
+      setError("NAME_REQUIRED");
       return;
     }
 
     if (!priceResult.ok) {
-      setError(t("modifiers.optionForm.errors.priceInvalid"));
+      setError("PRICE_INVALID");
       return;
     }
 
@@ -56,6 +80,7 @@ export function ModifierForm({
       priceCents: priceResult.cents,
       sortOrder,
       isActive,
+      imageUrl: imageUrl.trim() || null,
     });
 
     if (saved) onCancel();
@@ -85,6 +110,24 @@ export function ModifierForm({
       )}
 
       <div className="modifier-option-form-grid">
+        <label>
+          {t("menu.storefrontFields.modifierImage")}
+          <input
+            type="url"
+            value={imageUrl}
+            maxLength={500}
+            disabled={saving || mediaBusy}
+            onChange={(event) => setImageUrl(event.target.value)}
+          />
+          <small>{t("menu.storefrontFields.imageHint")}</small>
+        </label>
+        <ProductMediaUpload
+          kind="PRODUCT_PHOTO"
+          disabled={saving}
+          scope={modifier}
+          onUploaded={setImageUrl}
+          onBusyChange={setMediaBusy}
+        />
         <label>
           {t("modifiers.optionForm.name")}
           <input
@@ -129,14 +172,20 @@ export function ModifierForm({
         {t("modifiers.optionForm.activeLabel")}
       </label>
 
-      {error && <div className="modifier-form-error">{error}</div>}
+      {error && (
+        <div className="modifier-form-error">{t(errorMessageKeys[error])}</div>
+      )}
 
       {!chromeless && (
         <footer>
           <button type="button" onClick={onCancel}>
             {t("modifiers.common.cancel")}
           </button>
-          <button type="submit" className="is-primary" disabled={saving}>
+          <button
+            type="submit"
+            className="is-primary"
+            disabled={saving || mediaBusy}
+          >
             <Check size={15} />
             {saving
               ? t("modifiers.common.saving")

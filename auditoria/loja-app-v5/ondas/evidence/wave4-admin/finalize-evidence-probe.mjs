@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+const repo = 'C:/Users/Luiz/Documents/GitHub/MaWall';
+const evidence = resolve(repo, 'auditoria/loja-app-v5/ondas/evidence/wave4-admin');
+const report = JSON.parse(await readFile(resolve(evidence, 'browser.json'), 'utf8'));
+assert.equal(report.status, 'passed');
+assert.equal(report.cases.length, 8);
+assert.ok(report.cases.every(item => item.status === 'passed'));
+assert.equal(report.artifact.status, 'passed');
+assert.deepEqual(report.cleanupErrors ?? [], []);
+if (process.argv[2]) assert.equal(report.head, process.argv[2]);
+assert.equal(report.artifact.candidate.commit, report.head);
+assert.equal(report.artifact.receipt.commit, report.head);
+assert.equal(report.artifact.receipt.artifactHash, report.artifact.digest);
+const names = [...new Set(report.cases.flatMap(item => item.captures))];
+assert.equal(names.length, 19);
+const captures = [];
+for (const name of names) {
+  assert.match(name, /^[a-zA-Z0-9-]+\.png$/);
+  const bytes = await readFile(resolve(evidence, name));
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  captures.push({ name, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) });
+}
+await writeFile(resolve(evidence, 'captures.json'), JSON.stringify({ generatedAt: new Date().toISOString(), status: 'passed', scope: 'Only the 19 captures explicitly produced by this strict eight-case browser result; older unreferenced files are excluded.', head: report.head, sourceHash: report.artifact.candidate.sourceHash, artifactHash: report.artifact.digest, browserGeneratedAt: report.generatedAt, captures }, null, 2));
+await cp(resolve('work/wave4-admin-browser.mjs'), resolve(evidence, 'browser-probe.mjs'));
+await cp(resolve('work/wave4-admin-copy-artifact.mjs'), resolve(evidence, 'copy-artifact-probe.mjs'));
+await cp(resolve('work/wave4-admin-finalize-evidence.mjs'), resolve(evidence, 'finalize-evidence-probe.mjs'));
+console.log(JSON.stringify({ status: 'passed', head: report.head, cases: report.cases.length, captures: captures.length, sourceHash: report.artifact.candidate.sourceHash, artifactHash: report.artifact.digest }));

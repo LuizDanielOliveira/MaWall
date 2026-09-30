@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -662,7 +663,16 @@ export class StorefrontAdminService {
       trackingMapMonthlyCap?: number;
       acceptsDebitOnDelivery?: boolean;
     },
+    permissions: readonly string[] = [],
   ) {
+    // PermissionGuard recarrega a autoridade no servidor; JWT/DTO nao sao
+    // fonte de permissoes. Recusar o payload misto ANTES de qualquer escrita.
+    if (
+      input.networkName !== undefined &&
+      !permissions.includes('tenant.manage')
+    ) {
+      throw new ForbiddenException('Permissão insuficiente');
+    }
     const branchId = this.requireBranch(user);
 
     if (input.enabled === true) {
@@ -945,8 +955,7 @@ export class StorefrontAdminService {
 
     /*
      * O NOME DA REDE mora no `Tenant` (§2.1): e uma decisao da rede, escrita
-     * por quem gerencia a filial — `branch.manage` — porque e a mesma pessoa
-     * que monta a loja, e o campo nao concede nada alem de um rotulo. `Tenant`
+     * apenas com `tenant.manage`, conferido antes de qualquer escrita. `Tenant`
      * e modelo global: o `id` e o proprio tenant do JWT.
      */
     if (input.networkName !== undefined) {

@@ -11,6 +11,10 @@ import {
   type ProductUploadStage,
 } from "../../lib/product-media-upload";
 import "./product-media-upload.css";
+import {
+  authenticationTransitionPending,
+  onAuthenticationTransition,
+} from "../../lib/authorization-session";
 
 export function ProductMediaUpload({
   kind,
@@ -42,6 +46,13 @@ export function ProductMediaUpload({
   const [error, setError] = useState<string | null>(null);
   const [completed, setCompleted] = useState(0);
   const video = kind === "PRODUCT_VIDEO";
+  useEffect(
+    () =>
+      onAuthenticationTransition(() => {
+        if (authenticationTransitionPending()) active.current?.abort();
+      }),
+    [],
+  );
 
   useEffect(() => {
     setError(null);

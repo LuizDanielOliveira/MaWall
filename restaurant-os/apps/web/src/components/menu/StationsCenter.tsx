@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChefHat, PackageCheck, Route, Wine } from 'lucide-react';
-import { useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type KitchenStationType } from '../../lib/api';
 import i18n from '../../i18n';
 import { i18nTranslate, operatorErrorMessage } from '../../lib/operator-error';
+import { authenticationTransitionPending } from '../../lib/authorization-session';
 import {
   Button,
   EmptyState,
@@ -17,14 +18,29 @@ import {
 type Props = {
   token: string;
   canManage: boolean;
+  createActionRef?: Ref<StationsCenterActions>;
 };
 
-export function StationsCenter({ token, canManage }: Props) {
+export type StationsCenterActions = { openCreate: () => void };
+
+export function StationsCenter({ token, canManage, createActionRef }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [type, setType] = useState<KitchenStationType>('KITCHEN');
   const [error, setError] = useState<string | null>(null);
+  const createForm = useRef<HTMLFormElement>(null);
+  useImperativeHandle(
+    createActionRef,
+    () => ({
+      openCreate() {
+        if (!canManage || authenticationTransitionPending()) return;
+        createForm.current?.scrollIntoView({ block: 'center' });
+        createForm.current?.querySelector<HTMLInputElement>('input')?.focus();
+      },
+    }),
+    [canManage],
+  );
 
   const stationsQuery = useQuery({
     queryKey: ['kitchen-stations'],
@@ -141,8 +157,10 @@ export function StationsCenter({ token, canManage }: Props) {
       {canManage && (
         <form
           className="stations-form"
+          ref={createForm}
           onSubmit={(event) => {
             event.preventDefault();
+            if (authenticationTransitionPending()) return;
             if (name.trim().length >= 2) createStation.mutate();
           }}
         >

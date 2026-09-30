@@ -1,5 +1,50 @@
 import type { AuthUser } from "./api";
 
+/** Synchronous client barrier before replacing HttpOnly cookies; not server scope binding. */
+export const AUTHENTICATION_TRANSITION_EVENT = "ros:auth-context";
+let transitionGeneration = 0;
+// 1: cookie-changing HTTP pending; 2: uncertain, only a fresh /me may settle it.
+let transitionPhase = 0;
+let confirmedTransitionFingerprint: string | null | undefined;
+/** No identity starts cookie replacement; its generation then admits only a fresh /me. */
+export function advanceAuthenticationTransition(
+  user?: AuthUser | null,
+  expectedGeneration?: number,
+) {
+  if (user === undefined) {
+    if (expectedGeneration !== undefined) {
+      if (expectedGeneration === transitionGeneration) transitionPhase = 2;
+      return transitionGeneration;
+    }
+    transitionGeneration += 1;
+    transitionPhase = 1;
+  } else {
+    if (
+      expectedGeneration === undefined
+        ? transitionPhase === 1
+        : expectedGeneration !== transitionGeneration
+    )
+      return transitionGeneration;
+    confirmedTransitionFingerprint = user && authorizationFingerprint(user);
+    transitionPhase = 0;
+  }
+  emitWindowEvent(AUTHENTICATION_TRANSITION_EVENT);
+  return transitionGeneration;
+}
+export function readAuthenticationTransition() {
+  return [
+    transitionPhase,
+    confirmedTransitionFingerprint,
+    transitionGeneration,
+  ] as const;
+}
+export function authenticationTransitionPending() {
+  return transitionPhase !== 0;
+}
+export function onAuthenticationTransition(listener: () => void) {
+  return onWindowEvent(AUTHENTICATION_TRANSITION_EVENT, listener);
+}
+
 /**
  * A IMPRESSAO DIGITAL DA AUTORIZACAO — quem voce e e o que voce pode.
  *
@@ -70,14 +115,18 @@ export function decideAuthorizationAdvance(
 const AUTHORIZATION_INVALIDATED_EVENT =
   "restaurant-os:authorization-invalidated";
 
-export function emitAuthorizationInvalidated() {
+function emitWindowEvent(name: string) {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(AUTHORIZATION_INVALIDATED_EVENT));
+  window.dispatchEvent(new window.CustomEvent(name));
 }
-
-export function onAuthorizationInvalidated(listener: () => void) {
+function onWindowEvent(name: string, listener: () => void) {
   if (typeof window === "undefined") return () => undefined;
-  window.addEventListener(AUTHORIZATION_INVALIDATED_EVENT, listener);
-  return () =>
-    window.removeEventListener(AUTHORIZATION_INVALIDATED_EVENT, listener);
+  window.addEventListener(name, listener);
+  return () => window.removeEventListener(name, listener);
+}
+export function emitAuthorizationInvalidated() {
+  emitWindowEvent(AUTHORIZATION_INVALIDATED_EVENT);
+}
+export function onAuthorizationInvalidated(listener: () => void) {
+  return onWindowEvent(AUTHORIZATION_INVALIDATED_EVENT, listener);
 }

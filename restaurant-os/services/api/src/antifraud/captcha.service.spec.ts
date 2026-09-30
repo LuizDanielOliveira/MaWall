@@ -20,6 +20,7 @@ const ENV_LIGADO = {
   [CAPTCHA_ENV.provider]: 'turnstile',
   [CAPTCHA_ENV.secret]: 'segredo',
   [CAPTCHA_ENV.siteKey]: 'chave-site',
+  [CAPTCHA_ENV.hostnames]: 'loja.example.com',
 };
 
 function servico(values: Record<string, string | undefined>) {
@@ -85,6 +86,48 @@ describe('CaptchaService', () => {
   });
 
   describe('ligado', () => {
+    it.each([
+      { success: true },
+      { success: true, hostname: 'evil.example.com', action: 'checkout' },
+      {
+        success: true,
+        hostname: 'loja.example.com.evil.com',
+        action: 'checkout',
+      },
+      { success: true, hostname: 'loja.example.com', action: 'customer-login' },
+      { success: true, hostname: 'loja.example.com' },
+    ])(
+      'recusa prova bem sucedida de outro host/acao ou sem vinculo: %j',
+      async (proof) => {
+        fetchFalso.mockResolvedValue(respostaDoProvedor(proof));
+        await expect(servico(ENV_LIGADO).verify('token')).resolves.toBe(
+          'failed',
+        );
+      },
+    );
+
+    it('OTP exige sua propria acao, sem aceitar prova reaproveitada do checkout', async () => {
+      fetchFalso.mockResolvedValue(
+        respostaDoProvedor({
+          success: true,
+          hostname: 'loja.example.com',
+          action: 'checkout',
+        }),
+      );
+      await expect(
+        servico(ENV_LIGADO).verify('token', undefined, 'customer-login'),
+      ).resolves.toBe('failed');
+      fetchFalso.mockResolvedValue(
+        respostaDoProvedor({
+          success: true,
+          hostname: 'loja.example.com',
+          action: 'customer-login',
+        }),
+      );
+      await expect(
+        servico(ENV_LIGADO).verify('novo-token', undefined, 'customer-login'),
+      ).resolves.toBe('passed');
+    });
     it('publica provedor e chave PUBLICA para a loja, e nunca o segredo', () => {
       const descritor = servico(ENV_LIGADO).publicDescriptor;
 
@@ -116,7 +159,13 @@ describe('CaptchaService', () => {
     });
 
     it('manda segredo e token no corpo, para a URL do provedor', async () => {
-      fetchFalso.mockResolvedValue(respostaDoProvedor({ success: true }));
+      fetchFalso.mockResolvedValue(
+        respostaDoProvedor({
+          success: true,
+          hostname: 'loja.example.com',
+          action: 'checkout',
+        }),
+      );
       const captcha = servico(ENV_LIGADO);
 
       await captcha.verify('token-do-cliente');
@@ -133,7 +182,13 @@ describe('CaptchaService', () => {
     it('success true vira passed; success false vira failed', async () => {
       const captcha = servico(ENV_LIGADO);
 
-      fetchFalso.mockResolvedValue(respostaDoProvedor({ success: true }));
+      fetchFalso.mockResolvedValue(
+        respostaDoProvedor({
+          success: true,
+          hostname: 'loja.example.com',
+          action: 'checkout',
+        }),
+      );
       await expect(captcha.verify('t')).resolves.toBe('passed');
 
       fetchFalso.mockResolvedValue(
@@ -180,7 +235,13 @@ describe('CaptchaService', () => {
 
   describe('IP do cliente', () => {
     it('nao viaja por padrao', async () => {
-      fetchFalso.mockResolvedValue(respostaDoProvedor({ success: true }));
+      fetchFalso.mockResolvedValue(
+        respostaDoProvedor({
+          success: true,
+          hostname: 'loja.example.com',
+          action: 'checkout',
+        }),
+      );
 
       await servico(ENV_LIGADO).verify('t', '203.0.113.7');
 
@@ -192,7 +253,13 @@ describe('CaptchaService', () => {
     });
 
     it('viaja quando o operador declarou explicitamente', async () => {
-      fetchFalso.mockResolvedValue(respostaDoProvedor({ success: true }));
+      fetchFalso.mockResolvedValue(
+        respostaDoProvedor({
+          success: true,
+          hostname: 'loja.example.com',
+          action: 'checkout',
+        }),
+      );
 
       await servico({
         ...ENV_LIGADO,

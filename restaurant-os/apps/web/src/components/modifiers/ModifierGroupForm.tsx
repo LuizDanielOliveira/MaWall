@@ -1,7 +1,9 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { ModifierGroup, ModifierGroupInput } from "../../lib/api";
+import { menuFormShellRef } from "../menu/menu-form-shell";
 
 export function ModifierGroupForm({
   group,
@@ -22,6 +24,9 @@ export function ModifierGroupForm({
   const [isRequired, setIsRequired] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [sortOrder, setSortOrder] = useState(0);
+  const [pricingMode, setPricingMode] = useState<
+    "ADDITIVE" | "MAX_OF_SELECTED"
+  >("ADDITIVE");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,11 +37,13 @@ export function ModifierGroupForm({
     setIsRequired(group?.isRequired ?? false);
     setIsActive(group?.isActive ?? true);
     setSortOrder(group?.sortOrder ?? 0);
+    setPricingMode(group?.pricingMode ?? "ADDITIVE");
     setError(null);
   }, [group]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (authenticationTransitionPending()) return;
     const normalizedName = name.trim();
     const minimum = isRequired ? Math.max(1, minSelected) : minSelected;
 
@@ -45,7 +52,13 @@ export function ModifierGroupForm({
       return;
     }
 
-    if (minimum < 0 || maxSelected < minimum) {
+    if (
+      minimum < 0 ||
+      maxSelected < minimum ||
+      !Number.isInteger(minimum) ||
+      !Number.isInteger(maxSelected) ||
+      (pricingMode === "MAX_OF_SELECTED" && maxSelected < 2)
+    ) {
       setError(t("modifiers.groupForm.errors.rangeInvalid"));
       return;
     }
@@ -58,6 +71,7 @@ export function ModifierGroupForm({
       isRequired,
       isActive,
       sortOrder,
+      pricingMode,
     });
 
     if (saved) onCancel();
@@ -66,6 +80,7 @@ export function ModifierGroupForm({
   return (
     <form
       className="modifier-form-panel"
+      ref={menuFormShellRef}
       onSubmit={(event) => void submit(event)}
     >
       <header>
@@ -101,6 +116,26 @@ export function ModifierGroupForm({
       </label>
 
       <div className="modifier-form-grid">
+        <label className="is-wide">
+          {t("menu.storefrontFields.pricingMode")}
+          <select
+            value={pricingMode}
+            disabled={saving}
+            onChange={(event) =>
+              setPricingMode(
+                event.target.value as "ADDITIVE" | "MAX_OF_SELECTED",
+              )
+            }
+          >
+            <option value="ADDITIVE">
+              {t("menu.storefrontFields.additive")}
+            </option>
+            <option value="MAX_OF_SELECTED">
+              {t("menu.storefrontFields.maxOfSelected")}
+            </option>
+          </select>
+          <small>{t("menu.storefrontFields.pricingHint")}</small>
+        </label>
         <label>
           {t("modifiers.groupForm.min")}
           <input

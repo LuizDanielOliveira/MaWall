@@ -96,6 +96,7 @@ export class StoreCustomerSessionResolver {
     store: Pick<ResolvedStore, 'tenantId'>,
     authorization: unknown,
     now: Date = new Date(),
+    touchSession = true,
   ): Promise<CustomerAccountBinding | null> {
     const token = bearerTokenOf(authorization);
     if (!token) return null;
@@ -124,8 +125,8 @@ export class StoreCustomerSessionResolver {
     }
 
     if (
-      now.getTime() - session.lastSeenAt.getTime() >
-      SESSION_TOUCH_INTERVAL_MS
+      touchSession &&
+      now.getTime() - session.lastSeenAt.getTime() > SESSION_TOUCH_INTERVAL_MS
     ) {
       // `revokedAt: null` no `where`: uma revogacao concorrente (logout,
       // "encerrar sessoes" do admin) nao pode ser desfeita por um carimbo de

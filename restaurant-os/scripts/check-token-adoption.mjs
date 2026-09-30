@@ -72,6 +72,7 @@ const SCAN_EXCLUDE = new Set([join("design-system", "v2", "tokens.css")]);
  */
 const HEX_LITERAL_EXCLUDE = new Set([
   join("design-system", "v2", "accent-runtime.ts"),
+  join("lib", "storefront-gradient-presets.ts"),
   join("design-system", "v2", "theme.ts"),
   join("components", "settings", "PersonalizationPanel.tsx"),
 ]);

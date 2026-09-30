@@ -1,0 +1,183 @@
+{
+  "generatedAt": "2026-09-30T18:09:06.581Z",
+  "head": "eaf0e0deb267506a817d49b901ea0363f2e00d60",
+  "scope": "Focused real StorefrontPreview, declared HTTP fixtures; computed colors/contrast and trusted theme toggles. Historical CSS counterfactual is labeled. No financial/API/provider/production mutation.",
+  "indexSha256": "e1cc4a9518f0d2114134888b8e3b470bb3d97d4132fd033dd3b4bb367d7f02c6",
+  "panelSourceSha256": "044c9c4378f301d242642cadec01ffe7452ea81d2e2999a475d41df765e16ec2",
+  "sourceSha256": {
+    "auth/auth-context.tsx": "c2542f018e36f72e41a3561c8396b10aa2ddd6651b6d75211057b21e2cf1aeb1",
+    "auth/MfaStepUpProvider.tsx": "78786d97a88878d578e871add3ceacf30d037055c524be36fdd0351e069b0869",
+    "lib/authorization-session.ts": "3dedd05e500a048a8deae77b2daa537ff387df58b8ecc2b279f52a9107f0d3fb",
+    "lib/async-auth-error-message.ts": "4f678ec840f9ee9db7d2e3c49daab541442319c3662ecd6509754e1a1ce6c6d2",
+    "components/menu/CatalogIdentityBoundary.tsx": "1afe76c22dba63b88d7ebe4bf54e534c4a3e07053ebd062dffc33cd7acb2806f",
+    "components/menu/catalog-form-request.ts": "4feeefe00b52197c002c1262e9b60b6e77e88cdd5b33460287468885ae1bf339",
+    "components/settings/StorefrontPreview.tsx": "bdc635616eaf5ada4d4b21ce89733fad14cb99341238349f5fb1c0733e7baf65",
+    "components/settings/StorefrontCampaignsBlock.tsx": "a6765fe3e12258348f6b779619a3eb25377f0e9c83a37ef20f8deb0d1fc8ecb1",
+    "components/settings/StorefrontLoyaltyBlock.tsx": "e0fb38134352ad51c4c9c5a564ba90615c30db313e2398855a868416d99fc66f",
+    "components/settings/StorefrontTablesQrBlock.tsx": "b83676803b9fa0dfbefb4c4d29bdd4f8093d68d7386320d40b61e8aa3e453b91",
+    "components/settings/StorefrontAccountsBlock.tsx": "c59e787db15c5a6586a261c998bf0ece14a70100c36b07ebd251feda474ad422",
+    "components/settings/StorefrontReviewsBlock.tsx": "ec45f7a5f76e6e81191db457c6718f2ebe304981e2a324f1a6257831d285c1ae",
+    "components/settings/storefront-preview.css": "dbbfaef273c17a5ca1ec409bb2c2b892841cb939c01b34d3167669a3738e88c6",
+    "components/settings/storefront-v5-blocks.css": "71e1c167cc293bdae73fd7c795cb79c93d9d941aec0a69c3fb1e4459fdee5667",
+    "components/menu/MenuCenter.tsx": "ea56570976be4e47b74349841e4418696a16dcb15030b7819636cb255435ebe0",
+    "components/menu/StationsCenter.tsx": "77e8a0b594a67a7006efdc907d543338a329c9dcc6624c581197326f8b56a93e",
+    "components/menu/ProductForm.tsx": "1fcfebfcfd10027d6b869376e6099e77e65809c4c624c69319197aab0ac41865",
+    "components/menu/menu-workspace.css": "44af35638d001703b551b66aed97299608d75646e1aa54a5ea177b9adf82bcaa",
+    "components/menu/CategoryForm.tsx": "df01f0852c8b199b0cea449e2b6d27cae36671c81bb5d6048928613760a56077",
+    "components/modifiers/ModifierGroupsCenter.tsx": "a74aa9bb1fdadc3729ee1a3286618f1838a1dc890f509aead03790d3bcea124f",
+    "components/modifiers/ModifierGroupForm.tsx": "d28b0658630c00c938fcf1b1988eef11cf5b707a81819f14501c4b5e53a932e5",
+    "components/modifiers/ModifierForm.tsx": "a76ee041189fd3cc17ad9248a89629148e019bb3a24606fb85f53dc8ab355cc6"
+  },
+  "cases": [
+    {
+      "theme": "light",
+      "states": [
+        {
+          "localTheme": "light",
+          "phase": "product",
+          "text": "Cardápio",
+          "color": "rgb(28, 25, 23)",
+          "background": "rgb(247, 243, 237)",
+          "ratio": 15.821081125553077,
+          "rect": {
+            "x": 889,
+            "y": 715.9375,
+            "width": 326,
+            "height": 20.15625,
+            "top": 715.9375,
+            "right": 1215,
+            "bottom": 736.09375,
+            "left": 889
+          },
+          "phoneRect": {
+            "x": 868,
+            "y": 414.75,
+            "width": 368,
+            "height": 587.34375,
+            "top": 414.75,
+            "right": 1236,
+            "bottom": 1002.09375,
+            "left": 868
+          },
+          "previewInk": "#1c1917",
+          "panelTheme": "light"
+        },
+        {
+          "localTheme": "dark",
+          "phase": "product",
+          "text": "Cardápio",
+          "color": "rgb(247, 243, 237)",
+          "background": "rgb(25, 21, 17)",
+          "ratio": 16.42434165543703,
+          "rect": {
+            "x": 889,
+            "y": 715.9375,
+            "width": 326,
+            "height": 20.15625,
+            "top": 715.9375,
+            "right": 1215,
+            "bottom": 736.09375,
+            "left": 889
+          },
+          "phoneRect": {
+            "x": 868,
+            "y": 414.75,
+            "width": 368,
+            "height": 587.34375,
+            "top": 414.75,
+            "right": 1236,
+            "bottom": 1002.09375,
+            "left": 868
+          },
+          "previewInk": "#f7f3ed",
+          "panelTheme": "light"
+        }
+      ],
+      "errors": [],
+      "csp": [],
+      "status": "passed"
+    },
+    {
+      "theme": "dark",
+      "states": [
+        {
+          "localTheme": "light",
+          "phase": "product",
+          "text": "Cardápio",
+          "color": "rgb(28, 25, 23)",
+          "background": "rgb(247, 243, 237)",
+          "ratio": 15.821081125553077,
+          "rect": {
+            "x": 889,
+            "y": 715.9375,
+            "width": 326,
+            "height": 20.15625,
+            "top": 715.9375,
+            "right": 1215,
+            "bottom": 736.09375,
+            "left": 889
+          },
+          "phoneRect": {
+            "x": 868,
+            "y": 414.75,
+            "width": 368,
+            "height": 587.34375,
+            "top": 414.75,
+            "right": 1236,
+            "bottom": 1002.09375,
+            "left": 868
+          },
+          "previewInk": "#1c1917",
+          "panelTheme": "dark"
+        },
+        {
+          "localTheme": "dark",
+          "phase": "product",
+          "text": "Cardápio",
+          "color": "rgb(247, 243, 237)",
+          "background": "rgb(25, 21, 17)",
+          "ratio": 16.42434165543703,
+          "rect": {
+            "x": 889,
+            "y": 715.9375,
+            "width": 326,
+            "height": 20.15625,
+            "top": 715.9375,
+            "right": 1215,
+            "bottom": 736.09375,
+            "left": 889
+          },
+          "phoneRect": {
+            "x": 868,
+            "y": 414.75,
+            "width": 368,
+            "height": 587.34375,
+            "top": 414.75,
+            "right": 1236,
+            "bottom": 1002.09375,
+            "left": 868
+          },
+          "previewInk": "#f7f3ed",
+          "panelTheme": "dark"
+        }
+      ],
+      "errors": [],
+      "csp": [],
+      "status": "passed"
+    }
+  ],
+  "artifactKind": "source-dev",
+  "historicalReceipt": {
+    "schema": 1,
+    "app": "web",
+    "commit": "1e8a4c22bae82f8616b80107026613c53717c3fc",
+    "sourceHash": "6d9baedb6615a2ddf56ec02d730fa065936eacf47e1fbcaee0f0df7d4bfba79b",
+    "artifactHash": "e4a6a82cbe5efb5f776b59b08ececb917b307556c012d9f3c781520482952484"
+  },
+  "previewCssBefore": "dbbfaef273c17a5ca1ec409bb2c2b892841cb939c01b34d3167669a3738e88c6",
+  "browserProfile": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\wave5-preview-contrast-profile-1790791746774",
+  "previewCssAfter": "dbbfaef273c17a5ca1ec409bb2c2b892841cb939c01b34d3167669a3738e88c6",
+  "status": "passed",
+  "productFixClaimed": true,
+  "cleanupErrors": []
+}

@@ -1,0 +1,98 @@
+import { Icon } from '../components/Icon';
+import { StoreContact, hasPublishedPhone } from '../components/StoreContact';
+import { OrderDeliveryMap } from '../components/OrderDeliveryMap';
+import { OrderFreshness } from '../components/OrderFreshness';
+import { OrderHeader } from '../components/OrderHeader';
+import { money } from '../format';
+import { isBadEnding } from '../state/journey';
+import { canReviewOrder, orderEta, orderMap, orderServiceTitle, orderTimeline } from '../state/order-presentation';
+import type { OrderScreenProps } from '../state/order-view';
+import { to } from '../strings-order';
+import { t } from '../strings';
+import { NotificationBanner } from '../components/NotificationBanner';
+import { useShopShell } from '../state/shop-shell';
+import { advanceJourney } from '../state/journey';
+import { useCatalogFooter } from '../state/catalog-footer';
+import type { CSSProperties } from 'react';
+import '../shop-order.css';
+
+export function TrackingScreen({ view }: OrderScreenProps) {
+  return <ScopedTrackingScreen key={`${view.slug}\u0000${view.token}`} view={view} />;
+}
+
+function ScopedTrackingScreen({ view }: OrderScreenProps) {
+  const { store, tracked, step } = view;
+  const { notify } = useShopShell();
+  const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
+  const observed = useRef<{ last: JourneyStep | null; seen: Set<string> }>({ last: null, seen: new Set() });
+  const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
+  const [reviewReadFailed, setReviewReadFailed] = useState(false);
+  const [reviewReadTick, setReviewReadTick] = useState(0);
+  const reviewCandidate = canReviewOrder(store, step);
+  const reviewedRating = tracked?.review?.rating;
+  useEffect(() => {
+    setEligibility(null); setReviewReadFailed(false);
+    if (!reviewCandidate) return;
+    let live = true;
+    const controller = new AbortController();
+    void reviewApi.receivedEligibility(view.slug, view.token, controller.signal).then((result) => {
+      if (live) setEligibility(result);
+    }).catch(() => { if (live) setReviewReadFailed(true); });
+    return () => { live = false; controller.abort(); };
+  }, [view.slug, view.token, reviewCandidate, reviewedRating, reviewReadTick]);
+  const failed = step !== null && isBadEnding(step);
+  const table = tracked?.serviceMode === 'TABLE';
+  const title = orderServiceTitle(step, tracked, view.title, view.awaitingPayment);
+  useEffect(() => {
+    const incoming = tracked?.journeyStep;
+    if (!incoming) return;
+    const stage = incoming === 'ACEITO' || incoming === 'EM_PREPARO' ? 'preparing' : incoming === 'PRONTO' || incoming === 'PRONTO_PARA_RETIRAR' ? 'ready' : incoming;
+    const previous = observed.current.last;
+    // The first authoritative projection is the page, not a new event. A fresh
+    // mount/F5 and another tracking token never replay an old notification.
+    if (!previous) { observed.current.last = incoming; observed.current.seen.add(stage); return; }
+    if (previous === incoming || advanceJourney(previous, incoming) !== incoming) return;
+    observed.current.last = incoming;
+    if (observed.current.seen.has(stage)) return;
+    observed.current.seen.add(stage);
+    notify(title, view.body);
+  }, [tracked?.journeyStep, title, view.body, notify]);
+  const eta = step ? orderEta(step, view.fulfillment, tracked, view.scheduledAt, view.serverNowMs, store, view.awaitingPayment) : null;
+  const timeline = step ? orderTimeline(step, view.fulfillment, tracked, store, view.awaitingPayment) : null;
+  const map = orderMap(tracked, step, store);
+  const items = store.tracking?.showsItems && Array.isArray(tracked?.items) ? tracked.items : null;
+  const badge = !failed && view.paymentStatus === 'PAID' ? (view.onlineMethod === 'PIX' ? to.tracking.paidPix : view.onlineMethod === 'CARD' ? to.tracking.paidCard : to.tracking.paid) : null;
+  const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
+  const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
+  return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
+    <div className="shop-order__content">
+    <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : to.common.sent} subtitle={store.name} onBack={view.onHome}
+      badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
+    <OrderFreshness view={view} />
+    {!step ? <section className="shop-order__ending" role="status"><h2>{view.trackError === 'gone' ? to.common.gone : to.common.loading}</h2><p>{view.body}</p></section> : failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason ? <p>{tracked.rejectReason}</p> : null}</section> : <section className="shop-order__eta" aria-label={eta?.kicker || title}>
+      {eta?.kicker ? <p className="shop-order__eyebrow">{eta.kicker}</p> : null}
+      {eta?.hero ? <div className={`shop-order__eta-value${eta.clock ? ' is-clock' : ''}`}>{eta.hero}{eta.small ? <small>{eta.small}</small> : null}</div> : null}
+      <p className="shop-order__eta-hint">{title}</p>{eta?.hint ? <p className="shop-order__eta-hint">{eta.hint}</p> : null}
+    </section>}
+    {view.paymentContent}{view.challengeContent}
+    {timeline ? <section className="shop-order__card shop-order__timeline"><h2>{to.tracking.timeline}</h2><ol aria-label={to.tracking.timeline}>{timeline.map((rung) => <li key={rung.key} className={`is-${rung.state}`} aria-current={rung.state === 'now' ? 'step' : undefined}><span className="shop-order__dot" aria-hidden="true">{rung.state === 'done' ? <Icon name="check" /> : <i />}</span><div><strong>{rung.title}</strong>{rung.hint ? <p>{rung.hint}</p> : null}</div></li>)}</ol></section> : null}
+    {map ? <OrderDeliveryMap key={map} imageUrl={map} view={view} /> : !table && store.tracking?.showsCourier && step === 'SAIU_PARA_ENTREGA' && tracked?.courier ? <section className="shop-order__card shop-order__courier"><span className="shop-order__courier-avatar" aria-hidden="true">{tracked.courier.firstName.slice(0, 2).toLocaleUpperCase(store.locale)}</span><div><strong>{tracked.courier.firstName}</strong>{tracked.courier.vehicle ? <p>{tracked.courier.vehicle}</p> : null}</div><StoreContact store={store} className="shop-order__courier-call" icon="phone" /></section> : null}
+    {receivingLabel ? <section className="shop-order__card shop-order__address"><Icon name="pin" /><p>{receivingLabel}</p></section> : null}
+    {!table && tracked?.deliveryCode && step === 'SAIU_PARA_ENTREGA' ? <section className="shop-order__card shop-order__delivery-code"><h2>{to.tracking.deliveryCode}</h2><strong>{tracked.deliveryCode}</strong><p>{to.tracking.deliveryCodeHint}</p></section> : null}
+    {items?.length ? <section className="shop-order__card shop-order__items"><h2>{to.tracking.items(items.reduce((sum, item) => sum + item.quantity, 0))}{view.totalCents !== null ? <span>{money(view.totalCents, store)}</span> : null}</h2><ul>{items.map((item, index) => <li key={`${index}:${item.name}`}><b>{item.quantity}×</b><span>{item.name}</span><strong>{money(item.unitCents * item.quantity, store)}</strong></li>)}</ul></section> : null}
+    {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
+    {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}
+    {view.shareActions}
+    </div>
+    <footer ref={footerRef} className="shop-order__footer">
+      {reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}
+      {reviewCandidate && reviewReadFailed ? <><p role="status">{to.rate.unavailable}</p><button type="button" className="shop-order__cancel" disabled={!view.online} onClick={() => setReviewReadTick((value) => value + 1)}>{to.common.retry}</button></> : null}
+      {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}
+      {failed || step === 'ENTREGUE' ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
+      {view.newOrderBlocked ? <p className="shop-order__warning">{to.common.blocked}</p> : null}
+    </footer>{view.cancelDialog}<NotificationBanner />
+  </main>;
+}
+import { useEffect, useRef, useState } from 'react';
+import type { JourneyStep } from '../api';
+import { reviewApi, type ReviewEligibility } from '../api-review';

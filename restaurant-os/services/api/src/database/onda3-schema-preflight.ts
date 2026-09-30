@@ -171,6 +171,14 @@ export const ONDA3_REQUIRED_MIGRATIONS = [
     checksum:
       '5046d0e3ea05270d5a605118068212579f383e25945fdf1d1da082d01eab63bc',
   },
+  {
+    // API aplica esta migration; workers/consumer esperam neste mesmo portao.
+    // TABLE desligado nao dispensa a coluna: Prisma pode selecionar o modelo
+    // inteiro nos caminhos existentes de leitura/liberacao de tickets.
+    name: '20260930100000_contexto_duravel_do_pedido_na_mesa',
+    checksum:
+      'f2a62c1e734911910b231b58b7bea2bbbfc8406537fd3b019c4c0c6cb2c22373',
+  },
 ] as const;
 
 export const ONDA3_REQUIRED_TABLES = [
@@ -308,6 +316,9 @@ export const ONDA3_REQUIRED_COLUMNS = [
   // PUB-01 compara o fingerprint canonico do request em create/replay. Sem a
   // coluna, idempotencia publica falha somente na primeira requisicao real.
   ['PublicOrderTicket', 'requestFingerprint'],
+  // Identidade duravel do atendimento TABLE. Exigir a coluna e as constraints
+  // abaixo impede liberar consumidores enquanto so o catalogo antigo existe.
+  ['PublicOrderTicket', 'tableSessionId'],
   // FK composta que impede vincular produto de um restaurante ao grupo de
   // precos de outro. Sem estas colunas a garantia volta a ser so do codigo.
   ['ProductModifierGroup', 'tenantId'],
@@ -899,6 +910,20 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     'Coupon',
     ['tenantId', 'branchId', 'id'],
     'a',
+  ),
+  foreignKey(
+    'PublicOrderTicket_public_table_session_fkey',
+    'PublicOrderTicket',
+    ['tenantId', 'branchId', 'tableSessionId'],
+    'TableSession',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  checkConstraint(
+    'PublicOrderTicket_table_session_requires_table_check',
+    'PublicOrderTicket',
+    ['tableSessionId', 'tableId', 'channel'],
+    ['tablesessionid is null or tableid is not null and channel =', 'dine_in'],
   ),
   foreignKey(
     'CouponRedemption_coupon_scope_fkey',

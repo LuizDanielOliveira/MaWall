@@ -152,7 +152,7 @@ test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall"
    * A assercao anterior era `primary ? (<h1`, uma BANDEIRA que o chamador podia
    * passar errado — e passava, porque `primary` so governava o nivel do titulo,
    * nunca a presenca do bloco. As tres abaixo guardam a propriedade real:
-   * o hero carrega o `<h1>` e so nasce sob `step === "menu"`; a barra compacta,
+   * o hero carrega o `<h1>` no cardapio e no fundo da folha de produto; a barra compacta,
    * que vive em todos os passos, nunca carrega um segundo `<h1>`.
    */
   assert.match(
@@ -162,9 +162,10 @@ test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall"
   );
   assert.match(
     app,
-    /step === "menu" \? \([\s\S]{0,400}<StoreHero/,
-    'o hero so pode nascer no passo "menu" — fechamento e confirmacao tem o cabecalho deles',
+    /const catalogVisible = step === "menu" \|\| \(step === "product" && \(wideViewport \|\| store\?\.variants\?\.product !== "PAGE"\)\);/,
+    'somente cardapio e produto em folha conservam o fundo da vitrine; produto PAGE, builder e fechamento tem o cabecalho deles',
   );
+  assert.match(app, /\{catalogVisible \? \([\s\S]{0,400}<StoreHero/, "o hero obedece a mesma visibilidade comprovada do catalogo");
   const bar = identity.slice(identity.indexOf("export function StoreBar"));
   assert.doesNotMatch(
     bar,
@@ -177,11 +178,12 @@ test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall"
    * nao sumiram. Estavam entre o cabecalho e o cardapio (146px medidos) e agora
    * moram na gaveta de informacoes, atras de um botao.
    */
-  assert.match(identity, /store\.description/);
-  assert.match(identity, /t\.store\.aboutTitle/);
-  assert.match(identity, /t\.store\.platformCredit/);
+  const info = read("./src/components/StoreInfoDrawer.tsx");
+  assert.match(info, /store\.description/);
+  assert.match(info, /t\.store\.aboutTitle/);
+  assert.match(info, /t\.store\.platformCredit/);
   assert.match(
-    identity,
+    info,
     /export function StoreInfoDrawer[\s\S]*<Sheet/,
     "a gaveta reusa o Sheet: uma segunda implementacao de modal foi historicamente o motivo de o Escape fechar uma camada e nao a outra",
   );

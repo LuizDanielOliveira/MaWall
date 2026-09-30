@@ -1,0 +1,22 @@
+/** Copy for the lazy public coupon catalog. Eligibility is decided by quote. */
+export const tco = {
+  table:'Cupons não se aplicam à conta compartilhada da mesa.',
+  title: 'Cupons', branch: (name: string) => `Válidos na ${name}`,
+  code: 'Código do cupom', placeholder: 'Tem um código? Digite aqui', apply: 'Aplicar', applying: 'Conferindo…',
+  applied: 'Aplicado', selected: 'Selecionado', remove: 'Remover cupom', useSelected: 'Conferir na sacola',
+  empty: 'Nenhum cupom público nesta filial no momento', emptyHint: 'Tem um código? Digite acima.',
+  loading: 'Buscando cupons da filial…', failed: 'Não foi possível atualizar os cupons. Tente de novo.',
+  retained: 'Estes são os últimos cupons consultados. A sacola confere se ainda valem.', retry: 'Tentar de novo',
+  disabled: 'Esta filial não está oferecendo cupons no momento.',
+  pending: 'Código selecionado. Vamos conferir na sacola.',
+  address: 'Código selecionado. Confirme o endereço na sacola para conferir o desconto.',
+  accepted: (code: string) => `Cupom ${code} aplicado nesta cotação.`,
+  refused: 'Não foi possível aplicar este código nesta sacola. Confira as condições e tente de novo.',
+  removalFailed: 'Não foi possível remover o cupom agora. Tente de novo.', removed: 'Cupom removido.',
+  offline: 'Você está sem conexão. Volte à internet para conferir os cupons.',
+  conditions: 'Condições publicadas pela filial', check: 'Validade e elegibilidade são conferidas na sacola e no pedido.',
+  off: 'de desconto', delivery: 'Frete', free: 'grátis', minimum: (amount: string) => `A partir de ${amount} em itens`,
+  pickup: 'Retirada', deliveryMode: 'Entrega', both: 'Retirada e entrega', noMode: 'Modalidade conferida na sacola',
+  first: 'Somente no primeiro pedido elegível', until: (day: string) => `Válido até ${day}`, noDeadline: 'Sem prazo publicado',
+  browse: 'Ver cardápio', viewCart: 'Ver sacola',
+} as const;

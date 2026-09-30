@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../format";
 import type { MaximumOrderState, MinimumOrderState } from "../state/menu-view";
 import { prefersReducedMotion } from "../state/motion";
 import { PriceTicker } from "./PriceTicker";
 import { t } from "../strings";
+import { ta } from "../strings-app";
 
 /*
  * EXTRAIDO DE OrderPanel.tsx EM 29/09/2026 (Loja App v5, onda 0), SEM MUDANCA
@@ -43,6 +44,7 @@ export function MobileOrderBar({
   minimum,
   maximum,
   onOpen,
+  scheduled = false,
 }: {
   count: number;
   subtotalCents: number;
@@ -51,6 +53,7 @@ export function MobileOrderBar({
   minimum: MinimumOrderState;
   maximum?: MaximumOrderState;
   onOpen: () => void;
+  scheduled?: boolean;
 }) {
   /** O último conteúdo com item — o que o fantasma da saída mostra. */
   const lastVisible = useRef<{ count: number; subtotalCents: number } | null>(
@@ -58,6 +61,7 @@ export function MobileOrderBar({
   );
   if (count > 0) lastVisible.current = { count, subtotalCents };
   const [leaving, setLeaving] = useState(false);
+  const bar = useRef<HTMLDivElement | null>(null);
   const previousCount = useRef(count);
   /*
    * SUPRIMIDA ENQUANTO SE DIGITA (veredito 28/08): com o teclado do celular
@@ -104,7 +108,34 @@ export function MobileOrderBar({
     return () => window.clearTimeout(timer);
   }, [count]);
 
-  if (count === 0 && !leaving) return null;
+  const visible = count !== 0 || leaving;
+  useLayoutEffect(() => {
+    const node = bar.current;
+    const root = document.documentElement;
+    const measure = () => {
+      const height = node?.getBoundingClientRect().height ?? 0;
+      const property = "--shop-bagbar-height";
+      if (height > 0) {
+        const value = `${height}px`;
+        if (root.style.getPropertyValue(property) !== value)
+          root.style.setProperty(property, value);
+      } else root.style.removeProperty(property);
+    };
+    measure();
+    const observer =
+      node && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : null;
+    if (node) observer?.observe(node);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--shop-bagbar-height");
+    };
+  }, [visible, typing]);
+
+  if (!visible) return null;
   const shown =
     count > 0
       ? { count, subtotalCents }
@@ -112,6 +143,7 @@ export function MobileOrderBar({
 
   return (
     <div
+      ref={bar}
       className={[
         "shop-orderbar",
         leaving ? "is-leaving" : "",
@@ -121,35 +153,31 @@ export function MobileOrderBar({
         .join(" ")}
     >
       <button type="button" className="shop-orderbar__btn" onClick={onOpen}>
-        <span className="shop-orderbar__count">{shown.count}</span>
-        <span className="shop-orderbar__label">
-          {t.cart.view}
-          {/* A pill é o único lugar do cardápio que mostra o estado da sacola
-              sem abri-la. Se ela some com o teto estourado, o cliente continua
-              somando itens e só descobre o limite ao tocar em Continuar. O
-              fantasma da saída não mostra dica nenhuma: sacola vazia não tem
-              mínimo a cobrar. */}
-          {leaving ? null : maximum?.blocked ? (
-            <em>
-              {maximum.reason === "total"
-                ? t.cart.overTotal(
-                    money(maximum.overCents, { currency, locale }),
-                  )
-                : t.cart.overItems(maximum.overItems)}
-            </em>
-          ) : !minimum.reached ? (
-            <em>
-              {t.cart.minMissing(
-                money(minimum.missingCents, { currency, locale }),
-              )}
-            </em>
-          ) : null}
+        <span className="shop-orderbar__summary">
+          <span className="shop-orderbar__count">{shown.count}</span>
+          <span className="shop-orderbar__label">
+            {scheduled ? ta.home.schedule : ta.home.bag}
+          </span>
         </span>
         <strong className="shop-price">
           <PriceTicker
             value={money(shown.subtotalCents, { currency, locale })}
           />
         </strong>
+        {/* The warning keeps the full row when text grows; its business rule is unchanged. */}
+        {leaving ? null : maximum?.blocked ? (
+          <em className="shop-orderbar__hint">
+            {maximum.reason === "total"
+              ? t.cart.overTotal(money(maximum.overCents, { currency, locale }))
+              : t.cart.overItems(maximum.overItems)}
+          </em>
+        ) : !minimum.reached ? (
+          <em className="shop-orderbar__hint">
+            {t.cart.minMissing(
+              money(minimum.missingCents, { currency, locale }),
+            )}
+          </em>
+        ) : null}
       </button>
     </div>
   );

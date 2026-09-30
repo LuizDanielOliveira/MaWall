@@ -72,6 +72,8 @@ export type CaptchaConfig = {
    */
   sendRemoteIp: boolean;
   timeoutMs: number;
+  /** Exact deployment hosts; never derived from a request Host header. */
+  allowedHostnames: string[];
 };
 
 export type CaptchaSetup =
@@ -85,6 +87,7 @@ export const CAPTCHA_ENV = {
   siteKey: 'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
   timeoutMs: 'PUBLIC_CHECKOUT_CAPTCHA_TIMEOUT_MS',
   sendRemoteIp: 'PUBLIC_CHECKOUT_CAPTCHA_SEND_IP',
+  hostnames: 'PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES',
 } as const;
 
 /**
@@ -137,6 +140,29 @@ export function resolveCaptchaSetup(
   if (!isProvider(provider)) {
     return { status: 'misconfigured', missing: [CAPTCHA_ENV.provider] };
   }
+  // Matches the public descriptor parser; a typo must fail boot, not storefront loading.
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(siteKey)) {
+    return { status: 'misconfigured', missing: [CAPTCHA_ENV.siteKey] };
+  }
+
+  const hostnames = trimmed(read, CAPTCHA_ENV.hostnames);
+  const allowedHostnames = hostnames
+    .split(',')
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean);
+  if (
+    (provider === 'turnstile' && allowedHostnames.length === 0) ||
+    allowedHostnames.length > 100 ||
+    allowedHostnames.some(
+      (host) =>
+        host.length > 253 ||
+        !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(
+          host,
+        ),
+    )
+  ) {
+    return { status: 'misconfigured', missing: [CAPTCHA_ENV.hostnames] };
+  }
 
   return {
     status: 'on',
@@ -147,6 +173,7 @@ export function resolveCaptchaSetup(
       verifyUrl: CAPTCHA_VERIFY_URL[provider],
       sendRemoteIp: trimmed(read, CAPTCHA_ENV.sendRemoteIp) === 'true',
       timeoutMs: resolveTimeout(trimmed(read, CAPTCHA_ENV.timeoutMs)),
+      allowedHostnames: [...new Set(allowedHostnames)],
     },
   };
 }

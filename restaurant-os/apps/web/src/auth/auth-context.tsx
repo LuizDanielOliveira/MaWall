@@ -23,8 +23,11 @@ import {
   authorizationFingerprint,
   decideAuthorizationAdvance,
   onAuthorizationInvalidated,
+  advanceAuthenticationTransition,
+  readAuthenticationTransition,
 } from "../lib/authorization-session";
-import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
+import { safeAuthErrorMessage } from "../lib/async-auth-error-message";
+import type { SafeAuthErrorMessageOptions } from "../lib/auth-error-message.js";
 
 /**
  * Sentinela de sessao. O access token vive apenas em cookie httpOnly (inacessivel
@@ -155,9 +158,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isolateSessionQueries = useCallback(() => {
     void clearSessionQueryCache(queryClient);
   }, [queryClient]);
+  const invalidateAuthorizationReads = useCallback(() => {
+    authorizationSessionEpochRef.current += 1;
+    authorizationRefreshRef.current = null;
+    authorizationRefreshQueuedRef.current = false;
+  }, []);
+  const transitionCookies = useCallback(
+    (generation?: number) => {
+      // A /me started while cookies were being replaced cannot settle the
+      // uncertainty after a failed replacement. Require a new HTTP read.
+      invalidateAuthorizationReads();
+      return advanceAuthenticationTransition(undefined, generation);
+    },
+    [invalidateAuthorizationReads],
+  );
+  const reportAuthenticationError = useCallback(
+    async (cause: unknown, options: SafeAuthErrorMessageOptions) => {
+      const epoch = authorizationSessionEpochRef.current;
+      const scope = JSON.stringify(readAuthenticationTransition());
+      const message = await safeAuthErrorMessage(cause, options);
+      if (
+        epoch === authorizationSessionEpochRef.current &&
+        scope === JSON.stringify(readAuthenticationTransition())
+      )
+        setError(message);
+    },
+    [],
+  );
   const advanceAuthorizationSession = useCallback(
     (nextUser: AuthUser | null) => {
-      authorizationSessionEpochRef.current += 1;
+      invalidateAuthorizationReads();
       setSessionVersion(authorizationSessionEpochRef.current);
       authorizationFingerprintRef.current = nextUser
         ? authorizationFingerprint(nextUser)
@@ -165,10 +195,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Uma leitura da sessao anterior pode continuar na rede, mas deixa de
       // bloquear o primeiro refresh da identidade nova e seu resultado e
       // descartado pelo epoch capturado em `runRefresh`.
-      authorizationRefreshRef.current = null;
-      authorizationRefreshQueuedRef.current = false;
     },
-    [],
+    [invalidateAuthorizationReads],
   );
 
   useEffect(
@@ -216,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             isolateSessionQueries();
           }
           authorizationFingerprintRef.current = advance.fingerprint;
+          advanceAuthenticationTransition(currentUser);
           // Bytes iguais, mesmo objeto: um `/me` que nao trouxe novidade nao
           // pode re-renderizar o aplicativo inteiro de 30 em 30 segundos.
           setUser((previous) =>
@@ -329,6 +358,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       remember = false,
       beforeCommit?: () => Promise<void> | void,
     ) => {
+      const transition = transitionCookies();
       isolateSessionQueries();
       setLoading(true);
       setError(null);
@@ -343,24 +373,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           withViewTransition(() => {
             setUser(response.user);
             setToken(COOKIE_SESSION);
+            advanceAuthenticationTransition(response.user, transition);
           });
         }
         return response;
       } catch (err) {
-        setError(
-          safeAuthErrorMessage(err, {
+        if (readAuthenticationTransition()[2] === transition) {
+          transitionCookies(transition);
+          await reportAuthenticationError(err, {
             surface: "login",
             fallback: i18n.t("auth.errors.login"),
             translate: (key, values) =>
               i18n.t(`auth.safeErrors.${key}`, values),
-          }),
-        );
+          });
+        }
         throw err;
       } finally {
-        setLoading(false);
+        if (readAuthenticationTransition()[2] === transition) setLoading(false);
       }
     },
-    [advanceAuthorizationSession, isolateSessionQueries],
+    [
+      advanceAuthorizationSession,
+      isolateSessionQueries,
+      transitionCookies,
+      reportAuthenticationError,
+    ],
   );
 
   const completeMfaLogin = useCallback(
@@ -370,6 +407,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       code: string,
       beforeCommit?: () => Promise<void> | void,
     ) => {
+      const transition = transitionCookies();
       isolateSessionQueries();
       setLoading(true);
       setError(null);
@@ -382,22 +420,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         withViewTransition(() => {
           setUser(response.user);
           setToken(COOKIE_SESSION);
+          advanceAuthenticationTransition(response.user, transition);
         });
       } catch (err) {
-        setError(
-          safeAuthErrorMessage(err, {
+        if (readAuthenticationTransition()[2] === transition) {
+          transitionCookies(transition);
+          await reportAuthenticationError(err, {
             surface: "mfa-login",
             fallback: i18n.t("auth.errors.mfaConfirm"),
             translate: (key, values) =>
               i18n.t(`auth.safeErrors.${key}`, values),
-          }),
-        );
+          });
+        }
         throw err;
       } finally {
-        setLoading(false);
+        if (readAuthenticationTransition()[2] === transition) setLoading(false);
       }
     },
-    [advanceAuthorizationSession, isolateSessionQueries],
+    [
+      advanceAuthorizationSession,
+      isolateSessionQueries,
+      transitionCookies,
+      reportAuthenticationError,
+    ],
   );
 
   const presentRecoveryCodes = useCallback(
@@ -450,8 +495,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const stopSupportSession = useCallback(async () => {
     if (!user?.supportSession) return;
-
-    await api.stopSupportSession();
+    const transition = transitionCookies();
+    isolateSessionQueries();
+    try {
+      await api.stopSupportSession();
+    } catch (error) {
+      transitionCookies(transition);
+      throw error;
+    }
     isolateSessionQueries();
     resetAuthSessionState();
 
@@ -463,6 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authenticatedRef.current = true;
       setUser(actorUser);
       setToken(COOKIE_SESSION);
+      advanceAuthenticationTransition(actorUser, transition);
       setError(null);
       setNotice(null);
     } catch (error) {
@@ -470,25 +522,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authenticatedRef.current = false;
       setUser(null);
       setToken(null);
+      advanceAuthenticationTransition(null, transition);
       throw error;
     }
   }, [
     advanceAuthorizationSession,
     isolateSessionQueries,
     user?.supportSession,
+    transitionCookies,
   ]);
 
   const logout = useCallback(() => {
     if (user?.supportSession) {
       void stopSupportSession().catch((err) => {
-        setError(
-          safeAuthErrorMessage(err, {
-            surface: "support-session",
-            fallback: i18n.t("supportSession.stopError"),
-            translate: (key, values) =>
-              i18n.t(`auth.safeErrors.${key}`, values),
-          }),
-        );
+        return reportAuthenticationError(err, {
+          surface: "support-session",
+          fallback: i18n.t("supportSession.stopError"),
+          translate: (key, values) => i18n.t(`auth.safeErrors.${key}`, values),
+        });
       });
       return;
     }
@@ -510,6 +561,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isolateSessionQueries,
     stopSupportSession,
     user?.supportSession,
+    reportAuthenticationError,
   ]);
 
   const value = useMemo<AuthContextValue>(

@@ -8,12 +8,14 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { CUSTOMER_CONTEXT_SHAPE } from '../public-order-context';
 
 /**
  * Quais modalidades exigem endereco na cotacao: so a ENTREGA. Retirada e
@@ -54,6 +56,16 @@ export class PublicQuoteGpsDto {
 }
 
 export class PublicQuoteDto {
+  @IsOptional()
+  @IsIn(['v5'])
+  orderProtocol?: 'v5';
+
+  @IsOptional()
+  @IsString()
+  @Matches(CUSTOMER_CONTEXT_SHAPE)
+  @MaxLength(80)
+  customerContextRef?: string;
+
   /**
    * SESSAO DE CARRINHO emitida pelo payload da loja (`GET /s/:slug`).
    *

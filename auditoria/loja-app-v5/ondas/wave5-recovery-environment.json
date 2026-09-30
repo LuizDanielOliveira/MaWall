@@ -1,0 +1,10 @@
+{
+  "git": "Real git rev-parse HEAD",
+  "exitCode": 0,
+  "platform": "Windows",
+  "input": "Canonical runner copied live dist with before/after hashes equal to immutable candidate",
+  "linuxAttempt": "Not executed: fixed Linux image had no git; aborted before opening browser, no shim used",
+  "node": "22.23.3",
+  "browser": "Microsoft Edge",
+  "canonical": "scripts/check-menu-payment-recovery.mjs"
+}

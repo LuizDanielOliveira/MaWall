@@ -1,0 +1,219 @@
+{
+  "artifactKind": "built-dist",
+  "fixture": "Real App/SPA/CSP/secure-fields navigation; API, PSP and CAPTCHA responses are doubles. No real Siteverify, issuer homologation or production activation.",
+  "realProviderWrites": 0,
+  "cases": [
+    {
+      "kind": "CARD",
+      "checks": [
+        "CAP blocks POST before proof",
+        "CAP Sheet owns focus without PaymentOverlay competition",
+        "secure-field instances survive CAP opening",
+        "expired widget callback cannot authorize the renewed request",
+        "fresh cancellation dispatches no order",
+        "secure-field instances survive CAP cancellation",
+        "cancel restores usable focus and scroll",
+        "cancelled CARD submit sealed exactly once",
+        "new explicit CARD submit seals once, without remounting fields",
+        "lost accepted response retains original unknown journal",
+        "trusted widget double authorizes exactly one transient proof POST",
+        "F5 recovery requires a new widget proof before replay",
+        "cancel after F5 preserves unknown UUID, canonical bytes and attempts",
+        "named 403 admission cannot discard an earlier unknown command",
+        "all retries reuse UUID/command and return one existing order/charge without card token",
+        "F5 retry never tokenizes card or introduces a new financial operation",
+        "CAP proof never reaches durable client storage, even the server fixture receipt",
+        "fresh served nonce/header/meta survive isolated transport without antivirus additions",
+        "served CSP retains nonce/PSP and allows exact Cloudflare script/frame origins",
+        "browser actually loads declared Cloudflare script/iframe and mapped PSP under served CSP"
+      ],
+      "captchaResources": [
+        "fixed-api-script",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe",
+        "fixed-api-script",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe"
+      ],
+      "unmapped": [],
+      "acceptedBeforeUnload": 1,
+      "status": "passed",
+      "canonicalDocuments": [
+        {
+          "path": "/pedir/quality-storefront/fechar",
+          "noncePresent": true,
+          "sha256": "7da55c6acd502909b884d8e7795018aee465255aecf4646d8385a5a8e0504668"
+        },
+        {
+          "path": "/pedir/quality-storefront/fechar",
+          "noncePresent": true,
+          "sha256": "720208ca106c00ef31b4d4f80bd7fd5b7dd553a963d9c416cbc24ef57c2fe418"
+        }
+      ],
+      "stage": "retry success",
+      "unknownId": "2785e8c8-6472-4f03-91ed-f8dcab5af8f6",
+      "serverJournal": {
+        "key": "2785e8c8-6472-4f03-91ed-f8dcab5af8f6",
+        "attempts": 3,
+        "ordersCreated": 1,
+        "chargesCreated": 1,
+        "sameKey": true,
+        "sameSnapshot": true,
+        "retryHadCard": false
+      },
+      "servedPolicy": "default-src 'self'; script-src 'nonce-TeS/F/B9SF+QqA15srA7/w==' 'self' https://sdk.mercadopago.com https://www.mercadopago.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' https:; font-src 'self' data:; connect-src 'self' https://sdk.mercadopago.com https://api.mercadopago.com https://secure-fields.mercadopago.com https://api-static.mercadopago.com https://www.mercadolibre.com; frame-src https://sdk.mercadopago.com https://secure-fields.mercadopago.com https://api-static.mercadopago.com https://www.mercadolibre.com https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'",
+      "antivirusRewrotePolicy": false,
+      "photographs": [
+        {
+          "screenshot": "evidence/CAP-CARD-isolated-recovered.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/CAP-CARD-isolated-recovered-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        }
+      ],
+      "screenshot": "evidence/CAP-CARD-isolated-recovered.png"
+    },
+    {
+      "kind": "PIX",
+      "checks": [
+        "CAP blocks POST before proof",
+        "CAP Sheet owns focus without PaymentOverlay competition",
+        "secure-field instances survive CAP opening",
+        "expired widget callback cannot authorize the renewed request",
+        "fresh cancellation dispatches no order",
+        "secure-field instances survive CAP cancellation",
+        "cancel restores usable focus and scroll",
+        "lost accepted response retains original unknown journal",
+        "trusted widget double authorizes exactly one transient proof POST",
+        "F5 recovery requires a new widget proof before replay",
+        "cancel after F5 preserves unknown UUID, canonical bytes and attempts",
+        "named 403 admission cannot discard an earlier unknown command",
+        "all retries reuse UUID/command and return one existing order/charge without card token",
+        "F5 retry never tokenizes card or introduces a new financial operation",
+        "CAP proof never reaches durable client storage, even the server fixture receipt",
+        "fresh served nonce/header/meta survive isolated transport without antivirus additions",
+        "served CSP retains nonce/PSP and allows exact Cloudflare script/frame origins",
+        "browser actually loads declared Cloudflare script/iframe and mapped PSP under served CSP",
+        "published PIX QR image decodes and matches exactly the declared copy-and-paste payload"
+      ],
+      "captchaResources": [
+        "fixed-api-script",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe",
+        "fixed-api-script",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe",
+        "fixed-widget-iframe"
+      ],
+      "unmapped": [],
+      "acceptedBeforeUnload": 1,
+      "status": "passed",
+      "canonicalDocuments": [
+        {
+          "path": "/pedir/quality-storefront/fechar",
+          "noncePresent": true,
+          "sha256": "283122e8c6caa82d373eb736e1cb7f337184fc037a9c31a3c8554282974b1bd9"
+        },
+        {
+          "path": "/pedir/quality-storefront/fechar",
+          "noncePresent": true,
+          "sha256": "7bdd6b951086d3d7460e98b9c53ca62c3300250b89660746309e7155465dd457"
+        }
+      ],
+      "stage": "retry success",
+      "unknownId": "253b3ff5-9d74-4d5e-8933-402342474dc5",
+      "serverJournal": {
+        "key": "253b3ff5-9d74-4d5e-8933-402342474dc5",
+        "attempts": 3,
+        "ordersCreated": 1,
+        "chargesCreated": 1,
+        "sameKey": true,
+        "sameSnapshot": true,
+        "retryHadCard": false
+      },
+      "servedPolicy": "default-src 'self'; script-src 'nonce-SSZHXINs4yg8sAn1/rMEgw==' 'self' https://sdk.mercadopago.com https://www.mercadopago.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' https:; font-src 'self' data:; connect-src 'self' https://sdk.mercadopago.com https://api.mercadopago.com https://secure-fields.mercadopago.com https://api-static.mercadopago.com https://www.mercadolibre.com; frame-src https://sdk.mercadopago.com https://secure-fields.mercadopago.com https://api-static.mercadopago.com https://www.mercadolibre.com https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'",
+      "antivirusRewrotePolicy": false,
+      "photographs": [
+        {
+          "screenshot": "evidence/CAP-PIX-isolated-recovered.png",
+          "mode": "light",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(247, 243, 237)",
+            "dark": false,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        },
+        {
+          "screenshot": "evidence/CAP-PIX-isolated-recovered-dark.png",
+          "mode": "dark",
+          "geometry": {
+            "rootFont": "16px",
+            "width": 390,
+            "scrollWidth": 390,
+            "height": 844,
+            "selectedText": "",
+            "dataTheme": "auto",
+            "background": "rgb(23, 22, 26)",
+            "dark": true,
+            "forcedColors": false,
+            "fulfillment": []
+          }
+        }
+      ],
+      "screenshot": "evidence/CAP-PIX-isolated-recovered.png"
+    }
+  ],
+  "policyTransport": "serve.mjs response captured before network antivirus, fulfilled verbatim by CDP in owned profile",
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "cleanupErrors": []
+}

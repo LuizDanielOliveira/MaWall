@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-09-30T19:26:43.713Z",
+  "status": "gate-build-receipt-verified",
+  "head": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+  "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c",
+  "scope": "Actual web build from step36 of gate5; snapshot copied only after build closed. Full8case built replay shares this exact artifact; gate completion is separate.",
+  "contractsEarlier": {
+    "head": "24b636549cbc79d86e9ae984d6e9ac7a7dd6247d",
+    "sourceHash": "b7b0e4ca66964e73680b0f7d6aaa67ed668a64a0497c2c3680b4614d92c23941",
+    "sameSourceHash": false,
+    "tests": 3828,
+    "passed": 3828,
+    "failed": 0,
+    "logSha256": "fa54c284c8818c6e2603201b950a02b422b46ecdc1c9a7e2ff105abdef5a7eba"
+  },
+  "focusedChange": "../wave5-admin-media-feedback-review.json:3realReactsourcecasespassed; typecheck/lintpassed",
+  "contractsRunOnFinal": "root gate step37; complete gate result retained separately",
+  "gate53": "await root complete result, not inferred from browser",
+  "buildOrigin": {
+    "step": 36,
+    "rootConfirmed": "passed",
+    "gateReport": "work/wave5-gate-final-5.json",
+    "gateLog": "work/wave5-gate-final-5.log",
+    "builtAt": "2026-09-30T19:21:10.150Z"
+  }
+}

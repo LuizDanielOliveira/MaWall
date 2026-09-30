@@ -1,0 +1,18 @@
+import { tx } from "../strings-checkout";
+import type { CheckoutStep } from "./CheckoutSteps";
+
+export function CheckoutReview({ receive, when, payment, disabled, onChange }: {
+  receive: string; when: string; payment: string; disabled: boolean;
+  onChange: (step: CheckoutStep) => void;
+}) {
+  return <section className="shop-co__block shop-checkout-review" aria-label={tx.checkout.reviewTitle}>
+    {[{ label: tx.checkout.receive, value: receive, step: 0 },
+      { label: tx.checkout.when, value: when, step: 0 },
+      { label: tx.checkout.payment, value: payment, step: 1 }].map(row =>
+      <div className="shop-checkout-review__row" key={row.label}>
+        <div><span>{row.label}</span><strong>{row.value}</strong></div>
+        <button type="button" disabled={disabled} onClick={() => onChange(row.step as CheckoutStep)}
+          aria-label={`${tx.checkout.alter} ${row.label.toLowerCase()}`}>{tx.checkout.alter}</button>
+      </div>)}
+  </section>;
+}

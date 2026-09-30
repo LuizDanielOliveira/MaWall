@@ -15,6 +15,7 @@ import {
   privacyNoticeRequired,
 } from './store-customer.errors';
 import { newSessionToken } from './store-customer.guard';
+import { customerContextRefOf } from '../public-order-context';
 import type { UpdateMeDto } from './dto/store-customer.dto';
 
 /** Validade ABSOLUTA do bearer, quando `CUSTOMER_SESSION_DAYS` nao vem. */
@@ -40,6 +41,8 @@ export const INACTIVITY_ANONYMIZE_AFTER_DAYS = 730;
 const DEFAULT_ANONYMIZE_BATCH = 200;
 
 export type StoreCustomerProfileView = {
+  /** Identidade estavel da conta, NAO uma credencial. */
+  customerContextRef: string;
   name: string | null;
   phoneMasked: string;
   /** ISO de `createdAt` — "cliente desde". */
@@ -54,6 +57,7 @@ export type StoreCustomerProfileView = {
 export type VerifiedLogin = {
   sessionToken: string;
   account: {
+    customerContextRef: string;
     name: string | null;
     phoneMasked: string;
     since: string;
@@ -258,6 +262,7 @@ export class StoreCustomerAccountService {
     return {
       sessionToken: session.token,
       account: {
+        customerContextRef: customerContextRefOf(account.id),
         name: account.name,
         phoneMasked: maskPhoneE164(input.phoneE164),
         since: account.createdAt.toISOString(),
@@ -323,6 +328,7 @@ export class StoreCustomerAccountService {
     }
 
     return {
+      customerContextRef: customerContextRefOf(input.accountId),
       name: account.name,
       phoneMasked: maskPhoneE164(account.phoneE164),
       since: account.createdAt.toISOString(),

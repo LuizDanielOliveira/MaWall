@@ -1,0 +1,37 @@
+@layer screens {
+  .shop-orders { max-width: 44rem; margin-inline: auto; padding: 1.125rem 1rem calc(7rem + env(safe-area-inset-bottom)); min-height: 70dvh; font-family: var(--store-font-ui); color: var(--store-text); background: var(--store-bg); }
+  .shop-orders__header h1 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-display); letter-spacing: -0.04em; }
+  .shop-orders__header p { font-size: var(--store-text-support); color: var(--store-text-muted); margin-top: 0.375rem; }
+  .shop-orders button { --store-target-block: 2.75rem; min-height: var(--store-target-block); border: 0; border-radius: var(--store-radius-pill); padding: 0.625rem 1rem; font-size: var(--store-text-label); font-weight: 800; background: var(--store-surface); color: var(--store-text); }
+  .shop-orders button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .shop-orders__active, .shop-orders__list { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-direction: column; gap: 0.75rem; }
+  .shop-orders .shop-orders__current { display: flex; align-items: center; gap: 0.875rem; width: 100%; border-radius: 1.5rem; padding: 1.125rem; text-align: left; background: var(--store-ink-surface); color: var(--store-ink-on); }
+  .shop-orders__current-icon { display: grid; place-items: center; width: 3rem; height: 3rem; flex: none; border-radius: 50%; background: var(--store-brand); color: var(--store-brand-contrast); box-shadow: 0 0 0 0.375rem var(--store-brand-soft); }
+  .shop-orders__current-icon .shop-icon { width: 1.375rem; height: 1.375rem; }
+  .shop-orders__current-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
+  .shop-orders__current-text > strong { font-family: var(--store-font-display); font-size: var(--store-text-item); font-weight: 700; }
+  .shop-orders__current-text > span { font-size: var(--store-text-support); font-weight: 600; }
+  .shop-orders__current-text > .shop-orders__eyebrow { font-size: var(--store-text-label); letter-spacing: var(--store-track-label); text-transform: uppercase; font-weight: 800; }
+  .shop-orders__current > .shop-icon { width: 1.125rem; height: 1.125rem; flex: none; }
+  .shop-orders__previous { margin: 1.5rem 0 0; font-size: var(--store-text-label); font-weight: 800; color: var(--store-text-muted); letter-spacing: var(--store-track-label); text-transform: uppercase; }
+  .shop-orders__list { margin-top: 0.75rem; }
+  .shop-orders__card { border-radius: 1.375rem; padding: 1rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); overflow-wrap: anywhere; }
+  .shop-orders__card > header { display: flex; align-items: flex-start; gap: 0.625rem; flex-wrap: wrap; }
+  .shop-orders__card h3 { margin: 0; font-size: var(--store-text-support); font-weight: 800; }
+  .shop-orders__card header p { margin: 0.25rem 0 0; font-size: var(--store-text-support); color: var(--store-text-muted); }
+  .shop-orders__amount { margin-left: auto; font-family: var(--store-font-display); font-size: var(--store-text-price); font-weight: 700; }
+  .shop-orders__items, .shop-orders__status, .shop-orders__notice { margin: 0.5rem 0 0; font-size: var(--store-text-support); color: var(--store-text-muted); }
+  .shop-orders__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  .shop-orders__actions button { background: var(--store-bg); }
+  .shop-orders__actions .shop-orders__again { background: var(--store-brand); color: var(--store-brand-contrast); }
+  .shop-orders__rating { display: flex; flex-wrap: wrap; margin-left: auto; color: var(--store-warning); }
+  .shop-orders__rating .shop-icon { width: 1rem; height: 1rem; fill: currentColor; }
+  .shop-orders__tools { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.5rem; }
+  .shop-orders__tools button { display: inline-flex; align-items: center; gap: 0.5rem; }
+  .shop-orders__tools .shop-icon { width: 1rem; height: 1rem; }
+  .shop-orders__empty { padding: 3rem 0.5rem; text-align: center; }
+  .shop-orders__empty > .shop-icon { width: 3rem; height: 3rem; color: var(--store-text-muted); }
+  .shop-orders__empty h2 { font-family: var(--store-font-display); font-size: var(--store-text-title); }
+  .shop-orders__empty p { font-size: var(--store-text-support); color: var(--store-text-muted); }
+  @media (min-width: 62rem) { .shop-orders { padding-top: 2rem; } }
+}

@@ -122,7 +122,7 @@ function harness(
       }),
     },
     $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
-      fn({ storeCustomerOtp: otp }),
+      fn({ storeCustomerOtp: otp, $queryRaw: jest.fn().mockResolvedValue([]) }),
     ),
   } as unknown as PrismaService;
   // Os `jest.fn` ficam em variaveis proprias: as assercoes olham para ELES,
@@ -293,6 +293,80 @@ describe('StoreCustomerOtpService.request — 202 uniforme', () => {
     expect(h.messenger?.sentMessages).toHaveLength(20);
     await request(h, '+5598988779999', '203.0.113.7');
     expect(h.messenger?.sentMessages).toHaveLength(20);
+  });
+
+  it('o teto GLOBAL acompanha o numero canonico entre tenants sem PII na chave', async () => {
+    const quota = new MemoryQuoteQuotaStore();
+    const reserve = jest.spyOn(quota, 'reserve');
+    const h = harness({ store: quota });
+    for (const [i, phone] of [
+      '(98) 98877-0142',
+      '5598988770142',
+      '+55 98 98877 0142',
+      '98988770142',
+    ].entries()) {
+      const out = await h.service.request(
+        { ...STORE, tenantId: `tenant-${i}`, branchId: `branch-${i}` },
+        { phone, captchaToken: 'tok', ip: '203.0.113.7', now: NOW },
+      );
+      expect(out.challengeId).toMatch(UUID);
+    }
+    expect(h.created).toHaveLength(3);
+    expect(h.messenger?.sentMessages).toHaveLength(3);
+    const global = reserve.mock.calls.filter(([key]) =>
+      key.includes('global-phone:'),
+    );
+    expect(new Set(global.map(([key]) => key)).size).toBe(2);
+    for (const [key] of global) {
+      expect(key).toMatch(
+        /^closed:otp:global-phone:(10m|24h):v1:[a-f0-9]{64}$/,
+      );
+      expect(key).not.toContain('98988770142');
+      expect(key).not.toContain('tenant-');
+    }
+  });
+
+  it('o teto GLOBAL de 24 h continua valendo depois que as janelas curtas reabrem', async () => {
+    jest.useFakeTimers({ now: NOW });
+    try {
+      const h = harness();
+      for (let i = 0; i < 11; i += 1) {
+        if (i > 0 && i % 3 === 0) jest.advanceTimersByTime(600_001);
+        await h.service.request(
+          { ...STORE, tenantId: `tenant-${i}`, branchId: `branch-${i}` },
+          {
+            phone: '+5598988770142',
+            captchaToken: 'tok',
+            ip: '203.0.113.7',
+            now: NOW,
+          },
+        );
+      }
+      expect(h.created).toHaveLength(10);
+      expect(h.messenger?.sentMessages).toHaveLength(10);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('Redis degradado especificamente na reserva GLOBAL nao cria nem envia codigo', async () => {
+    const quota = new MemoryQuoteQuotaStore();
+    const reserve = quota.reserve.bind(quota);
+    jest.spyOn(quota, 'reserve').mockImplementation((key, limit, windowMs) =>
+      key.includes('global-phone:')
+        ? Promise.resolve({
+            allowed: true,
+            used: 1,
+            limit,
+            resetInMs: windowMs,
+            degraded: true,
+          })
+        : reserve(key, limit, windowMs),
+    );
+    const h = harness({ store: quota });
+    expect((await request(h, '+5598988770142')).challengeId).toMatch(UUID);
+    expect(h.created).toHaveLength(0);
+    expect(h.messenger?.sentMessages).toHaveLength(0);
   });
 
   it('teto por filial (publicOtpHourlyCap) e orcamento do tenant: esgotar o tenant acende o sinal e ainda responde 202', async () => {
@@ -543,6 +617,8 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
         branchId: 'branch-1',
         id: challengeId,
         consumedAt: null,
+        supersededAt: null,
+        expiresAt: { gt: NOW },
       },
       data: { consumedAt: NOW },
     });

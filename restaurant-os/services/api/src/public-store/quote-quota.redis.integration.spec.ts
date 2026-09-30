@@ -1,6 +1,15 @@
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
 import { RedisQuoteQuotaStore } from '../common/quota-window.store';
+import type { ConfigService } from '@nestjs/config';
+import type { CaptchaService } from '../antifraud/captcha.service';
+import type { PrismaService } from '../database/prisma.service';
+import type { MessengerPort } from '../messaging/messaging.port';
+import type { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
+import type { ResolvedStore } from './public-store-resolver.service';
+import type { StoreCustomerAccountService } from './customer/store-customer-account.service';
+import type { StoreCustomerSessionResolver } from './customer/store-customer.guard';
+import { StoreCustomerOtpService } from './customer/store-customer-otp.service';
 
 /**
  * O TETO ATRAVESSA INSTANCIAS — provado contra um Redis de verdade.
@@ -20,6 +29,7 @@ describe('quota de cotacao com Redis real', () => {
   const key = `restaurant-os:quote-quota:proof:${randomUUID()}`;
   let inspector: Redis;
   const stores: RedisQuoteQuotaStore[] = [];
+  const otpKeys = new Set<string>();
 
   function instancia() {
     const store = new RedisQuoteQuotaStore(redisUrl);
@@ -39,6 +49,7 @@ describe('quota de cotacao com Redis real', () => {
   afterAll(async () => {
     await Promise.all(stores.map((store) => store.close()));
     await inspector.del(key);
+    if (otpKeys.size > 0) await inspector.del(...otpKeys);
     await inspector.quit();
   });
 
@@ -131,6 +142,154 @@ describe('quota de cotacao com Redis real', () => {
       expect(segunda.degraded).toBe(true);
     } finally {
       await cego.close();
+    }
+  });
+
+  it('OTP GLOBAL: dois servicos em tenants diferentes so enviam tres codigos na rajada', async () => {
+    const salt = randomUUID().repeat(2);
+    const sendOtp = jest.fn().mockResolvedValue(undefined);
+    const services = [instancia(), instancia()].map((quota) => {
+      const database = {
+        branchSettings: {
+          findFirst: jest.fn().mockResolvedValue({ publicOtpHourlyCap: 30 }),
+        },
+        tenant: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ publicNetworkName: 'Fixture' }),
+        },
+        $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+          callback({
+            $queryRaw: jest.fn().mockResolvedValue([]),
+            storeCustomerOtp: {
+              updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+              create: jest.fn().mockResolvedValue({}),
+            },
+          }),
+      } as unknown as PrismaService;
+      const values: Record<string, unknown> = {
+        NODE_ENV: 'test',
+        PUBLIC_STORE_TOKEN_SECRET: 'test-only-otp-secret-32-characters',
+        PUBLIC_STORE_IP_HASH_SALT: salt,
+        CUSTOMER_OTP_CHANNEL: 'fake',
+      };
+      return new StoreCustomerOtpService(
+        database,
+        {
+          get: (name: string, fallback?: unknown) => values[name] ?? fallback,
+        } as ConfigService,
+        {
+          reserve: (name, limit, window, amount) => {
+            otpKeys.add(name);
+            return quota.reserve(name, limit, window, amount);
+          },
+          peek: (name) => {
+            otpKeys.add(name);
+            return quota.peek(name);
+          },
+          close: () => quota.close(),
+        },
+        {
+          customerOtpBudgetExhausted: jest.fn(),
+        } as unknown as PublicStorefrontSignalsService,
+        {} as StoreCustomerAccountService,
+        {} as StoreCustomerSessionResolver,
+        {
+          verify: jest.fn().mockResolvedValue('passed'),
+        } as unknown as CaptchaService,
+        { sendOtp } as unknown as MessengerPort,
+      );
+    });
+    await Promise.all(
+      Array.from({ length: 20 }, (_, index) =>
+        services[index % 2].request(
+          {
+            tenantId: randomUUID(),
+            branchId: randomUUID(),
+            name: 'Fixture',
+            slug: 'fixture',
+          } as ResolvedStore,
+          {
+            phone: '+5598988770142',
+            captchaToken: 'fixture',
+            ip: '203.0.113.1',
+          },
+        ),
+      ),
+    );
+    expect(sendOtp).toHaveBeenCalledTimes(3);
+    const globalKeys = [...otpKeys].filter((name) =>
+      name.includes('global-phone:'),
+    );
+    expect(globalKeys).toHaveLength(2);
+    const short = globalKeys.find((name) => name.includes(':10m:'))!;
+    expect(Number(await inspector.get(short))).toBe(3);
+    expect(await inspector.pttl(short)).toBeGreaterThan(0);
+  });
+
+  it('OTP global: servico nao envia se Redis falha especificamente na reserva global', async () => {
+    const offline = new RedisQuoteQuotaStore('redis://127.0.0.1:6390');
+    const online = instancia();
+    const sendOtp = jest.fn().mockResolvedValue(undefined);
+    const database = {
+      branchSettings: { findFirst: jest.fn() },
+      $transaction: jest.fn(),
+    };
+    const values: Record<string, unknown> = {
+      NODE_ENV: 'test',
+      PUBLIC_STORE_TOKEN_SECRET: 'test-only-otp-secret-32-characters',
+      PUBLIC_STORE_IP_HASH_SALT: randomUUID().repeat(2),
+      CUSTOMER_OTP_CHANNEL: 'fake',
+    };
+    const service = new StoreCustomerOtpService(
+      database as unknown as PrismaService,
+      {
+        get: (name: string, fallback?: unknown) => values[name] ?? fallback,
+      } as ConfigService,
+      {
+        // Falha dirigida ao novo contador: os limites anteriores usam Redis
+        // real saudavel. O store generico admite fallback, mas o OTP recusa
+        // qualquer degraded=true e nao usa aquela vaga local para enviar.
+        reserve: (name, limit, window, amount) => {
+          otpKeys.add(name);
+          const backend = name.includes('global-phone:') ? offline : online;
+          return backend.reserve(name, limit, window, amount);
+        },
+        peek: (name) => {
+          otpKeys.add(name);
+          return online.peek(name);
+        },
+        close: () => online.close(),
+      },
+      {} as PublicStorefrontSignalsService,
+      {} as StoreCustomerAccountService,
+      {} as StoreCustomerSessionResolver,
+      {
+        verify: jest.fn().mockResolvedValue('passed'),
+      } as unknown as CaptchaService,
+      { sendOtp } as unknown as MessengerPort,
+    );
+    try {
+      await expect(
+        service.request(
+          {
+            tenantId: randomUUID(),
+            branchId: randomUUID(),
+            name: 'Fixture',
+            slug: 'fixture',
+          } as ResolvedStore,
+          {
+            phone: '+5598988770142',
+            captchaToken: 'fixture',
+            ip: '203.0.113.1',
+          },
+        ),
+      ).resolves.toMatchObject({ resendAfterSeconds: 30 });
+      expect(sendOtp).not.toHaveBeenCalled();
+      expect(database.branchSettings.findFirst).not.toHaveBeenCalled();
+      expect(database.$transaction).not.toHaveBeenCalled();
+    } finally {
+      await offline.close();
     }
   });
 });

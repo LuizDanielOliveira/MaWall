@@ -1,0 +1,126 @@
+{
+  "reviewedAt": "2026-09-30T19:26:43.713Z",
+  "reviewer": "audit_admin_release",
+  "status": "REVIEWED_NO_ADDITIONAL_CONCRETE_DEFECT",
+  "evidenceKind": "direct-inspection-of-rendered-final-PNGs",
+  "receipt": {
+    "schema": 1,
+    "app": "web",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+    "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c"
+  },
+  "browserGeneratedAt": "2026-09-30T19:24:08.087Z",
+  "scope": "All 19 exact PNGs were opened and inspected. Actual built React with explicit local HTTP/storage fixtures; this is neither production nor full canvas pixel parity.",
+  "captures": [
+    {
+      "name": "1280-light-vitrine.png",
+      "sha256": "72b7ef8f79712aec9164ebb077153b6fe5195ce64707103ce2f14cb29f77ed09",
+      "reviewed": true
+    },
+    {
+      "name": "1280-light-phone-draft.png",
+      "sha256": "58f539dc415741926e27a3bd2b857f3622398e9fe1e8518d01becee01603815a",
+      "reviewed": true
+    },
+    {
+      "name": "1280-light-campaign-draft.png",
+      "sha256": "2b88575dfd6234eb276515fa36bcd8400118bee7e743327382167c879d281639",
+      "reviewed": true
+    },
+    {
+      "name": "1280-dark-vitrine.png",
+      "sha256": "d9896b18faac19c18d5bfb292d50c06ad1b794b5bd2b856033bbde30749c0ba0",
+      "reviewed": true
+    },
+    {
+      "name": "1280-dark-phone-draft.png",
+      "sha256": "b187bcb8b52bcf54a9b287e71569feb9b41a3ef80144e383151583353f83bdea",
+      "reviewed": true
+    },
+    {
+      "name": "1280-dark-campaign-draft.png",
+      "sha256": "c3d7536fc490c5863d7fe231680b2509f0e1efb932d60ff11be329c1e3fb667c",
+      "reviewed": true
+    },
+    {
+      "name": "390-light-vitrine.png",
+      "sha256": "96f2839c42078c9883c8079fb38eca07f93ddd49db37674577f03b895a16e26e",
+      "reviewed": true
+    },
+    {
+      "name": "390-light-phone-draft.png",
+      "sha256": "da39eabc6e10b779be10724b396f2bc272644ea90db5ecf23751acec57436313",
+      "reviewed": true
+    },
+    {
+      "name": "390-light-campaign-draft.png",
+      "sha256": "6fc33abd1d480216f3fb2c8afd89e33e1e13d4c5a9b871a912c39ebd1642ab51",
+      "reviewed": true
+    },
+    {
+      "name": "390-dark-vitrine.png",
+      "sha256": "84ed32cf68378878775571f9e3755a6cc958649309be7603a323b0898abae29b",
+      "reviewed": true
+    },
+    {
+      "name": "390-dark-phone-draft.png",
+      "sha256": "831978cb2a8f2606e0f12eb1df5712a51443881faf31c820a640c7ddf71e4027",
+      "reviewed": true
+    },
+    {
+      "name": "390-dark-campaign-draft.png",
+      "sha256": "9a96955c6294cc1d2316aa90e5a452c36d3a1188e63d0fa1e32362d0e96e6f3b",
+      "reviewed": true
+    },
+    {
+      "name": "1280-light-auth-transition.png",
+      "sha256": "3e9671dc4f41540f66263f62630a246888dfffd881e31a0a02d727d782aadb57",
+      "reviewed": true
+    },
+    {
+      "name": "catalog-product-tags-half.png",
+      "sha256": "25a453f26d1f030ccc30113ea92535c896e663d675a984565e789d6f04be75f9",
+      "reviewed": true
+    },
+    {
+      "name": "catalog-category-public-note.png",
+      "sha256": "aaf87aa8d4d9a9b99cca51772ad99fb3115d701360d6513209d49696bbf13ece",
+      "reviewed": true
+    },
+    {
+      "name": "catalog-group-max-invalid.png",
+      "sha256": "e0ee7baeb4dbd280613c1e2b4be9739d2c2f1c38c958fa5b59eca96c62efa6f6",
+      "reviewed": true
+    },
+    {
+      "name": "catalog-modifier-image-confirmed.png",
+      "sha256": "19c2cc5f7cb1f3d2339ad431d43b99c79c3f59b13e2b703da7a6214709628b8d",
+      "reviewed": true
+    },
+    {
+      "name": "catalog-text-200-percent.png",
+      "sha256": "a8f2193cf9f16616fb34d7064ce14910dbd46c7a02a868fa6edc4c47ef91a658",
+      "reviewed": true
+    },
+    {
+      "name": "qr-print-media.png",
+      "sha256": "6d3439cb7a0175c462d1615e3a764c5f4d5f752df7b528baa32d82ca451bb162",
+      "reviewed": true
+    }
+  ],
+  "observed": [
+    "Preview hero white; local preview heading is legible independently of admin theme",
+    "Pricing row has full form width, invalid range is visible, Save/Cancel not covered by assistant",
+    "Confirmed modifier upload has success feedback and no stale MEDIA_WAIT warning",
+    "Tags use chips; active controls and draft/saved distinction remain visible",
+    "QR contains visible black modules on a white print surface"
+  ],
+  "limitations": [
+    "No external R2/CORS/PSP/SMS operational proof",
+    "Catalog200 is CSS zoom2 in admitted2560x1800 desktop, not mobile catalog admission",
+    "QR print-media is synthetic and not a physical printer test",
+    "No global53gate or publication claim"
+  ],
+  "repeatReason": "Actual6ed build embeds SHA in JS; binary equivalence was not claimed. Full8case replay on gate5 artifact,19PNGs directly inspected. Historical6cf kept intact."
+}

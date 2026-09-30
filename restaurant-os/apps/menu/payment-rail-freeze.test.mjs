@@ -54,6 +54,27 @@ import test from "node:test";
  * constante citando a aprovacao (data e frase) neste cabecalho. Uma PR que
  * regrava um hash sem essa citacao e recusada em revisao.
  *
+ * EXCECAO EXPLICITA DE 30/09/2026 — nesta conversa o dono esclareceu:
+ * "quando eu disse pagamento congelado, nao mexer eu quis dizer para nao
+ * mexer na função do pagamento para ele nao parar de funcionar! ele precisa
+ * continuar funcionando". A validação auxiliar de agenda em App.submit passa
+ * freshStore.schedule a submittedScheduleProblem e scheduleProblemMessage.
+ * Somente o pino submit muda (21b92f9d... -> 1efb22c9...), com revisão
+ * independente que comparou o bloco inteiro por substituição dessas duas
+ * chamadas. Valores, PSP, tokenização, snapshot, journal, recuperação e
+ * idempotência continuam iguais. Diff, hashes completos e limites estão em
+ * auditoria/loja-app-v5/ondas/wave2-payment-continuity-adjustment.md.
+ *
+ * INTEGRACAO TABLE/CAPTCHA REVISADA EM 30/09/2026, sob o mesmo esclarecimento
+ * direto do dono acima. Seis blocos mudam: quatro coordenadores do App,
+ * api:place-and-track e vite:csp. A regra vigente e continuidade funcional,
+ * nao a imutabilidade textual historica. O snapshot guest, PSP, valores,
+ * tokenizacao e arquivos inteiros protegidos continuam preservados. TABLE
+ * compartilha journal/lock; CAPTCHA e prova efemera antes de markAttempt;
+ * desfecho previamente incerto nunca e descartado por recusa de admissao.
+ * Diff, justificativa, hashes, revisao independente e limites das provas:
+ * auditoria/loja-app-v5/ondas/wave2-payment-table-captcha-adjustment.md.
+ *
  * O que fica FORA dos blocos de proposito, e por isso pode mudar: o
  * inicializador de `openedAt` (S-10: boot-clock atravessa o F5 — a conta
  * `performance.now() - openedAt.current` DENTRO de `submit` nao muda), a
@@ -134,15 +155,15 @@ const FROZEN_BLOCKS = {
   "src/App.tsx": {
     // 85 linhas
     completePlacement:
-      "5d2f3832a8a0502fdbc9c9a74e5648ab71bda17757a954f197892ea35ac7325e",
+      "0e23eb0621c997697ced3bd7f3fad1a05d05f209cb0784be1536e3f4a47f36fe",
     // 95 linhas
     sendFrozen:
-      "bc8f01853702a07c52554c42822c71b31fd1c3e31852a2106945faf05427926c",
+      "f785bd5e0da36640848409fc9647030a572706ceb9ca6e745449fe38f5d5add5",
     // 27 linhas
     recoverOrder:
-      "2eab53373323cdd8813cc8715b09f50c4c66fef35d8cbc6ca7b6b37504b9304b",
+      "a1e96879848cf40b692536f7837b01be107bbd6a49110fa978efb5c1fe3f184a",
     // 238 linhas
-    submit: "21b92f9d0fde87a5b02fbd03f42e14b1d412dfef95225edb4a3e777ed6352657",
+    submit: "2edd727aff269e9ec226034fcaf9f07c485c1d4c5ecaed453e1bc817165a4cf5",
   },
   "src/api.ts": {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,
@@ -157,7 +178,7 @@ const FROZEN_BLOCKS = {
       "de8f12ee5d9fcc45a1c13943fb3ffd5a7b356a577a51922512c72472b3f9957b",
     // 31 linhas — api.placeOrderSnapshot e api.track
     "api:place-and-track":
-      "6554f6af46f68e33d6afa4e9c25889f3535672e3f151c0f1e0df60d2b73e9b6b",
+      "f49a3104b1d1ba7273ac7fe98cc8a804e495959c645990f797cea79f62c16853",
     // 58 linhas — sealCardIntoSnapshot e newClientRequestId
     "api:seal-and-request-id":
       "531969dff03223e134b97023cb0885eea8eddccfd4a7f7eaa8853c27a351b7fe",
@@ -176,7 +197,7 @@ const FROZEN_BLOCKS = {
       "ee997181f9a55299374a1c20decc16d6fc023a313cd8213ba1674061117286df",
     // 84 linhas — as origens CARD_*_ORIGIN e buildCsp()
     "vite:csp":
-      "69c5701d3bdf8ad805bbd1ac5758f8c2993c81fbb32ce46c8bca8911edc1cca5",
+      "ff0f18dffd7ee7aa03de8133ff9554bb47c0a52404868ec52abf5fee282f7db5",
   },
   "src/state/lazy-screens.ts": {
     // 33 linhas — CardPaymentForm e prefetchCardForm

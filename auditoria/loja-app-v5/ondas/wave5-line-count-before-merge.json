@@ -1,0 +1,44 @@
+{
+  "capturedAt": "2026-09-30T19:32:00.032Z",
+  "branch": "feat/loja-app-v5",
+  "head": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "campaign": {
+    "base": "df8bfda7c70db3a18a1f089b885421d70597cbf3",
+    "allText": {
+      "files": 495,
+      "added": 82432,
+      "removed": 3552
+    },
+    "applicationCodeAndTests": {
+      "files": 412,
+      "added": 56626,
+      "removed": 3383
+    },
+    "codeTestsAndTooling": {
+      "files": 428,
+      "added": 58452,
+      "removed": 3507
+    },
+    "binaryFiles": 3
+  },
+  "currentPullRequest": {
+    "base": "6c7438109b13b9beae59aa724747ddf21289b233",
+    "allText": {
+      "files": 322,
+      "added": 33859,
+      "removed": 3291
+    },
+    "applicationCodeAndTests": {
+      "files": 287,
+      "added": 23847,
+      "removed": 3256
+    },
+    "codeTestsAndTooling": {
+      "files": 296,
+      "added": 23977,
+      "removed": 3280
+    },
+    "binaryFiles": 3
+  },
+  "method": "Net diff of committed content from the parent of campaign wave0 to HEAD. Added lines count code plus tests under apps/services/packages with ts/tsx/js/mjs/cjs/css/scss/sql/prisma extensions. All text includes imported HTML, documentation and evidence. Excludes uncommitted/untracked files and binary image line counts. Not cumulative commit churn."
+}

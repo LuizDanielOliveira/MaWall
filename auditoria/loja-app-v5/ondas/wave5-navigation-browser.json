@@ -1,0 +1,471 @@
+{
+  "generatedAt": "2026-09-30T19:26:49.231Z",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "candidate": {
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f"
+  },
+  "manifest": {
+    "service": "restaurant-os-menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "builtAt": "2026-09-30T19:24:13.032Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "digest": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a",
+  "artifact": "copied built App; complete digest and source/HEAD receipt checked before and after the proof",
+  "results": [
+    {
+      "width": 320,
+      "status": "passed",
+      "before": {
+        "font": "32px",
+        "width": 320,
+        "scrollWidth": 305,
+        "words": [
+          {
+            "text": "Cardápio",
+            "lines": 1
+          },
+          {
+            "text": "Pedidos",
+            "lines": 1
+          },
+          {
+            "text": "Cupons",
+            "lines": 1
+          },
+          {
+            "text": "Conta",
+            "lines": 1
+          }
+        ]
+      },
+      "bag": {
+        "nav": {
+          "x": 0,
+          "y": 561,
+          "width": 305,
+          "height": 283,
+          "top": 561,
+          "right": 305,
+          "bottom": 844,
+          "left": 0
+        },
+        "bag": {
+          "x": 16,
+          "y": 239,
+          "width": 273,
+          "height": 290,
+          "top": 239,
+          "right": 289,
+          "bottom": 529,
+          "left": 16
+        },
+        "last": {
+          "x": 32,
+          "y": -452.921875,
+          "width": 241,
+          "height": 691.96875,
+          "top": -452.921875,
+          "right": 273,
+          "bottom": 239.046875,
+          "left": 32
+        },
+        "reserve": "283px",
+        "sticky": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 305,
+            "height": 105.5,
+            "top": 0,
+            "right": 305,
+            "bottom": 105.5,
+            "left": 0
+          },
+          "textWidth": 108.3125,
+          "status": "Aberto agora",
+          "statusFont": "28px",
+          "statusLines": 1,
+          "actions": [
+            {
+              "rect": {
+                "x": 188.3125,
+                "y": 30.25,
+                "width": 44,
+                "height": 44,
+                "top": 30.25,
+                "right": 232.3125,
+                "bottom": 74.25,
+                "left": 188.3125
+              },
+              "label": "Buscar no cardápio",
+              "hit": true
+            },
+            {
+              "rect": {
+                "x": 242.3125,
+                "y": 30.25,
+                "width": 46.6875,
+                "height": 44,
+                "top": 30.25,
+                "right": 289,
+                "bottom": 74.25,
+                "left": 242.3125
+              },
+              "label": "Ver sacola, 1 item",
+              "hit": true
+            }
+          ]
+        },
+        "lastHitPoint": {
+          "x": 152.5,
+          "y": 229
+        },
+        "lastHitClass": "shop-card__hit",
+        "legacyCornerHitClass": "shop-grid",
+        "lastBorderRadius": "44px",
+        "lastHitVisible": true,
+        "styles": [
+          {
+            "class": "shop-orderbar__btn",
+            "rect": {
+              "x": 16,
+              "y": 237,
+              "width": 273,
+              "height": 290,
+              "top": 237,
+              "right": 289,
+              "bottom": 527,
+              "left": 16
+            },
+            "text": "1Ver sacolaR$ 8,00R$ 8,00Faltam R$ 12,00 para o pedido mínimo",
+            "display": "flex",
+            "padding": "12px 20px 12px 16px",
+            "gap": "16px",
+            "flex": "0 1 auto",
+            "font": "32px / 48px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "normal"
+          },
+          {
+            "class": "shop-orderbar__summary",
+            "rect": {
+              "x": 32,
+              "y": 249,
+              "width": 237,
+              "height": 45,
+              "top": 249,
+              "right": 269,
+              "bottom": 294,
+              "left": 32
+            },
+            "text": "1Ver sacola",
+            "display": "flex",
+            "padding": "0px",
+            "gap": "16px",
+            "flex": "1 1 384px",
+            "font": "32px / 48px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          },
+          {
+            "class": "shop-orderbar__label",
+            "rect": {
+              "x": 94.328125,
+              "y": 249,
+              "width": 174.671875,
+              "height": 45,
+              "top": 249,
+              "right": 269,
+              "bottom": 294,
+              "left": 94.328125
+            },
+            "text": "Ver sacola",
+            "display": "flex",
+            "padding": "0px",
+            "gap": "normal",
+            "flex": "1 1 0%",
+            "font": "800 30px / 45px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          },
+          {
+            "class": "shop-price",
+            "rect": {
+              "x": 124.15625,
+              "y": 310,
+              "width": 144.84375,
+              "height": 54,
+              "top": 310,
+              "right": 269,
+              "bottom": 364,
+              "left": 124.15625
+            },
+            "text": "R$ 8,00R$ 8,00",
+            "display": "block",
+            "padding": "0px 12px 0px 0px",
+            "gap": "normal",
+            "flex": "0 1 auto",
+            "font": "",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          },
+          {
+            "class": "shop-orderbar__hint",
+            "rect": {
+              "x": 32,
+              "y": 380,
+              "width": 237,
+              "height": 135,
+              "top": 380,
+              "right": 269,
+              "bottom": 515,
+              "left": 32
+            },
+            "text": "Faltam R$ 12,00 para o pedido mínimo",
+            "display": "block",
+            "padding": "0px",
+            "gap": "normal",
+            "flex": "0 0 100%",
+            "font": "500 30px / 45px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          }
+        ]
+      },
+      "screenshot": "evidence/navigation-320-text200-last-item.png",
+      "checks": 10
+    },
+    {
+      "width": 390,
+      "status": "passed",
+      "before": {
+        "font": "32px",
+        "width": 390,
+        "scrollWidth": 375,
+        "words": [
+          {
+            "text": "Cardápio",
+            "lines": 1
+          },
+          {
+            "text": "Pedidos",
+            "lines": 1
+          },
+          {
+            "text": "Cupons",
+            "lines": 1
+          },
+          {
+            "text": "Conta",
+            "lines": 1
+          }
+        ]
+      },
+      "bag": {
+        "nav": {
+          "x": 0,
+          "y": 561,
+          "width": 375,
+          "height": 283,
+          "top": 561,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "bag": {
+          "x": 16,
+          "y": 284,
+          "width": 343,
+          "height": 245,
+          "top": 284,
+          "right": 359,
+          "bottom": 529,
+          "left": 16
+        },
+        "last": {
+          "x": 32,
+          "y": -310.109375,
+          "width": 311,
+          "height": 594.46875,
+          "top": -310.109375,
+          "right": 343,
+          "bottom": 284.359375,
+          "left": 32
+        },
+        "reserve": "283px",
+        "sticky": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 375,
+            "height": 105.5,
+            "top": 0,
+            "right": 375,
+            "bottom": 105.5,
+            "left": 0
+          },
+          "textWidth": 178.3125,
+          "status": "Aberto agora",
+          "statusFont": "28px",
+          "statusLines": 1,
+          "actions": [
+            {
+              "rect": {
+                "x": 258.3125,
+                "y": 30.25,
+                "width": 44,
+                "height": 44,
+                "top": 30.25,
+                "right": 302.3125,
+                "bottom": 74.25,
+                "left": 258.3125
+              },
+              "label": "Buscar no cardápio",
+              "hit": true
+            },
+            {
+              "rect": {
+                "x": 312.3125,
+                "y": 30.25,
+                "width": 46.6875,
+                "height": 44,
+                "top": 30.25,
+                "right": 359,
+                "bottom": 74.25,
+                "left": 312.3125
+              },
+              "label": "Ver sacola, 1 item",
+              "hit": true
+            }
+          ]
+        },
+        "lastHitPoint": {
+          "x": 187.5,
+          "y": 274
+        },
+        "lastHitClass": "shop-card__hit",
+        "legacyCornerHitClass": "shop-grid",
+        "lastBorderRadius": "44px",
+        "lastHitVisible": true,
+        "styles": [
+          {
+            "class": "shop-orderbar__btn",
+            "rect": {
+              "x": 16,
+              "y": 282,
+              "width": 343,
+              "height": 245,
+              "top": 282,
+              "right": 359,
+              "bottom": 527,
+              "left": 16
+            },
+            "text": "1Ver sacolaR$ 8,00R$ 8,00Faltam R$ 12,00 para o pedido mínimo",
+            "display": "flex",
+            "padding": "12px 20px 12px 16px",
+            "gap": "16px",
+            "flex": "0 1 auto",
+            "font": "32px / 48px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "normal"
+          },
+          {
+            "class": "shop-orderbar__summary",
+            "rect": {
+              "x": 32,
+              "y": 294,
+              "width": 307,
+              "height": 45,
+              "top": 294,
+              "right": 339,
+              "bottom": 339,
+              "left": 32
+            },
+            "text": "1Ver sacola",
+            "display": "flex",
+            "padding": "0px",
+            "gap": "16px",
+            "flex": "1 1 384px",
+            "font": "32px / 48px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          },
+          {
+            "class": "shop-orderbar__label",
+            "rect": {
+              "x": 94.328125,
+              "y": 294,
+              "width": 244.671875,
+              "height": 45,
+              "top": 294,
+              "right": 339,
+              "bottom": 339,
+              "left": 94.328125
+            },
+            "text": "Ver sacola",
+            "display": "flex",
+            "padding": "0px",
+            "gap": "normal",
+            "flex": "1 1 0%",
+            "font": "800 30px / 45px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          },
+          {
+            "class": "shop-price",
+            "rect": {
+              "x": 194.15625,
+              "y": 355,
+              "width": 144.84375,
+              "height": 54,
+              "top": 355,
+              "right": 339,
+              "bottom": 409,
+              "left": 194.15625
+            },
+            "text": "R$ 8,00R$ 8,00",
+            "display": "block",
+            "padding": "0px 12px 0px 0px",
+            "gap": "normal",
+            "flex": "0 1 auto",
+            "font": "",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          },
+          {
+            "class": "shop-orderbar__hint",
+            "rect": {
+              "x": 32,
+              "y": 425,
+              "width": 307,
+              "height": 90,
+              "top": 425,
+              "right": 339,
+              "bottom": 515,
+              "left": 32
+            },
+            "text": "Faltam R$ 12,00 para o pedido mínimo",
+            "display": "block",
+            "padding": "0px",
+            "gap": "normal",
+            "flex": "0 0 100%",
+            "font": "500 30px / 45px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", system-ui, -apple-system, sans-serif",
+            "whiteSpace": "normal",
+            "overflowWrap": "anywhere"
+          }
+        ]
+      },
+      "screenshot": "evidence/navigation-390-text200-last-item.png",
+      "checks": 10
+    }
+  ],
+  "cleanupErrors": []
+}

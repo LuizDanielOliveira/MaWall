@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -6,13 +7,15 @@ import {
   useRef,
   useState,
   type RefObject,
+  type ReactNode,
 } from "react";
 import type { Fulfillment, MenuCategory, MenuItem, Store } from "../api";
 import { CategoryNav } from "../components/CategoryNav";
 import { Icon } from "../components/Icon";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
-import { MobileOrderBar, OrderPanel } from "../components/OrderPanel";
+import { MobileOrderBar } from "../components/BagBar";
+import { OrderPanel } from "../state/lazy-screens";
 import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
@@ -32,6 +35,7 @@ import {
   POPULAR_SECTION_ID,
 } from "../state/menu-view";
 import { t } from "../strings";
+import { ta } from "../strings-app";
 import {
   discoverMenu,
   EMPTY_FILTERS,
@@ -112,6 +116,8 @@ export function MenuScreen({
   orderOpen,
   fulfillment,
   onFulfillmentChange,
+  table,
+  onTable,
   onPick,
   onQuickAdd,
   onCheckout,
@@ -120,7 +126,15 @@ export function MenuScreen({
   onRemoveLine,
   searchRef,
   stickySentinelRef,
+  beforeMode,
+  afterMode,
+  loyaltyTeaser,
+  categoryRequest,
 }: {
+  categoryRequest?: { id: string; sequence: number } | null;
+  beforeMode?: ReactNode;
+  afterMode?: ReactNode;
+  loyaltyTeaser?: ReactNode;
   store: Store | null;
   categories: MenuCategory[] | null;
   /**
@@ -132,6 +146,8 @@ export function MenuScreen({
   skeletonVisible: boolean;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
+  table?:{available:boolean;selected:boolean;label?:string|null};
+  onTable?:()=>void;
   cart: {
     lines: CartLine[];
     count: number;
@@ -255,6 +271,22 @@ export function MenuScreen({
     return discoverMenu(categories ?? [], query, filters, sort, favorites);
   }, [categories, query, filters, sort, favorites]);
   const resultCount = query || refined ? countItems(sections) : null;
+  const categoryRevealed = useRef<number | null>(null);
+  useEffect(() => {
+    if (!categoryRequest || !categories?.some((category) => category.id === categoryRequest.id)) return;
+    setTerm(""); setFilters(EMPTY_FILTERS); setSort("house");
+  }, [categoryRequest, categories]);
+  useLayoutEffect(() => {
+    if (!categoryRequest || query || refined || categoryRevealed.current === categoryRequest.sequence || !sections.some((section) => section.id === categoryRequest.id)) return;
+    const node = sectionRefs.current.get(categoryRequest.id);
+    if (!node) return;
+    categoryRevealed.current = categoryRequest.sequence;
+    spySuppressed.current = true; setActive(categoryRequest.id);
+    node.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    window.scrollTo({ top: Math.max(0, node.getBoundingClientRect().top + window.scrollY - 100), behavior: preferredScrollBehavior() });
+    window.clearTimeout(spySettleTimer.current);
+    spySettleTimer.current = window.setTimeout(() => { spySuppressed.current = false; }, SPY_SETTLE_MS);
+  }, [categoryRequest, query, refined, sections]);
 
   const minimum = minimumOrderState(
     cart.subtotalCents,
@@ -372,12 +404,9 @@ export function MenuScreen({
 
   const emptyMenu = categories.length === 0;
 
-  return (
-    <div className="shop-layout">
-      <aside className="shop-layout__rail">
-        {/* A fileira da Tela 04: categorias a esquerda, busca a direita —
-            no desktop; no celular a fileira e so a faixa de categorias. */}
-        <div className="shop-catrow">
+  const searchPlaceholder = categories?.length ? ta.home.search(categories.slice(0, 3).map((category) => category.name).join(", ")) : undefined;
+  const categoryControls = (
+<div className="shop-catrow">
           <CategoryNav
             sections={sections}
             activeId={active}
@@ -397,7 +426,7 @@ export function MenuScreen({
                 spySuppressed.current = false;
               }, SPY_SETTLE_MS);
               window.scrollTo({
-                top: node.offsetTop - 96,
+                top: node.offsetTop - 100,
                 behavior: preferredScrollBehavior(),
               });
             }}
@@ -408,10 +437,14 @@ export function MenuScreen({
               value={term}
               resultCount={resultCount}
               onChange={setTerm}
+              placeholder={searchPlaceholder}
             />
           ) : null}
         </div>
-      </aside>
+  );
+  return (
+    <div className={store.variants?.home === "PROMO" ? "shop-layout shop-home--promo" : "shop-layout shop-home--capa"}>
+      {wide ? <aside className="shop-layout__rail">{categoryControls}</aside> : null}
 
       <main
         ref={catalogRef}
@@ -430,6 +463,7 @@ export function MenuScreen({
           o poe la e o App, com o MESMO changeFulfillment — a regra de
           invalidacao continua uma so.
         */}
+        {!query ? beforeMode : null}
         {wide ? null : (
           <div className="shop-fulfil-top">
             <FulfillmentPicker
@@ -437,10 +471,13 @@ export function MenuScreen({
               available={store.fulfillment}
               disabled={!canOrder}
               onChange={onFulfillmentChange}
+              table={table} onTable={onTable}
+              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? store.addressLabel ?? ta.home.pickup : ta.home.delivery}
             />
           </div>
         )}
 
+        {!query ? afterMode : null}
         {wide ? null : (
           <>
             <MenuSearch
@@ -459,8 +496,9 @@ export function MenuScreen({
           </>
         )}
 
+        {!wide ? <div className="shop-mobilecats">{categoryControls}</div> : null}
         {!emptyMenu ? (
-          <div className="shop-discovery">
+          <details className="shop-refinements"><summary>{ta.home.filters}</summary><div className="shop-discovery">
             <div
               className="shop-discovery__filters"
               role="group"
@@ -567,10 +605,10 @@ export function MenuScreen({
                 Limpar filtros
               </button>
             ) : null}
-          </div>
+          </div></details>
         ) : null}
 
-        {!open ? (
+        {!afterMode && !open ? (
           <div className="shop-notice is-closed" role="status">
             {/* O desenho ao lado da manchete (B-08/E3): relogio quando e
                 questao de horario; informacao quando e estado da loja. */}
@@ -633,7 +671,7 @@ export function MenuScreen({
             }}
           />
         ) : (
-          sections.map((section) => (
+          sections.map((section, sectionIndex) => (
             <section
               key={section.id}
               className={[
@@ -656,7 +694,7 @@ export function MenuScreen({
               }}
               aria-labelledby={`sec-${section.id}`}
             >
-              <h2 className="shop-section__title" id={`sec-${section.id}`}>
+              <h2 className="shop-section__title" id={`sec-${section.id}`} tabIndex={-1}>
                 {/* A ESTRELA da secao de mais pedidos (mockup .msec-head
                     .star): caixinha brand-soft antes do nome — so nela. */}
                 {section.id === POPULAR_SECTION_ID ? (
@@ -677,7 +715,8 @@ export function MenuScreen({
                   </small>
                 ) : null}
               </h2>
-              <div className="shop-grid">
+              {categories?.find((category) => category.id === section.id)?.note ? <p className="shop-section__note">{categories.find((category) => category.id === section.id)?.note}</p> : null}
+              <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === sections.findIndex((entry) => entry.featured || entry.id === POPULAR_SECTION_ID) ? "shop-grid shop-grid--rail" : "shop-grid"}>
                 {section.items.map((item) => (
                   <ProductCard
                     key={item.id}
@@ -696,12 +735,13 @@ export function MenuScreen({
                   />
                 ))}
               </div>
+              {sectionIndex === 2 && !query ? loyaltyTeaser : null}
             </section>
           ))
         )}
       </main>
 
-      <aside className="shop-layout__aside">
+      {wide ? <aside className="shop-layout__aside">
         <div className="shop-aside__panel">
           <h2 className="shop-aside__title">
             {t.cart.title}
@@ -712,7 +752,7 @@ export function MenuScreen({
               <span className="shop-aside__badge">{cart.count}</span>
             ) : null}
           </h2>
-          <OrderPanel
+          <Suspense fallback={<p role="status">{t.a11y.loading}</p>}><OrderPanel
             lines={cart.lines}
             currency={store.currency}
             locale={store.locale}
@@ -728,9 +768,9 @@ export function MenuScreen({
             fillers={fillers}
             onAddFiller={onQuickAdd}
             fulfillment={fulfillment}
-          />
+          /></Suspense>
         </div>
-      </aside>
+      </aside> : null}
 
       {/*
         A BARRA SOME QUANDO A GAVETA ABRE.
@@ -747,7 +787,7 @@ export function MenuScreen({
         que se quer dizer — enquanto a sacola está aberta, ela É a interface do
         pedido, e a barra não tem função.
       */}
-      {orderOpen ? null : (
+      {orderOpen || !canOrder ? null : (
         <MobileOrderBar
           count={cart.count}
           subtotalCents={cart.subtotalCents}
@@ -756,6 +796,7 @@ export function MenuScreen({
           minimum={minimum}
           maximum={maximum}
           onOpen={onOpenOrder}
+          scheduled={!open && canScheduleWhenClosed}
         />
       )}
     </div>

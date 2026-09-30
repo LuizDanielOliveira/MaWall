@@ -25,7 +25,25 @@ const PASSOS: Array<{ step: Step; path: string }> = [
   { step: 'checkout', path: '/pedir/cantina-do-ze/fechar' },
   { step: 'address', path: '/pedir/cantina-do-ze/endereco' },
   { step: 'done', path: '/pedir/cantina-do-ze/enviado' },
+  { step: 'cart', path: '/pedir/cantina-do-ze/sacola' },
+  { step: 'card', path: '/pedir/cantina-do-ze/cartao' },
+  { step: 'orders', path: '/pedir/cantina-do-ze/pedidos' },
+  { step: 'coupons', path: '/pedir/cantina-do-ze/cupons' },
+  { step: 'account', path: '/pedir/cantina-do-ze/conta' },
+  { step: 'login', path: '/pedir/cantina-do-ze/entrar' },
 ];
+
+test('produto e montador preservam ids opacos e não disputam a rota de tracking', () => {
+  for (const step of ['product', 'builder'] as const) {
+    for (const param of ['Prod_Az-19', 'f8a54b20-391c-4c62-a5b7-a31c80dc8981', 'Salmão']) {
+      const route = { step, param };
+      assert.deepEqual(routeFromPath(pathFor('cantina-do-ze', route)), route);
+    }
+  }
+  for (const suffix of ['/produto/a%2Fb', '/produto/a%23b', '/produto/%', '/montar/a%20b', '/produto/']) {
+    assert.deepEqual(routeFromPath(`/pedir/cantina-do-ze${suffix}`), { step: 'menu' });
+  }
+});
 
 for (const caso of PASSOS) {
   test(`${caso.path} e o endereco do passo "${caso.step}", nos dois sentidos`, () => {

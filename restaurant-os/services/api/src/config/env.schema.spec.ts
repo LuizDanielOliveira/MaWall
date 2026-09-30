@@ -1,6 +1,35 @@
 import { validateEnv } from './env.schema';
 import { RELEASE_CAPABILITY_DEFINITIONS } from './release-capabilities';
 
+describe('metadados Twilio atravessam a configuração; segredo permanece no cofre', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development',
+  };
+  const identifiers = {
+    MESSAGING_TWILIO_ACCOUNT_SID: `AC${'a'.repeat(32)}`,
+    MESSAGING_TWILIO_API_KEY_SID: `SK${'b'.repeat(32)}`,
+    MESSAGING_TWILIO_MESSAGING_SERVICE_SID: `MG${'c'.repeat(32)}`,
+  };
+  it('preserva os identificadores usados pelo adapter e não exige canal no perfil local', () => {
+    expect(validateEnv({ ...base, ...identifiers })).toMatchObject(identifiers);
+    expect(validateEnv(base).CUSTOMER_OTP_CHANNEL).toBe('noop');
+  });
+  it('recusa caminho arbitrário ou destinatário WhatsApp como remetente SMS', () => {
+    expect(() =>
+      validateEnv({ ...base, MESSAGING_TWILIO_ACCOUNT_SID: 'ACbad/path' }),
+    ).toThrow('MESSAGING_TWILIO_ACCOUNT_SID');
+    expect(() =>
+      validateEnv({
+        ...base,
+        MESSAGING_TWILIO_FROM: 'whatsapp:+5598988770142',
+      }),
+    ).toThrow('MESSAGING_TWILIO_FROM');
+  });
+});
+
 /**
  * TODA CAPACIDADE DE RELEASE PRECISA ATRAVESSAR O SCHEMA — e uma das treze nao
  * atravessava.

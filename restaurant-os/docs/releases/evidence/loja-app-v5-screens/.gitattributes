@@ -1,0 +1,7 @@
+# Audit text is bound by SHA256; retain identical LF bytes in every checkout.
+*.json text eol=lf
+*.md text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.ps1 text eol=lf
+*.txt text eol=lf

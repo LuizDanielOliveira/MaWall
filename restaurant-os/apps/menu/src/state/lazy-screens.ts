@@ -25,6 +25,11 @@ export const CheckoutScreen = recoverableLazy(
   (module) => module.CheckoutScreen,
   "CheckoutScreen",
 );
+export const TableCheckoutScreen = recoverableLazy(
+  () => import("../screens/TableCheckoutScreen"),
+  (module) => module.TableCheckoutScreen,
+  "TableCheckoutScreen",
+);
 
 export const AddressStep = recoverableLazy(
   () => import("../screens/AddressStep"),
@@ -32,10 +37,57 @@ export const AddressStep = recoverableLazy(
   "AddressStep",
 );
 
+export const BagDrawer = recoverableLazy(
+  () => import("../components/BagDrawer"), (module) => module.BagDrawer, "BagDrawer",
+);
+export const StoreInfoDrawer = recoverableLazy(
+  () => import("../components/StoreInfoDrawer"), (module) => module.StoreInfoDrawer, "StoreInfoDrawer",
+);
+export const OrderPanel = recoverableLazy(
+  () => import("../components/OrderPanel"), (module) => module.OrderPanel, "OrderPanel",
+);
+
 export const DoneScreen = recoverableLazy(
   () => import("../screens/DoneScreen"),
   (module) => module.DoneScreen,
   "DoneScreen",
+);
+
+export const OrdersScreen = recoverableLazy(
+  () => import("../screens/OrdersScreen"),
+  (module) => module.OrdersScreen,
+  "OrdersScreen",
+);
+export const AccountScreen = recoverableLazy(
+  () => import("../screens/AccountScreen"),
+  (module) => module.AccountScreen,
+  "AccountScreen",
+);
+export const CouponsScreen = recoverableLazy(
+  () => import("../screens/CouponsScreen"),
+  (module) => module.CouponsScreen,
+  "CouponsScreen",
+);
+export const LoginScreen = recoverableLazy(
+  () => import("../screens/LoginScreen"),
+  (module) => module.LoginScreen,
+  "LoginScreen",
+);
+export const BranchSwitcher = recoverableLazy(
+  () => import("../components/BranchSwitcher"),
+  (module) => module.BranchSwitcher,
+  "BranchSwitcher",
+);
+export const ProductScreen = recoverableLazy(() => import("../screens/ProductScreen"), (module) => module.ProductScreen, "ProductScreen");
+export const BuilderScreen = recoverableLazy(() => import("../screens/BuilderScreen"), (module) => module.BuilderScreen, "BuilderScreen");
+export const CartScreen = recoverableLazy(() => import("../screens/CartScreen"), (module) => module.CartScreen, "CartScreen");
+export const PixScreen = recoverableLazy(() => import("../screens/PixScreen"), (module) => module.PixScreen, "PixScreen");
+export const TrackingScreen = recoverableLazy(() => import("../screens/TrackingScreen"), (module) => module.TrackingScreen, "TrackingScreen");
+export const RateScreen = recoverableLazy(() => import("../screens/RateScreen"), (module) => module.RateScreen, "RateScreen");
+export const WelcomeCouponPopup = recoverableLazy(
+  () => import("../components/WelcomeCouponPopup"),
+  (module) => module.WelcomeCouponPopup,
+  "WelcomeCouponPopup",
 );
 
 // [freeze:lazy:card-form:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — CardPaymentForm e prefetchCardForm

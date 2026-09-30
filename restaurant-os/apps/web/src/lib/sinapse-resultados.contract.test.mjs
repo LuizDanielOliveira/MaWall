@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import test from "node:test";
+import ts from "typescript";
 import { fileURLToPath } from "node:url";
 
 import ptBRConfig from "../i18n/locales/parts/pt-BR.sinapseConfig.ts";
@@ -201,10 +202,54 @@ test("o gate de orcamento repete a pergunta sobre os chunks construidos", () => 
       ),
     ),
   );
-  const block = gate.slice(gate.indexOf("const LAZY_ONLY_BY_SECTION"));
-  const registry = block.slice(0, block.indexOf("});"));
-  assert.match(
-    registry,
-    /settings: \["SinapseOutcomeSection-", "pt-BR\.sinapseOutcome-"\]/,
+  const source = ts.createSourceFile(
+    "check-web-bundle-budget.mjs",
+    gate,
+    ts.ScriptTarget.Latest,
+    true,
   );
+  const declaration = source.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((node) => [...node.declarationList.declarations])
+    .find(
+      (node) =>
+        ts.isIdentifier(node.name) && node.name.text === "LAZY_ONLY_BY_SECTION",
+    );
+  const initializer = declaration?.initializer;
+  assert.ok(
+    initializer && ts.isCallExpression(initializer),
+    "registry lazy ausente",
+  );
+  assert.equal(initializer.expression.getText(source), "Object.freeze");
+  const registry = initializer.arguments[0];
+  assert.ok(ts.isObjectLiteralExpression(registry));
+  const settings = registry.properties.find(
+    (node) =>
+      ts.isPropertyAssignment(node) && node.name.getText(source) === "settings",
+  );
+  assert.ok(settings && ts.isArrayLiteralExpression(settings.initializer));
+  const prefixes = settings.initializer.elements.map((node) => {
+    assert.ok(
+      ts.isStringLiteral(node),
+      "prefixo lazy deve ser literal verificavel",
+    );
+    return node.text;
+  });
+  assert.equal(
+    new Set(prefixes).size,
+    prefixes.length,
+    "prefixos lazy duplicados",
+  );
+  for (const prefix of [
+    "SinapseOutcomeSection-",
+    "pt-BR.sinapseOutcome-",
+    "StorefrontPanel-",
+    "pt-BR.storefrontV5-",
+    "en-US.storefrontV5-",
+  ]) {
+    assert.ok(
+      prefixes.includes(prefix),
+      `gate nao protege chunk lazy ${prefix}`,
+    );
+  }
 });

@@ -1144,7 +1144,8 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  min-height: 2.875rem;
+  --store-target-block: 2.875rem;
+  min-height: var(--store-target-block);
   padding: 0.5rem 0.75rem;
   border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
@@ -1524,4 +1525,48 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Card presentation only. Provider containers retain their original geometry. */
+.shop-cardpay--v5 { display: flex; flex-direction: column; gap: .875rem; }
+.shop-cardpay__page-head { display: flex; align-items: center; gap: .875rem; }
+.shop-cardpay__page-head button { width: var(--store-target-block); min-height: var(--store-target-block); flex: none; border-radius: 50%; background: var(--store-surface); color: var(--store-text); border: 1px solid var(--ros-border); }
+.shop-cardpay__page-head h2 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-title); }
+.shop-cardpay__page-head p { margin: .25rem 0 0; font-size: var(--store-text-support); color: var(--store-text-muted); }
+.shop-cardpay__preview { margin-block: .5rem; perspective: 1100px; }
+.shop-cardpay__preview-card { --store-target-block: 13.375rem; position: relative; width: 100%; min-height: var(--store-target-block); border: 0; background: transparent; color: #fff; text-align: start; transform-style: preserve-3d; transform: rotate(var(--card-tilt, 0deg)); transition: transform 320ms ease; }
+.shop-cardpay__preview-card.is-back { transform: rotate(var(--card-tilt, 0deg)) rotateY(180deg); }
+.shop-cardpay__preview-face { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1.5rem; min-height: 13.375rem; padding: 1.25rem; border-radius: 1.5rem; overflow: hidden; backface-visibility: hidden; background: #3a140a; color: #fff; box-shadow: var(--store-shadow-lg); }
+.shop-cardpay__preview-decoration { position: absolute; inset: 0; pointer-events: none; opacity: .2; background: radial-gradient(90% 120% at 90% 0%, #ff9e4a, transparent 70%), linear-gradient(125deg, #2a120b, var(--store-brand)); }
+.shop-cardpay__preview-card[data-brand="master"] .shop-cardpay__preview-face { background: #2c2830; }
+.shop-cardpay__preview-card[data-brand="elo"] .shop-cardpay__preview-face { background: #174832; }
+.shop-cardpay__preview-card[data-brand="amex"] .shop-cardpay__preview-face { background: #183e60; }
+.shop-cardpay__preview-top { display: flex; align-items: center; gap: .625rem; position: relative; }
+.shop-cardpay__preview-top > strong { margin-inline-start: auto; font-family: var(--store-font-display); font-size: var(--store-text-item); font-style: italic; }
+.shop-cardpay__preview-top svg { width: var(--store-icon-lg); height: var(--store-icon-lg); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.shop-cardpay__preview-chip { width: 2.75rem; height: 2.0625rem; flex: none; border-radius: .4375rem; background: linear-gradient(135deg,#f6dc9a,#c49a45); }
+.shop-cardpay__preview-number { position: relative; white-space: nowrap; font-family: var(--store-font-display); font-size: var(--store-text-title); letter-spacing: .03em; overflow: hidden; }
+.shop-cardpay__preview-bottom { display: flex; gap: .75rem; justify-content: space-between; position: relative; font-size: var(--store-text-support); }
+.shop-cardpay__preview-bottom > span { min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.shop-cardpay__preview-bottom > span:last-child { flex: none; text-align: end; }
+.shop-cardpay__preview-bottom strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-cardpay__preview-bottom small { font-size: var(--store-text-support); }
+.shop-cardpay__preview-back { transform: rotateY(180deg); gap: .75rem; }
+.shop-cardpay__preview-stripe { display: block; height: 2.875rem; background: #141013; margin: .5rem -1.25rem 0; }
+.shop-cardpay__preview-cvc { display: flex; flex-direction: column; align-items: end; gap: .375rem; }
+.shop-cardpay__preview-cvc strong { display: block; width: 100%; padding: .5rem .875rem; border-radius: .5rem; background: #f3ede4; color: #1c1917; text-align: end; font-size: var(--store-text-item); letter-spacing: .25em; }
+.shop-cardpay__preview-back > span:last-child { font-size: var(--store-text-support); }
+.shop-cardpay__preview-hint { margin: .75rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-support); text-align: center; }
+.shop-cardpay__installments { border: 0; padding: 0; margin: 0; }
+.shop-cardpay__installment-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .5rem; margin-block-start: .625rem; }
+.shop-cardpay__installment-options label { position: relative; display: flex; flex-direction: column; align-items: center; padding: .75rem .375rem; border: 1px solid var(--ros-border); border-radius: 1rem; background: var(--store-surface); color: var(--store-text); min-height: var(--store-target-block); cursor: pointer; font-size: var(--store-text-support); }
+.shop-cardpay__installment-options label.is-on { border-color: var(--store-brand); box-shadow: inset 0 0 0 1px var(--store-brand); }
+.shop-cardpay__installment-options label > strong { font-family: var(--store-font-display); font-size: var(--store-text-item); }
+.shop-cardpay__installment-options input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.shop-cardpay__installment-options label:focus-within { outline: 2px solid var(--store-brand); outline-offset: 2px; }
+.shop-cardpay__confirmed { display: flex; flex-direction: column; gap: .25rem; border: 1px solid var(--store-brand); padding: .75rem; border-radius: .875rem; background: var(--store-surface); }
+.shop-cardpay__confirmed button { min-height: var(--store-target-block); color: var(--store-brand-strong); font-weight: 800; text-align: start; }
+.shop-cardpay__confirmation { padding-block: .5rem; }
+.shop-cardpay__confirm { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .875rem 1.25rem; min-height: var(--store-target-block); width: 100%; border: 0; border-radius: 999px; background: var(--store-brand); color: var(--store-brand-contrast); font-weight: 800; font-size: var(--store-text-body); cursor: pointer; }
+.shop-cardpay__confirmation p { color: var(--store-text-muted); font-size: var(--store-text-support); }
+@media (prefers-reduced-motion: reduce) { .shop-cardpay__preview-card { transition: none; } }
 }
