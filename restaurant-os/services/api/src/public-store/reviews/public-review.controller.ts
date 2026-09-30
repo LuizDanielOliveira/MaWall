@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Header,
   Headers,
   HttpCode,
@@ -24,6 +25,7 @@ import { CreatePublicReviewDto } from './dto/create-review.dto';
 import {
   StoreOrderReviewService,
   type ReviewReceipt,
+  type PublicReviewEligibility,
 } from './store-order-review.service';
 
 const REVIEW_IDEMPOTENCY = { scope: 'public-order.review' } as const;
@@ -39,8 +41,8 @@ const REVIEW_IDEMPOTENCY = { scope: 'public-order.review' } as const;
  * O QUE AUTENTICA: a posse do token opaco de acompanhamento (SHA-256 no banco,
  * `tenantId+branchId` no `where`, 404 uniforme). O que LIMITA: 5 por 10 min
  * por IP, o teto por hora por filial (503) e o unico por pedido no banco.
- * O que ela NAO faz: ler nada de volta alem da propria nota — a jornada mora
- * em `GET /t/:token`.
+ * O GET le somente a elegibilidade e a propria nota, sob o mesmo token e
+ * escopo. Ele nao amplia `GET /t/:token`, evitando quebrar clientes N-1.
  */
 @PublicRoute(
   'Avaliacao do proprio pedido pelo cliente anonimo do storefront. Autorizada ' +
@@ -50,7 +52,9 @@ const REVIEW_IDEMPOTENCY = { scope: 'public-order.review' } as const;
     'pedido ENTREGUE e dentro da janela da filial (409 fora); 404 quando a ' +
     'filial nao liga avaliacoes. Teto de 5 chamadas por 10 minutos por IP e ' +
     'teto de avaliacoes por hora por filial (503). Devolve nota, etiquetas e os ' +
-    'pontos do clube creditados — nunca nome, telefone ou id interno.',
+    'pontos do clube creditados — nunca nome, telefone ou id interno. A leitura ' +
+    'GET no mesmo caminho usa o mesmo token/filial e devolve somente ' +
+    'canReview e a nota existente, sem escrita e sem exigir conta/SMS.',
 )
 @ApiExcludeController()
 @UseGuards(PublicStoreGuard)
@@ -60,6 +64,19 @@ export class PublicReviewController {
     private readonly reviews: StoreOrderReviewService,
     @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
+
+  /** Independent read response: it never widens the legacy tracking payload. */
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Get('s/:storeSlug/t/:trackingToken/review')
+  eligibility(
+    @CurrentStore() store: ResolvedStore,
+    @Param('trackingToken') trackingToken: string,
+  ): Promise<PublicReviewEligibility> {
+    return this.reviews.eligibility(store, hashTrackingToken(trackingToken));
+  }
 
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   @RateLimitFailClosed()
