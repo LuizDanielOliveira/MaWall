@@ -121,11 +121,28 @@ test("o corpo inteiro do card mora DENTRO do botao, e nao ao lado dele", () => {
   }
   // O card é um <article> rotulado pelo nome do prato: quem navega por
   // referências ouve o prato, não "botão, Sanduíche Simples Pão queijo…".
-  const titleId = html.match(
-    /^<article class="shop-card" aria-labelledby="([^"]+)">/,
+  const articleAttributes = html.match(/^<article\b([^>]*)>/)?.[1];
+  assert.ok(articleAttributes, "o card precisa ser um article");
+  const articleClasses = articleAttributes.match(/\sclass="([^"]+)"/)?.[1];
+  assert.ok(articleClasses?.split(/\s+/).includes("shop-card"));
+  assert.equal(
+    articleAttributes.match(/\sdata-product-id="([^"]+)"/)?.[1],
+    "prod-1",
+    "a identidade do produto precisa sobreviver a remontagem para restaurar o foco",
+  );
+  const titleId = articleAttributes.match(/\saria-labelledby="([^"]+)"/)?.[1];
+  assert.ok(titleId, "o article precisa apontar para o nome do prato");
+  const nameAttributes = [...hit.matchAll(/<span\b([^>]*)>/g)].find(
+    (match) => match[1].match(/\sclass="([^"]+)"/)?.[1]
+      .split(/\s+/).includes("shop-card__name"),
   )?.[1];
-  assert.ok(titleId);
-  assert.ok(hit.includes(`id="${titleId}"`));
+  assert.ok(nameAttributes, "o nome do prato precisa estar dentro do botao");
+  assert.equal(nameAttributes.match(/\sid="([^"]+)"/)?.[1], titleId);
+  assert.equal(
+    [...html.matchAll(/\sid="([^"]+)"/g)].filter((match) => match[1] === titleId).length,
+    1,
+    "aria-labelledby precisa referenciar um unico nome neste card",
+  );
 });
 
 test('o "+" e um botao IRMAO, com nome proprio, e a unica saida que nao abre o produto', () => {

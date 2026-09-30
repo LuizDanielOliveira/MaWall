@@ -177,8 +177,8 @@
 .shop-loyalty__art { display: grid; place-items: center; width: 3.625rem; height: 3.625rem; flex: 0 0 3.625rem; border-radius: 1rem; background: var(--store-promo-bg); color: var(--store-promo-ink); }
 .shop-loyalty strong { font-family: var(--store-font-display); font-size: var(--store-text-item); }
 .shop-loyalty p { font-size: var(--store-text-support); margin: .25rem 0 0; }
-.shop-app .shop-orderbar { left: 1rem; right: 1rem; bottom: calc(var(--shop-tabbar-height) + 1rem); z-index: var(--shop-z-bagbar); padding-inline: 0; }
-.shop-app .shop-orderbar__btn { --store-target-block: 3.875rem; min-height: var(--store-target-block); flex-wrap: wrap; gap: .5rem; padding-block: .375rem; border-radius: 1.5rem; background: var(--store-ink-surface); color: var(--store-ink-on); }
+.shop-app .shop-orderbar { left: min(1rem, 16px); right: min(1rem, 16px); bottom: calc(var(--shop-tabbar-height) + 1rem); z-index: var(--shop-z-bagbar); padding-inline: 0; }
+.shop-app .shop-orderbar__btn { --store-target-block: 3.875rem; min-height: var(--store-target-block); flex-wrap: wrap; gap: .5rem; padding-block: .375rem; border-radius: max(1.5rem, 31px); background: var(--store-ink-surface); color: var(--store-ink-on); }
 .shop-app .shop-orderbar__summary { display: flex; flex: 1 1 12rem; min-width: min(100%, 12rem); max-width: 100%; align-items: center; gap: .5rem; }
 .shop-app .shop-orderbar__label { min-width: 0; overflow-wrap: break-word; }
 .shop-app .shop-orderbar__hint { flex: 0 0 100%; max-width: 100%; margin: 0; font-style: normal; font-size: var(--store-text-support); font-weight: 500; text-align: start; opacity: .85; }
@@ -240,6 +240,18 @@
   .shop-app .shop-undo { bottom: 1rem; }
   .shop-homehero--promo .shop-homehero__body { display: flex; }
 }
+
+/* Compact actions keep physical touch targets while text scales independently.
+   Otherwise the rem-sized decorations squeeze the availability into one letter
+   per line and the fixed header covers the product beneath it. */
+.shop-app .shop-sticky__inner { gap: min(.625rem, 10px); padding-inline: min(var(--shop-gutter), 16px); }
+.shop-app .shop-sticky .shop-mark.is-small { width: min(2rem, 44px); height: min(2rem, 44px); overflow: hidden; }
+.shop-app .shop-sticky__text { overflow: hidden; }
+.shop-app .shop-sticky__text .shop-state-dot { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shop-app .shop-sticky__text .shop-state-dot i { display: inline-block; margin-inline-end: .35rem; }
+.shop-app .shop-sticky__action { padding-inline: 0; gap: min(.3rem, 5px); }
+.shop-app .shop-sticky__action svg { width: 24px; height: 24px; }
+.shop-app .shop-sticky__action b { font-size: var(--store-text-label); }
 @media (max-width: 24rem) {
   .shop-home--promo .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-branch-pill > button, .shop-branch-pill > span { padding-inline: .5rem; gap: .25rem; }
