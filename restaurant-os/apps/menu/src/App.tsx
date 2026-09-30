@@ -349,6 +349,7 @@ export function App() {
   const [orderOpen, setOrderOpen] = useState(false);
   const acceptedConfigurationRef = useRef(false);
   const productReturnRef = useRef<Step>("menu");
+  const productOpenerRef = useRef<{ id: string; element: HTMLElement; selector: ".shop-card__hit" | ".shop-card__add" } | null>(null);
   /**
    * A gaveta de "Informações" — onde foram parar "Sobre o restaurante",
    * endereço, telefone, prazo e o histórico deste aparelho. Fechada por padrão:
@@ -727,6 +728,7 @@ export function App() {
         showToast("bad", t.errors.maximumOrder); return;
       }
       productReturnRef.current = "cart";
+      productOpenerRef.current = null;
       for (const line of lines) {
         const item = available.get(line.productId);
         cart.add(
@@ -857,6 +859,9 @@ export function App() {
    */
   const openItem = useCallback((item: MenuItem) => {
     if (!canOrder || submissionLocked || !item.available) return;
+    const opener = document.activeElement;
+    productOpenerRef.current = opener instanceof HTMLElement && opener.matches(".shop-card__hit, .shop-card__add") && opener.closest<HTMLElement>("[data-product-id]")?.dataset.productId === item.id
+      ? { id: item.id, element: opener, selector: opener.matches(".shop-card__add") ? ".shop-card__add" : ".shop-card__hit" } : null;
     acceptedConfigurationRef.current = false;
     productReturnRef.current = step;
     setSheet({ item, editingIndex: null });
@@ -943,6 +948,18 @@ export function App() {
       return;
     }
     window.scrollTo(0, 0);
+    const productOpener = productOpenerRef.current;
+    if (step === "menu" && productOpener) {
+      productOpenerRef.current = null;
+      const equivalent = productOpener.element.isConnected ? productOpener.element
+        : [...document.querySelectorAll<HTMLElement>(".shop-card[data-product-id]")].find(card => card.dataset.productId === productOpener.id)?.querySelector<HTMLElement>(productOpener.selector);
+      if (equivalent && !equivalent.closest("[inert]")) {
+        equivalent.focus({ preventScroll: true });
+        equivalent.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        return;
+      }
+    }
+    if (step !== "product" && step !== "builder") productOpenerRef.current = null;
     // `preventScroll`: sem ele o `focus` rola o titulo para dentro da vista e
     // DESFAZ o `scrollTo` da linha acima — medido, a tela abria em 285px. O
     // efeito seria o defeito de volta, so que por outro caminho.
@@ -2014,6 +2031,7 @@ export function App() {
     if (!item) return;
     acceptedConfigurationRef.current = false;
     productReturnRef.current = step;
+    productOpenerRef.current = null;
     setOrderOpen(false);
     setSheet({
       item,

@@ -97,3 +97,12 @@ test('notifications report only new authoritative stages, never initial/F5, regr
   try { assert.equal(notifications.length, 3, 'F5/remount never replays the last stage'); }
   finally { await reopened.unmount(); }
 });
+
+test('server total stays visible when the branch does not publish items', async () => {
+  const view = viewOf(parseFresh('EM_PREPARO'));
+  const screen = await mount(TrackingScreen, { view: { ...view, store: { ...store, tracking: { ...store.tracking!, showsItems: false } } } });
+  try {
+    assert.match(screen.element.querySelector('.shop-order__total')?.textContent ?? '', /Total do pedido.*32,00/);
+    assert.equal(screen.element.querySelector('.shop-order__items ul'), null);
+  } finally { await screen.unmount(); }
+});

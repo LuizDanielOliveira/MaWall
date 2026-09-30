@@ -2497,9 +2497,10 @@ async function openOrderSurface(session) {
     await session.tap(".shop-orderbar__btn", {
       label: "Ver pedido (barra do celular)",
     });
-    await session.waitFor(".shop-sheet .shop-order__cta");
-    await session.probe("sacola (camada)");
-    return ".shop-sheet";
+    await session.waitFor(".shop-cart .shop-order__cta, .shop-sheet .shop-order__cta");
+    const scope = await session.visible(".shop-cart .shop-order__cta") ? ".shop-cart" : ".shop-sheet";
+    await session.probe(scope === ".shop-cart" ? "sacola (pagina)" : "sacola (camada)");
+    return scope;
   }
   await session.waitFor(".shop-layout__aside .shop-order__cta");
   await session.probe("sacola (painel lateral)");
@@ -2560,7 +2561,7 @@ async function fillIdentityAndSend(
   await session.tap(".shop-bar button[type='submit']", {
     label: "Enviar pedido",
   });
-  await session.waitFor(".shop-done2");
+  await session.waitFor("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
   await session.probe("confirmacao");
 }
 
@@ -2899,7 +2900,7 @@ const JOURNEYS = [
       await fillIdentityAndSend(session);
       // O SELO DE PAGO. `.shop-done2` ja foi esperado dentro do envio; o que
       // falta e o desfecho do DINHEIRO chegando a tela.
-      await session.waitFor(".shop-paid");
+      await session.waitFor(".shop-order__paid, .shop-paid");
       await session.probe("confirmacao (cartao pago)");
       await session.recordCspEvidence();
     },
@@ -3516,13 +3517,13 @@ function createSession({ cdp, viewport, journey }) {
      */
     async attestOrderOutcome() {
       const outcome = await evaluate(cdp, () => {
-        const done = document.querySelector(".shop-done2");
+        const done = document.querySelector("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
         const facts = done
           ? [...done.querySelectorAll("dd")].map((node) =>
               (node.textContent ?? "").replace(/\s+/g, " ").trim(),
             )
           : [];
-        const total = facts.find((text) => text.startsWith("R$")) ?? null;
+        const total = done?.querySelector(".shop-order__items h2 > span, .shop-order__amount")?.textContent?.trim() ?? facts.find((text) => text.startsWith("R$")) ?? null;
         return {
           order: globalThis.__menuGate?.order ?? null,
           quotes: globalThis.__menuGate?.publicLinkQuotes ?? [],
@@ -3752,15 +3753,15 @@ function createSession({ cdp, viewport, journey }) {
           onBin: undefined,
         },
         confirmation: (() => {
-          const done = document.querySelector(".shop-done2");
+          const done = document.querySelector("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
           if (!done) return null;
-          const total = [...done.querySelectorAll("dd")]
+          const total = done.querySelector(".shop-order__items h2 > span, .shop-order__amount")?.textContent?.trim() ?? [...done.querySelectorAll("dd")]
             .map((node) => (node.textContent ?? "").trim())
             .find((text) => text.startsWith("R$"));
           return {
             visible: true,
             title: (
-              done.querySelector(".shop-done2__title")?.textContent ?? ""
+              done.querySelector(".shop-order__heading h1, .shop-done2__title")?.textContent ?? ""
             ).trim(),
             total: total ?? null,
           };

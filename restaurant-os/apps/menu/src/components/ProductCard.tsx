@@ -90,6 +90,7 @@ export const ProductCard = memo(function ProductCard({
 
   return (
     <article
+      data-product-id={item.id}
       ref={cardRef}
       className={[
         "shop-card",

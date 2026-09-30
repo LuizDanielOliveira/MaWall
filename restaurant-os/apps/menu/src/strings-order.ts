@@ -1,7 +1,7 @@
 /** Loaded only with the order screens. No initial-menu dictionary dependency. */
 export const to = {
   common: {
-    back: 'Voltar', retry: 'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio',
+    back: 'Voltar', retry: 'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio', total: 'Total do pedido',
     order: (code: string) => `Pedido ${code}`, sent: 'Pedido enviado', loading: 'Buscando seu pedido…',
     offline: 'Você está sem conexão. Mostramos a última atualização recebida.',
     stale: 'Não conseguimos atualizar agora. As informações abaixo são da última consulta.',

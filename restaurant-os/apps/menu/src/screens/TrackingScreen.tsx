@@ -75,6 +75,7 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
     {receivingLabel ? <section className="shop-order__card shop-order__address"><Icon name="pin" /><p>{receivingLabel}</p></section> : null}
     {!table && tracked?.deliveryCode && step === 'SAIU_PARA_ENTREGA' ? <section className="shop-order__card shop-order__delivery-code"><h2>{to.tracking.deliveryCode}</h2><strong>{tracked.deliveryCode}</strong><p>{to.tracking.deliveryCodeHint}</p></section> : null}
     {items?.length ? <section className="shop-order__card shop-order__items"><h2>{to.tracking.items(items.reduce((sum, item) => sum + item.quantity, 0))}{view.totalCents !== null ? <span>{money(view.totalCents, store)}</span> : null}</h2><ul>{items.map((item, index) => <li key={`${index}:${item.name}`}><b>{item.quantity}×</b><span>{item.name}</span><strong>{money(item.unitCents * item.quantity, store)}</strong></li>)}</ul></section> : null}
+    {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
     {view.shareActions}
     <footer className="shop-order__footer">
       {reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}
