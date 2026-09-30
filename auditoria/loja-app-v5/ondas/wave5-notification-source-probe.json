@@ -1,0 +1,974 @@
+{
+  "artifactKind": "source-component",
+  "fixture": "Real NotificationBanner, Icon, dictionaries, local fonts and complete main stylesheet order. Explicit shell-state fixture; no App/order/payment/provider execution.",
+  "fallback": "native feature support",
+  "cases": [
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "status": "PASS",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "notice": {
+          "x": 16,
+          "y": 10,
+          "width": 358,
+          "height": 95,
+          "top": 10,
+          "right": 374,
+          "bottom": 105,
+          "left": 16
+        },
+        "message": {
+          "x": 82,
+          "y": 22,
+          "width": 222,
+          "height": 71,
+          "top": 22,
+          "right": 304,
+          "bottom": 93,
+          "left": 82
+        },
+        "close": {
+          "x": 316,
+          "y": 35.5,
+          "width": 44,
+          "height": 44,
+          "top": 35.5,
+          "right": 360,
+          "bottom": 79.5,
+          "left": 316
+        },
+        "icon": {
+          "x": 30,
+          "y": 37.5,
+          "width": 40,
+          "height": 40,
+          "top": 37.5,
+          "right": 70,
+          "bottom": 77.5,
+          "left": 30
+        },
+        "words": [
+          {
+            "word": "Saiu",
+            "boxes": [
+              {
+                "x": 82,
+                "y": 24,
+                "width": 29.28125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "para",
+            "boxes": [
+              {
+                "x": 115.234375,
+                "y": 24,
+                "width": 31.578125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "entrega",
+            "boxes": [
+              {
+                "x": 150.765625,
+                "y": 24,
+                "width": 52.734375,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "pedido",
+            "boxes": [
+              {
+                "x": 97.265625,
+                "y": 49,
+                "width": 47.0625,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "está",
+            "boxes": [
+              {
+                "x": 148.296875,
+                "y": 49,
+                "width": 28.765625,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "caminho",
+            "boxes": [
+              {
+                "x": 193.1875,
+                "y": 49,
+                "width": 57.328125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "endereço",
+            "boxes": [
+              {
+                "x": 82,
+                "y": 71.5,
+                "width": 64.0625,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "você",
+            "boxes": [
+              {
+                "x": 179.359375,
+                "y": 71.5,
+                "width": 32.46875,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "informou",
+            "boxes": [
+              {
+                "x": 215.796875,
+                "y": 71.5,
+                "width": 60.859375,
+                "height": 20
+              }
+            ]
+          }
+        ],
+        "aria": "polite"
+      },
+      "screenshot": "evidence/Notification-source-390-844-text100.png"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "status": "PASS",
+      "geometry": {
+        "rootFont": "32px",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "notice": {
+          "x": 32,
+          "y": 20,
+          "width": 326,
+          "height": 392,
+          "top": 20,
+          "right": 358,
+          "bottom": 412,
+          "left": 32
+        },
+        "message": {
+          "x": 60,
+          "y": 156,
+          "width": 270,
+          "height": 232,
+          "top": 156,
+          "right": 330,
+          "bottom": 388,
+          "left": 60
+        },
+        "close": {
+          "x": 242,
+          "y": 44,
+          "width": 88,
+          "height": 88,
+          "top": 44,
+          "right": 330,
+          "bottom": 132,
+          "left": 242
+        },
+        "icon": {
+          "x": 60,
+          "y": 44,
+          "width": 80,
+          "height": 80,
+          "top": 44,
+          "right": 140,
+          "bottom": 124,
+          "left": 60
+        },
+        "words": [
+          {
+            "word": "Saiu",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 161,
+                "width": 58.546875,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "para",
+            "boxes": [
+              {
+                "x": 126.484375,
+                "y": 161,
+                "width": 63.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "entrega",
+            "boxes": [
+              {
+                "x": 197.546875,
+                "y": 161,
+                "width": 105.453125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "pedido",
+            "boxes": [
+              {
+                "x": 90.546875,
+                "y": 211,
+                "width": 94.09375,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "está",
+            "boxes": [
+              {
+                "x": 192.59375,
+                "y": 211,
+                "width": 57.53125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "caminho",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 256,
+                "width": 114.625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "endereço",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 301,
+                "width": 128.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "você",
+            "boxes": [
+              {
+                "x": 254.734375,
+                "y": 301,
+                "width": 64.90625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "informou",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 346,
+                "width": 121.703125,
+                "height": 39
+              }
+            ]
+          }
+        ],
+        "aria": "polite"
+      },
+      "screenshot": "evidence/Notification-source-390-844-text200.png"
+    },
+    {
+      "width": 390,
+      "height": 320,
+      "scale": 2,
+      "status": "PASS",
+      "geometry": {
+        "rootFont": "32px",
+        "width": 390,
+        "height": 320,
+        "scrollWidth": 390,
+        "notice": {
+          "x": 32,
+          "y": 20,
+          "width": 326,
+          "height": 392,
+          "top": 20,
+          "right": 358,
+          "bottom": 412,
+          "left": 32
+        },
+        "message": {
+          "x": 60,
+          "y": 156,
+          "width": 270,
+          "height": 232,
+          "top": 156,
+          "right": 330,
+          "bottom": 388,
+          "left": 60
+        },
+        "close": {
+          "x": 242,
+          "y": 44,
+          "width": 88,
+          "height": 88,
+          "top": 44,
+          "right": 330,
+          "bottom": 132,
+          "left": 242
+        },
+        "icon": {
+          "x": 60,
+          "y": 44,
+          "width": 80,
+          "height": 80,
+          "top": 44,
+          "right": 140,
+          "bottom": 124,
+          "left": 60
+        },
+        "words": [
+          {
+            "word": "Saiu",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 161,
+                "width": 58.546875,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "para",
+            "boxes": [
+              {
+                "x": 126.484375,
+                "y": 161,
+                "width": 63.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "entrega",
+            "boxes": [
+              {
+                "x": 197.546875,
+                "y": 161,
+                "width": 105.453125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "pedido",
+            "boxes": [
+              {
+                "x": 90.546875,
+                "y": 211,
+                "width": 94.09375,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "está",
+            "boxes": [
+              {
+                "x": 192.59375,
+                "y": 211,
+                "width": 57.53125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "caminho",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 256,
+                "width": 114.625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "endereço",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 301,
+                "width": 128.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "você",
+            "boxes": [
+              {
+                "x": 254.734375,
+                "y": 301,
+                "width": 64.90625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "informou",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 346,
+                "width": 121.703125,
+                "height": 39
+              }
+            ]
+          }
+        ],
+        "aria": "polite"
+      },
+      "screenshot": "evidence/Notification-source-390-320-text200.png"
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 1,
+      "status": "PASS",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 320,
+        "height": 844,
+        "scrollWidth": 320,
+        "notice": {
+          "x": 16,
+          "y": 10,
+          "width": 288,
+          "height": 117.5,
+          "top": 10,
+          "right": 304,
+          "bottom": 127.5,
+          "left": 16
+        },
+        "message": {
+          "x": 82,
+          "y": 22,
+          "width": 152,
+          "height": 93.5,
+          "top": 22,
+          "right": 234,
+          "bottom": 115.5,
+          "left": 82
+        },
+        "close": {
+          "x": 246,
+          "y": 46.75,
+          "width": 44,
+          "height": 44,
+          "top": 46.75,
+          "right": 290,
+          "bottom": 90.75,
+          "left": 246
+        },
+        "icon": {
+          "x": 30,
+          "y": 48.75,
+          "width": 40,
+          "height": 40,
+          "top": 48.75,
+          "right": 70,
+          "bottom": 88.75,
+          "left": 30
+        },
+        "words": [
+          {
+            "word": "Saiu",
+            "boxes": [
+              {
+                "x": 82,
+                "y": 24,
+                "width": 29.28125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "para",
+            "boxes": [
+              {
+                "x": 115.234375,
+                "y": 24,
+                "width": 31.578125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "entrega",
+            "boxes": [
+              {
+                "x": 150.765625,
+                "y": 24,
+                "width": 52.734375,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "pedido",
+            "boxes": [
+              {
+                "x": 97.265625,
+                "y": 49,
+                "width": 47.0625,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "está",
+            "boxes": [
+              {
+                "x": 148.296875,
+                "y": 49,
+                "width": 28.765625,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "caminho",
+            "boxes": [
+              {
+                "x": 82,
+                "y": 71.5,
+                "width": 57.3125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "endereço",
+            "boxes": [
+              {
+                "x": 164.875,
+                "y": 71.5,
+                "width": 64.078125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "você",
+            "boxes": [
+              {
+                "x": 111.328125,
+                "y": 94,
+                "width": 32.453125,
+                "height": 20
+              }
+            ]
+          },
+          {
+            "word": "informou",
+            "boxes": [
+              {
+                "x": 147.75,
+                "y": 94,
+                "width": 60.875,
+                "height": 20
+              }
+            ]
+          }
+        ],
+        "aria": "polite"
+      },
+      "screenshot": "evidence/Notification-source-320-844-text100.png"
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 2,
+      "status": "PASS",
+      "geometry": {
+        "rootFont": "32px",
+        "width": 320,
+        "height": 844,
+        "scrollWidth": 320,
+        "notice": {
+          "x": 32,
+          "y": 20,
+          "width": 256,
+          "height": 485,
+          "top": 20,
+          "right": 288,
+          "bottom": 505,
+          "left": 32
+        },
+        "message": {
+          "x": 60,
+          "y": 156,
+          "width": 200,
+          "height": 325,
+          "top": 156,
+          "right": 260,
+          "bottom": 481,
+          "left": 60
+        },
+        "close": {
+          "x": 172,
+          "y": 44,
+          "width": 88,
+          "height": 88,
+          "top": 44,
+          "right": 260,
+          "bottom": 132,
+          "left": 172
+        },
+        "icon": {
+          "x": 60,
+          "y": 44,
+          "width": 80,
+          "height": 80,
+          "top": 44,
+          "right": 140,
+          "bottom": 124,
+          "left": 60
+        },
+        "words": [
+          {
+            "word": "Saiu",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 161,
+                "width": 58.546875,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "para",
+            "boxes": [
+              {
+                "x": 126.484375,
+                "y": 161,
+                "width": 63.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "entrega",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 209,
+                "width": 105.4375,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "pedido",
+            "boxes": [
+              {
+                "x": 90.546875,
+                "y": 259,
+                "width": 94.09375,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "está",
+            "boxes": [
+              {
+                "x": 192.59375,
+                "y": 259,
+                "width": 57.53125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "caminho",
+            "boxes": [
+              {
+                "x": 84.3125,
+                "y": 304,
+                "width": 114.625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "endereço",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 349,
+                "width": 128.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "você",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 394,
+                "width": 64.90625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "informou",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 439,
+                "width": 121.703125,
+                "height": 39
+              }
+            ]
+          }
+        ],
+        "aria": "polite"
+      },
+      "screenshot": "evidence/Notification-source-320-844-text200.png"
+    },
+    {
+      "width": 320,
+      "height": 320,
+      "scale": 2,
+      "status": "PASS",
+      "geometry": {
+        "rootFont": "32px",
+        "width": 320,
+        "height": 320,
+        "scrollWidth": 320,
+        "notice": {
+          "x": 32,
+          "y": 20,
+          "width": 256,
+          "height": 485,
+          "top": 20,
+          "right": 288,
+          "bottom": 505,
+          "left": 32
+        },
+        "message": {
+          "x": 60,
+          "y": 156,
+          "width": 200,
+          "height": 325,
+          "top": 156,
+          "right": 260,
+          "bottom": 481,
+          "left": 60
+        },
+        "close": {
+          "x": 172,
+          "y": 44,
+          "width": 88,
+          "height": 88,
+          "top": 44,
+          "right": 260,
+          "bottom": 132,
+          "left": 172
+        },
+        "icon": {
+          "x": 60,
+          "y": 44,
+          "width": 80,
+          "height": 80,
+          "top": 44,
+          "right": 140,
+          "bottom": 124,
+          "left": 60
+        },
+        "words": [
+          {
+            "word": "Saiu",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 161,
+                "width": 58.546875,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "para",
+            "boxes": [
+              {
+                "x": 126.484375,
+                "y": 161,
+                "width": 63.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "entrega",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 209,
+                "width": 105.4375,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "pedido",
+            "boxes": [
+              {
+                "x": 90.546875,
+                "y": 259,
+                "width": 94.09375,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "está",
+            "boxes": [
+              {
+                "x": 192.59375,
+                "y": 259,
+                "width": 57.53125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "caminho",
+            "boxes": [
+              {
+                "x": 84.3125,
+                "y": 304,
+                "width": 114.625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "endereço",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 349,
+                "width": 128.125,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "você",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 394,
+                "width": 64.90625,
+                "height": 39
+              }
+            ]
+          },
+          {
+            "word": "informou",
+            "boxes": [
+              {
+                "x": 60,
+                "y": 439,
+                "width": 121.703125,
+                "height": 39
+              }
+            ]
+          }
+        ],
+        "aria": "polite"
+      },
+      "screenshot": "evidence/Notification-source-320-320-text200.png"
+    }
+  ],
+  "runtimeErrors": [],
+  "sourceHashes": {
+    "components/NotificationBanner.tsx": "dd4ee1e6f4d2ccb8070a02429ab759b1269088fe2077be1a4a657c2df6b01a8c",
+    "shop-app.css": "ad513c0b4216b4f2e577242c7b77d1bfab364eafe650dbda1b9602191b63eb53",
+    "shop-tokens.css": "fdd7978c84fbf66d01650a51e4489fd0651deb930aa04aa0fd0d6500a1e6c630",
+    "shop.css": "dd2fdc05b2258c32b09e31b7a5c8cbc9244ac1388e0dc5d1216df01c1e0dd6d7",
+    "shop-v2.css": "88c73dfd6bd44ee7ef3e2bdd6efe50d14ef50ddaf566315ca69f1d1bbbd1a693",
+    "shop-checkout.css": "8c73abb84cd48fe5f4bee821ef919e79a432cd17136708450341f1a2e0b71d37",
+    "shop-rodada2.css": "486a10d7f04c8f17bef4e5c7c14457819ffd8ca0e7ad42a1c20da4dae89013c2",
+    "shop-paridade.css": "d204159cfef1fe4d0dae278d67670a300733f0ee77afede76e11b7e2c13c4a96",
+    "shop-experience.css": "8f0a01a44bf25ea156f13b170d72fdb0cfdaedeb4bd3339e1dd976dea7612797",
+    "checkout-experience.css": "40a0b6e7505b7643f42ff3980681509f7c3d9bcd93137af1cae3cf5fd765a4cd",
+    "shop-catalog.css": "afeee2156a0d6298410f9b14542a1476f75c541e43a9422151a1258917c6e90f",
+    "shop-account.css": "765d2222e6d4e34ddf2421b8c415d9c73c9f900cc3846a924fb296b2d6f160f8",
+    "shop-order.css": "ca2d07d3776475691cfd32985b2671a59c601651c289b70e7ae49a7e06c99a26",
+    "error-boundary.css": "4456123d4d393de160cb21e999f3a0d06cbf4e76cf4b6f772197bf9e634c307a",
+    "shop-accessibility.css": "66c18f19f75a65bfc7ae60c5a40a669c6c3a08e25ef53a73744fe74c0c45227b"
+  },
+  "sourceHashesAfter": {
+    "components/NotificationBanner.tsx": "dd4ee1e6f4d2ccb8070a02429ab759b1269088fe2077be1a4a657c2df6b01a8c",
+    "shop-app.css": "ad513c0b4216b4f2e577242c7b77d1bfab364eafe650dbda1b9602191b63eb53",
+    "shop-tokens.css": "fdd7978c84fbf66d01650a51e4489fd0651deb930aa04aa0fd0d6500a1e6c630",
+    "shop.css": "dd2fdc05b2258c32b09e31b7a5c8cbc9244ac1388e0dc5d1216df01c1e0dd6d7",
+    "shop-v2.css": "88c73dfd6bd44ee7ef3e2bdd6efe50d14ef50ddaf566315ca69f1d1bbbd1a693",
+    "shop-checkout.css": "8c73abb84cd48fe5f4bee821ef919e79a432cd17136708450341f1a2e0b71d37",
+    "shop-rodada2.css": "486a10d7f04c8f17bef4e5c7c14457819ffd8ca0e7ad42a1c20da4dae89013c2",
+    "shop-paridade.css": "d204159cfef1fe4d0dae278d67670a300733f0ee77afede76e11b7e2c13c4a96",
+    "shop-experience.css": "8f0a01a44bf25ea156f13b170d72fdb0cfdaedeb4bd3339e1dd976dea7612797",
+    "checkout-experience.css": "40a0b6e7505b7643f42ff3980681509f7c3d9bcd93137af1cae3cf5fd765a4cd",
+    "shop-catalog.css": "afeee2156a0d6298410f9b14542a1476f75c541e43a9422151a1258917c6e90f",
+    "shop-account.css": "765d2222e6d4e34ddf2421b8c415d9c73c9f900cc3846a924fb296b2d6f160f8",
+    "shop-order.css": "ca2d07d3776475691cfd32985b2671a59c601651c289b70e7ae49a7e06c99a26",
+    "error-boundary.css": "4456123d4d393de160cb21e999f3a0d06cbf4e76cf4b6f772197bf9e634c307a",
+    "shop-accessibility.css": "66c18f19f75a65bfc7ae60c5a40a669c6c3a08e25ef53a73744fe74c0c45227b"
+  },
+  "status": "PASS",
+  "cleanupErrors": []
+}

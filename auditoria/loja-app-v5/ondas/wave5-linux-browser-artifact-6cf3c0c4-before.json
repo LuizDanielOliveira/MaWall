@@ -1,0 +1,15 @@
+{
+  "measuredAt": "2026-09-30T18:54:11.256Z",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+    "sourceHash": "165fab2f7ecdaaccfdab8fca67dc9aef09bf241bd7a7384366a7af9dc26d4a6d",
+    "artifactHash": "5a3d738b8ea724373f313190e95cd6b8cb9a354279c60e41814dd474185a1590"
+  },
+  "currentGitCommit": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711",
+  "immutableDistribution": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\wave5-candidate-6cf3c0c4-final\\dist",
+  "measuredArtifactHash": "5a3d738b8ea724373f313190e95cd6b8cb9a354279c60e41814dd474185a1590",
+  "measuredSourceHash": "165fab2f7ecdaaccfdab8fca67dc9aef09bf241bd7a7384366a7af9dc26d4a6d",
+  "htmlSha256": "db4317ce307ca6860c2aa5ab40feded0a2a2217409cf3493b0b22a113880325d"
+}

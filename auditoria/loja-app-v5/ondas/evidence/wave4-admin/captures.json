@@ -1,0 +1,144 @@
+{
+  "generatedAt": "2026-09-30T19:26:14.098Z",
+  "status": "passed",
+  "scope": "Only the 19 captures explicitly produced by this strict eight-case browser result; older unreferenced files are excluded.",
+  "head": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+  "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c",
+  "browserGeneratedAt": "2026-09-30T19:24:08.087Z",
+  "captures": [
+    {
+      "name": "1280-light-vitrine.png",
+      "sha256": "72b7ef8f79712aec9164ebb077153b6fe5195ce64707103ce2f14cb29f77ed09",
+      "bytes": 220096,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "1280-light-phone-draft.png",
+      "sha256": "58f539dc415741926e27a3bd2b857f3622398e9fe1e8518d01becee01603815a",
+      "bytes": 227396,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "1280-light-campaign-draft.png",
+      "sha256": "2b88575dfd6234eb276515fa36bcd8400118bee7e743327382167c879d281639",
+      "bytes": 227179,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "1280-dark-vitrine.png",
+      "sha256": "d9896b18faac19c18d5bfb292d50c06ad1b794b5bd2b856033bbde30749c0ba0",
+      "bytes": 219362,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "1280-dark-phone-draft.png",
+      "sha256": "b187bcb8b52bcf54a9b287e71569feb9b41a3ef80144e383151583353f83bdea",
+      "bytes": 226416,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "1280-dark-campaign-draft.png",
+      "sha256": "c3d7536fc490c5863d7fe231680b2509f0e1efb932d60ff11be329c1e3fb667c",
+      "bytes": 226944,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "390-light-vitrine.png",
+      "sha256": "96f2839c42078c9883c8079fb38eca07f93ddd49db37674577f03b895a16e26e",
+      "bytes": 65679,
+      "width": 390,
+      "height": 900
+    },
+    {
+      "name": "390-light-phone-draft.png",
+      "sha256": "da39eabc6e10b779be10724b396f2bc272644ea90db5ecf23751acec57436313",
+      "bytes": 105122,
+      "width": 390,
+      "height": 900
+    },
+    {
+      "name": "390-light-campaign-draft.png",
+      "sha256": "6fc33abd1d480216f3fb2c8afd89e33e1e13d4c5a9b871a912c39ebd1642ab51",
+      "bytes": 63187,
+      "width": 390,
+      "height": 900
+    },
+    {
+      "name": "390-dark-vitrine.png",
+      "sha256": "84ed32cf68378878775571f9e3755a6cc958649309be7603a323b0898abae29b",
+      "bytes": 65827,
+      "width": 390,
+      "height": 900
+    },
+    {
+      "name": "390-dark-phone-draft.png",
+      "sha256": "831978cb2a8f2606e0f12eb1df5712a51443881faf31c820a640c7ddf71e4027",
+      "bytes": 104701,
+      "width": 390,
+      "height": 900
+    },
+    {
+      "name": "390-dark-campaign-draft.png",
+      "sha256": "9a96955c6294cc1d2316aa90e5a452c36d3a1188e63d0fa1e32362d0e96e6f3b",
+      "bytes": 62367,
+      "width": 390,
+      "height": 900
+    },
+    {
+      "name": "1280-light-auth-transition.png",
+      "sha256": "3e9671dc4f41540f66263f62630a246888dfffd881e31a0a02d727d782aadb57",
+      "bytes": 204377,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "catalog-product-tags-half.png",
+      "sha256": "25a453f26d1f030ccc30113ea92535c896e663d675a984565e789d6f04be75f9",
+      "bytes": 144873,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "catalog-category-public-note.png",
+      "sha256": "aaf87aa8d4d9a9b99cca51772ad99fb3115d701360d6513209d49696bbf13ece",
+      "bytes": 164247,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "catalog-group-max-invalid.png",
+      "sha256": "e0ee7baeb4dbd280613c1e2b4be9739d2c2f1c38c958fa5b59eca96c62efa6f6",
+      "bytes": 104129,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "catalog-modifier-image-confirmed.png",
+      "sha256": "19c2cc5f7cb1f3d2339ad431d43b99c79c3f59b13e2b703da7a6214709628b8d",
+      "bytes": 140436,
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "name": "catalog-text-200-percent.png",
+      "sha256": "a8f2193cf9f16616fb34d7064ce14910dbd46c7a02a868fa6edc4c47ef91a658",
+      "bytes": 339692,
+      "width": 2560,
+      "height": 1800
+    },
+    {
+      "name": "qr-print-media.png",
+      "sha256": "6d3439cb7a0175c462d1615e3a764c5f4d5f752df7b528baa32d82ca451bb162",
+      "bytes": 23328,
+      "width": 1280,
+      "height": 900
+    }
+  ]
+}

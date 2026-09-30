@@ -1,5 +1,136 @@
 # CONTINUAR — Campanha Loja App v5
 
+## Checkpoint atual — 30/09/2026, antes da publicação da PR #399
+
+**Retomar deste checkpoint e da seção 4.** O histórico das ondas 0/1 e do
+primeiro deploy foi preservado abaixo; seus próximos passos e limitações não
+descrevem automaticamente o produto atual.
+
+**HEAD atual: 6ed5a6f8; snapshot de navegador: 6ed5a6f8.** Os dois ajustes encontrados após7d
+(estilo de botões auxiliares do checkout e aviso de upload persistente)
+foram corrigidos e tiveram provas dirigidas. As evidências7d permanecem
+históricas. Validação local concluída: gate53/53, Linux2/2, orçamento3/3 e
+manifesto25/25 no6ed. **Publicação ainda não comprovada.**
+
+- Checkout autoritativo: `C:\Users\Luiz\Documents\GitHub\MaWall`, branch
+  `feat/loja-app-v5`; checkpoint remoto observado nesta atualização
+  `6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd` (HEAD e origin/feat iguais).
+  O único delta após o snapshot 6cf é `scripts/baselines/token-adoption.json`,
+  uma atualização padrão de baseline LF, sem mudança de produto.
+  PR [#399](https://github.com/LuizDanielOliveira/MaWall/pull/399), ainda draft no
+  último retrato. Código das ondas 2–4 implementado; onda 5 em validação e
+  preparação do rollout. **Merge e novo deploy ainda NÃO comprovados aqui.**
+- O dono esclareceu que congelar pagamento significa **preservar seu
+  funcionamento real**. Costuras auxiliares necessárias foram revisadas,
+  testadas e registradas em `ondas/wave2-payment-continuity-adjustment.md` e
+  `ondas/wave2-payment-table-captcha-adjustment.md`. Não alterar política de
+  quantias, provedor, liquidação, arredondamento ou segurança PAN/CVV. Pins não
+  são atualizados silenciosamente: cada mudança tem diff, motivo e regressões.
+- Entrada atual por telefone é **perfil local do aparelho**, com consentimento,
+  endereço e histórico locais. Não autentica uma conta existente pelo número,
+  nem libera dados privados ou saldo. O dono adiou SMS até o plano Twilio
+  adequado; adapter real preparado permanece desligado. WhatsApp fica fora
+  desta etapa. `PUBLIC_CUSTOMER_LOGIN=false` nos cinco processos.
+- O dono autorizou as variáveis Railway necessárias quando prontas e o **merge
+  após validação**. Isso não substitui gates, observação da publicação ou escolha
+  da filial. Só a coordenação executa writes, commit/push e merge.
+- CAPTCHA permanece OFF por **decisão técnica de compatibilidade**, e não por
+  ordem explícita do dono para desligá-lo. Ele pediu configurar quando pronto.
+  Widget Turnstile managed/no_clearance preparado nos dois hosts públicos;
+  nenhuma variável CAPTCHA Railway instalada. Abas antigas/descriptor e
+  recusas upstream 403/429 exigem rollout compatível antes da ativação global.
+- Há **286 diretórios de migrations locais**, incluindo
+  `20260930100000_contexto_duravel_do_pedido_na_mesa`. Migration, coluna, FK e
+  CHECK TABLE devem existir antes de qualquer consumidor novo, mesmo com a
+  flag OFF. API migra primeiro; quatro consumidores aguardam/validam strict.
+- `PUBLIC_TABLE=false` permanece nos cinco. A contagem agregada das filiais de
+  produção não pôde ser obtida: TLS verificado recusou
+  `SELF_SIGNED_CERT_IN_CHAIN`; zero SELECTs executados. O canal autenticado de
+  variáveis não expôs CA pública PEM; leitura SSH noninteractive do caminho
+  público oficial também foi recusada sem retornar certificado. Não reduzir
+  TLS nem inferir dados pelo
+  default false. O dono selecionou a filial pública **`design` como piloto**;
+  ela ainda não foi ativada nem comprovada. A seleção não autoriza criar
+  pedido/cobrança real para completar a evidência. Uma allowlist de filiais
+  foi analisada em `work/wave5-table-allowlist-analysis.md`, sem implementação
+  ou mudança de flag neste retrato; não bloqueia o rollout atual com TABLE OFF.
+- R2 já existe: driver `r2`, bucket `mawall-media-production`, base
+  `https://mawall-media-public.tisoudrop.workers.dev`; chaves reais usam `MEDIA_*`.
+  Não criar bucket duplicado. Mapbox público está presente; presença não prova
+  restrições de URL, quota ou consentimento. Evidência CORS/ACL/upload separada.
+- Control plane Railway HTTP503 recuperou em 15:14:35 UTC; preflight de ambiente
+  dos **cinco processos PASS às 15:15**, com variáveis reais só em RAM e papel do
+  manifesto. Isso não prova migration aplicada ou deployment novo. Últimos
+  sete SUCCESS observados ainda eram a fundação `1ed8e8ad`.
+  Leitura renovada **19:13:11 UTC**: cinco PASS, candidato6ed proposto em RAM,
+  zero mutações; sem DB/migration/ativação. Report separado
+  `work/production-preflight-readonly.json`.
+- Primeira rodada passou API **9.961 unidades** e orçamento de lint **880/880**,
+  mas falhou etapa37 em cinco contratos admin, corrigidos em `ed7b59fa`.
+  **Rodada2 passou etapas1–46**, API9.961/painel3.828; etapa47 ficou
+  1.213/1.214 por expectativa antiga de ProductCard, depois corrigida (28 testes
+  focados PASS); rerun menu **1.214/1.214**, navegação320/390 e S1 final passaram.
+  Rodada3 em eaf foi interrompida pela coordenação na31, depois de30/53 PASS,
+  após identificar Notification texto200 ilegível. Foi corrigida sem mudar
+  ação/timer; fonte dirigida12/12 e prova App final confirmam palavras inteiras
+  e fechar alcançável. Rodada4 em6cf falhou22 por baselineLF404563 desatualizada
+  frente404746 (183bytes de styles.css). Reparo padrão, sem allow-regression,
+  EOL4/4 PASS e revisão independente. **Gate53 final6ed PASS53/53**,32,2min,
+  HEAD antes/depois igual6ed. Summary `work/wave5-gate-final-5.json`, registrado
+  19:39:28UTC; API713suítes/9.961testes, painel3.831, menu1.218,
+  integração143 suítes/1.110 testes e conta nova40/40,17 chaves Redis limpas.
+  Log SHA256 `0554ddef7b6e8ad3b99fa3a3345afe7b1caba4179ce30794aa3ee8a8519e8712`.
+  Não somar rodadas nem
+  confundir as fases da seção8 com todo o programa histórico REL00.
+- Build/receipt atual **6ed5a6f8**: source
+  `1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f`,
+  artifact `a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a`,
+  HTML `cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267`.
+  Linux default/conditional6ed **PASS/EXIT0**, janela exclusiva
+  19:39:57.594–19:43:18.764UTC, baselineMutationfalse/distRebuildfalse e receipt
+  antes/depois idêntico. Orçamento final6ed
+  **3/3 PASS** pelo runner requerido: entry93.265/startup112.636/JS215.646/CSS47.450
+  bytes Brotli, fontes111.552bytes. Os passesLinux anteriores6cf são históricos.
+  Snapshot imutável da conversa:
+  `work/wave5-candidate-6ed5a6f8-final/{dist,menu.json}`.
+  TABLE **25/25** (quatro intenções presenciais +F5 sem segundoPOST) e order
+  **14/14**,16 capturas, zero runtime/cleanup, no mesmo receipt. Foram revisadas
+  as22 imagens dessas duas provas; Notice200 App tem mensagem 270px/326px,
+  nove palavras inteiras e fechar 88×88 visível. Pares claro/escuro realmente
+  diferem; tracking inclui desktop, texto200, forced-colors e total sem itens.
+  Manifesto **25/25 estados e pares**, com oito reports no receipt6ed,
+  gerado em `ondas/wave5-gallery-manifest.json`; fixture não é homologação externa.
+  Foram replays diretos6ed, sem equivalência binária ou relabeling: o build
+  incorpora SHA e muda chunks. Reports e22 PNG6cf preservados com hashes em
+  work/wave5-order-evidence-6cf3c0c4. Provas78ff/eaf/7d/6cf são históricas.
+  Integração canônica PG (etapa52), iniciada em c408/mesma API, aplicou286
+  migrations no banco **local descartável**: **143 suítes/1.110 testes PASS**,
+  745,99s, teardown confirmado. Etapa53 sequencial: **40 invariantes em40
+  chamadas HTTP PASS**, banco descartável removido e17 chaves Redis do namespace
+  limpas. São provas locais antecipadas; não somar rodadas parciais para
+  declarar o gate53 final PASS. Mapa oficial:
+  **1p Acompanhamento, 1q Avaliar, 1r Pedidos, 1s Cupons, 1t Conta, 1u Login**;
+  Obrigado é estado extra real. HTTP fixtures não certificam PSP/ledger ou
+  ativação de produção.
+
+Fontes de continuação: `ondas/wave5-release-readiness-plan.md`,
+`ondas/wave5-dod-matrix.md`, `ondas/wave5-backend-final-handoff.md` e os handoffs
+S1–S5/A1–A3. Campos a preencher pela coordenação após prova: **merge;
+migração TABLE/strict comprovados; sete deployments;
+health/versões/smoke; vigia reetiquetado; desvios aprovados**.
+Não transformar os286 diretórios versionados em contagem SQL aplicada. Helper
+read-only preparado `work/wave5-schema-postdeploy-readonly.cjs`,21/21 ensaios:
+frota/build alinhados isoladamente não bastam; sem logs estritos permanece
+INCOMPLETE. Não executado remotamente neste checkpoint.
+As cópias versionadas dos helpers e testes estão em
+`ondas/release-tools/README.md`; os caminhos Windows são fixos e os48 ensaios
+registrados são históricos, sem comprovar execução do rollout.
+Último retrato de controle19:44:16UTC: autodeploy dos dois frontends
+enabled/canEnable true; API/menu/admin continuam1ed8. Nenhuma pausa, merge ou
+promoção executada neste registro. A coordenação fará a rotina autorizada.
+
+---
+
 > Arquivo de passagem de bastão. Uma sessão nova do Claude Code que ler SÓ este
 > arquivo consegue continuar a campanha sem a conversa que a originou.
 > Escrito em 30/09/2026. Tudo que está aqui foi medido, não suposto — onde algo
@@ -11,9 +142,10 @@
 
 ```
 Leia C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\loja-app-v5\CONTINUAR-LOJA-APP-V5.md
-inteiro e continue a campanha Loja App v5 a partir da seção 4 ("Próximo passo").
-Está no ultracode: use workflows com verificação independente e revisão adversarial,
-como nas ondas anteriores. Pagamento continua congelado.
+inteiro e continue pelo checkpoint atual e seção 4. Não recrie branch nem repita
+as ondas já implementadas. Preserve o funcionamento do pagamento e revise as
+evidências locais, de navegador e de produção separadamente. Há PR #399 aberta;
+merge autorizado após validação, sem declarar deploy antes da prova externa.
 ```
 
 ---
@@ -67,12 +199,51 @@ e, com `javascript_tool` na aba do projeto, chamar
 | 1a-menores | offboarding revoga sessões; FK de `preferredBranchId`; `RESET` na migration CONCURRENTLY; índice renomeado; sandbox full com login `false` | FEITA · MESCLADA |
 | 1b | B1 vitrine/catálogo/config/cupons/agendamento/banners/stories; B2 contas + OTP (WhatsApp/SMS por porta de mensageria), sessões, endereços, `me/orders`, LGPD admin; B3 avaliações, Clube (ganho só em sucesso terminal, resgate com CAS), enriquecimento do `/t/:token` (atrás de D30), mapa estático, consentimento do entregador | FEITA · MESCLADA |
 | 1c | Mesa por QR: emissão/rotação do token (admin), admissão só com mesa ABERTA (409), aceite ligando à sessão da mesa, fora do aceite automático | FEITA · MESCLADA (ver §6 para o veredito da verificação) |
-| 2 | Loja: S1 casca/navegação/home/overlays; S2 produto/travessa meio a meio/sacola; S3a checkout/cartão; S3b Pix/acompanhamento/avaliar/endereço; integrador I1 | **PENDENTE** — roteiro pronto |
-| 3 | Loja: S4 pedidos/cupons; S5 conta/login; integrador I2 (gate de navegador + baseline + capturas das 25 telas); revisão de fidelidade ao design + engenharia; fixer | **PENDENTE** — mesmo roteiro da onda 2 |
-| 4 | Aba "Loja pública" redesenhada (preview vivo do celular, checklist, uploads, banners/stories, Clube, avaliações, cupons, QR das mesas, LGPD, campos do cardápio); I3 + revisão de usabilidade + engenharia; fixer | **PENDENTE** — roteiro pronto |
-| 5 | Prova ponta a ponta (`gate:local`, `release:verify`), reaperto do teto de bytes (D1), evidências, PR final com a lista de desvios para o dono assinar, deploy vigiado | **PENDENTE** |
+| 2 | Loja: S1 casca/navegação/home/overlays; S2 produto/travessa meio a meio/sacola; S3a checkout/cartão; S3b Pix/acompanhamento/avaliar/endereço; integrador I1 | **IMPLEMENTADA/VALIDADA LOCALMENTE** — gate/menu/Linux/galeria6ed verdes; publicação pendente |
+| 3 | Loja: S4 pedidos/cupons; S5 conta/perfil local; transporte TABLE, integrador e revisão | **IMPLEMENTADA/VALIDADA LOCALMENTE** — telefone local; loginSMS futuro desligado; galeria6ed completa |
+| 4 | Aba "Loja pública" redesenhada, preview/checklist, uploads, banners/stories, Clube, avaliações, cupons, QR, LGPD, campos do cardápio | **IMPLEMENTADA/VALIDADA LOCALMENTE** — handoffs A1–A3, web3.831/gate53PASS; publicação pendente |
+| 5 | Gate obrigatório, fases de qualidade/orçamento, evidências, PR #399/desvios, deploy vigiado | **VALIDAÇÃO LOCAL CONCLUÍDA** — merge autorizado; publicação/7 serviços/vigia pendentes |
 
 ## 4. Próximo passo (exatamente isto)
+
+1. Conferir checkout, branch, HEAD, worktrees e alterações. Permanecer no checkout
+   autoritativo e na `feat/loja-app-v5`; preservar mudanças alheias e evidências.
+   Não commitar o `pnpm-lock.yaml` vazio da raiz do Git.
+2. Gate obrigatório6ed53/53, Linux2/2 e orçamento3/3 passaram, com PG/Redis
+   descartáveis/cleanup e receipts conferidos. Não rerodar apenas pela escrita
+   de evidência; produto permanece congelado.
+3. TABLE/order6ed estão verdes por replay direto; manifesto25/25 foi gerado.
+   Conferir a cópia final em `docs/releases/evidence/loja-app-v5-screens`.
+   Preservar pares claro/escuro e variantes. Registrar
+   fixture versus PG, PSP e produção. Fechar matriz `wave5-dod-matrix.md` com
+   prova ou limite explícito em cada linha.
+4. Coordenação revê desvios/pins/bundle, commita por caminho, atualiza PR #399 e
+   torna reviewable. Merge já autorizado pelo dono após essa validação; observar
+   o control plane antes de publicar. LOGIN/TABLE/CAPTCHA permanecem OFF neste
+   corte, sem inferir autorização de uma filial pela flag global.
+5. Antes do merge, pausar autodeploy dos dois frontends com baseline/readback
+   pelo helper revisado; não presumir ordem automática. API aplica migration
+   TABLE e strict antes de promover runtime; consumidores
+   usam wait/strict. Acompanhar API + quatro consumidores + menu + painel até
+   terminal/identidade esperada. Usar a prova schema/fleet sanitizada antes de
+   promover frontends pelo SHA publicado. Registrar IDs, SHAs e timestamps.
+6. Conferir health/versões dos dois frontends e API/frota, GETs públicos/negativos
+   e pedido de retirada até inbox na rotina autorizada. Fixture não fecha smoke
+   externo. Design está selecionada, sem autorização de pedido/cobrança real
+   para fechar a evidência; registrar esse limite até rotina explícita.
+   Não criar cobrança PSP ou envio SMS implicitamente.
+7. Reetiquetar vigia manualmente depois da frota convergir, com roster provado
+   pelo helper e tag SHA40 final. Receita PowerShell em
+   `ondas/wave5-release-readiness-plan.md`; raiz 404 confirma configuração válida,
+   sem substituir métricas/sondas. Fechar prova externa e preencher checkpoint.
+8. Se falhar, interromper promoção, preservar logs/DB aditivo/UUIDs e usar rollback
+   compatível. Mesa só será ativada após escolha e QR/OPEN/inbox/aceite/F5 reais;
+   login SMS e CAPTCHA exigem revisão própria de pré-ativação.
+
+### 4.1 Roteiro original preservado — histórico, não executar novamente
+
+As instruções abaixo eram para o início das ondas 2–5, antes da implementação
+atual. São registro da passagem inicial, não o plano de execução vigente.
 
 1. Conferir a árvore: `git -C C:\Users\Luiz\Documents\GitHub\MaWall status`
    (deve estar limpa, só o `pnpm-lock.yaml` vazio de 114 bytes na raiz do git —
@@ -102,10 +273,12 @@ agentes concluídos voltam do cache).
 
 ## 5. Regras que não se negociam (valem para todo agente)
 
-- **Pagamento congelado e PROVADO.** `apps/menu/payment-rail-freeze.test.mjs` e
+- **Funcionamento do pagamento protegido e PROVADO.** A interpretação atual do
+  dono e os ajustes auxiliares estão no checkpoint acima. `apps/menu/payment-rail-freeze.test.mjs` e
   `services/api/src/public-store/payment-rail-freeze.spec.ts` hasheiam os blocos
   marcados `[freeze:*]`, os arquivos inteiros do trilho e um manifesto de
-  `services/api/src/payments/**`. Hash mudou = só com aprovação escrita do dono.
+  `services/api/src/payments/**`. Hash mudou = diff explícito, revisão e provas
+  antes de atualizar o pin, sem repin silencioso; não mudar semântica financeira.
   O cartão pode ser RE-VESTIDO (plano §4.2), nunca ter comportamento mudado:
   `seal()` só em `CheckoutScreen.submit`; campos seguros do Mercado Pago nunca
   `display:none`; nenhum input novo com `cc-number/cc-exp/cc-csc`.
@@ -147,6 +320,10 @@ agentes concluídos voltam do cache).
 
 ## 6. O que foi mesclado e em que estado a produção ficou
 
+**Registro histórico da primeira publicação, ondas 0/1.** A branch foi retomada
+para as ondas 2–5; não apagá-la nem recriar trabalho por uma recomendação antiga
+abaixo. Consultar o checkpoint atual para a PR #399 e os estados posteriores.
+
 - PR [LuizDanielOliveira/MaWall#397](https://github.com/LuizDanielOliveira/MaWall/pull/397)
   (branch `feat/loja-app-v5`, commits `350cb905` ondas 0+1a, `85036da2` ondas
   1a-menores+1b+1c e `b829f80f` dívida de lint paga), squash na main em
@@ -162,6 +339,10 @@ agentes concluídos voltam do cache).
   1.071 testes + contratos de front-end com build hermético.
 
 ## 7. Paredes externas (só o dono resolve) e o que o produto faz enquanto isso
+
+**Retrato histórico da fundação.** R2, capacidades, perfil local, SMS futuro e
+CAPTCHA tiveram informações/decisões posteriores no checkpoint atual. Não
+interpretar "NÃO VERIFICADO" abaixo como ausência atual de uma variável.
 
 | # | Parede | Enquanto não resolve |
 | --- | --- | --- |
@@ -192,6 +373,11 @@ da loja preservados (os testes de contrato leem por nome); a lista completa de
 desvios visuais está no plano §5 "Open questions (4)".
 
 ## 9. Registro desta sessão (30/09)
+
+**Sessão original, anterior à continuação atual.** A receita vigente do vigia
+está em `ondas/wave5-release-readiness-plan.md`: o emitter imprime tabela,
+enquanto a linha compacta é extraída pelo helper ou GITHUB_OUTPUT. Não usar a
+tabela como valor de WATCHDOG_RELEASE_ROSTER.
 
 **Variáveis criadas na Railway** (projeto `zoological-energy`
 `e479532f-934b-48c4-a03b-e4fb52b685e2`, ambiente `production`), todas com
@@ -259,6 +445,13 @@ e `pnpm exec wrangler deploy --tag <sha> --var "WATCHDOG_RELEASE_ROSTER:<linha i
 (503 = etiqueta inválida). O `wrangler` já está logado (tisoudrop@gmail.com).
 
 ## 10. Pendências técnicas conhecidas (não bloqueiam a onda 2)
+
+**Atualização:** a lista abaixo preserva achados históricos. Reemissão/CAS de OTP,
+teto global HMAC/Redis, teto atômico de endereços e autoridade `tenant.manage`
+foram corrigidos em `082d3d17` com testes reais PG/Redis, descritos em
+`ondas/wave2-backend-readiness-handoff.md`. Demais itens só se encerram com a
+respectiva prova; não tratar essa lista antiga como estado atual de todas as
+costuras.
 
 1. `TRACKING_V5_KEYS_EMIT_AFTER`, `MESSAGING_WHATSAPP_*`, `STORE_CUSTOMER_ANONYMIZE_*`
    são lidas com default, fora do `env.schema.ts` — declarar quando ligar cada uma.

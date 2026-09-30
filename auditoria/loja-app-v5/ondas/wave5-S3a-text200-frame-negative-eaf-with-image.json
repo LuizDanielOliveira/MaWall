@@ -1,0 +1,328 @@
+{
+  "fixture": "Declared local fixtures, real App and cross-origin PSP doubles; no real payments or provider homologation",
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "008c59ab0c9ab425ea522cd986aaaaa292d22cd3938c687edf6b88ad1b63d3f6",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "eaf0e0deb267506a817d49b901ea0363f2e00d60",
+    "sourceHash": "95b1b586f2821d0bb1774dbf07efcb815f4c5bf63ec96be99074f4801b31769e",
+    "artifactHash": "c85ac0421f65795869635dc5e9f6138e8df883027a71faac0a639bdeab200175"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "cleanupErrors": [],
+  "results": [
+    {
+      "id": "checkout-steps-text200",
+      "status": "failed",
+      "checks": [
+        "starts receive step",
+        "no send action before review",
+        "real card opener changes root route",
+        "root card route retains identical iframe node",
+        "trusted CVV iframe focus automatically shows decorative back",
+        "trusted number iframe focus automatically returns decorative front",
+        "direct cycle 0 card-secure-cvc owns focus and projects the correct face",
+        "direct cycle 0 card-secure-cvc highlights only its decorative span within the correct face",
+        "direct cycle 0 card-secure-number owns focus and projects the correct face"
+      ],
+      "surfaces": [
+        {
+          "surface": "receive step",
+          "deadControls": [],
+          "coveredControls": [
+            "<button> \"1. Receber\" coberto por <section.shop-co__block.shop-co__block--tight.shop-checkout-receive> \"Rua da Loja, 12 · pronto em 25–40 minBalcã\""
+          ],
+          "undersizedDestructive": [],
+          "lowContrastText": [],
+          "unmeasurableContrast": 0
+        }
+      ],
+      "screenshots": [],
+      "directIframeSwitches": [
+        {
+          "cycle": 0,
+          "id": "card-secure-cvc",
+          "activeHost": "card-secure-cvc",
+          "eventDelta": 6,
+          "cardPressed": "true",
+          "updatedPressed": "true",
+          "projection": {
+            "count": 1,
+            "face": "shop-cardpay__preview-face shop-cardpay__preview-back",
+            "left": 32,
+            "top": 124,
+            "width": 247,
+            "height": 102,
+            "faceWidth": 311,
+            "faceHeight": 428
+          },
+          "layoutDiagnostic": [
+            {
+              "elapsed": 52.19999998807907,
+              "activeFrames": 1,
+              "numberWidth": 231,
+              "numberHeight": 0,
+              "numberOffsetParent": "shop-cardpay__preview-face shop-cardpay__preview-front",
+              "faceHeight": 428,
+              "bottomHeight": 368,
+              "numberStyle": {
+                "display": "block",
+                "flex": "0 1 auto",
+                "fontSize": "44px"
+              }
+            },
+            {
+              "elapsed": 52.19999998807907,
+              "activeFrames": 1,
+              "numberWidth": 231,
+              "numberHeight": 0,
+              "numberOffsetParent": "shop-cardpay__preview-face shop-cardpay__preview-front",
+              "faceHeight": 428,
+              "bottomHeight": 368,
+              "numberStyle": {
+                "display": "block",
+                "flex": "0 1 auto",
+                "fontSize": "44px"
+              }
+            },
+            {
+              "elapsed": 52.19999998807907,
+              "activeFrames": 1,
+              "numberWidth": 231,
+              "numberHeight": 0,
+              "numberOffsetParent": "shop-cardpay__preview-face shop-cardpay__preview-front",
+              "faceHeight": 428,
+              "bottomHeight": 368,
+              "numberStyle": {
+                "display": "block",
+                "flex": "0 1 auto",
+                "fontSize": "44px"
+              }
+            }
+          ]
+        },
+        {
+          "cycle": 0,
+          "id": "card-secure-number",
+          "activeHost": "card-secure-number",
+          "eventDelta": 6,
+          "cardPressed": "false",
+          "updatedPressed": "false",
+          "projection": {
+            "count": 0,
+            "left": null,
+            "top": null,
+            "width": null,
+            "height": null
+          },
+          "layoutDiagnostic": [
+            {
+              "elapsed": 52.19999998807907,
+              "activeFrames": 0,
+              "numberWidth": 231,
+              "numberHeight": 0,
+              "numberOffsetParent": "shop-cardpay__preview-face shop-cardpay__preview-front",
+              "faceHeight": 428,
+              "bottomHeight": 368,
+              "numberStyle": {
+                "display": "block",
+                "flex": "0 1 auto",
+                "fontSize": "44px"
+              }
+            },
+            {
+              "elapsed": 52.19999998807907,
+              "activeFrames": 0,
+              "numberWidth": 231,
+              "numberHeight": 0,
+              "numberOffsetParent": "shop-cardpay__preview-face shop-cardpay__preview-front",
+              "faceHeight": 428,
+              "bottomHeight": 368,
+              "numberStyle": {
+                "display": "block",
+                "flex": "0 1 auto",
+                "fontSize": "44px"
+              }
+            },
+            {
+              "elapsed": 52.19999998807907,
+              "activeFrames": 0,
+              "numberWidth": 231,
+              "numberHeight": 0,
+              "numberOffsetParent": "shop-cardpay__preview-face shop-cardpay__preview-front",
+              "faceHeight": 428,
+              "bottomHeight": 368,
+              "numberStyle": {
+                "display": "block",
+                "flex": "0 1 auto",
+                "fontSize": "44px"
+              }
+            }
+          ]
+        }
+      ],
+      "error": "Error: direct cycle 0 card-secure-number highlights only its decorative span within the correct face",
+      "focusDiagnostic": {
+        "activeTag": "IFRAME",
+        "activeId": "",
+        "activeHost": "card-secure-number",
+        "cardPressed": "false",
+        "events": [
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-cvc"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focusin",
+            "target": "IFRAME",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "focus",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          },
+          {
+            "type": "blur",
+            "target": "window",
+            "active": "IFRAME",
+            "host": "card-secure-number"
+          }
+        ],
+        "providerFocus": [
+          "cardNumber",
+          "expirationDate",
+          "securityCode"
+        ]
+      },
+      "negativePhotograph": "evidence/S3a-checkout-steps-text200-built-dist-frame-failure.png"
+    }
+  ]
+}

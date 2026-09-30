@@ -1,0 +1,694 @@
+{
+  "artifactKind": "built-dist",
+  "fixture": "Actual built App and serve.mjs. Same-origin HTTP API fixtures + explicit Mapbox image double; no production, PG ledger or real provider writes.",
+  "facts": [
+    "initial tracking projection does not manufacture a notification",
+    "1p notification is produced by the next real authoritative GET transition",
+    "1p delivery tracking uses declared public courier/code/map and server timeline",
+    "1q form admitted by real GET eligibility and five-star draft is usable",
+    "review POST carries one immutable UUID/body, then declared response is lost after commit",
+    "unknown review recovers by GET receipt, without duplicate POST or loyalty promise",
+    "1r two device-local history cards hydrate public facts without phone lookup",
+    "reorder uses the current catalog price through App, never the historical total",
+    "1s public coupon lists server value and branch-timezone date",
+    "coupon action runs the actual App quote callback before navigation",
+    "all reads and actions are guest/device-local; no fabricated bearer or phone-based account lookup",
+    "actual final client tracking opts in to v5 on every history and engine read",
+    "tracking preserves server total when the branch hides order items",
+    "no browser runtime exceptions"
+  ],
+  "requests": [
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "rating": 5,
+        "tags": [
+          "SABOR"
+        ],
+        "comment": "Peixe muito bom!"
+      },
+      "key": "72b1282f-97ac-4de4-b91a-01b51651f0f0",
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd/review",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/session",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/beacon",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "version": 1,
+        "kind": "funnel",
+        "rung": "cart"
+      },
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "fulfillment": "PICKUP",
+        "subtotalCents": 6400,
+        "cartSession": "final-order-session"
+      },
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/coupons",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/session",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/quote",
+      "search": "",
+      "method": "POST",
+      "body": {
+        "fulfillment": "PICKUP",
+        "subtotalCents": 6400,
+        "couponCode": "PUBLIC15",
+        "cartSession": "final-order-session"
+      },
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/status",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof",
+      "search": "?from=direct",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/menu",
+      "search": "",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    },
+    {
+      "path": "/s/order-final-proof/t/ddddddddddddddddddddddddddddddddddddddddddd",
+      "search": "?view=v5",
+      "method": "GET",
+      "body": null,
+      "key": null,
+      "authorization": null
+    }
+  ],
+  "captures": [
+    {
+      "state": "1p-tracking",
+      "screenshot": "evidence/1p-tracking-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "evidence/1p-tracking-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "evidence/1p-tracking-390-text200.png",
+      "mode": "text200",
+      "geometry": {
+        "rootFont": "32px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "evidence/1p-tracking-390-forced-colors.png",
+      "mode": "forced-colors",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(255, 255, 255)",
+        "dark": false,
+        "forcedColors": true,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking",
+      "screenshot": "evidence/1p-tracking-390-desktop-1280.png",
+      "mode": "desktop",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 1280,
+        "scrollWidth": 1280,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1q-rating",
+      "screenshot": "evidence/1q-rating-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1q-rating",
+      "screenshot": "evidence/1q-rating-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "extra-review-thanks",
+      "screenshot": "evidence/extra-review-thanks-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "extra-review-thanks",
+      "screenshot": "evidence/extra-review-thanks-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1r-orders",
+      "screenshot": "evidence/1r-orders-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1r-orders",
+      "screenshot": "evidence/1r-orders-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1s-coupons",
+      "screenshot": "evidence/1s-coupons-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1s-coupons",
+      "screenshot": "evidence/1s-coupons-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking-no-items",
+      "screenshot": "evidence/1p-tracking-no-items-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "1p-tracking-no-items",
+      "screenshot": "evidence/1p-tracking-no-items-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "state": "extra-tracking-total-visible",
+      "screenshot": "evidence/extra-tracking-total-visible-390.png",
+      "mode": "dark",
+      "geometry": {
+        "width": 390,
+        "height": 844,
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "scrollY": 0
+      }
+    }
+  ],
+  "runtimeErrors": [],
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "notificationText200": {
+    "notice": {
+      "x": 32,
+      "y": 20,
+      "width": 326,
+      "height": 392,
+      "top": 20,
+      "right": 358,
+      "bottom": 412,
+      "left": 32
+    },
+    "message": {
+      "x": 60,
+      "y": 156,
+      "width": 270,
+      "height": 232,
+      "top": 156,
+      "right": 330,
+      "bottom": 388,
+      "left": 60
+    },
+    "close": {
+      "x": 242,
+      "y": 44,
+      "width": 88,
+      "height": 88,
+      "top": 44,
+      "right": 330,
+      "bottom": 132,
+      "left": 242
+    },
+    "words": [
+      {
+        "word": "Saiu",
+        "fragments": 1
+      },
+      {
+        "word": "para",
+        "fragments": 1
+      },
+      {
+        "word": "entrega",
+        "fragments": 1
+      },
+      {
+        "word": "pedido",
+        "fragments": 1
+      },
+      {
+        "word": "está",
+        "fragments": 1
+      },
+      {
+        "word": "caminho",
+        "fragments": 1
+      },
+      {
+        "word": "endereço",
+        "fragments": 1
+      },
+      {
+        "word": "você",
+        "fragments": 1
+      },
+      {
+        "word": "informou",
+        "fragments": 1
+      }
+    ],
+    "viewport": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "providerDouble": {
+    "served": [
+      "https://www.mercadopago.com/v2/security.js",
+      "https://www.mercadopago.com/v2/security.js",
+      "https://www.mercadopago.com/v2/security.js",
+      "https://www.mercadopago.com/v2/security.js",
+      "https://www.mercadopago.com/v2/security.js"
+    ],
+    "unmapped": [],
+    "onlyDeviceProfile": true
+  },
+  "status": "PASS",
+  "cleanupErrors": []
+}

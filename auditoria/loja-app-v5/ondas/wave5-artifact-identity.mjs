@@ -1,0 +1,16 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+const [workspace, destination, expectedCommit, immutableDist, immutableReceipt] = process.argv.slice(2);
+const { artifactHash, candidateInputs } = await import(pathToFileURL(resolve(workspace, 'scripts/lib/frontend-contract-artifact.mjs')));
+const distribution = immutableDist || resolve(workspace, 'apps/menu/dist');
+const receipt = JSON.parse(await readFile(immutableReceipt || resolve(workspace, '.tmp/frontend-contracts/menu.json'), 'utf8'));
+const artifact = artifactHash(distribution);
+const candidate = candidateInputs(resolve(workspace, '..'), 'menu');
+if (receipt.commit !== expectedCommit) throw Error('UNEXPECTED_BROWSER_RECEIPT_COMMIT');
+if (receipt.artifactHash !== artifact) throw Error('BROWSER_ARTIFACT_CHANGED');
+if (receipt.sourceHash !== candidate.sourceHash) throw Error('BROWSER_SOURCE_CHANGED');
+const result = { measuredAt: new Date().toISOString(), receipt, currentGitCommit: candidate.commit, immutableDistribution: distribution, measuredArtifactHash: artifact, measuredSourceHash: candidate.sourceHash, htmlSha256: createHash('sha256').update(await readFile(resolve(distribution, 'index.html'))).digest('hex') };
+await writeFile(destination, JSON.stringify(result, null, 2) + '\n');
+console.log(JSON.stringify(result));

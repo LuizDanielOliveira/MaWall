@@ -1,0 +1,563 @@
+{
+  "generatedAt": "2026-09-30T19:26:31.468Z",
+  "artifactKind": "corrected-built-product",
+  "scope": "One320/text200/eight-items regression; declared local API fixture, no CSS injection or order submission.",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "candidate": {
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f"
+  },
+  "manifest": {
+    "service": "restaurant-os-menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "builtAt": "2026-09-30T19:24:13.032Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "digest": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a",
+  "checks": [
+    "Actual320/text200 with eight distinct real fixture products",
+    "Product CSS contains the accessible price spans in the real scrollport",
+    "Document has zero extra outer scroll range and no horizontal overflow",
+    "Scrollport still clips above the real fixed CTA",
+    "Wheel point really belongs to footer outside the scrollport",
+    "Trusted wheel outside the scrollport cannot move cart into a blank document area",
+    "Item1 Editar remains named, >=44px and reachable after real scrolling",
+    "Item1 Remover remains named, >=44px and reachable after real scrolling",
+    "Item2 Editar remains named, >=44px and reachable after real scrolling",
+    "Item2 Remover remains named, >=44px and reachable after real scrolling",
+    "Item3 Editar remains named, >=44px and reachable after real scrolling",
+    "Item3 Remover remains named, >=44px and reachable after real scrolling",
+    "Item4 Editar remains named, >=44px and reachable after real scrolling",
+    "Item4 Remover remains named, >=44px and reachable after real scrolling",
+    "Item5 Editar remains named, >=44px and reachable after real scrolling",
+    "Item5 Remover remains named, >=44px and reachable after real scrolling",
+    "Item6 Editar remains named, >=44px and reachable after real scrolling",
+    "Item6 Remover remains named, >=44px and reachable after real scrolling",
+    "Item7 Editar remains named, >=44px and reachable after real scrolling",
+    "Item7 Remover remains named, >=44px and reachable after real scrolling",
+    "Item8 Editar remains named, >=44px and reachable after real scrolling",
+    "Item8 Remover remains named, >=44px and reachable after real scrolling",
+    "Editar opens correct draft1",
+    "Back preserves eight items and restores logical heading focus1",
+    "Editar opens correct draft8",
+    "Back preserves eight items and restores logical heading focus8",
+    "Trusted removal changes eight lines to seven",
+    "Trusted Undo restores eight lines",
+    "Real Tab from heading reaches first Editar",
+    "Real Enter opens first draft",
+    "Wheel point really belongs to footer outside the scrollport",
+    "Outer scroll range remains zero after edit, focus and Undo remounts",
+    "Total retains its requested font and stays legible above CTA",
+    "No runtime error, order POST or payment action"
+  ],
+  "controls": [
+    {
+      "index": 0,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.15625,
+        "width": 88,
+        "height": 88,
+        "top": 257.15625,
+        "right": 152,
+        "bottom": 345.15625,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 0,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.15625,
+        "width": 88,
+        "height": 88,
+        "top": 257.15625,
+        "right": 161,
+        "bottom": 345.15625,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 1,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.328125,
+        "width": 88,
+        "height": 88,
+        "top": 257.328125,
+        "right": 152,
+        "bottom": 345.328125,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 1,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.328125,
+        "width": 88,
+        "height": 88,
+        "top": 257.328125,
+        "right": 161,
+        "bottom": 345.328125,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 2,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.5,
+        "width": 88,
+        "height": 88,
+        "top": 257.5,
+        "right": 152,
+        "bottom": 345.5,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 2,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.5,
+        "width": 88,
+        "height": 88,
+        "top": 257.5,
+        "right": 161,
+        "bottom": 345.5,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 3,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.671875,
+        "width": 88,
+        "height": 88,
+        "top": 257.671875,
+        "right": 152,
+        "bottom": 345.671875,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 3,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.671875,
+        "width": 88,
+        "height": 88,
+        "top": 257.671875,
+        "right": 161,
+        "bottom": 345.671875,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 4,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.84375,
+        "width": 88,
+        "height": 88,
+        "top": 257.84375,
+        "right": 152,
+        "bottom": 345.84375,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 4,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.84375,
+        "width": 88,
+        "height": 88,
+        "top": 257.84375,
+        "right": 161,
+        "bottom": 345.84375,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 5,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.015625,
+        "width": 88,
+        "height": 88,
+        "top": 257.015625,
+        "right": 152,
+        "bottom": 345.015625,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 5,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.015625,
+        "width": 88,
+        "height": 88,
+        "top": 257.015625,
+        "right": 161,
+        "bottom": 345.015625,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 6,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.1875,
+        "width": 88,
+        "height": 88,
+        "top": 257.1875,
+        "right": 152,
+        "bottom": 345.1875,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 6,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.1875,
+        "width": 88,
+        "height": 88,
+        "top": 257.1875,
+        "right": 161,
+        "bottom": 345.1875,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    },
+    {
+      "index": 7,
+      "selector": ".shop-cart__edit",
+      "rect": {
+        "x": 64,
+        "y": 257.359375,
+        "width": 88,
+        "height": 88,
+        "top": 257.359375,
+        "right": 152,
+        "bottom": 345.359375,
+        "left": 64
+      },
+      "label": "Editar Sanduiche Simples",
+      "receivesPointer": true
+    },
+    {
+      "index": 7,
+      "selector": ".shop-cart__line .shop-stepper button:first-child",
+      "rect": {
+        "x": 73,
+        "y": 257.359375,
+        "width": 88,
+        "height": 88,
+        "top": 257.359375,
+        "right": 161,
+        "bottom": 345.359375,
+        "left": 73
+      },
+      "label": "Remover Sanduiche Simples do pedido",
+      "receivesPointer": true
+    }
+  ],
+  "edits": [
+    {
+      "index": 0,
+      "note": "Observacao 1"
+    },
+    {
+      "index": 7,
+      "note": "Observacao 8"
+    }
+  ],
+  "cleanupErrors": [],
+  "status": "passed",
+  "originalNegativeReport": "wave5-cart-scrollbar-diagnostic.json",
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "initial": {
+    "documentScrollHeight": 844,
+    "documentClientHeight": 844,
+    "documentScrollWidth": 320,
+    "documentClientWidth": 320,
+    "scrollY": 0,
+    "font": "32px",
+    "cart": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 844,
+      "top": 0,
+      "right": 320,
+      "bottom": 844,
+      "left": 0
+    },
+    "scrollport": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 603,
+      "top": 0,
+      "right": 320,
+      "bottom": 603,
+      "left": 0
+    },
+    "scrollportPosition": "relative",
+    "footer": {
+      "x": 0,
+      "y": 603,
+      "width": 320,
+      "height": 241,
+      "top": 603,
+      "right": 320,
+      "bottom": 844,
+      "left": 0
+    },
+    "sr": [
+      {
+        "rect": {
+          "x": 250.359375,
+          "y": 6589.546875,
+          "width": 1,
+          "height": 1,
+          "top": 6589.546875,
+          "right": 251.359375,
+          "bottom": 6590.546875,
+          "left": 250.359375
+        },
+        "offsetParent": "shop-cart__scroll"
+      }
+    ],
+    "lineCount": 8
+  },
+  "initialWheel": {
+    "point": {
+      "x": 8,
+      "y": 839,
+      "footerHit": true,
+      "outsideScrollport": true
+    },
+    "after": {
+      "documentScrollHeight": 844,
+      "documentClientHeight": 844,
+      "documentScrollWidth": 320,
+      "documentClientWidth": 320,
+      "scrollY": 0,
+      "font": "32px",
+      "cart": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 844,
+        "top": 0,
+        "right": 320,
+        "bottom": 844,
+        "left": 0
+      },
+      "scrollport": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 603,
+        "top": 0,
+        "right": 320,
+        "bottom": 603,
+        "left": 0
+      },
+      "scrollportPosition": "relative",
+      "footer": {
+        "x": 0,
+        "y": 603,
+        "width": 320,
+        "height": 241,
+        "top": 603,
+        "right": 320,
+        "bottom": 844,
+        "left": 0
+      },
+      "sr": [
+        {
+          "rect": {
+            "x": 250.359375,
+            "y": 6589.546875,
+            "width": 1,
+            "height": 1,
+            "top": 6589.546875,
+            "right": 251.359375,
+            "bottom": 6590.546875,
+            "left": 250.359375
+          },
+          "offsetParent": "shop-cart__scroll"
+        }
+      ],
+      "lineCount": 8
+    }
+  },
+  "finalWheel": {
+    "point": {
+      "x": 8,
+      "y": 839,
+      "footerHit": true,
+      "outsideScrollport": true
+    },
+    "after": {
+      "documentScrollHeight": 844,
+      "documentClientHeight": 844,
+      "documentScrollWidth": 320,
+      "documentClientWidth": 320,
+      "scrollY": 0,
+      "font": "32px",
+      "cart": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 844,
+        "top": 0,
+        "right": 320,
+        "bottom": 844,
+        "left": 0
+      },
+      "scrollport": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 603,
+        "top": 0,
+        "right": 320,
+        "bottom": 603,
+        "left": 0
+      },
+      "scrollportPosition": "relative",
+      "footer": {
+        "x": 0,
+        "y": 603,
+        "width": 320,
+        "height": 241,
+        "top": 603,
+        "right": 320,
+        "bottom": 844,
+        "left": 0
+      },
+      "sr": [
+        {
+          "rect": {
+            "x": 250.359375,
+            "y": 6589.546875,
+            "width": 1,
+            "height": 1,
+            "top": 6589.546875,
+            "right": 251.359375,
+            "bottom": 6590.546875,
+            "left": 250.359375
+          },
+          "offsetParent": "shop-cart__scroll"
+        }
+      ],
+      "lineCount": 8
+    }
+  },
+  "capture": {
+    "path": "evidence/cart-scrollbar-final-320-text200.png",
+    "bytes": 43829,
+    "sha256": "61741616c39f79ff447a71182ac0895644336fae3fc981a51ce20a77ace6cbe5"
+  },
+  "total": {
+    "rect": {
+      "x": 32,
+      "y": 427.546875,
+      "width": 241,
+      "height": 159,
+      "top": 427.546875,
+      "right": 273,
+      "bottom": 586.546875,
+      "left": 32
+    },
+    "price": {
+      "x": 32,
+      "y": 520.546875,
+      "width": 219.359375,
+      "height": 66,
+      "top": 520.546875,
+      "right": 251.359375,
+      "bottom": 586.546875,
+      "left": 32
+    },
+    "footerTop": 603,
+    "width": 320
+  },
+  "totalCapture": {
+    "path": "evidence/cart-scrollbar-final-320-text200-total.png",
+    "bytes": 46291,
+    "sha256": "6fe5a34bc7b4e24000449b6e5d37bc7ef3f6fdda13ddd76ac79391a40fbc8338"
+  },
+  "runtimeErrors": [],
+  "requestCounts": {
+    "store": 1,
+    "menu": 2,
+    "status": 7
+  },
+  "finalCandidate": {
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f"
+  },
+  "finalDigest": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+}

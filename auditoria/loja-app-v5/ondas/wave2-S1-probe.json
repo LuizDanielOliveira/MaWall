@@ -1,4 +1,22 @@
 {
+  "artifactKind": "built-dist",
+  "sourceHashBefore": null,
+  "sourceHashAfter": null,
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
   "fixture": "declared local v5 + legacy, no production",
   "results": [
     {
@@ -199,7 +217,7 @@
             "left": 307
           },
           "own": false,
-          "hit": "<button type=\"button\" class=\"shop-orderbar__btn\"><span class=\"shop-orderbar__count\">1</span><span class=\"shop-orderbar__label\">Ver sacola</span><strong class=\"shop-price\"><span class=\"shop-ticker\" aria-hidden=\"true\"><span data-ticker-cell=\"\" class=\"shop-ticker__cell\"><span class=\"shop-ticker__glyph\""
+          "hit": "<button type=\"button\" class=\"shop-orderbar__btn\"><span class=\"shop-orderbar__summary\"><span class=\"shop-orderbar__count\">1</span><span class=\"shop-orderbar__label\">Ver sacola</span></span><strong class=\"shop-price\"><span class=\"shop-ticker\" aria-hidden=\"true\"><span data-ticker-cell=\"\" class=\"shop-ti"
         },
         {
           "name": "Refrigerante LataR$8,00RRL",
@@ -215,7 +233,7 @@
             "left": 307
           },
           "own": false,
-          "hit": "<button type=\"button\" class=\"\" disabled=\"\" title=\"Indisponível no momento\" aria-label=\"Conta. Indisponível no momento\"><span class=\"shop-tabbar__icon\"><svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0\"></path><path d=\"M4 21v-2a"
+          "hit": "<button type=\"button\" class=\"\" aria-label=\"Conta\"><span class=\"shop-tabbar__icon\"><svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0\"></path><path d=\"M4 21v-2a8 8 0 0 1 16 0v2\"></path></svg></span><span>Conta</span></button>"
         },
         {
           "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
@@ -369,12 +387,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 388.5,
-            "y": 432,
+            "y": 307,
             "width": 44,
             "height": 44,
-            "top": 432,
+            "top": 307,
             "right": 432.5,
-            "bottom": 476,
+            "bottom": 351,
             "left": 388.5
           },
           "own": true,
@@ -386,12 +404,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 386.29998779296875,
-            "y": 519.7999877929688,
+            "y": 394.79998779296875,
             "width": 48.4000244140625,
             "height": 48.4000244140625,
-            "top": 519.7999877929688,
+            "top": 394.79998779296875,
             "right": 434.70001220703125,
-            "bottom": 568.2000122070312,
+            "bottom": 443.20001220703125,
             "left": 386.29998779296875
           },
           "own": true,
@@ -403,12 +421,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 809,
-            "y": 435,
+            "y": 310,
             "width": 44,
             "height": 44,
-            "top": 435,
+            "top": 310,
             "right": 853,
-            "bottom": 479,
+            "bottom": 354,
             "left": 809
           },
           "own": true,
@@ -420,12 +438,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 809,
-            "y": 525,
+            "y": 400,
             "width": 44,
             "height": 44,
-            "top": 525,
+            "top": 400,
             "right": 853,
-            "bottom": 569,
+            "bottom": 444,
             "left": 809
           },
           "own": true,
@@ -437,12 +455,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 388.5,
-            "y": 661.21875,
+            "y": 536.21875,
             "width": 44,
             "height": 44,
-            "top": 661.21875,
+            "top": 536.21875,
             "right": 432.5,
-            "bottom": 705.21875,
+            "bottom": 580.21875,
             "left": 388.5
           },
           "own": true,
@@ -454,12 +472,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 388.5,
-            "y": 751.21875,
+            "y": 626.21875,
             "width": 44,
             "height": 44,
-            "top": 751.21875,
+            "top": 626.21875,
             "right": 432.5,
-            "bottom": 795.21875,
+            "bottom": 670.21875,
             "left": 388.5
           },
           "own": true,
@@ -471,12 +489,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 809,
-            "y": 661.21875,
+            "y": 536.21875,
             "width": 44,
             "height": 44,
-            "top": 661.21875,
+            "top": 536.21875,
             "right": 853,
-            "bottom": 705.21875,
+            "bottom": 580.21875,
             "left": 809
           },
           "own": true,
@@ -951,12 +969,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 3176.21875,
+            "y": 2809.75,
             "width": 88,
             "height": 88,
-            "top": 3176.21875,
+            "top": 2809.75,
             "right": 327,
-            "bottom": 3264.21875,
+            "bottom": 2897.75,
             "left": 239
           },
           "own": false
@@ -966,12 +984,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 3261.21875,
+            "y": 2975.75,
             "width": 88,
             "height": 88,
-            "top": 3261.21875,
+            "top": 2975.75,
             "right": 327,
-            "bottom": 3349.21875,
+            "bottom": 3063.75,
             "left": 239
           },
           "own": false
@@ -981,12 +999,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 3754.1875,
+            "y": 3516.71875,
             "width": 88,
             "height": 88,
-            "top": 3754.1875,
+            "top": 3516.71875,
             "right": 327,
-            "bottom": 3842.1875,
+            "bottom": 3604.71875,
             "left": 239
           },
           "own": false
@@ -996,12 +1014,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 3839.1875,
+            "y": 3682.71875,
             "width": 88,
             "height": 88,
-            "top": 3839.1875,
+            "top": 3682.71875,
             "right": 327,
-            "bottom": 3927.1875,
+            "bottom": 3770.71875,
             "left": 239
           },
           "own": false
@@ -1011,12 +1029,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 4382.15625,
+            "y": 4273.6875,
             "width": 88,
             "height": 88,
-            "top": 4382.15625,
+            "top": 4273.6875,
             "right": 327,
-            "bottom": 4470.15625,
+            "bottom": 4361.6875,
             "left": 239
           },
           "own": false
@@ -1026,12 +1044,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 4467.15625,
+            "y": 4439.6875,
             "width": 88,
             "height": 88,
-            "top": 4467.15625,
+            "top": 4439.6875,
             "right": 327,
-            "bottom": 4555.15625,
+            "bottom": 4527.6875,
             "left": 239
           },
           "own": false
@@ -1041,12 +1059,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 4809.734375,
+            "y": 4830.265625,
             "width": 88,
             "height": 88,
-            "top": 4809.734375,
+            "top": 4830.265625,
             "right": 327,
-            "bottom": 4897.734375,
+            "bottom": 4918.265625,
             "left": 239
           },
           "own": false
@@ -1058,12 +1076,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 3176.21875,
+            "y": 2809.75,
             "width": 88,
             "height": 88,
-            "top": 3176.21875,
+            "top": 2809.75,
             "right": 327,
-            "bottom": 3264.21875,
+            "bottom": 2897.75,
             "left": 239
           },
           "own": false
@@ -1073,12 +1091,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 3261.21875,
+            "y": 2975.75,
             "width": 88,
             "height": 88,
-            "top": 3261.21875,
+            "top": 2975.75,
             "right": 327,
-            "bottom": 3349.21875,
+            "bottom": 3063.75,
             "left": 239
           },
           "own": false
@@ -1088,12 +1106,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 3754.1875,
+            "y": 3516.71875,
             "width": 88,
             "height": 88,
-            "top": 3754.1875,
+            "top": 3516.71875,
             "right": 327,
-            "bottom": 3842.1875,
+            "bottom": 3604.71875,
             "left": 239
           },
           "own": false
@@ -1103,12 +1121,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 3839.1875,
+            "y": 3682.71875,
             "width": 88,
             "height": 88,
-            "top": 3839.1875,
+            "top": 3682.71875,
             "right": 327,
-            "bottom": 3927.1875,
+            "bottom": 3770.71875,
             "left": 239
           },
           "own": false
@@ -1118,12 +1136,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 4382.15625,
+            "y": 4273.6875,
             "width": 88,
             "height": 88,
-            "top": 4382.15625,
+            "top": 4273.6875,
             "right": 327,
-            "bottom": 4470.15625,
+            "bottom": 4361.6875,
             "left": 239
           },
           "own": false
@@ -1133,12 +1151,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 4467.15625,
+            "y": 4439.6875,
             "width": 88,
             "height": 88,
-            "top": 4467.15625,
+            "top": 4439.6875,
             "right": 327,
-            "bottom": 4555.15625,
+            "bottom": 4527.6875,
             "left": 239
           },
           "own": false
@@ -1148,12 +1166,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 4809.734375,
+            "y": 4830.265625,
             "width": 88,
             "height": 88,
-            "top": 4809.734375,
+            "top": 4830.265625,
             "right": 327,
-            "bottom": 4897.734375,
+            "bottom": 4918.265625,
             "left": 239
           },
           "own": false
@@ -1176,12 +1194,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 71.5,
-            "y": 2962.53125,
+            "y": 2587.1875,
             "width": 88,
             "height": 88,
-            "top": 2962.53125,
+            "top": 2587.1875,
             "right": 159.5,
-            "bottom": 3050.53125,
+            "bottom": 2675.1875,
             "left": 71.5
           },
           "own": false
@@ -1191,12 +1209,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 71.5,
-            "y": 3182.53125,
+            "y": 2807.1875,
             "width": 88,
             "height": 88,
-            "top": 3182.53125,
+            "top": 2807.1875,
             "right": 159.5,
-            "bottom": 3270.53125,
+            "bottom": 2895.1875,
             "left": 71.5
           },
           "own": false
@@ -1206,12 +1224,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 2962.53125,
+            "y": 2587.1875,
             "width": 88,
             "height": 88,
-            "top": 2962.53125,
+            "top": 2587.1875,
             "right": 327,
-            "bottom": 3050.53125,
+            "bottom": 2675.1875,
             "left": 239
           },
           "own": false
@@ -1221,12 +1239,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 3182.53125,
+            "y": 2807.1875,
             "width": 88,
             "height": 88,
-            "top": 3182.53125,
+            "top": 2807.1875,
             "right": 327,
-            "bottom": 3270.53125,
+            "bottom": 2895.1875,
             "left": 239
           },
           "own": false
@@ -1236,12 +1254,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 71.5,
-            "y": 3768.109375,
+            "y": 3392.765625,
             "width": 88,
             "height": 88,
-            "top": 3768.109375,
+            "top": 3392.765625,
             "right": 159.5,
-            "bottom": 3856.109375,
+            "bottom": 3480.765625,
             "left": 71.5
           },
           "own": false
@@ -1251,12 +1269,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 71.5,
-            "y": 3988.109375,
+            "y": 3612.765625,
             "width": 88,
             "height": 88,
-            "top": 3988.109375,
+            "top": 3612.765625,
             "right": 159.5,
-            "bottom": 4076.109375,
+            "bottom": 3700.765625,
             "left": 71.5
           },
           "own": false
@@ -1266,12 +1284,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 3768.109375,
+            "y": 3392.765625,
             "width": 88,
             "height": 88,
-            "top": 3768.109375,
+            "top": 3392.765625,
             "right": 327,
-            "bottom": 3856.109375,
+            "bottom": 3480.765625,
             "left": 239
           },
           "own": false
@@ -1283,12 +1301,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 71.5,
-            "y": 2962.53125,
+            "y": 2587.1875,
             "width": 88,
             "height": 88,
-            "top": 2962.53125,
+            "top": 2587.1875,
             "right": 159.5,
-            "bottom": 3050.53125,
+            "bottom": 2675.1875,
             "left": 71.5
           },
           "own": false
@@ -1298,12 +1316,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 71.5,
-            "y": 3182.53125,
+            "y": 2807.1875,
             "width": 88,
             "height": 88,
-            "top": 3182.53125,
+            "top": 2807.1875,
             "right": 159.5,
-            "bottom": 3270.53125,
+            "bottom": 2895.1875,
             "left": 71.5
           },
           "own": false
@@ -1313,12 +1331,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 2962.53125,
+            "y": 2587.1875,
             "width": 88,
             "height": 88,
-            "top": 2962.53125,
+            "top": 2587.1875,
             "right": 327,
-            "bottom": 3050.53125,
+            "bottom": 2675.1875,
             "left": 239
           },
           "own": false
@@ -1328,12 +1346,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 239,
-            "y": 3182.53125,
+            "y": 2807.1875,
             "width": 88,
             "height": 88,
-            "top": 3182.53125,
+            "top": 2807.1875,
             "right": 327,
-            "bottom": 3270.53125,
+            "bottom": 2895.1875,
             "left": 239
           },
           "own": false
@@ -1343,12 +1361,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 71.5,
-            "y": 3768.109375,
+            "y": 3392.765625,
             "width": 88,
             "height": 88,
-            "top": 3768.109375,
+            "top": 3392.765625,
             "right": 159.5,
-            "bottom": 3856.109375,
+            "bottom": 3480.765625,
             "left": 71.5
           },
           "own": false
@@ -1358,12 +1376,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 71.5,
-            "y": 3988.109375,
+            "y": 3612.765625,
             "width": 88,
             "height": 88,
-            "top": 3988.109375,
+            "top": 3612.765625,
             "right": 159.5,
-            "bottom": 4076.109375,
+            "bottom": 3700.765625,
             "left": 71.5
           },
           "own": false
@@ -1373,12 +1391,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 239,
-            "y": 3768.109375,
+            "y": 3392.765625,
             "width": 88,
             "height": 88,
-            "top": 3768.109375,
+            "top": 3392.765625,
             "right": 327,
-            "bottom": 3856.109375,
+            "bottom": 3480.765625,
             "left": 239
           },
           "own": false
@@ -1626,12 +1644,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1091.09375,
+            "y": 1112.09375,
             "width": 44,
             "height": 44,
-            "top": 1091.09375,
+            "top": 1112.09375,
             "right": 351,
-            "bottom": 1135.09375,
+            "bottom": 1156.09375,
             "left": 307
           },
           "own": false
@@ -1641,12 +1659,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 307,
-            "y": 1181.09375,
+            "y": 1202.09375,
             "width": 44,
             "height": 44,
-            "top": 1181.09375,
+            "top": 1202.09375,
             "right": 351,
-            "bottom": 1225.09375,
+            "bottom": 1246.09375,
             "left": 307
           },
           "own": false
@@ -1656,12 +1674,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1262.3125,
+            "y": 1283.3125,
             "width": 44,
             "height": 44,
-            "top": 1262.3125,
+            "top": 1283.3125,
             "right": 351,
-            "bottom": 1306.3125,
+            "bottom": 1327.3125,
             "left": 307
           },
           "own": false
@@ -1671,12 +1689,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 307,
-            "y": 1352.3125,
+            "y": 1373.3125,
             "width": 44,
             "height": 44,
-            "top": 1352.3125,
+            "top": 1373.3125,
             "right": 351,
-            "bottom": 1396.3125,
+            "bottom": 1417.3125,
             "left": 307
           },
           "own": false
@@ -1686,12 +1704,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1505.078125,
+            "y": 1526.078125,
             "width": 44,
             "height": 44,
-            "top": 1505.078125,
+            "top": 1526.078125,
             "right": 351,
-            "bottom": 1549.078125,
+            "bottom": 1570.078125,
             "left": 307
           },
           "own": false
@@ -1701,12 +1719,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 307,
-            "y": 1595.078125,
+            "y": 1616.078125,
             "width": 44,
             "height": 44,
-            "top": 1595.078125,
+            "top": 1616.078125,
             "right": 351,
-            "bottom": 1639.078125,
+            "bottom": 1660.078125,
             "left": 307
           },
           "own": false
@@ -1716,12 +1734,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1673.078125,
+            "y": 1694.078125,
             "width": 44,
             "height": 44,
-            "top": 1673.078125,
+            "top": 1694.078125,
             "right": 351,
-            "bottom": 1717.078125,
+            "bottom": 1738.078125,
             "left": 307
           },
           "own": false
@@ -1733,12 +1751,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1091.09375,
+            "y": 1112.09375,
             "width": 44,
             "height": 44,
-            "top": 1091.09375,
+            "top": 1112.09375,
             "right": 351,
-            "bottom": 1135.09375,
+            "bottom": 1156.09375,
             "left": 307
           },
           "own": false
@@ -1748,12 +1766,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 307,
-            "y": 1181.09375,
+            "y": 1202.09375,
             "width": 44,
             "height": 44,
-            "top": 1181.09375,
+            "top": 1202.09375,
             "right": 351,
-            "bottom": 1225.09375,
+            "bottom": 1246.09375,
             "left": 307
           },
           "own": false
@@ -1763,12 +1781,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1262.3125,
+            "y": 1283.3125,
             "width": 44,
             "height": 44,
-            "top": 1262.3125,
+            "top": 1283.3125,
             "right": 351,
-            "bottom": 1306.3125,
+            "bottom": 1327.3125,
             "left": 307
           },
           "own": false
@@ -1778,12 +1796,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 307,
-            "y": 1352.3125,
+            "y": 1373.3125,
             "width": 44,
             "height": 44,
-            "top": 1352.3125,
+            "top": 1373.3125,
             "right": 351,
-            "bottom": 1396.3125,
+            "bottom": 1417.3125,
             "left": 307
           },
           "own": false
@@ -1793,12 +1811,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1505.078125,
+            "y": 1526.078125,
             "width": 44,
             "height": 44,
-            "top": 1505.078125,
+            "top": 1526.078125,
             "right": 351,
-            "bottom": 1549.078125,
+            "bottom": 1570.078125,
             "left": 307
           },
           "own": false
@@ -1808,12 +1826,12 @@
           "cls": "shop-card__add",
           "rect": {
             "x": 307,
-            "y": 1595.078125,
+            "y": 1616.078125,
             "width": 44,
             "height": 44,
-            "top": 1595.078125,
+            "top": 1616.078125,
             "right": 351,
-            "bottom": 1639.078125,
+            "bottom": 1660.078125,
             "left": 307
           },
           "own": false
@@ -1823,12 +1841,12 @@
           "cls": "shop-card__save",
           "rect": {
             "x": 307,
-            "y": 1673.078125,
+            "y": 1694.078125,
             "width": 44,
             "height": 44,
-            "top": 1673.078125,
+            "top": 1694.078125,
             "right": 351,
-            "bottom": 1717.078125,
+            "bottom": 1738.078125,
             "left": 307
           },
           "own": false
@@ -1836,7 +1854,7 @@
       ],
       "shifts": [
         {
-          "value": 0.023835717975786708,
+          "value": 0.022530659688686238,
           "sources": [
             {
               "tag": "SECTION",
@@ -1844,22 +1862,22 @@
               "text": "Conheça as bebidasDa nossa filialBanner 1 de 2Boas-vindasBanner 2 de 2",
               "before": {
                 "x": 0,
-                "y": 600.296875,
+                "y": 621.296875,
                 "width": 375,
                 "height": 183,
-                "top": 600.296875,
+                "top": 621.296875,
                 "right": 375,
-                "bottom": 783.296875,
+                "bottom": 804.296875,
                 "left": 0
               },
               "after": {
                 "x": 0,
-                "y": 645.296875,
+                "y": 666.296875,
                 "width": 375,
-                "height": 183,
-                "top": 645.296875,
+                "height": 177.703125,
+                "top": 666.296875,
                 "right": 375,
-                "bottom": 828.296875,
+                "bottom": 844,
                 "left": 0
               }
             },
@@ -1869,22 +1887,22 @@
               "text": "Bebidas",
               "before": {
                 "x": 0,
-                "y": 467.5,
+                "y": 488.5,
                 "width": 375,
                 "height": 116.796875,
-                "top": 467.5,
+                "top": 488.5,
                 "right": 375,
-                "bottom": 584.296875,
+                "bottom": 605.296875,
                 "left": 0
               },
               "after": {
                 "x": 0,
-                "y": 512.5,
+                "y": 533.5,
                 "width": 375,
                 "height": 116.796875,
-                "top": 512.5,
+                "top": 533.5,
                 "right": 375,
-                "bottom": 629.296875,
+                "bottom": 650.296875,
                 "left": 0
               }
             },
@@ -1894,23 +1912,23 @@
               "text": "Buscar no cardápio",
               "before": {
                 "x": 4,
-                "y": 793.296875,
+                "y": 814.296875,
                 "width": 367,
-                "height": 50.703125,
-                "top": 793.296875,
+                "height": 29.703125,
+                "top": 814.296875,
                 "right": 371,
                 "bottom": 844,
                 "left": 4
               },
               "after": {
-                "x": 4,
-                "y": 838.296875,
-                "width": 367,
-                "height": 5.703125,
-                "top": 838.296875,
-                "right": 371,
-                "bottom": 844,
-                "left": 4
+                "x": 0,
+                "y": 0,
+                "width": 0,
+                "height": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0,
+                "left": 0
               }
             },
             {
@@ -1919,22 +1937,22 @@
               "text": "",
               "before": {
                 "x": 30,
-                "y": 434.25,
+                "y": 455.25,
                 "width": 20,
                 "height": 20,
-                "top": 434.25,
+                "top": 455.25,
                 "right": 50,
-                "bottom": 454.25,
+                "bottom": 475.25,
                 "left": 30
               },
               "after": {
                 "x": 30,
-                "y": 456.75,
+                "y": 477.75,
                 "width": 20,
                 "height": 20,
-                "top": 456.75,
+                "top": 477.75,
                 "right": 50,
-                "bottom": 476.75,
+                "bottom": 497.75,
                 "left": 30
               }
             }
@@ -1948,5 +1966,6 @@
       "dialogs": 0,
       "chips": "Aberto agora20–40 min4,8"
     }
-  ]
+  ],
+  "cleanupErrors": []
 }

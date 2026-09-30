@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2026-09-30T18:50:17.708Z",
+  "evidenceKind": "real-React-source-regression",
+  "status": "passed",
+  "scope": "Upload boundary is an explicit test double. Actual ModifierForm effects/submit guards and actual locale money parser are executed; no real HTTP, R2, financial engine or production mutation.",
+  "sourceSha256": {
+    "restaurant-os/apps/web/src/components/modifiers/ModifierForm.tsx": "c5343e3a402ecb968befd9b9d4c26756a449277c1d4e8da2ef12d921ea5f7a2c",
+    "restaurant-os/apps/web/src/lib/modifier-media-feedback.behavior.test.mjs": "2598c3779cdf5c3fd964b27fbdf5adab09056a4619294b92c95b80ff79c7820f"
+  },
+  "tests": {
+    "command": "node --test src/lib/modifier-media-feedback.behavior.test.mjs",
+    "passed": 3,
+    "failed": 0,
+    "cases": [
+      "Busy disables button and implicit submit reaches existing guard; MEDIA_WAIT clears after confirmed URL and next valid submit preserves exact550cents/body",
+      "NAME_REQUIRED persists after busytrue/false",
+      "PRICE_INVALID persists after busytrue/false"
+    ]
+  },
+  "typecheck": {
+    "status": "passed",
+    "command": "node node_modules/typescript/bin/tsc --noEmit",
+    "log": "work/modifier-media-feedback-typecheck.log"
+  },
+  "lint": {
+    "status": "passed",
+    "rule": "react-hooks/exhaustive-deps",
+    "actual": 37,
+    "ceiling": 39,
+    "log": "work/modifier-media-feedback-lint.log"
+  },
+  "independentReview": {
+    "agent": "audit_backend",
+    "status": "no-concrete-finding",
+    "sourcePrefix": "c5343e3a"
+  },
+  "builtBrowser": {
+    "status": "passed",
+    "head": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+    "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c",
+    "report": "evidence/wave4-admin/browser.json",
+    "caseIndex": 5,
+    "waitFeedbackClearedAfterConfirm": true,
+    "modifierPriceCents": 550,
+    "capture": "evidence/wave4-admin/catalog-modifier-image-confirmed.png",
+    "visualReview": "wave5-admin-visual-review.json",
+    "cleanupErrors": []
+  }
+}

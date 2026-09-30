@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-09-30T19:24:01.021Z",
+  "status": "passed",
+  "scope": "Entire isolated artifact copied into a new directory; original and copy digests match the build receipt and current source/HEAD.",
+  "candidate": {
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e"
+  },
+  "digest": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c",
+  "copiedDigest": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c",
+  "receipt": {
+    "schema": 1,
+    "app": "web",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "657cfc383beee82e840aeb2b2edbfefacd1c3acc7a274529a7460251000a9d9e",
+    "artifactHash": "f9bcab85113e02e47d2d3d6c570d761804e75c3b51058b1403740f247f43ad0c"
+  },
+  "manifest": {
+    "service": "restaurant-os-web",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "builtAt": "2026-09-30T19:21:10.150Z",
+    "configFingerprint": "sha256:f02b91b194524650"
+  },
+  "target": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\wave4-admin-dist-final-6ed5a6f84db184ff-1790796234157"
+}

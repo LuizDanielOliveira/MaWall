@@ -1,0 +1,32 @@
+{
+  "sourceSha": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "probes": [
+    {
+      "log": "wave2-S2-probe-final.log",
+      "probe": "wave2-S2-probe",
+      "exitCode": 0
+    },
+    {
+      "log": "wave2-S3a-probe-final.log",
+      "probe": "wave2-S3a-probe",
+      "exitCode": 0
+    },
+    {
+      "log": "wave2-S5-probe-final.log",
+      "probe": "wave2-S5-probe",
+      "exitCode": 0
+    },
+    {
+      "log": "wave2-captcha-App-browser-probe-final.log",
+      "probe": "wave2-captcha-App-browser-probe",
+      "exitCode": 0
+    },
+    {
+      "log": "wave2-S3a-3ds-probe-final.log",
+      "probe": "wave2-S3a-3ds-probe",
+      "exitCode": 0
+    }
+  ],
+  "snapshot": "C:\\Users\\Luiz\\Documents\\Codex\\2026-09-30\\use-the-claude-design-mcp-https\\work\\wave5-candidate-6ed5a6f8-final",
+  "fixtureWritesOnly": true
+}

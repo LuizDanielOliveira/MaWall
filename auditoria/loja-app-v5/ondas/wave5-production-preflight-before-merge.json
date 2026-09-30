@@ -1,0 +1,70 @@
+{
+  "capturedAt": "2026-09-30T19:13:11.913Z",
+  "candidate": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "platformShaSource": "Proposed candidate SHA, normally supplied by Railway at deployment and absent from variable list.",
+  "mutations": 0,
+  "valuesEmitted": false,
+  "scope": "Pure config preflight using production variable values in RAM and explicit process roles. Proposed PUBLIC_TABLE evaluated in RAM only. No database connection, migration or activation.",
+  "results": [
+    {
+      "service": "intelligent-charm",
+      "profile": "api",
+      "current": {
+        "ok": true,
+        "issues": []
+      },
+      "proposedTableCapability": {
+        "ok": true,
+        "issues": []
+      }
+    },
+    {
+      "service": "restaurant-os-worker",
+      "profile": "worker",
+      "current": {
+        "ok": true,
+        "issues": []
+      },
+      "proposedTableCapability": {
+        "ok": true,
+        "issues": []
+      }
+    },
+    {
+      "service": "restaurant-os-worker-outbound",
+      "profile": "worker",
+      "current": {
+        "ok": true,
+        "issues": []
+      },
+      "proposedTableCapability": {
+        "ok": true,
+        "issues": []
+      }
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "profile": "worker",
+      "current": {
+        "ok": true,
+        "issues": []
+      },
+      "proposedTableCapability": {
+        "ok": true,
+        "issues": []
+      }
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "profile": "consumer",
+      "current": {
+        "ok": true,
+        "issues": []
+      },
+      "proposedTableCapability": {
+        "ok": true,
+        "issues": []
+      }
+    }
+  ]
+}

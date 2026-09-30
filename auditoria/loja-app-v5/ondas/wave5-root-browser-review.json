@@ -1,0 +1,86 @@
+{
+  "reviewedAt": "2026-09-30T19:29:45.758Z",
+  "reviewer": "root",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "visualInspectionProvenance": {
+    "previousCommit": "7d60349ce1a40010324f9d2aa295028f1c938a1f",
+    "previousReviewedAt": "2026-09-30T18:41:59.970Z",
+    "photographsByteIdentical": 12,
+    "method": "All twelve final photographs match SHA256 of the twelve previously inspected PNGs. Functional controls were replayed on the final built artifact."
+  },
+  "scope": "Directed visual inspection of rendered PNGs plus actual built App controls with declared local HTTP fixtures.",
+  "s1Captures": 7,
+  "s1Journeys": 8,
+  "cartChecks": 34,
+  "navigationReport": "wave5-navigation-browser.json",
+  "observations": [
+    "Welcome coupon displays the server-provided discount and ticket in light/dark, with reachable close and scroll at200%, and forced-colors support.",
+    "PROMO header and short words remain readable with larger text.",
+    "Branch chooser and closed-store state accurately represent their fixture policy.",
+    "Cart subtotal/total and continue control are reachable at320/text200; no blank document scrollbar regression.",
+    "Desktop and small-screen navigation retain reachable controls."
+  ],
+  "photographs": [
+    {
+      "path": "evidence/S1-welcome-390.png",
+      "sha256": "1b4249b279d3a24e511196e1ac6bdf8ea7384a20b96eccc31fa8283ceb46cbd8"
+    },
+    {
+      "path": "evidence/S1-welcome-390-dark.png",
+      "sha256": "2805579b094111fddbb1dda76c2fb6d8d458759348a9221fc9f8290ca6c4a5c6"
+    },
+    {
+      "path": "evidence/S1-welcome-390-text200.png",
+      "sha256": "a455dc8355adb329632391eedf52648a96fa94ba2359e2a01110928281caaac5"
+    },
+    {
+      "path": "evidence/S1-welcome-390-forced-colors.png",
+      "sha256": "693ceb37b8d5299e2a54c21cdf36eec53e81fd1474864c2e4118f34c5bc65c69"
+    },
+    {
+      "path": "evidence/S1-promo-390-text200.png",
+      "sha256": "f227ae2058830bc5c236878796b50a9f708d2a5ef8a3989cc435dd3f30371759"
+    },
+    {
+      "path": "evidence/S1-capa-390.png",
+      "sha256": "49958286038e9dfdd8b7b7023bf4a0b3fcbe59a10f81cee36059abf00a500efc"
+    },
+    {
+      "path": "evidence/S1-desktop-1280.png",
+      "sha256": "0aa78d017bb3b4d5276a90b665e62dbd260b63fde707d5b4654fea45914cf5e7"
+    },
+    {
+      "path": "evidence/S1-branches-390.png",
+      "sha256": "07188447bdc5211f259309bab73f771d1ff4e532c4ab7fc6632f31537c242491"
+    },
+    {
+      "path": "evidence/S1-closed-390.png",
+      "sha256": "bccf9a76c8d10dcfef954e849262534cf34948101b74465c69b1f1f94371ccd5"
+    },
+    {
+      "path": "evidence/S1-promo-390-dark.png",
+      "sha256": "b32d03fab6f821ee1ba06a327091231f8dec2e5c9485374cee3a5b9e12a07ad5"
+    },
+    {
+      "path": "evidence/cart-scrollbar-final-320-text200-total.png",
+      "sha256": "6fe5a34bc7b4e24000449b6e5d37bc7ef3f6fdda13ddd76ac79391a40fbc8338"
+    },
+    {
+      "path": "evidence/navigation-320-text200-last-item.png",
+      "sha256": "f78030a645bf932d17034ebff0373d6f856ce178d808b42b78a3606e1f1b51c4"
+    }
+  ],
+  "status": "REVIEWED_NO_ADDITIONAL_CONCRETE_DEFECT",
+  "limits": [
+    "This is not an automated pixel-equivalence assertion.",
+    "Fixture branding, amounts and images differ from the illustrative canvas.",
+    "Functional and performance assertions are in their separate reports; this does not certify production, real PSP, SMS or Safari."
+  ]
+}

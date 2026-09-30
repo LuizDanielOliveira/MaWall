@@ -1,0 +1,19 @@
+{
+  "imageId": "sha256:696139d57f5973820368050a004997a872050d743a1ebc864c39a5abc3c253a1",
+  "baselineMutation": false,
+  "profiles": [
+    {
+      "report": "wave5-menu-browser-linux-default.json",
+      "exitCode": 0,
+      "profile": "default"
+    },
+    {
+      "report": "wave5-menu-browser-linux-conditional.json",
+      "exitCode": 0,
+      "profile": "conditional"
+    }
+  ],
+  "distRebuild": false,
+  "repositoryMount": "readonly",
+  "sourceSha": "6cf3c0c43d0252134ea2d0e7255a5df6ea271711"
+}

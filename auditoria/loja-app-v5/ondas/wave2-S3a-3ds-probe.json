@@ -1,0 +1,145 @@
+{
+  "artifactKind": "built-dist",
+  "fixture": "Real built App and static 3DS; all API/PSP/ACS responses declared doubles. No real payment/provider writes or issuer homologation.",
+  "checks": [
+    "one real App submit creates one declared order and one token",
+    "pending issuer challenge never displays an approved badge",
+    "issuer action is a real trusted click on the visible App control",
+    "3DS document consumes opaque fragment key and accepts own issuer record",
+    "issuer envelope is consumed once from temporary browser record",
+    "native issuer form posts declared creq only to owned TLS loopback ACS double",
+    "F5 cannot replay already consumed issuer challenge",
+    "issuer navigation and replay rejection do not create another order or token",
+    "F5 renders approval only from declared authoritative paid tracking"
+  ],
+  "status": "passed",
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "receipt": {
+    "schema": 1,
+    "app": "menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "sourceHash": "1bd05a8de0a8c987196daa01fd7e7460e392268afaa06e44148807ad94eb720f",
+    "artifactHash": "a5f2c11100ed5e49f62b911d9c30f54b78f4097ef506eaf79ea353f68cd2e98a"
+  },
+  "browserVersion": {
+    "protocolVersion": "1.3",
+    "product": "Edg/154.0.4258.37",
+    "revision": "@f6ddc7bb8d2ad05a6979ebc09b83893c2d128a62",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36 Edg/154.0.0.0",
+    "jsVersion": "15.4.11.5"
+  },
+  "fixtureEpoch": "2026-09-30T19:30:00.962Z",
+  "photographs": [
+    {
+      "screenshot": "evidence/S3a-bank-action-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "screenshot": "evidence/S3a-bank-action-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "screenshot": "evidence/S3a-bank-issuer-double-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "screenshot": "evidence/S3a-bank-issuer-double-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "screenshot": "evidence/S3a-card-approved-390.png",
+      "mode": "light",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(247, 243, 237)",
+        "dark": false,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    },
+    {
+      "screenshot": "evidence/S3a-card-approved-390-dark.png",
+      "mode": "dark",
+      "geometry": {
+        "rootFont": "16px",
+        "width": 390,
+        "scrollWidth": 390,
+        "height": 844,
+        "selectedText": "",
+        "dataTheme": "auto",
+        "background": "rgb(23, 22, 26)",
+        "dark": true,
+        "forcedColors": false,
+        "fulfillment": []
+      }
+    }
+  ],
+  "screenshots": [
+    "evidence/S3a-bank-action-390.png",
+    "evidence/S3a-bank-action-390-dark.png",
+    "evidence/S3a-bank-issuer-double-390.png",
+    "evidence/S3a-bank-issuer-double-390-dark.png",
+    "evidence/S3a-card-approved-390.png",
+    "evidence/S3a-card-approved-390-dark.png"
+  ],
+  "stage": "issuer document attached after native window open",
+  "acsRequests": [
+    {
+      "method": "POST",
+      "url": "https://127.0.0.1:55692/confirm",
+      "envelope": true
+    }
+  ],
+  "cleanupErrors": []
+}

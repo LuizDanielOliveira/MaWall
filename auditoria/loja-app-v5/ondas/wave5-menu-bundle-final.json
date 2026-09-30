@@ -1,0 +1,273 @@
+{
+  "capturedAt": "2026-09-30T19:31:01.952Z",
+  "htmlSha256": "cd4decbc604dd86593906e1aa35736a759501ff380ecfa77b047c5b20e0d9267",
+  "version": {
+    "service": "restaurant-os-menu",
+    "commit": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+    "builtAt": "2026-09-30T19:24:13.032Z",
+    "configFingerprint": "sha256:6fea9be716ff3195"
+  },
+  "entry": {
+    "file": "index-D76wXbzJ.js",
+    "raw": 353699,
+    "brotli": 93265
+  },
+  "preloads": [
+    {
+      "file": "api-sDvyg8cX.js",
+      "raw": 22238,
+      "brotli": 6051
+    },
+    {
+      "file": "dist-CbjJA3Yr.js",
+      "raw": 5253,
+      "brotli": 1971
+    },
+    {
+      "file": "jsx-runtime-D07_fwtI.js",
+      "raw": 7820,
+      "brotli": 2667
+    },
+    {
+      "file": "online-payment-DK29VtNi.js",
+      "raw": 2201,
+      "brotli": 817
+    },
+    {
+      "file": "product-media-CE8sfhdr.js",
+      "raw": 1393,
+      "brotli": 530
+    },
+    {
+      "file": "rolldown-runtime-BpQH8Ho1.js",
+      "raw": 227,
+      "brotli": 152
+    },
+    {
+      "file": "strings-BtAOY55l.js",
+      "raw": 21501,
+      "brotli": 6844
+    },
+    {
+      "file": "turnstile-Mr-W6qrM.js",
+      "raw": 690,
+      "brotli": 339
+    }
+  ],
+  "startupJsBrotli": 112636,
+  "totalJsBrotli": 215646,
+  "cssBrotli": 47450,
+  "fontsBytes": 111552,
+  "scripts": [
+    {
+      "file": "3ds.js",
+      "raw": 1153,
+      "brotli": 520
+    },
+    {
+      "file": "AccountScreen-B9vWEpJy.js",
+      "raw": 9865,
+      "brotli": 2559
+    },
+    {
+      "file": "AddressStep-F3XK7Gaf.js",
+      "raw": 15409,
+      "brotli": 4457
+    },
+    {
+      "file": "api-catalog-Dni3aPHy.js",
+      "raw": 2246,
+      "brotli": 901
+    },
+    {
+      "file": "api-order-context-CaQ--oYv.js",
+      "raw": 2300,
+      "brotli": 870
+    },
+    {
+      "file": "api-review-bFke_aP0.js",
+      "raw": 2570,
+      "brotli": 896
+    },
+    {
+      "file": "api-sDvyg8cX.js",
+      "raw": 22238,
+      "brotli": 6051
+    },
+    {
+      "file": "BagDrawer-B99ps3n6.js",
+      "raw": 358,
+      "brotli": 206
+    },
+    {
+      "file": "BranchSwitcher-UFDk3WJl.js",
+      "raw": 3308,
+      "brotli": 1362
+    },
+    {
+      "file": "BuilderScreen-CJL_fvNc.js",
+      "raw": 5209,
+      "brotli": 1774
+    },
+    {
+      "file": "CaptchaDialog-CWWgA0LH.js",
+      "raw": 1362,
+      "brotli": 606
+    },
+    {
+      "file": "CardPaymentForm-DK5Al1Iz.js",
+      "raw": 23318,
+      "brotli": 6573
+    },
+    {
+      "file": "CartScreen-YOcZhc1I.js",
+      "raw": 11474,
+      "brotli": 3388
+    },
+    {
+      "file": "catalog-draft-DtIV3FBm.js",
+      "raw": 4138,
+      "brotli": 1766
+    },
+    {
+      "file": "catalog-footer-V-Rjy6fG.js",
+      "raw": 1078,
+      "brotli": 501
+    },
+    {
+      "file": "CheckoutScreen-B-qXeA_r.js",
+      "raw": 39933,
+      "brotli": 10413
+    },
+    {
+      "file": "CouponsScreen-DGVnyQbv.js",
+      "raw": 6331,
+      "brotli": 2241
+    },
+    {
+      "file": "courier-DFns-rcd.js",
+      "raw": 123824,
+      "brotli": 34821
+    },
+    {
+      "file": "device-profile-Gt4AoryA.js",
+      "raw": 566,
+      "brotli": 345
+    },
+    {
+      "file": "dist-CbjJA3Yr.js",
+      "raw": 5253,
+      "brotli": 1971
+    },
+    {
+      "file": "DoneScreen-Cx_BAJDM.js",
+      "raw": 20569,
+      "brotli": 5824
+    },
+    {
+      "file": "index-D76wXbzJ.js",
+      "raw": 353699,
+      "brotli": 93265
+    },
+    {
+      "file": "jsx-runtime-D07_fwtI.js",
+      "raw": 7820,
+      "brotli": 2667
+    },
+    {
+      "file": "LoginScreen-Ba2j4PeT.js",
+      "raw": 3176,
+      "brotli": 1047
+    },
+    {
+      "file": "online-payment-DK29VtNi.js",
+      "raw": 2201,
+      "brotli": 817
+    },
+    {
+      "file": "OrderFreshness-CztcMRq4.js",
+      "raw": 802,
+      "brotli": 399
+    },
+    {
+      "file": "OrderHeader-BHxm_Llh.js",
+      "raw": 3481,
+      "brotli": 1390
+    },
+    {
+      "file": "OrderPanel-BJ2T4T5h.js",
+      "raw": 7165,
+      "brotli": 2098
+    },
+    {
+      "file": "OrdersScreen-jPX3e2hX.js",
+      "raw": 7871,
+      "brotli": 2780
+    },
+    {
+      "file": "PixScreen-CV87pLnW.js",
+      "raw": 2266,
+      "brotli": 888
+    },
+    {
+      "file": "product-media-CE8sfhdr.js",
+      "raw": 1393,
+      "brotli": 530
+    },
+    {
+      "file": "ProductScreen-ZwX1UKFN.js",
+      "raw": 10051,
+      "brotli": 3357
+    },
+    {
+      "file": "RateScreen-CZY9mENs.js",
+      "raw": 6448,
+      "brotli": 2022
+    },
+    {
+      "file": "rolldown-runtime-BpQH8Ho1.js",
+      "raw": 227,
+      "brotli": 152
+    },
+    {
+      "file": "StoreInfoDrawer-Bw2QB9GS.js",
+      "raw": 1034,
+      "brotli": 364
+    },
+    {
+      "file": "strings-account-CqKwVhOl.js",
+      "raw": 2847,
+      "brotli": 1252
+    },
+    {
+      "file": "strings-BtAOY55l.js",
+      "raw": 21501,
+      "brotli": 6844
+    },
+    {
+      "file": "strings-order-BGSLEqgz.js",
+      "raw": 3462,
+      "brotli": 1533
+    },
+    {
+      "file": "TableCheckoutScreen-Ch8_uL3Y.js",
+      "raw": 10201,
+      "brotli": 2915
+    },
+    {
+      "file": "TrackingScreen-4OqGdB0F.js",
+      "raw": 7726,
+      "brotli": 2326
+    },
+    {
+      "file": "turnstile-Mr-W6qrM.js",
+      "raw": 690,
+      "brotli": 339
+    },
+    {
+      "file": "WelcomeCouponPopup-Y-ookbHs.js",
+      "raw": 1759,
+      "brotli": 616
+    }
+  ]
+}

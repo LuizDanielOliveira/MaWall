@@ -1,0 +1,1032 @@
+{
+  "capturedAt": "2026-09-30T14:34:04.340Z",
+  "headObserved": "d38bfa145a15594b3c9b2e46edd5487f68e4208a",
+  "sourceSha256": "6ce11d829a45403e0cc8011287e5da245e899113682da1fc5d72f3e9ed3e3c4c",
+  "method": "TypeScript syntax tree only; no gate code or step executed",
+  "totalRequiredSteps": 53,
+  "totalDefaultSteps": 51,
+  "invocationAfterSourceFreeze": "pnpm gate:local -- --required --fail-fast",
+  "requiredRuntime": {
+    "node": "22.23.3",
+    "pnpm": "11.26.0"
+  },
+  "steps": [
+    {
+      "order": 1,
+      "name": "autoteste do roteador e dos workflows",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1108
+      },
+      "command": "node",
+      "args": [
+        "./scripts/gate-local.mjs",
+        "--self-test-plan"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 2,
+      "name": "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1113
+      },
+      "command": "pnpm",
+      "args": [
+        "run",
+        "build:packages"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 3,
+      "name": "contrato de deploy e workflows",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1125
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-deploy-contract.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 4,
+      "name": "capacidade de release declarada em todo servico que roda pre-deploy",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1130
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-release-capability-inventory.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 5,
+      "name": "specs compilam para JavaScript valido",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1147
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-spec-emit.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 6,
+      "name": "credenciais de fixture (ratchet exato de 7 achados legados)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1152
+      },
+      "command": "pnpm",
+      "args": [
+        "check:fixture-credentials"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": true,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 7,
+      "name": "isolamento estrutural de tenant",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1164
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-tenant-isolation.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 8,
+      "name": "escopo de tenant",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1169
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-tenant-query-scoping.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 9,
+      "name": "specs de integracao registrados",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1174
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-integration-specs-registered.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 10,
+      "name": "catalogo de ajuda",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1179
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-help-catalog.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 11,
+      "name": "lint de workflows (actionlint + shellcheck, sem pular)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1184
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-workflow-lint.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 12,
+      "name": "toda trava de producao com blocker registrado",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1189
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-wall-blocker-registry.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 13,
+      "name": "goldens de provedor de IA",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1194
+      },
+      "command": "node",
+      "args": [
+        "./services/api/scripts/check-provider-goldens.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 14,
+      "name": "compatibilidade MFA",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1199
+      },
+      "command": "pnpm",
+      "args": [
+        "check:mfa-runtime"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 15,
+      "name": "linguagem cientifica honesta",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1204
+      },
+      "command": "pnpm",
+      "args": [
+        "check:scientific-language"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 16,
+      "name": "avaliacao offline deterministica da IA",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1209
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "eval:ai:offline"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 17,
+      "name": "contrato operacional",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1214
+      },
+      "command": "pnpm",
+      "args": [
+        "check:operations-contract"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 18,
+      "name": "contrato de observabilidade de producao",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1219
+      },
+      "command": "pnpm",
+      "args": [
+        "check:production-observability"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 19,
+      "name": "contratos de backup e restore",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1224
+      },
+      "command": "pnpm",
+      "args": [
+        "test:db-backup"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 20,
+      "name": "contrato do monitor sintetico",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1229
+      },
+      "command": "pnpm",
+      "args": [
+        "test:synthetic-monitor"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 21,
+      "name": "contrato do watchdog externo",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1234
+      },
+      "command": "pnpm",
+      "args": [
+        "test:external-watchdog"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 22,
+      "name": "contratos de recovery/release (baseline LF isolada so no Windows)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1239
+      },
+      "command": "node",
+      "args": [
+        "--test",
+        {
+          "expression": "...recoveryContractSkipArgs"
+        },
+        "scripts/tests/*.test.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 23,
+      "name": "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1244
+      },
+      "command": "pnpm",
+      "args": [
+        "check:recovery-coverage"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": true,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 24,
+      "name": "contratos canonicos compartilhados",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1256
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@restaurant-os/contracts",
+        "--fail-if-no-match",
+        "test"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 25,
+      "name": "SDK publico",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1261
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@restaurant-os/api-client",
+        "--fail-if-no-match",
+        "test"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 26,
+      "name": "catalogo compartilhado",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1266
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@restaurant-os/help-catalog",
+        "--fail-if-no-match",
+        "test"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 27,
+      "name": "nucleo monetario",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1271
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@restaurant-os/money-core",
+        "--fail-if-no-match",
+        "test"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 28,
+      "name": "sincronizacao offline",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1276
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@restaurant-os/offline-sync",
+        "--fail-if-no-match",
+        "test"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 29,
+      "name": "app desktop (Electron com runtime simulado)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1281
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@restaurant-os/desktop",
+        "--fail-if-no-match",
+        "test"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 30,
+      "name": "cliente Prisma gerado no clone limpo",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1292
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "db:generate"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [
+        "DATABASE_URL"
+      ],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 31,
+      "name": "build da API (typecheck do back)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1304
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "build"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 32,
+      "name": "unitarios da API",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1309
+      },
+      "command": "node",
+      "args": [
+        "./node_modules/jest/bin/jest.js",
+        "--config",
+        "./test/jest-unit.json",
+        "--runInBand"
+      ],
+      "cwd": "./services/api",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 33,
+      "name": "orcamento de lint da API",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1330
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "lint"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 34,
+      "name": "typecheck do front",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1335
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "typecheck"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 35,
+      "name": "orcamento de lint do front",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1340
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "web",
+        "--fail-if-no-match",
+        "lint"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 36,
+      "name": "build do front",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1345
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--build-only"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 37,
+      "name": "contratos do front",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1350
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=web",
+        "--test-only"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 38,
+      "name": "salao 3D fora do caminho critico do bundle",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1365
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-salon-studio-bundle.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 39,
+      "name": "motores 3D inicializam em processo isolado",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1370
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-salon-studio-runtime.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 40,
+      "name": "salao 3D no navegador (WebGL real, console e troca de tema)",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1375
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-salon-studio-console.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 41,
+      "name": "adocao de i18n",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1380
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-i18n-adoption.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 42,
+      "name": "adocao de tokens",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1385
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-token-adoption.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 43,
+      "name": "contrato de design",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1390
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-web-design-contract.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 44,
+      "name": "contrato de acessibilidade",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1395
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-web-accessibility-contract.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 45,
+      "name": "seguranca do front",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1400
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-web-security-baseline.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 46,
+      "name": "build da vitrine publica",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1405
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=menu",
+        "--build-only"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 47,
+      "name": "contratos da vitrine publica",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1410
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-contracts.mjs",
+        "--app=menu",
+        "--test-only"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 48,
+      "name": "isolamento da vitrine publica",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1415
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-public-store-isolation.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 49,
+      "name": "qualidade do console de plataforma",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1420
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-platform-console-quality.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 50,
+      "name": "orcamento do bundle do painel",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1425
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-web-bundle-budget.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 51,
+      "name": "exposicao de segredo no front",
+      "mode": "all",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1430
+      },
+      "command": "node",
+      "args": [
+        "./scripts/check-frontend-secret-exposure.mjs"
+      ],
+      "cwd": ".",
+      "requires": [],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 52,
+      "name": "integracao (Postgres real)",
+      "mode": "required-or-com-banco",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1450
+      },
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "api",
+        "--fail-if-no-match",
+        "test:integration"
+      ],
+      "cwd": ".",
+      "requires": [
+        "TEST_DATABASE_URL"
+      ],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    },
+    {
+      "order": 53,
+      "name": "conta nova ponta a ponta (Postgres + Redis reais)",
+      "mode": "required-or-com-banco",
+      "source": {
+        "file": "restaurant-os/scripts/gate-local.mjs",
+        "line": 1456
+      },
+      "command": "pnpm",
+      "args": [
+        "test:fresh-account:gate"
+      ],
+      "cwd": ".",
+      "requires": [
+        "TEST_DATABASE_URL",
+        "REDIS_URL"
+      ],
+      "hasExactKnownFailureRatchet": false,
+      "environmentKeys": [],
+      "executedByThisInventory": false
+    }
+  ]
+}
