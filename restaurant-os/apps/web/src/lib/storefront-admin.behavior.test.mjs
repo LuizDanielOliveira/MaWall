@@ -618,6 +618,106 @@ test("account search/export are uncached and erasure requires explicit confirmat
     await app.unmount();
   }
 });
+for (const name of [
+  "StorefrontAccountsBlock",
+  "StorefrontReviewsBlock",
+  "StorefrontTablesQrBlock",
+]) {
+  test(`${name} dates follow the branch locale and time zone across a UTC day boundary`, async () => {
+    const previous = formatting.getActiveFormatting();
+    const instant = "2026-09-30T01:00:00Z";
+    formatting.configureFormatting({
+      locale: "en-GB",
+      currency: "GBP",
+      timeZone: "America/Los_Angeles",
+    });
+    const app = await fixture(
+      name,
+      (path) => {
+        if (name === "StorefrontAccountsBlock")
+          return {
+            accounts: [
+              {
+                id: "account",
+                name: null,
+                phoneMasked: "••••1234",
+                since: instant,
+                lastLoginAt: null,
+                erased: false,
+              },
+            ],
+          };
+        if (name === "StorefrontTablesQrBlock")
+          return {
+            activeCount: 1,
+            tables: [
+              {
+                tableId: "table",
+                tableLabel: "Mesa 1",
+                code: "1",
+                active: { tokenHash: "abcdef0123456789", createdAt: instant },
+                rotatedCount: 0,
+              },
+            ],
+          };
+        return path.endsWith("summary")
+          ? { average: 4, count: 1, windowDays: 30, tags: {} }
+          : {
+              items: [
+                {
+                  id: "review",
+                  displayCode: "TEST",
+                  rating: 4,
+                  createdAt: instant,
+                  tags: [],
+                  comment: null,
+                },
+              ],
+              total: 1,
+            };
+      },
+      {
+        canView: true,
+        publicLink: "https://store.example/pedir/demo",
+        storeName: "Real",
+        disabled: false,
+        data: { reviewsEnabled: true, ratingMinReviews: 2 },
+          states: {},
+        onDraft() {},
+        onCommit() {},
+      },
+    );
+    try {
+      if (name === "StorefrontAccountsBlock") {
+        await input(field(app.element, "exactPhone"), "11999991234");
+        await submit(app.element.querySelector("form"));
+      }
+      await waitFor(() => app.element.querySelector("time"));
+      const date = app.element.querySelector("time");
+      assert.equal(date.dateTime, instant);
+      assert.equal(
+        date.textContent,
+        "29/09/2026",
+        "branch is still on the preceding date, with en-GB day/month order",
+      );
+      formatting.configureFormatting({
+        locale: "en-US",
+        currency: "USD",
+        timeZone: "Asia/Tokyo",
+      });
+      await app.render(app.initial);
+      assert.equal(
+        app.element.querySelector("time").textContent,
+        "09/30/2026",
+        "branch authority changes both date and locale; browser defaults never decide",
+      );
+    } finally {
+      await app.unmount();
+      formatting.configureFormatting(previous);
+    }
+  });
+}
+
 test("authentication transition aborts a pending command and blocks sends until the confirmed React identity matches", async () => {
   const slow = deferred();
   let writes = 0;

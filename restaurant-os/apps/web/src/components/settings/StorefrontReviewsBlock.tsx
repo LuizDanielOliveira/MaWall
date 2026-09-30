@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { storefrontAdminApi as api } from "../../lib/storefront-admin-api";
+import { formatDate } from "../../ui/formatters";
 import {
   StorefrontNumberField,
   StorefrontToggleField,
@@ -76,9 +77,7 @@ export function StorefrontReviewsBlock(
             <span>
               {t("storefrontV5.admin.reviewRating", { rating: item.rating })}
             </span>
-            <time dateTime={item.createdAt}>
-              {new Date(item.createdAt).toLocaleDateString()}
-            </time>
+            <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
             <p>
               {item.tags
                 .map((tag) => t(`storefrontV5.admin.reviewTag${tag}`))

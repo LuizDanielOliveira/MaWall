@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { storefrontAdminApi as api } from "../../lib/storefront-admin-api";
 import type { StorefrontTableQrIssue } from "../../lib/api";
+import { formatDate } from "../../ui/formatters";
 import { AdminStatus } from "./storefront-admin-editor";
 import { useStorefrontCommand } from "./storefront-admin-command";
 import {
@@ -137,7 +138,7 @@ export function StorefrontTablesQrBlock({
               <>
                 <code>{table.active.tokenHash.slice(0, 12)}</code>
                 <time dateTime={table.active.createdAt}>
-                  {new Date(table.active.createdAt).toLocaleDateString()}
+                  {formatDate(table.active.createdAt)}
                 </time>
               </>
             ) : null}

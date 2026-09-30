@@ -6,6 +6,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { storefrontAdminApi as api } from "../../lib/storefront-admin-api";
 import type { StorefrontAccount } from "../../lib/api";
+import { formatDate } from "../../ui/formatters";
 import { AdminField, AdminStatus } from "./storefront-admin-editor";
 import { useStorefrontCommand } from "./storefront-admin-command";
 export function StorefrontAccountsBlock({
@@ -138,9 +139,7 @@ export function StorefrontAccountsBlock({
           <li key={account.id}>
             <strong>{account.name ?? account.phoneMasked}</strong>
             <span>{account.phoneMasked}</span>
-            <time dateTime={account.since}>
-              {new Date(account.since).toLocaleDateString()}
-            </time>
+            <time dateTime={account.since}>{formatDate(account.since)}</time>
             <button
               type="button"
               disabled={command.busy}
