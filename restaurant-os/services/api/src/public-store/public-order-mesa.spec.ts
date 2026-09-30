@@ -137,6 +137,14 @@ function servico(opcoes: Opcoes = {}) {
         }),
     },
     tableSession: {
+      findFirst: jest
+        .fn()
+        .mockImplementation((args: { where: Record<string, unknown> }) => {
+          consultas.push({ modelo: 'tableSession', where: args.where });
+          return (opcoes.sessoesAbertas ?? 1) > 0
+            ? { id: 'session-mesa', status: 'OPEN', bill: null }
+            : null;
+        }),
       count: jest
         .fn()
         .mockImplementation((args: { where: Record<string, unknown> }) => {
@@ -144,6 +152,7 @@ function servico(opcoes: Opcoes = {}) {
           return opcoes.sessoesAbertas ?? 1;
         }),
     },
+    bill: { findFirst: jest.fn().mockResolvedValue(null) },
     publicOrderTicket: {
       count: jest.fn().mockResolvedValue(0),
       aggregate: jest.fn().mockResolvedValue({ _sum: { totalCents: 0 } }),
@@ -251,7 +260,7 @@ describe('pedido na mesa pelo QR — admissao (D5/S-06)', () => {
     // S-06 (2): a mesa nunca e aceita sozinha.
     expect(inbox.aceitarAutomaticamente).not.toHaveBeenCalled();
 
-    // As tres consultas da mesa carregam tenant E filial literais.
+    // Admissao e releitura sob trava carregam tenant E filial literais.
     for (const consulta of consultas) {
       expect(consulta.where).toMatchObject({
         tenantId: STORE.tenantId,
@@ -262,6 +271,9 @@ describe('pedido na mesa pelo QR — admissao (D5/S-06)', () => {
       'tableQrToken',
       'restaurantTable',
       'tableSession',
+      'tableSession',
+      'tableSession',
+      'tableQrToken',
     ]);
     expect(consultas[0].where).toMatchObject({
       tokenHash: sha256(TOKEN),

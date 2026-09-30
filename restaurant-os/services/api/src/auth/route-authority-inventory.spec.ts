@@ -988,6 +988,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.
   'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId | PUBLIC | PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
+  'POST /public/v1/s/:storeSlug/orders/receipt | PUBLIC | PublicOrderProtocolGuard,PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel | PUBLIC | PublicStoreGuard',
   // Avaliacao do pedido pelo link (B3): posse do token de acompanhamento,

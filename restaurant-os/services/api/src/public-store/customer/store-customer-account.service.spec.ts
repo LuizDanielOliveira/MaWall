@@ -130,6 +130,7 @@ describe('StoreCustomerAccountService.loginVerified', () => {
     expect(out).toEqual({
       sessionToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) as unknown,
       account: {
+        customerContextRef: 'account:v1:conta-nova',
         name: null,
         phoneMasked: '+55 98 •••••-0142',
         since: NOW.toISOString(),
@@ -327,6 +328,7 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
     await expect(
       service.profile({ tenantId: 'tenant-a', accountId: 'conta-1' }),
     ).resolves.toEqual({
+      customerContextRef: 'account:v1:conta-1',
       name: 'Ana',
       phoneMasked: '+55 98 •••••-0142',
       since: NOW.toISOString(),

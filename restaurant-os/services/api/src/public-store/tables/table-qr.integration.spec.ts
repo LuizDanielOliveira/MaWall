@@ -36,6 +36,11 @@ import { PublicCatalogController } from '../public-catalog.controller';
 import { PublicMenuService } from '../public-menu.service';
 import { PublicOrderInboxService } from '../public-order-inbox.service';
 import { PublicOrderService } from '../public-order.service';
+import { PublicOrderContextService } from '../public-order-context.service';
+import { StoreCustomerSessionResolver } from '../customer/store-customer.guard';
+import { tableContextRefOf } from '../public-order-context';
+import { lockBoundTableAdmission } from '../public-order-table-binding';
+import { Prisma } from '@prisma/client';
 import type { ResolvedStore } from '../public-store-resolver.service';
 import {
   PUBLIC_COUPON_UNAVAILABLE,
@@ -192,6 +197,206 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
+  });
+
+  it('v5 persists exact attendance; receipt permits original QR or rotated QR only in that same OPEN attendance', async () => {
+    const loja = await seedStore(prisma, tenantContext, 'v5-receipt');
+    const dono = manager(loja);
+    const emitted = await tenantContext.runWithTenant(loja.tenantId, () =>
+      qr.issue(dono, loja.tableId),
+    );
+    const opened = await abrirMesa(prisma, tenantContext, loja, dono.sub);
+    const tableContextRef = tableContextRefOf(loja.tableId, opened.sessionId);
+    const body = {
+      ...pedido(loja, emitted.token),
+      orderProtocol: 'v5' as const,
+      tableContextRef,
+    };
+    const contexts = new PublicOrderContextService(
+      prisma,
+      config,
+      new StoreCustomerSessionResolver(prisma),
+      idempotency,
+    );
+    const within = <T>(fn: () => T) =>
+      tenantContext.runWithTenant(loja.tenantId, fn);
+    await expect(
+      within(() => catalog.tableOf(loja.store, emitted.token, 'v5')),
+    ).resolves.toEqual({
+      tableLabel: 'Mesa 12',
+      sessionOpen: true,
+      tableContextRef,
+    });
+    await expect(
+      within(() => catalog.tableOf(loja.store, emitted.token)),
+    ).resolves.toEqual({ tableLabel: 'Mesa 12', sessionOpen: true });
+    await within(() =>
+      contexts.authorizePlacement(loja.store, body, undefined),
+    );
+    const result = await within(() =>
+      idempotency.runTransactional({
+        tenantId: loja.tenantId,
+        branchId: loja.branchId,
+        scope: 'public-order.create',
+        key: body.clientRequestId,
+        request: PublicOrderService.canonicalIdempotencyRequest(body),
+        receiptVersion: 2,
+        resourceType: 'PublicOrderTicket',
+        serializeResult: (receipt) => orders.serializePublicReceipt(receipt),
+        replayResult: (stored) =>
+          orders.replayPublicReceipt(loja.store, stored),
+        handler: () => orders.create(loja.store, body, '203.0.113.22'),
+      }),
+    );
+    const ticket = await within(() =>
+      prisma.publicOrderTicket.findFirstOrThrow({
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          clientRequestId: body.clientRequestId,
+        },
+      }),
+    );
+    expect(ticket.tableSessionId).toBe(opened.sessionId);
+    expect(ticket.totalCents).toBe(TOTAL_DO_PEDIDO_CENTS);
+    expect(JSON.stringify(ticket)).not.toContain(emitted.token);
+    const card = jest.spyOn(orders, 'cobrarCartaoSeNecessario');
+    const pix = jest.spyOn(orders, 'emitirPixSeNecessario');
+    const query = {
+      orderProtocol: 'v5' as const,
+      clientRequestId: body.clientRequestId,
+      tableContextRef,
+      tableToken: emitted.token,
+    };
+    await expect(
+      within(() => contexts.receipt(loja.store, query, undefined)),
+    ).resolves.toEqual({ state: 'COMPLETED', receipt: result });
+    await expect(
+      within(() =>
+        contexts.receipt(
+          loja.store,
+          { ...query, tableToken: undefined },
+          undefined,
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    const rotated = await within(() => qr.issue(dono, loja.tableId));
+    await expect(
+      within(() =>
+        contexts.receipt(
+          loja.store,
+          { ...query, tableToken: rotated.token },
+          undefined,
+        ),
+      ),
+    ).resolves.toEqual({ state: 'COMPLETED', receipt: result });
+    await fecharMesa(prisma, tenantContext, loja, opened.sessionId);
+    await abrirMesa(prisma, tenantContext, loja, dono.sub);
+    await expect(
+      within(() => contexts.receipt(loja.store, query, undefined)),
+    ).resolves.toEqual({ state: 'COMPLETED', receipt: result });
+    await expect(
+      within(() =>
+        contexts.receipt(
+          loja.store,
+          { ...query, tableToken: rotated.token },
+          undefined,
+        ),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      within(() => inbox.accept(dono, ticket.id)),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: PUBLIC_TABLE_SESSION_CHANGED },
+    });
+    expect(card).not.toHaveBeenCalled();
+    expect(pix).not.toHaveBeenCalled();
+    card.mockRestore();
+    pix.mockRestore();
+  });
+
+  it('Bill→Table lock waits and re-reads a close committed after the initial attendance read', async () => {
+    const loja = await seedStore(prisma, tenantContext, 'v5-close-race');
+    const dono = manager(loja);
+    const emitted = await tenantContext.runWithTenant(loja.tenantId, () =>
+      qr.issue(dono, loja.tableId),
+    );
+    const opened = await abrirMesa(prisma, tenantContext, loja, dono.sub);
+    let blockerEntered!: () => void;
+    let release!: () => void;
+    let initialRead!: () => void;
+    const held = new Promise<void>((resolve) => {
+      blockerEntered = resolve;
+    });
+    const releaseBarrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = new Promise<void>((resolve) => {
+      initialRead = resolve;
+    });
+    const blocker = tenantContext.runWithTenant(loja.tenantId, () =>
+      prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Bill" WHERE "tenantId" = ${loja.tenantId} AND "branchId" = ${loja.branchId} AND "id" = ${opened.billId} FOR UPDATE`,
+        );
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "RestaurantTable" WHERE "tenantId" = ${loja.tenantId} AND "branchId" = ${loja.branchId} AND "id" = ${loja.tableId} FOR UPDATE`,
+        );
+        blockerEntered();
+        await releaseBarrier;
+        await tx.tableSession.updateMany({
+          where: {
+            tenantId: loja.tenantId,
+            branchId: loja.branchId,
+            id: opened.sessionId,
+          },
+          data: { status: TableSessionStatus.CLOSED, closedAt: new Date() },
+        });
+      }),
+    );
+    await held;
+    const admission = tenantContext.runWithTenant(loja.tenantId, () =>
+      prisma.$transaction(async (tx) => {
+        let reads = 0;
+        const wrapped = Object.create(tx) as Prisma.TransactionClient;
+        Object.defineProperty(wrapped, 'tableSession', {
+          value: {
+            findFirst: async (args: Prisma.TableSessionFindFirstArgs) => {
+              const row = await tx.tableSession.findFirst(args);
+              if (++reads === 1) initialRead();
+              return row;
+            },
+          },
+        });
+        await lockBoundTableAdmission(wrapped, loja.store, {
+          tableId: loja.tableId,
+          sessionId: opened.sessionId,
+          tokenHash: emitted.tokenHash,
+        });
+      }),
+    );
+    const outcome = admission.then(
+      () => null,
+      (error: unknown) => error,
+    );
+    try {
+      await read;
+    } finally {
+      release();
+    }
+    await blocker;
+    expect(await outcome).toMatchObject({
+      status: 409,
+      response: { code: PUBLIC_TABLE_SESSION_CHANGED },
+    });
+    expect(
+      await tenantContext.runWithTenant(loja.tenantId, () =>
+        prisma.publicOrderTicket.count({
+          where: { tenantId: loja.tenantId, branchId: loja.branchId },
+        }),
+      ),
+    ).toBe(0);
   });
 
   it('emite, le, recusa com a mesa fechada, aceita com a mesa aberta e rotaciona', async () => {

@@ -19,6 +19,10 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import {
+  CUSTOMER_CONTEXT_SHAPE,
+  TABLE_CONTEXT_SHAPE,
+} from '../public-order-context';
 
 export class PublicOrderModifierDto {
   @IsString()
@@ -209,6 +213,23 @@ export class PublicOrderCardDto {
 // [freeze:dto:card:end]
 
 export class CreatePublicOrderDto {
+  /** Protocolo canonico; credenciais ficam exclusivamente nos headers/ephemeros. */
+  @IsOptional()
+  @IsIn(['v5'])
+  orderProtocol?: 'v5';
+
+  @IsOptional()
+  @IsString()
+  @Matches(CUSTOMER_CONTEXT_SHAPE)
+  @MaxLength(80)
+  customerContextRef?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(TABLE_CONTEXT_SHAPE)
+  @MaxLength(100)
+  tableContextRef?: string;
+
   /**
    * Idempotência do duplo-toque, gerada pelo cliente.
    *

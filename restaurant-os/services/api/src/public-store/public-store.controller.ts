@@ -106,6 +106,11 @@ import {
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { StoreCustomerSessionResolver } from './customer/store-customer.guard';
+import { PublicOrderContextService } from './public-order-context.service';
+import {
+  assertPublicOrderCaller,
+  PublicOrderProtocolBoundary,
+} from './public-order-context';
 import { TrackingV5EnrichmentService } from './tracking-v5-enrichment.service';
 
 const PUBLIC_ORDER_IDEMPOTENCY = {
@@ -273,6 +278,7 @@ export class PublicStoreController {
      */
     @Optional()
     private readonly trackingV5?: TrackingV5EnrichmentService,
+    @Optional() private readonly orderContexts?: PublicOrderContextService,
   ) {}
 
   /**
@@ -882,17 +888,27 @@ export class PublicStoreController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Post('s/:storeSlug/quote')
+  @PublicOrderProtocolBoundary()
   async quote(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: PublicQuoteDto,
     @Res({ passthrough: true }) response?: Response,
     @Headers('authorization') authorization?: string,
+    @Headers('x-public-order-protocol') protocol?: string,
   ) {
+    assertPublicOrderCaller(dto, protocol);
     const release = this.releaseCapabilities();
     if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
       throw fulfillmentUnavailable('PICKUP');
     }
-    if (dto.fulfillment !== 'PICKUP' && !release.PUBLIC_DELIVERY) {
+    if (dto.fulfillment === 'TABLE' && !release.PUBLIC_TABLE) {
+      throw fulfillmentUnavailable('TABLE');
+    }
+    if (
+      dto.fulfillment !== 'PICKUP' &&
+      dto.fulfillment !== 'TABLE' &&
+      !release.PUBLIC_DELIVERY
+    ) {
       // Antes de banco, geocoder, roteador e quota paga. Uma filial antiga
       // ainda pode ter o setting ligado; ele nao vence a parede global DL-01.
       throw fulfillmentUnavailable('DELIVERY');
@@ -979,10 +995,14 @@ export class PublicStoreController {
      * e `null` — visitante — e a cotacao segue; so o cupom preso a uma conta
      * deixa de se aplicar. Nunca um 401 nesta rota.
      */
-    const accountId = await this.optionalCustomerAccountId(
-      store,
-      authorization,
-    );
+    const accountId =
+      dto.orderProtocol === 'v5'
+        ? await this.requireOrderContexts().quoteCustomer(
+            store,
+            dto,
+            authorization,
+          )
+        : await this.optionalCustomerAccountId(store, authorization);
 
     // NA MESA cota como RETIRADA (Loja App v5, D5): sem endereco, sem taxa. O
     // token que sai e o mesmo envelope de retirada que o pedido com
@@ -1144,18 +1164,31 @@ export class PublicStoreController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(202)
   @Post('s/:storeSlug/orders')
+  @PublicOrderProtocolBoundary()
   async create(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: CreatePublicOrderDto,
     @Ip() ip: string,
     @Headers('idempotency-key') key?: string,
     @Headers('authorization') authorization?: string,
+    @Headers('x-public-order-protocol') protocol?: string,
   ) {
+    assertPublicOrderCaller(dto, protocol);
     const release = this.releaseCapabilities();
     if (key !== dto.clientRequestId) {
       // O nome do cabecalho fica no `code`; a frase e para o cliente.
       throw idempotencyKeyMismatch();
     }
+    // Autoridade de recibo E de primeira tentativa: aplicada antes do kernel,
+    // nao somente em executePrecondition (COMPLETED pula aquela precondition).
+    const v5 = dto.orderProtocol === 'v5';
+    const context = v5
+      ? await this.requireOrderContexts().authorizePlacement(
+          store,
+          dto,
+          authorization,
+        )
+      : null;
     /*
      * A CONTA DO RESTAURANTE, ANTES DE TUDO QUE CUSTA — ver `store-account-gate.ts`.
      *
@@ -1250,10 +1283,9 @@ export class PublicStoreController {
      * exigencia do link. `looksAutomated` e os tetos continuam iguais com ou
      * sem Bearer (S-10): uma conta e uma credencial barata.
      */
-    const accountId = await this.optionalCustomerAccountId(
-      store,
-      authorization,
-    );
+    const accountId = v5
+      ? (context?.accountId ?? null)
+      : await this.optionalCustomerAccountId(store, authorization);
 
     const request = PublicOrderService.canonicalIdempotencyRequest(dto);
     // FASE 1 — SO BANCO. Ticket, cobranca reservada, journal e outbox fecham
@@ -1277,6 +1309,9 @@ export class PublicStoreController {
         if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
           throw fulfillmentUnavailable('DELIVERY');
         }
+        if (dto.fulfillment === 'TABLE' && !release.PUBLIC_TABLE) {
+          throw fulfillmentUnavailable('TABLE');
+        }
         if (
           dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
           !release.PUBLIC_PIX_ONLINE
@@ -1296,7 +1331,16 @@ export class PublicStoreController {
           throw paymentMethodUnavailable('CARD_ONLINE');
         }
       },
-      handler: () => this.orders.create(store, dto, ip, accountId),
+      handler: async () => {
+        if (v5)
+          await this.requireOrderContexts().assertCustomerExecution(
+            store,
+            dto,
+            context,
+            authorization,
+          );
+        return this.orders.create(store, dto, ip, accountId);
+      },
     });
 
     /*
@@ -1732,6 +1776,15 @@ export class PublicStoreController {
    * erro do resolvedor tambem vira `null`, porque a conta e conveniencia e o
    * pedido nao pode cair por causa dela.
    */
+  private requireOrderContexts() {
+    if (!this.orderContexts)
+      throw new ServiceUnavailableException({
+        message:
+          'Protocolo do pedido indisponivel. Conserve o pedido original.',
+      });
+    return this.orderContexts;
+  }
+
   private async optionalCustomerAccountId(
     store: ResolvedStore,
     authorization: string | undefined,

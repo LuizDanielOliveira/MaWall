@@ -1366,11 +1366,14 @@ model PublicOrderTicket {
   /// todo pedido de retirada/entrega.
   tableId              String?
   tableQrTokenHash     String?                  @db.Char(64)
+  /// Atendimento original linearizado sob Bill -> Table; identidade, nao dinheiro.
+  tableSessionId       String?
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
 
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  publicTableSession TableSession? @relation("PublicTicketTableSession", fields: [tenantId, branchId, tableSessionId], references: [tenantId, branchId, id], onDelete: Restrict)
   storeCustomerAccount StoreCustomerAccount? @relation(fields: [tenantId, storeCustomerAccountId], references: [tenantId, id], onDelete: Restrict, map: "PublicOrderTicket_account_scope_fkey")
   /// A avaliacao deste pedido (Loja App v5): no maximo uma, morre com o ticket.
   review StoreOrderReview?
@@ -2544,6 +2547,7 @@ model TableSession {
   orders Order[]
   bill   Bill?
   events TableSessionEvent[]
+  publicOrderTickets PublicOrderTicket[] @relation("PublicTicketTableSession")
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])

@@ -950,6 +950,112 @@ describe('transactional idempotency kernel database contract', () => {
     });
   });
 
+  it.each([false, true])(
+    'presence lookup observes uncommitted lock and commit/rollback without journal/effect writes (rollback=%s)',
+    async (rollback) => {
+      const fixture = await seedTenant(
+        prismaControl,
+        contextControl,
+        'presence',
+      );
+      tenantIds.add(fixture.tenantId);
+      const input = { ...fixture, scope: 'proof.presence', key: randomUUID() };
+      const inspect = () =>
+        contextB.runWithTenant(fixture.tenantId, () =>
+          serviceB.inspectTransactionalPresence(input),
+        );
+      await expect(inspect()).resolves.toBe('ABSENT');
+      expect(
+        await controlWithin(fixture.tenantId, () =>
+          prismaControl.idempotencyKey.count({
+            where: { tenantId: fixture.tenantId },
+          }),
+        ),
+      ).toBe(0);
+      let entered!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const barrier = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const pending = contextA.runWithTenant(fixture.tenantId, () =>
+        serviceA.runTransactional({
+          ...input,
+          actorId: null,
+          request: { proof: true },
+          handler: async ({ tx }) => {
+            await tx.auditLog.create({
+              data: {
+                tenantId: fixture.tenantId,
+                branchId: fixture.branchId,
+                action: 'proof.presence',
+                entity: 'IdempotencyKernelProof',
+                entityId: input.key,
+              },
+            });
+            entered();
+            await barrier;
+            if (rollback) throw new Error('rollback presence proof');
+            return { accepted: true };
+          },
+        }),
+      );
+      const settled = pending.then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      await started;
+      try {
+        await expect(inspect()).resolves.toBe('IN_PROGRESS');
+        // La transaccion no confirmada no es visible, aun asi no se declara ABSENT.
+        expect(
+          await controlWithin(fixture.tenantId, () =>
+            prismaControl.auditLog.count({
+              where: { tenantId: fixture.tenantId, action: 'proof.presence' },
+            }),
+          ),
+        ).toBe(0);
+      } finally {
+        release();
+      }
+      const result = await settled;
+      expect('error' in result).toBe(rollback);
+      await expect(inspect()).resolves.toBe(
+        rollback ? 'IN_PROGRESS' : 'COMPLETED',
+      );
+      const before = await controlWithin(fixture.tenantId, () =>
+        prismaControl.idempotencyKey.findMany({
+          where: { tenantId: fixture.tenantId },
+        }),
+      );
+      await inspect();
+      await inspect();
+      const after = await controlWithin(fixture.tenantId, () =>
+        prismaControl.idempotencyKey.findMany({
+          where: { tenantId: fixture.tenantId },
+        }),
+      );
+      expect(after).toEqual(before);
+      expect(
+        await controlWithin(fixture.tenantId, () =>
+          prismaControl.auditLog.count({
+            where: { tenantId: fixture.tenantId, action: 'proof.presence' },
+          }),
+        ),
+      ).toBe(rollback ? 0 : 1);
+      await expect(
+        contextB.runWithTenant(fixture.tenantId, () =>
+          serviceB.inspectTransactionalPresence({
+            ...input,
+            branchId: randomUUID(),
+          }),
+        ),
+      ).resolves.toBe('ABSENT');
+    },
+  );
+
   function controlWithin<T>(tenantId: string, operation: () => T): T {
     return contextControl.runWithTenant(tenantId, operation);
   }

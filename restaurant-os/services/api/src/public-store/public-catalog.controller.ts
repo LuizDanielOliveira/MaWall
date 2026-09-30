@@ -1,4 +1,12 @@
-import { Controller, Get, Header, Param, Res, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Headers,
+  Param,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -90,9 +98,15 @@ export class PublicCatalogController {
   async tableOf(
     @CurrentStore() store: ResolvedStore,
     @Param('tableToken') tableToken: string,
+    @Headers('x-public-order-protocol') protocol?: string,
   ) {
     const release = this.releaseCapabilities();
-    return this.branches.resolveTable(store, tableToken, release.PUBLIC_TABLE);
+    return this.branches.resolveTable(
+      store,
+      tableToken,
+      release.PUBLIC_TABLE,
+      protocol === 'v5',
+    );
   }
 
   private releaseCapabilities() {

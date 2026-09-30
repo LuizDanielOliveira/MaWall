@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PublicOrderProtocolGuard } from './public-store/public-order-protocol.guard';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { PlatformActivityInterceptor } from './realtime/platform-activity.interceptor';
@@ -154,6 +155,9 @@ import { MediaModule } from './media/media.module';
     SelfSignupModule,
   ],
   providers: [
+    // Somente controllers com boundary metadata. Caller incompatível é
+    // reconhecido antes de CSRF/throttle; o caller válido segue os guards.
+    { provide: APP_GUARD, useClass: PublicOrderProtocolGuard },
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
     // Aplica o rate limiting a todas as rotas HTTP.
     { provide: APP_GUARD, useClass: ThrottlerGuard },

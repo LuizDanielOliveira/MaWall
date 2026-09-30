@@ -142,6 +142,9 @@ const EXPECTED_PUBLIC_ROUTES = [
   // acompanhamento. Mesmo `PublicStoreGuard` das demais, com teto por IP.
   'POST /public/v1/s/:storeSlug/beacon',
   'POST /public/v1/s/:storeSlug/orders',
+  // Recibo v5 exige Bearer da conta original ou QR do atendimento original;
+  // contextRef e UUID nao autorizam e este POST nunca executa dinheiro.
+  'POST /public/v1/s/:storeSlug/orders/receipt',
   // Cancelamento pelo próprio cliente (§C3a) — a sétima rota anônima, e a
   // ÚNICA escrita pública que muda um registro já existente em vez de criar
   // um novo. O que a autoriza é a posse do token opaco de acompanhamento: a
@@ -362,6 +365,9 @@ describe('contrato de autenticação das rotas', () => {
       .map((provider) => (provider.useClass as { name?: string })?.name);
 
     expect(globalGuards).toContain(JwtAuthGuard.name);
+    // O protocolo marcado e recusado antes de CSRF/throttle/pipes. Este
+    // guard passa sem efeito nas rotas que nao possuem metadata explicita.
+    expect(globalGuards[0]).toBe('PublicOrderProtocolGuard');
   });
 
   it('registra o JwtModule uma única vez, com algoritmo, emissor e audiência pinados', () => {

@@ -68,6 +68,15 @@ import {
   tableNotFound,
 } from './public-store-error-copy';
 import { TABLE_TOKEN_SHAPE, hashTableToken } from './public-branches.service';
+import {
+  customerContextRefOf,
+  tableContextRefOf,
+} from './public-order-context';
+import {
+  lockBoundTableAdmission,
+  sessionChanged,
+} from './public-order-table-binding';
+import { sessionInvalid } from './customer/store-customer.errors';
 import { readStoreOpenInput } from './branch-opening-hours.service';
 import { composeAddressLine } from './brazilian-address';
 import {
@@ -885,6 +894,20 @@ export class PublicOrderService {
     const mesa = wantsTable
       ? await this.resolveTableAdmission(store, dto.tableToken)
       : null;
+    if (
+      dto.customerContextRef !== undefined &&
+      dto.customerContextRef !==
+        customerContextRefOf(storeCustomerAccountId ?? '')
+    ) {
+      throw sessionInvalid();
+    }
+    if (
+      mesa &&
+      dto.orderProtocol === 'v5' &&
+      dto.tableContextRef !== tableContextRefOf(mesa.tableId, mesa.sessionId)
+    ) {
+      throw sessionChanged();
+    }
 
     // A cotacao e conferida ANTES de qualquer escrita e antes do cardapio: um
     // pedido que nao tem para onde ir nao deve deixar rastro nem custar uma
@@ -1428,6 +1451,8 @@ export class PublicOrderService {
         // CHECK da tabela exige. O token em claro nao e gravado em lugar nenhum.
         tableId: mesa?.tableId ?? null,
         tableQrTokenHash: mesa?.tokenHash ?? null,
+        // Destino do atendimento, fora das colunas de pagamento congeladas.
+        tableSessionId: mesa?.sessionId ?? null,
         customerName,
         customerPhone,
         customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
@@ -1926,6 +1951,13 @@ export class PublicOrderService {
     data: Prisma.PublicOrderTicketUncheckedCreateInput,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      if (data.tableId && data.tableSessionId && data.tableQrTokenHash) {
+        await lockBoundTableAdmission(tx, store, {
+          tableId: data.tableId,
+          sessionId: data.tableSessionId,
+          tokenHash: data.tableQrTokenHash,
+        });
+      }
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`public-order-admission:${store.tenantId}:${store.branchId}`}, 0)) IS NULL AS "locked"`;
 
       // A autoridade e relida dentro da mesma transacao que grava o ticket.
@@ -2863,7 +2895,7 @@ export class PublicOrderService {
   private async resolveTableAdmission(
     store: ResolvedStore,
     rawToken: string | undefined,
-  ): Promise<{ tableId: string; tokenHash: string }> {
+  ): Promise<{ tableId: string; tokenHash: string; sessionId: string }> {
     const token = String(rawToken ?? '').trim();
     if (!TABLE_TOKEN_SHAPE.test(token)) throw tableNotFound();
     const tokenHash = hashTableToken(token);
@@ -2889,17 +2921,19 @@ export class PublicOrderService {
     });
     if (!table) throw tableNotFound();
 
-    const abertas = await this.prisma.tableSession.count({
+    const session = await this.prisma.tableSession.findFirst({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
         tableId: table.id,
         status: TableSessionStatus.OPEN,
       },
+      select: { id: true },
+      orderBy: { openedAt: 'desc' },
     });
-    if (abertas === 0) throw tableClosed();
+    if (!session) throw tableClosed();
 
-    return { tableId: table.id, tokenHash };
+    return { tableId: table.id, tokenHash, sessionId: session.id };
   }
 
   private looksAutomated(dto: CreatePublicOrderDto) {

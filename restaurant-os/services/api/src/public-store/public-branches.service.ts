@@ -13,6 +13,7 @@ import {
 } from './branch-opening-hours.service';
 import { etagOf } from './public-menu.service';
 import type { ResolvedStore } from './public-store-resolver.service';
+import { tableContextRefOf } from './public-order-context';
 import {
   isPubliclyListable,
   projectPublicCoupon,
@@ -278,7 +279,12 @@ export class PublicBranchesService {
     store: ResolvedStore,
     rawToken: string,
     tableCapabilityEnabled: boolean,
-  ): Promise<{ tableLabel: string; sessionOpen: boolean }> {
+    includeContext = false,
+  ): Promise<{
+    tableLabel: string;
+    sessionOpen: boolean;
+    tableContextRef?: string | null;
+  }> {
     const notFound = () => new NotFoundException('Mesa não encontrada');
     if (!tableCapabilityEnabled) throw notFound();
     const token = String(rawToken ?? '').trim();
@@ -319,10 +325,32 @@ export class PublicBranchesService {
         status: TableSessionStatus.OPEN,
       },
     });
+    // Resposta opt-in: callers antigos continuam com as mesmas duas chaves.
+    // E identidade nao autorizante, revalidada sob lock somente no placement.
+    const session = includeContext
+      ? await this.prisma.tableSession.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            tableId: qr.tableId,
+            status: TableSessionStatus.OPEN,
+          },
+          select: { id: true },
+          orderBy: { openedAt: 'desc' },
+        })
+      : null;
 
     return {
       tableLabel: table.name?.trim() || `Mesa ${table.code}`,
       sessionOpen: openSessions > 0,
+      ...(includeContext
+        ? {
+            sessionOpen: session !== null,
+            tableContextRef: session
+              ? tableContextRefOf(qr.tableId, session.id)
+              : null,
+          }
+        : {}),
     };
   }
 }

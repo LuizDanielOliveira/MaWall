@@ -1268,6 +1268,7 @@ export class PublicOrderInboxService
         // A MESA do ticket `DINE_IN` (Loja App v5, D5): o aceite procura a
         // sessao ABERTA dela e pendura o pedido na conta da mesa.
         tableId: true,
+        tableSessionId: true,
         // QUANDO o pedido nasceu: a sessao aberta que recebe o pedido de mesa
         // tem de ser ANTERIOR a ele (revisao da onda 1c, M2) — uma sessao
         // aberta depois e de outro atendimento. Ver `aceitarNaMesa`.
@@ -2694,9 +2695,10 @@ export class PublicOrderInboxService
    * `releasedToStoreAt` presente e prazo vivo no `where`. Quem perde o CAS
    * reverte comanda, conta e estoque junto, como no outro caminho.
    *
-   * A SESSAO E PROCURADA NA HORA DO ACEITE, e nao gravada no ticket (o schema
-   * nao tem a coluna). O ticket carrega a MESA e o instante do pedido, e o
-   * aceite so pendura o pedido numa sessao aberta ANTES dele:
+   * Tickets novos persistem a identidade da sessao admitida. O aceite so
+   * pendura o pedido nessa mesma sessao aberta; fechar/reabrir a mesa nao
+   * transfere o ticket para as pessoas do atendimento seguinte. Tickets
+   * legados, com tableSessionId nulo, preservam a comparacao temporal:
    *
    *   - nenhuma sessao aberta → 409 `PUBLIC_TABLE_CLOSED`; o operador abre a
    *     mesa e aceita de novo (a mesma regra que barrou o cliente, S-06);
@@ -2708,7 +2710,7 @@ export class PublicOrderInboxService
    *     garcom abriu a mesa = prova de presenca" provava a presenca de OUTRA
    *     pessoa. Nao ha desfecho honesto alem de o operador recusar o ticket.
    *
-   * A comparacao e entre dois `DEFAULT now()` do mesmo Postgres
+   * No fallback legado, a comparacao e entre dois `DEFAULT now()` do Postgres
    * (`TableSession.openedAt` e `PublicOrderTicket.createdAt`), e a ordem e
    * estrita por construcao: a admissao so grava o ticket depois de ler a
    * sessao aberta, e a sessao seguinte so nasce depois de a anterior fechar.
@@ -2731,6 +2733,7 @@ export class PublicOrderInboxService
     ticket: {
       id: string;
       tableId: string | null;
+      tableSessionId?: string | null;
       createdAt: Date;
       customerName: string;
       customerPhone: string;
@@ -2789,7 +2792,11 @@ export class PublicOrderInboxService
     }
     // A mesa foi fechada e reaberta DEPOIS do pedido: a sessao aberta e de
     // outro atendimento. Ver o cabecalho deste metodo.
-    if (sessao.openedAt.getTime() > ticket.createdAt.getTime()) {
+    if (
+      ticket.tableSessionId
+        ? sessao.id !== ticket.tableSessionId
+        : sessao.openedAt.getTime() > ticket.createdAt.getTime()
+    ) {
       throw new ConflictException({
         code: PUBLIC_TABLE_SESSION_CHANGED,
         message:

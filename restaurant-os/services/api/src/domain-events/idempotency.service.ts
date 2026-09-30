@@ -666,6 +666,39 @@ export class IdempotencyService {
     return row !== null;
   }
 
+  /**
+   * Consulta de presenca sem criar/reexecutar comando ou recibo. A trava
+   * compartilhada revela tambem a execucao cujo journal ainda nao commitou.
+   * ABSENT e observacao neste instante, nunca veredito de uma UUID pendente.
+   */
+  async inspectTransactionalPresence(input: {
+    tenantId: string;
+    branchId: string;
+    scope: string;
+    key: unknown;
+  }): Promise<'COMPLETED' | 'IN_PROGRESS' | 'ABSENT'> {
+    const tenantId = requiredKernelIdentity(input.tenantId, 'tenantId');
+    const branchId = requiredKernelIdentity(input.branchId, 'branchId');
+    const scope = requiredKernelIdentity(input.scope, 'scope');
+    if (!/^[a-z][a-z0-9.-]{2,119}$/.test(scope)) {
+      throw new BadRequestException('Escopo idempotente invalido.');
+    }
+    const key = requireIdempotencyKey(input.key);
+    const journalScope = partitionKernelScope(scope, branchId);
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await this.tryLockKernelIdentity(tx, tenantId, journalScope, key)))
+        return 'IN_PROGRESS';
+      const journal = await kernelJournalDelegate(tx).findFirst({
+        where: { tenantId, branchId, scope: journalScope, key },
+        select: { status: true },
+      });
+      if (!journal) return 'ABSENT';
+      return journal.status === IdempotencyKeyStatus.COMPLETED
+        ? 'COMPLETED'
+        : 'IN_PROGRESS';
+    });
+  }
+
   private normalizeKernelOptions<TResult>(
     options: TransactionalIdempotencyRunOptions<TResult>,
   ): NormalizedTransactionalOptions<TResult> {
