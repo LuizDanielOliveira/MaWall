@@ -8,6 +8,7 @@ import {
   TwilioMessenger,
   fetchTwilioTransport,
   type TwilioTransportRequest,
+  type TwilioTransportResponse,
 } from './twilio.messenger';
 
 const accountSid = `AC${'a'.repeat(32)}`;
@@ -39,7 +40,9 @@ const accepted = {
 };
 function setup(values: Record<string, string | undefined> = configured) {
   const resolve = jest.fn().mockResolvedValue(secret);
-  const transport = jest.fn().mockResolvedValue(accepted);
+  const transport = jest
+    .fn<Promise<TwilioTransportResponse>, [TwilioTransportRequest]>()
+    .mockResolvedValue(accepted);
   const messenger = new TwilioMessenger(
     config(values),
     {
@@ -60,7 +63,7 @@ describe('Twilio SMS — saída explícita com transporte falso, sem cobrança/r
       provider: 'sms',
       providerMessageId: messageSid,
     });
-    const request = transport.mock.calls[0][0] as TwilioTransportRequest;
+    const request = transport.mock.calls[0][0];
     expect(request.url).toBe(
       `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
     );
@@ -90,7 +93,7 @@ describe('Twilio SMS — saída explícita com transporte falso, sem cobrança/r
     };
     const { messenger, transport } = setup(values);
     await messenger.sendOtp(message());
-    const body = new URLSearchParams(transport.mock.calls[0][0].body as string);
+    const body = new URLSearchParams(transport.mock.calls[0][0].body);
     expect(body.get('MessagingServiceSid')).toBe(serviceSid);
     expect(body.has('From')).toBe(false);
     expect(smsTransportConfigured(values)).toBe(true);
@@ -143,9 +146,9 @@ describe('Twilio SMS — saída explícita com transporte falso, sem cobrança/r
       ...message(),
       networkName: '\r\nPeixária 🐟 '.repeat(20),
     });
-    const body = new URLSearchParams(
-      transport.mock.calls[0][0].body as string,
-    ).get('Body')!;
+    const body = new URLSearchParams(transport.mock.calls[0][0].body).get(
+      'Body',
+    )!;
     expect(body).toContain('048213');
     expect(body.length).toBeLessThan(160);
     expect(body).not.toMatch(/[\r\n]|https:|🐟|á/);
@@ -205,6 +208,23 @@ describe('Twilio SMS — saída explícita com transporte falso, sem cobrança/r
     expect(transport).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ...Array.from({ length: 32 }, (_, index) => index),
+    127,
+    160,
+    0xfeff,
+  ])(
+    'recusa controle/espaco U+%i na credencial antes do transporte',
+    async (code) => {
+      const { messenger, resolve, transport } = setup();
+      resolve.mockResolvedValue(`${secret}${String.fromCharCode(code)}`);
+      await expect(messenger.sendOtp(message())).rejects.toMatchObject({
+        status: 503,
+      });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
   it('cancelamento enquanto o cofre aguarda não deixa uma saída tardia', async () => {
     const { messenger, resolve, transport } = setup();
     const controller = new AbortController();
@@ -258,7 +278,7 @@ describe('Twilio SMS — saída explícita com transporte falso, sem cobrança/r
   it('transporte nativo preserva AbortSignal e recusa redirecionar a credencial', async () => {
     const native = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
       status: 201,
-      text: async () => accepted.body,
+      text: () => Promise.resolve(accepted.body),
     } as Response);
     const request: TwilioTransportRequest = {
       url: `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,

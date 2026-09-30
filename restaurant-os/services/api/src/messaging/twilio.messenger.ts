@@ -103,7 +103,11 @@ export class TwilioMessenger implements MessengerPort {
     if (
       secret.length < 16 ||
       secret.length > 256 ||
-      /[\s\x00-\x1f\x7f]/.test(secret)
+      /\s/.test(secret) ||
+      [...secret].some(
+        (character) =>
+          character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      )
     ) {
       throw new ServiceUnavailableException(
         'Credencial do canal SMS inválida.',
