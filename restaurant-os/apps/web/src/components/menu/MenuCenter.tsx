@@ -30,8 +30,11 @@ import {
   summarizeCatalog,
   type ProductState,
 } from "../../lib/menu-product-state";
-import { ModifierGroupsCenter } from "../modifiers/ModifierGroupsCenter";
-import { StationsCenter } from "./StationsCenter";
+import {
+  ModifierGroupsCenter,
+  type ModifierGroupsCenterActions,
+} from "../modifiers/ModifierGroupsCenter";
+import { StationsCenter, type StationsCenterActions } from "./StationsCenter";
 import { CategoryForm } from "./CategoryForm";
 import { CategoryRail } from "./CategoryRail";
 import { AvailabilityNow } from "./AvailabilityNow";
@@ -119,6 +122,8 @@ function MenuWorkspace({
   const [bulkFailures, setBulkFailures] = useState<BulkOutcome[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
+  const modifierCreateAction = useRef<ModifierGroupsCenterActions>(null);
+  const stationCreateAction = useRef<StationsCenterActions>(null);
 
   const search = useDeferredValue(filters.search.trim());
 
@@ -473,8 +478,14 @@ function MenuWorkspace({
           run: () => setPanel(newProductPanel()),
         }
       : tab === "modifiers"
-        ? { label: t("menu.workspace.create.group"), run: () => undefined }
-        : { label: t("menu.workspace.create.station"), run: () => undefined };
+        ? {
+            label: t("menu.workspace.create.group"),
+            run: () => modifierCreateAction.current?.openCreate(),
+          }
+        : {
+            label: t("menu.workspace.create.station"),
+            run: () => stationCreateAction.current?.openCreate(),
+          };
 
   return (
     <RemoteDataGroup
@@ -574,13 +585,20 @@ function MenuWorkspace({
         </div>
 
         {tab === "production" ? (
-          token && <StationsCenter token={token} canManage={canManage} />
+          token && (
+            <StationsCenter
+              token={token}
+              canManage={canManage}
+              createActionRef={stationCreateAction}
+            />
+          )
         ) : tab === "modifiers" ? (
           token && (
             <ModifierGroupsCenter
               token={token}
               canManage={canManage}
               realtimeActive={realtimeActive}
+              createActionRef={modifierCreateAction}
             />
           )
         ) : (

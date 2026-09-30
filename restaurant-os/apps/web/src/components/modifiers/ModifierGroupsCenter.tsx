@@ -9,7 +9,14 @@ import {
   SlidersHorizontal,
   Check,
 } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useState } from "react";
+import {
+  useDeferredValue,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type Ref,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -29,14 +36,18 @@ import { authenticationTransitionPending } from "../../lib/authorization-session
 import { Modal } from "../../ui/components";
 import "./modifier-dialog.css";
 
+export type ModifierGroupsCenterActions = { openCreate: () => void };
+
 export function ModifierGroupsCenter({
   token,
   canManage,
   realtimeActive,
+  createActionRef,
 }: {
   token: string;
   canManage: boolean;
   realtimeActive: boolean;
+  createActionRef?: Ref<ModifierGroupsCenterActions>;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -59,6 +70,17 @@ export function ModifierGroupsCenter({
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const modifierFormId = useId();
+  useImperativeHandle(
+    createActionRef,
+    () => ({
+      openCreate() {
+        if (!canManage || saving || authenticationTransitionPending()) return;
+        setEditingModifier(null);
+        setEditingGroup(null);
+      },
+    }),
+    [canManage, saving],
+  );
   const deferredSearch = useDeferredValue(search.trim());
 
   const groupsQuery = useQuery({

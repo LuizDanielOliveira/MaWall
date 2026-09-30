@@ -87,7 +87,7 @@ export function StorefrontPreview({
     "--ros-sfv-muted": colors.muted,
     "--ros-sfv-surface": colors.surface,
     "--ros-sfv-border": colors.border,
-    // Arte da loja mantém contraste próprio, sem inverter os tokens do painel escuro.
+    // Store artwork keeps its own contrast independently of the admin theme.
     "--ros-sfv-white": STOREFRONT_PREVIEW_COLORS.light.surface,
     "--ros-sfv-scrim": STOREFRONT_PREVIEW_COLORS.light.ink,
     "--ros-sfv-accent":
