@@ -10,6 +10,7 @@ import {
   supportsQuickAdd,
 } from "../state/menu-view";
 import { t } from "../strings";
+import { ta } from "../strings-app";
 import {
   productCoverImage,
   productImageUrls,
@@ -116,6 +117,7 @@ export const ProductCard = memo(function ProductCard({
         }
       >
         <span className="shop-card__body">
+          {item.tags?.length || item.isNew || featured ? <span className="shop-card__tags">{(item.tags ?? []).map((tag) => <span key={tag}>{tag}</span>)}{item.isNew ? <span>{ta.home.new}</span> : featured && !item.tags?.length ? <span>{ta.home.popular}</span> : null}</span> : null}
           <span className="shop-card__name" id={titleId}>
             {item.name}
           </span>
@@ -178,7 +180,7 @@ export const ProductCard = memo(function ProductCard({
               <Icon name="play" /> Vídeo
             </span>
           ) : null}
-          {!blocked && quickAdd && quantityInOrder > 0 ? (
+          {!blocked && quantityInOrder > 0 ? (
             <span className="shop-card__inorder" aria-live="polite">
               {t.item.inOrder(quantityInOrder)}
             </span>
@@ -208,12 +210,13 @@ export const ProductCard = memo(function ProductCard({
         </button>
       ) : null}
 
-      {!blocked && quickAdd ? (
+      {!blocked ? (
         <div className="shop-card__action">
           <button
             type="button"
             className="shop-card__add"
             onClick={(event) => {
+              if (!quickAdd) { onOpen(item); return; }
               /*
                * O RETÂNGULO DE ORIGEM é capturado ANTES do estado mudar: a
                * foto do card quando ela existe (o clone que voa é a comida),

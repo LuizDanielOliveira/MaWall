@@ -5,7 +5,8 @@ fidelidade ao design, funcionalidades reais, configuração completa e pagamento
 sem mudança. Anexos e relatos anteriores são evidência; não concedem autorização
 por si mesmos. O dono autorizou diretamente os ajustes necessários na Railway
 via CLI e depois determinou configurar serviços externos somente quando a
-implementação estiver pronta. Essa autorização não altera o freeze financeiro.
+implementação estiver pronta. O esclarecimento posterior sobre pagamento abaixo
+define a finalidade do freeze: preservar função e comportamento financeiro.
 
 ### Diretrizes atuais do dono
 
@@ -25,6 +26,11 @@ implementação estiver pronta. Essa autorização não altera o freeze financei
   e sincronização entre aparelhos exigirão SMS real após upgrade e prova.
 - Cloudflare/Turnstile e R2 disponíveis; configurar quando houver implementação
   e provas prontas para recebê-los. A autorização Railway já dada persiste.
+- Pagamento: o dono esclareceu diretamente que "congelado" significa não quebrar
+  a função do pagamento. Visual e integrações auxiliares necessárias podem mudar
+  com revisão e regressão completa. Hashes detectam mudança no núcleo; não são
+  uma proibição absoluta de alterar CSP, UI ou transporte auxiliar. Preservar
+  valores, provider, tokenização, confirmações, idempotência e recuperação.
 
 ## 1. Base e material importado
 
@@ -110,6 +116,11 @@ O arquivo real de FulfillmentPicker está em `src/screens`, e não no caminho
 `performance-budget.test.mjs`, `pub03-contract.test.mjs`, dicionários e harness
 têm um único dono por etapa. Não deduzir sucesso pela ausência de um relatório.
 
+Na execução atual, A1 pode preparar o painel em paralelo com S1 porque possui
+apenas arquivos web. Depois do checkpoint S1, S2 assume produto/sacola e o
+integrador assume S5 e arquivos comuns. Essa antecipação não certifica a Onda 4:
+suas jornadas e revisão só fecham sobre os contratos e artefatos integrados.
+
 ## 4. Pagamento, conta e mesa
 
 Os hashes e as invariantes originais continuam valendo. Não mudar hashes,
@@ -161,8 +172,9 @@ Crédito tardio e bônus de avaliação exigem reconciliação idempotente próp
 
 Antes de implementar essa costura, registrar proposta concreta de transporte
 autenticado, conta estável durante retry/recovery, expiração/logout e matriz de
-regressão. Se a solução exigir alteração de blocos/invariantes congelados, a
-regra já registrada exige aprovação escrita nova; ela não foi concedida.
+regressão. O esclarecimento atual do dono permite mudanças auxiliares necessárias
+à integração, preservando a função financeira. Revisar mudanças concretas e
+provar os fluxos; não usar atualização silenciosa de hashes como certificação.
 
 ## 5. Achados de backend a validar antes de ativar as superfícies
 
@@ -240,6 +252,31 @@ A janela mínima se conta do último deploy que amplia `allowedKeys`, não de to
 reskin posterior. O valor registrado foi revalidado pela CLI nesta retomada;
 isso não comprova qual valor o processo já iniciado carregou no boot.
 
+### 7.1 CAPTCHA ainda exige integração do cliente
+
+A leitura atual encontrou `CaptchaService.verify` validando apenas `success`,
+sem vínculo de `action`/`hostname`, e nenhuma montagem de Turnstile no menu.
+O CSP em `apps/menu/vite.config.ts` está congelado e não permite o domínio de
+challenges do Cloudflare. Ativar as variáveis de CAPTCHA hoje faria o checkout
+recusar pedidos sem token. Não configurar nem ativar essa dependência ainda.
+
+O adaptador Twilio preparado no commit `c832d19a` não equivale a login SMS
+operacional. A entrada temporária por telefone é local e permanece independente
+dessa ativação. Antes de SMS real, apresentar a integração de widget/servidor,
+reset de token de uso único e a alteração mínima de CSP para revisão explícita
+sob a diretriz atual do dono; não contornar CSP por wrapper ou alterar hashes
+silenciosamente. A configuração externa continua adiada até essa prova.
+
+### 7.2 Limite reproduzido de interoperabilidade entre versões
+
+O probe `ondas/wave2-legacy-protocol-probe.mjs` usa HTTP e parser/journal reais.
+Um `503` sem `code` conserva o UUID e snapshot v5 no catch legado. Respostas
+`403`/`429` sem code, `403 ORIGIN_REQUIRED_UNSIGNED_MUTATION` e
+`503 RATE_LIMIT_DEPENDENCY_UNAVAILABLE` apagam o comando ativo no bundle antigo.
+O primeiro APP_GUARD de protocolo evita guards Nest nesses pedidos incompatíveis;
+middleware, WAF e upstream ainda podem responder antes dele. Não prometer
+recuperação universal entre abas com bundles diferentes sem resolver esse limite.
+
 ## 8. Registro de conclusão
 
 Cada checkpoint registra commit, arquivos, contratos, gates realmente executados,
@@ -253,6 +290,16 @@ apenas fases browser/budget; checks parciais não equivalem a release certificad
 
 Estado até este checkpoint: leitura/importação e merge de base concluídos;
 readiness backend corrigido e provado (69 unitários, 15 PG, 5 Redis, freeze
-23/23), commit local `082d3d170b5f458933d54b53c2414c966355fa14`. S1 em
-execução local. Ondas 2–5 ainda não concluídas. Sem push, PR novo, merge de
+23/23), commit local `082d3d170b5f458933d54b53c2414c966355fa14`. Adaptador
+Twilio preparado/testado no commit `c832d19a`, sem configuração externa.
+S1 funcional passou build hermético, 1.088 testes, freeze/budgets 9/9,
+probe funcional 8/8 e browser scoped verde (4 jornadas, 8 cenários PUB03,
+CLS/runtime/CSP zero); regressão do recorte do harness passou 8/8 em Chrome.
+Não houve rebaseline. O artefato foi construído com HEAD base `8a8bb7a0` e
+fontes S1 locais identificadas no recibo/handoff, não é release publicada.
+Três PNGs foram inspecionados pelo integrador. A barra PROMO não aparece no
+PNG embora DOM/hit estejam corretos; causa não estabelecida, pendência visual.
+Também restam diferenças de modalidade ativa, rótulo Cardápio e composição da
+capa a resolver na revisão de fidelidade completa. Ondas 2–5 ainda não concluídas.
+Sem push, PR novo, merge de
 produção, alteração de variável ou credencial nesta retomada.

@@ -1,0 +1,1952 @@
+{
+  "fixture": "declared local v5 + legacy, no production",
+  "results": [
+    {
+      "id": "legacy-mobile",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 604.796875,
+            "width": 44,
+            "height": 44,
+            "top": 604.796875,
+            "right": 351,
+            "bottom": 648.796875,
+            "left": 307
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 694.796875,
+            "width": 44,
+            "height": 44,
+            "top": 694.796875,
+            "right": 351,
+            "bottom": 738.796875,
+            "left": 307
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 776.015625,
+            "width": 44,
+            "height": 44,
+            "top": 776.015625,
+            "right": 351,
+            "bottom": 820.015625,
+            "left": 307
+          },
+          "own": false,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0\"></path><path d=\"M4 21v-2a8 8 0 0 1 16 0v2\"></path></svg>"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 866.015625,
+            "width": 44,
+            "height": 44,
+            "top": 866.015625,
+            "right": 351,
+            "bottom": 910.015625,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1018.78125,
+            "width": 44,
+            "height": 44,
+            "top": 1018.78125,
+            "right": 351,
+            "bottom": 1062.78125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1108.78125,
+            "width": 44,
+            "height": 44,
+            "top": 1108.78125,
+            "right": 351,
+            "bottom": 1152.78125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1186.78125,
+            "width": 44,
+            "height": 44,
+            "top": 1186.78125,
+            "right": 351,
+            "bottom": 1230.78125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 309.796875,
+            "width": 44,
+            "height": 44,
+            "top": 309.796875,
+            "right": 351,
+            "bottom": 353.796875,
+            "left": 307
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido"
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 305.239990234375,
+            "y": 398.036865234375,
+            "width": 47.52001953125,
+            "height": 47.52001953125,
+            "top": 398.036865234375,
+            "right": 352.760009765625,
+            "bottom": 445.556884765625,
+            "left": 305.239990234375
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 481.015625,
+            "width": 44,
+            "height": 44,
+            "top": 481.015625,
+            "right": 351,
+            "bottom": 525.015625,
+            "left": 307
+          },
+          "own": true,
+          "hit": "<path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path>",
+          "other": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 571.015625,
+            "width": 44,
+            "height": 44,
+            "top": 571.015625,
+            "right": 351,
+            "bottom": 615.015625,
+            "left": 307
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD"
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 723.78125,
+            "width": 44,
+            "height": 44,
+            "top": 723.78125,
+            "right": 351,
+            "bottom": 767.78125,
+            "left": 307
+          },
+          "own": false,
+          "hit": "<button type=\"button\" class=\"shop-orderbar__btn\"><span class=\"shop-orderbar__count\">1</span><span class=\"shop-orderbar__label\">Ver sacola</span><strong class=\"shop-price\"><span class=\"shop-ticker\" aria-hidden=\"true\"><span data-ticker-cell=\"\" class=\"shop-ticker__cell\"><span class=\"shop-ticker__glyph\""
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 813.78125,
+            "width": 44,
+            "height": 44,
+            "top": 813.78125,
+            "right": 351,
+            "bottom": 857.78125,
+            "left": 307
+          },
+          "own": false,
+          "hit": "<button type=\"button\" class=\"\" disabled=\"\" title=\"Indisponível no momento\" aria-label=\"Conta. Indisponível no momento\"><span class=\"shop-tabbar__icon\"><svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0\"></path><path d=\"M4 21v-2a"
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 891.78125,
+            "width": 44,
+            "height": 44,
+            "top": 891.78125,
+            "right": 351,
+            "bottom": 935.78125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora25–40 min"
+    },
+    {
+      "id": "legacy-desktop",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 388.5,
+            "y": 553,
+            "width": 44,
+            "height": 44,
+            "top": 553,
+            "right": 432.5,
+            "bottom": 597,
+            "left": 388.5
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 388.5,
+            "y": 643,
+            "width": 44,
+            "height": 44,
+            "top": 643,
+            "right": 432.5,
+            "bottom": 687,
+            "left": 388.5
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 809,
+            "y": 553,
+            "width": 44,
+            "height": 44,
+            "top": 553,
+            "right": 853,
+            "bottom": 597,
+            "left": 809
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 809,
+            "y": 643,
+            "width": 44,
+            "height": 44,
+            "top": 643,
+            "right": 853,
+            "bottom": 687,
+            "left": 809
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD"
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 388.5,
+            "y": 779.21875,
+            "width": 44,
+            "height": 44,
+            "top": 779.21875,
+            "right": 432.5,
+            "bottom": 823.21875,
+            "left": 388.5
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Refrigerante LataR$8,00RRL"
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 388.5,
+            "y": 869.21875,
+            "width": 44,
+            "height": 44,
+            "top": 869.21875,
+            "right": 432.5,
+            "bottom": 913.21875,
+            "left": 388.5
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 809,
+            "y": 779.21875,
+            "width": 44,
+            "height": 44,
+            "top": 779.21875,
+            "right": 853,
+            "bottom": 823.21875,
+            "left": 809
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD"
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 388.5,
+            "y": 432,
+            "width": 44,
+            "height": 44,
+            "top": 432,
+            "right": 432.5,
+            "bottom": 476,
+            "left": 388.5
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido"
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 386.29998779296875,
+            "y": 519.7999877929688,
+            "width": 48.4000244140625,
+            "height": 48.4000244140625,
+            "top": 519.7999877929688,
+            "right": 434.70001220703125,
+            "bottom": 568.2000122070312,
+            "left": 386.29998779296875
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS1 no pedido"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 809,
+            "y": 435,
+            "width": 44,
+            "height": 44,
+            "top": 435,
+            "right": 853,
+            "bottom": 479,
+            "left": 809
+          },
+          "own": true,
+          "hit": "<path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path>",
+          "other": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD"
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 809,
+            "y": 525,
+            "width": 44,
+            "height": 44,
+            "top": 525,
+            "right": 853,
+            "bottom": 569,
+            "left": 809
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD"
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 388.5,
+            "y": 661.21875,
+            "width": 44,
+            "height": 44,
+            "top": 661.21875,
+            "right": 432.5,
+            "bottom": 705.21875,
+            "left": 388.5
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Refrigerante LataR$8,00RRL"
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 388.5,
+            "y": 751.21875,
+            "width": 44,
+            "height": 44,
+            "top": 751.21875,
+            "right": 432.5,
+            "bottom": 795.21875,
+            "left": 388.5
+          },
+          "own": true,
+          "hit": "<path d=\"M12 6v12M6 12h12\"></path>",
+          "other": "Refrigerante LataR$8,00RRL"
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 809,
+            "y": 661.21875,
+            "width": 44,
+            "height": 44,
+            "top": 661.21875,
+            "right": 853,
+            "bottom": 705.21875,
+            "left": 809
+          },
+          "own": true,
+          "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.8 4.6a5.3 5.3 0 0 0-7.5 0L12 5.9l-1.3-1.3a5.3 5.3 0 0 0-7.5 7.5L12 21l8.8-8.9a5.3 5.3 0 0 0 0-7.5Z\"></path></svg>",
+          "other": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD"
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 1265,
+      "viewport": 1280,
+      "dialogs": 0,
+      "chips": "Aberto agora25–40 min"
+    },
+    {
+      "id": "capa-v5",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1068.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1068.59375,
+            "right": 351,
+            "bottom": 1112.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1158.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1158.59375,
+            "right": 351,
+            "bottom": 1202.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1239.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1239.8125,
+            "right": 351,
+            "bottom": 1283.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1329.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1329.8125,
+            "right": 351,
+            "bottom": 1373.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1482.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1482.578125,
+            "right": 351,
+            "bottom": 1526.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1572.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1572.578125,
+            "right": 351,
+            "bottom": 1616.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1650.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1650.578125,
+            "right": 351,
+            "bottom": 1694.578125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1068.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1068.59375,
+            "right": 351,
+            "bottom": 1112.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1158.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1158.59375,
+            "right": 351,
+            "bottom": 1202.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1239.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1239.8125,
+            "right": 351,
+            "bottom": 1283.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1329.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1329.8125,
+            "right": 351,
+            "bottom": 1373.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1482.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1482.578125,
+            "right": 351,
+            "bottom": 1526.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1572.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1572.578125,
+            "right": 351,
+            "bottom": 1616.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1650.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1650.578125,
+            "right": 351,
+            "bottom": 1694.578125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora20–40 min4,8"
+    },
+    {
+      "id": "promo-v5",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 129.5,
+            "y": 1045.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1045.8125,
+            "right": 173.5,
+            "bottom": 1089.8125,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 129.5,
+            "y": 1155.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1155.8125,
+            "right": 173.5,
+            "bottom": 1199.8125,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1045.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1045.8125,
+            "right": 351,
+            "bottom": 1089.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1155.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1155.8125,
+            "right": 351,
+            "bottom": 1199.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 129.5,
+            "y": 1350.390625,
+            "width": 44,
+            "height": 44,
+            "top": 1350.390625,
+            "right": 173.5,
+            "bottom": 1394.390625,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 129.5,
+            "y": 1460.390625,
+            "width": 44,
+            "height": 44,
+            "top": 1460.390625,
+            "right": 173.5,
+            "bottom": 1504.390625,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1350.390625,
+            "width": 44,
+            "height": 44,
+            "top": 1350.390625,
+            "right": 351,
+            "bottom": 1394.390625,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 129.5,
+            "y": 1045.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1045.8125,
+            "right": 173.5,
+            "bottom": 1089.8125,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 129.5,
+            "y": 1155.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1155.8125,
+            "right": 173.5,
+            "bottom": 1199.8125,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1045.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1045.8125,
+            "right": 351,
+            "bottom": 1089.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1155.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1155.8125,
+            "right": 351,
+            "bottom": 1199.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 129.5,
+            "y": 1350.390625,
+            "width": 44,
+            "height": 44,
+            "top": 1350.390625,
+            "right": 173.5,
+            "bottom": 1394.390625,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 129.5,
+            "y": 1460.390625,
+            "width": 44,
+            "height": 44,
+            "top": 1460.390625,
+            "right": 173.5,
+            "bottom": 1504.390625,
+            "left": 129.5
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1350.390625,
+            "width": 44,
+            "height": 44,
+            "top": 1350.390625,
+            "right": 351,
+            "bottom": 1394.390625,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora20–40 min4,8"
+    },
+    {
+      "id": "capa-v5-text200",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 3176.21875,
+            "width": 88,
+            "height": 88,
+            "top": 3176.21875,
+            "right": 327,
+            "bottom": 3264.21875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 3261.21875,
+            "width": 88,
+            "height": 88,
+            "top": 3261.21875,
+            "right": 327,
+            "bottom": 3349.21875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 3754.1875,
+            "width": 88,
+            "height": 88,
+            "top": 3754.1875,
+            "right": 327,
+            "bottom": 3842.1875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 3839.1875,
+            "width": 88,
+            "height": 88,
+            "top": 3839.1875,
+            "right": 327,
+            "bottom": 3927.1875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 4382.15625,
+            "width": 88,
+            "height": 88,
+            "top": 4382.15625,
+            "right": 327,
+            "bottom": 4470.15625,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 4467.15625,
+            "width": 88,
+            "height": 88,
+            "top": 4467.15625,
+            "right": 327,
+            "bottom": 4555.15625,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 4809.734375,
+            "width": 88,
+            "height": 88,
+            "top": 4809.734375,
+            "right": 327,
+            "bottom": 4897.734375,
+            "left": 239
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 3176.21875,
+            "width": 88,
+            "height": 88,
+            "top": 3176.21875,
+            "right": 327,
+            "bottom": 3264.21875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 3261.21875,
+            "width": 88,
+            "height": 88,
+            "top": 3261.21875,
+            "right": 327,
+            "bottom": 3349.21875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 3754.1875,
+            "width": 88,
+            "height": 88,
+            "top": 3754.1875,
+            "right": 327,
+            "bottom": 3842.1875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 3839.1875,
+            "width": 88,
+            "height": 88,
+            "top": 3839.1875,
+            "right": 327,
+            "bottom": 3927.1875,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 4382.15625,
+            "width": 88,
+            "height": 88,
+            "top": 4382.15625,
+            "right": 327,
+            "bottom": 4470.15625,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 4467.15625,
+            "width": 88,
+            "height": 88,
+            "top": 4467.15625,
+            "right": 327,
+            "bottom": 4555.15625,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 4809.734375,
+            "width": 88,
+            "height": 88,
+            "top": 4809.734375,
+            "right": 327,
+            "bottom": 4897.734375,
+            "left": 239
+          },
+          "own": false
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora20–40 min4,8"
+    },
+    {
+      "id": "promo-v5-text200",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 71.5,
+            "y": 2962.53125,
+            "width": 88,
+            "height": 88,
+            "top": 2962.53125,
+            "right": 159.5,
+            "bottom": 3050.53125,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 71.5,
+            "y": 3182.53125,
+            "width": 88,
+            "height": 88,
+            "top": 3182.53125,
+            "right": 159.5,
+            "bottom": 3270.53125,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 2962.53125,
+            "width": 88,
+            "height": 88,
+            "top": 2962.53125,
+            "right": 327,
+            "bottom": 3050.53125,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 3182.53125,
+            "width": 88,
+            "height": 88,
+            "top": 3182.53125,
+            "right": 327,
+            "bottom": 3270.53125,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 71.5,
+            "y": 3768.109375,
+            "width": 88,
+            "height": 88,
+            "top": 3768.109375,
+            "right": 159.5,
+            "bottom": 3856.109375,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 71.5,
+            "y": 3988.109375,
+            "width": 88,
+            "height": 88,
+            "top": 3988.109375,
+            "right": 159.5,
+            "bottom": 4076.109375,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 3768.109375,
+            "width": 88,
+            "height": 88,
+            "top": 3768.109375,
+            "right": 327,
+            "bottom": 3856.109375,
+            "left": 239
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 71.5,
+            "y": 2962.53125,
+            "width": 88,
+            "height": 88,
+            "top": 2962.53125,
+            "right": 159.5,
+            "bottom": 3050.53125,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 71.5,
+            "y": 3182.53125,
+            "width": 88,
+            "height": 88,
+            "top": 3182.53125,
+            "right": 159.5,
+            "bottom": 3270.53125,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 2962.53125,
+            "width": 88,
+            "height": 88,
+            "top": 2962.53125,
+            "right": 327,
+            "bottom": 3050.53125,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 239,
+            "y": 3182.53125,
+            "width": 88,
+            "height": 88,
+            "top": 3182.53125,
+            "right": 327,
+            "bottom": 3270.53125,
+            "left": 239
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 71.5,
+            "y": 3768.109375,
+            "width": 88,
+            "height": 88,
+            "top": 3768.109375,
+            "right": 159.5,
+            "bottom": 3856.109375,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 71.5,
+            "y": 3988.109375,
+            "width": 88,
+            "height": 88,
+            "top": 3988.109375,
+            "right": 159.5,
+            "bottom": 4076.109375,
+            "left": 71.5
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 239,
+            "y": 3768.109375,
+            "width": 88,
+            "height": 88,
+            "top": 3768.109375,
+            "right": 327,
+            "bottom": 3856.109375,
+            "left": 239
+          },
+          "own": false
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora20–40 min4,8"
+    },
+    {
+      "id": "stories-storage-blocked",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1120.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1120.59375,
+            "right": 351,
+            "bottom": 1164.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1210.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1210.59375,
+            "right": 351,
+            "bottom": 1254.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1291.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1291.8125,
+            "right": 351,
+            "bottom": 1335.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1381.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1381.8125,
+            "right": 351,
+            "bottom": 1425.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1534.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1534.578125,
+            "right": 351,
+            "bottom": 1578.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1624.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1624.578125,
+            "right": 351,
+            "bottom": 1668.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1702.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1702.578125,
+            "right": 351,
+            "bottom": 1746.578125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1120.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1120.59375,
+            "right": 351,
+            "bottom": 1164.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1210.59375,
+            "width": 44,
+            "height": 44,
+            "top": 1210.59375,
+            "right": 351,
+            "bottom": 1254.59375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1291.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1291.8125,
+            "right": 351,
+            "bottom": 1335.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1381.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1381.8125,
+            "right": 351,
+            "bottom": 1425.8125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1534.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1534.578125,
+            "right": 351,
+            "bottom": 1578.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1624.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1624.578125,
+            "right": 351,
+            "bottom": 1668.578125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1702.578125,
+            "width": 44,
+            "height": 44,
+            "top": 1702.578125,
+            "right": 351,
+            "bottom": 1746.578125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "shifts": [],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora35–55 min4,8"
+    },
+    {
+      "id": "qr-retry",
+      "status": "passed",
+      "initialControls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1091.09375,
+            "width": 44,
+            "height": 44,
+            "top": 1091.09375,
+            "right": 351,
+            "bottom": 1135.09375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1181.09375,
+            "width": 44,
+            "height": 44,
+            "top": 1181.09375,
+            "right": 351,
+            "bottom": 1225.09375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1262.3125,
+            "width": 44,
+            "height": 44,
+            "top": 1262.3125,
+            "right": 351,
+            "bottom": 1306.3125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1352.3125,
+            "width": 44,
+            "height": 44,
+            "top": 1352.3125,
+            "right": 351,
+            "bottom": 1396.3125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1505.078125,
+            "width": 44,
+            "height": 44,
+            "top": 1505.078125,
+            "right": 351,
+            "bottom": 1549.078125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1595.078125,
+            "width": 44,
+            "height": 44,
+            "top": 1595.078125,
+            "right": 351,
+            "bottom": 1639.078125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1673.078125,
+            "width": 44,
+            "height": 44,
+            "top": 1673.078125,
+            "right": 351,
+            "bottom": 1717.078125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "controls": [
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1091.09375,
+            "width": 44,
+            "height": 44,
+            "top": 1091.09375,
+            "right": 351,
+            "bottom": 1135.09375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Sanduiche SimplesPao, queijo e presunto.R$32,00SSS",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1181.09375,
+            "width": 44,
+            "height": 44,
+            "top": 1181.09375,
+            "right": 351,
+            "bottom": 1225.09375,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1262.3125,
+            "width": 44,
+            "height": 44,
+            "top": 1262.3125,
+            "right": 351,
+            "bottom": 1306.3125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Burger da CasaBlend 180g, queijo e molho da casa.R$38,00BBD",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1352.3125,
+            "width": 44,
+            "height": 44,
+            "top": 1352.3125,
+            "right": 351,
+            "bottom": 1396.3125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1505.078125,
+            "width": 44,
+            "height": 44,
+            "top": 1505.078125,
+            "right": 351,
+            "bottom": 1549.078125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Refrigerante LataR$8,00RRL",
+          "cls": "shop-card__add",
+          "rect": {
+            "x": 307,
+            "y": 1595.078125,
+            "width": 44,
+            "height": 44,
+            "top": 1595.078125,
+            "right": 351,
+            "bottom": 1639.078125,
+            "left": 307
+          },
+          "own": false
+        },
+        {
+          "name": "Suco do DiaAcabou por hoje.R$9,00EsgotadoSSD",
+          "cls": "shop-card__save",
+          "rect": {
+            "x": 307,
+            "y": 1673.078125,
+            "width": 44,
+            "height": 44,
+            "top": 1673.078125,
+            "right": 351,
+            "bottom": 1717.078125,
+            "left": 307
+          },
+          "own": false
+        }
+      ],
+      "shifts": [
+        {
+          "value": 0.023835717975786708,
+          "sources": [
+            {
+              "tag": "SECTION",
+              "cls": "shop-banners",
+              "text": "Conheça as bebidasDa nossa filialBanner 1 de 2Boas-vindasBanner 2 de 2",
+              "before": {
+                "x": 0,
+                "y": 600.296875,
+                "width": 375,
+                "height": 183,
+                "top": 600.296875,
+                "right": 375,
+                "bottom": 783.296875,
+                "left": 0
+              },
+              "after": {
+                "x": 0,
+                "y": 645.296875,
+                "width": 375,
+                "height": 183,
+                "top": 645.296875,
+                "right": 375,
+                "bottom": 828.296875,
+                "left": 0
+              }
+            },
+            {
+              "tag": "DIV",
+              "cls": "shop-stories",
+              "text": "Bebidas",
+              "before": {
+                "x": 0,
+                "y": 467.5,
+                "width": 375,
+                "height": 116.796875,
+                "top": 467.5,
+                "right": 375,
+                "bottom": 584.296875,
+                "left": 0
+              },
+              "after": {
+                "x": 0,
+                "y": 512.5,
+                "width": 375,
+                "height": 116.796875,
+                "top": 512.5,
+                "right": 375,
+                "bottom": 629.296875,
+                "left": 0
+              }
+            },
+            {
+              "tag": "DIV",
+              "cls": "shop-search",
+              "text": "Buscar no cardápio",
+              "before": {
+                "x": 4,
+                "y": 793.296875,
+                "width": 367,
+                "height": 50.703125,
+                "top": 793.296875,
+                "right": 371,
+                "bottom": 844,
+                "left": 4
+              },
+              "after": {
+                "x": 4,
+                "y": 838.296875,
+                "width": 367,
+                "height": 5.703125,
+                "top": 838.296875,
+                "right": 371,
+                "bottom": 844,
+                "left": 4
+              }
+            },
+            {
+              "tag": "svg",
+              "cls": {},
+              "text": "",
+              "before": {
+                "x": 30,
+                "y": 434.25,
+                "width": 20,
+                "height": 20,
+                "top": 434.25,
+                "right": 50,
+                "bottom": 454.25,
+                "left": 30
+              },
+              "after": {
+                "x": 30,
+                "y": 456.75,
+                "width": 20,
+                "height": 20,
+                "top": 456.75,
+                "right": 50,
+                "bottom": 476.75,
+                "left": 30
+              }
+            }
+          ]
+        }
+      ],
+      "runtime": [],
+      "csp": [],
+      "width": 375,
+      "viewport": 390,
+      "dialogs": 0,
+      "chips": "Aberto agora20–40 min4,8"
+    }
+  ]
+}

@@ -145,10 +145,11 @@ export function UndoToast({
  * aviso novo — mesma razão do toast de desfazer: o relógio e a animação de
  * entrada recomeçam em vez de herdar a metade do anterior.
  */
-export function ToastHost() {
+export function ToastHost({ paused = false }: { paused?: boolean }) {
   const toasts = useSyncExternalStore(subscribeToasts, readToasts);
   const head = toasts[0];
-  if (!head) return null;
+  // Unmounting the current toast stops its clock, preserving the queue while a banner is visible.
+  if (!head || paused) return null;
   return (
     <Toast
       key={head.id}

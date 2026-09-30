@@ -20,7 +20,7 @@
  */
 
 /** Os fixos de rodape da loja — os que as capturas mostram pendurados. */
-const FIXED_SELECTORS = '.shop-orderbar, .shop-bar, .shop-undo, .shop-trkfooter';
+const FIXED_SELECTORS = '.shop-orderbar, .shop-tabbar, .shop-bar, .shop-undo, .shop-trkfooter';
 
 export function installViewportSettle(): () => void {
   const viewport = window.visualViewport;

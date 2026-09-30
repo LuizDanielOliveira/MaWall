@@ -22,6 +22,15 @@
 > sem essa capability; sincronização de conta e Clube remoto exigirão SMS real
 > após upgrade/configuração/prova. Não oferecer pontos fictícios no perfil local.
 
+> **Esclarecimento direto do dono sobre pagamento:** "quando eu disse pagamento
+> congelado, nao mexer eu quis dizer para nao mexer na função do pagamento para
+> ele nao parar de funcionar". Preservar função e comportamento financeiro é a
+> exigência. Visual, CSP e costuras auxiliares necessárias podem evoluir com diff
+> explícito, revisão e regressões dos fluxos reais. As proibições históricas de
+> tocar qualquer arquivo auxiliar não devem impedir essas integrações. Não mudar
+> valores, provider, tokenização/segredos de cartão ou garantias de idempotência
+> e recuperação; não atualizar pins silenciosamente para esconder regressões.
+
 Written 2026-09-29 by the editor from `07-gap-analysis.md` (586 lines) and the three critic reports `08-critic-completeness.md` (tagged **[08-C]**), `08-critic-feasibility.md` (**[08-F]**) and `08-critic-security.md` (**[08-S]**). Repo root: `C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os` (relative paths start there; `.github/` and `.gitattributes` are one level up). Branch `feat/loja-app-v5` @ `df8bfda7`. Nothing was modified, built or installed; the editor's own reads are listed in §10.
 
 Conventions: `path:line` cites a file at the line somebody read; a tag in brackets says who (no tag = read by the editor this session, listed in §10; `[07]` = the synthesis; `[0N]` = a phase-1 reader report quoted second-hand). Design refs use `data-screen` ids and template (`T:`) / script (`S:`) line numbers of `scratchpad/design/Loja App.dc.html`; canvas refs (`C:`) point at `Loja App - Telas.dc.html`. Rows keep the numbering of 07 (1–127); revised rows say **(rev)**; new rows take a letter suffix (74a, 93a …). Decisions D1–D23 keep their numbers; D24–D31 are new.
@@ -824,7 +833,7 @@ Gates (each PR): `pnpm --filter @restaurant-os/menu typecheck; pnpm --filter @re
 | # | Wall | What the owner must provide | Where | While it is missing, the product… |
 |---|---|---|---|---|
 | W1 | Image hosting | R2 bucket + media Worker ACTIVE in production: `MEDIA_STORAGE_DRIVER=r2`, `MEDIA_R2_*`, `MEDIA_PUBLIC_BASE_URL`; custom domains in Worker `ALLOWED_ORIGINS` + R2 CORS (production presence UNVERIFIED — Railway inventory shows names only [07]) | Railway env (platform) | …shows the uploader disabled with an inline notice; every image URL field (logo, cover, banner, story, modifier, reward) REFUSES writes (origin rule, §2) so no tracking pixels can be planted either; existing logo/cover keep rendering; the storefront uses accent gradients + initials; banners/stories work with gradient presets + emoji only |
-| W2 | OTP channel | Twilio SMS (trial account reported by owner; production configuration/delivery pending); `CUSTOMER_OTP_CHANNEL=sms`; credential as vault ref `MESSAGING_PROVIDER_SECRET_REF` (never env) | Railway env + vault | …resolves `PUBLIC_CUSTOMER_LOGIN=false`: login screen, login CTA and avatar login path hidden; "Conta" tab = device-account screen (D25); Clube/loyalty cannot be enabled (program requires login), no server-side history, no review bonus, no saved-address sync; guest checkout exactly as today |
+| W2 | OTP channel | Twilio SMS after owner upgrades from trial; `CUSTOMER_OTP_CHANNEL=sms`; credential as vault ref `MESSAGING_PROVIDER_SECRET_REF` (never env) | Railway env + vault | `PUBLIC_CUSTOMER_LOGIN=false`; phone-only entry and "Conta" work as a device-local profile by the current owner instruction. No verified server session, private server history, loyalty balance, review bonus or saved-address sync from a phone number alone. Guest checkout keeps the current rail. |
 | W3 | Captcha | `PUBLIC_CHECKOUT_CAPTCHA_PROVIDER/SECRET/SITE_KEY` set (turnstile/recaptcha); production presence UNVERIFIED [08-S] | Railway env | …keeps `PUBLIC_CUSTOMER_LOGIN=false` even with W2 in place (fail-closed at capability level); scheduled orders rely on the S-16 caps alone |
 | W4 | Map | `MAPBOX_PUBLIC_TOKEN` (pk.*, `env.schema.ts:1328-1341`) URL-restricted in the Mapbox console to the storefront origin; production presence UNVERIFIED | Railway env + Mapbox console | …hides the map card; tracking shows the store address chip; the courier card (W7) still works without a map |
 | W5 | Public coupons | `PUBLIC_COUPON=true` (release capability, `false` in `.env.example:272`) | Railway env | …renders the coupons tab with the code input only ("Vamos conferir na sacola"), no welcome popup, no "{n} cupons disponíveis" line, no coupon cards |

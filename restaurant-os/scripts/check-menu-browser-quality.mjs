@@ -4012,6 +4012,31 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
     top = Math.max(top, 0);
     right = Math.min(right, globalThis.innerWidth);
     bottom = Math.min(bottom, globalThis.innerHeight);
+    // A barra de abas delimita a janela de conteúdo rolável. Um controle do
+    // fluxo inteiramente abaixo dela não está disponível nesta dobra; ele é
+    // medido depois de rolar. Só recortar se há rolagem suficiente para trazer
+    // o controle inteiro acima da barra. Um controle fixo (p.ex. Desfazer), um
+    // ancestral fixo/sticky ou o último controle sem espaço continuam cobertos.
+    const navigation = document.querySelector(".shop-tabbar");
+    if (navigation && !navigation.contains(element) && visible(navigation)) {
+      const navStyle = getComputedStyle(navigation);
+      const navRect = navigation.getBoundingClientRect();
+      let inFlow = true;
+      for (let node = element; node; node = node.parentElement) {
+        const position = getComputedStyle(node).position;
+        if (position === "fixed" || position === "sticky") { inFlow = false; break; }
+      }
+      const scroller = document.scrollingElement;
+      const remainingScroll = scroller ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : 0;
+      const scrollBlocked = [document.documentElement, document.body].some((node) =>
+        /^(hidden|clip)$/.test(getComputedStyle(node).overflowY));
+      if (inFlow && !scrollBlocked && navStyle.position === "fixed" &&
+          navRect.left <= 0 && navRect.right >= document.documentElement.clientWidth &&
+          navRect.bottom >= globalThis.innerHeight && navRect.top > 0 &&
+          remainingScroll >= Math.max(0, rect.bottom - navRect.top)) {
+        bottom = Math.min(bottom, navRect.top);
+      }
+    }
     if (right <= left || bottom <= top) return null;
     return {
       left,

@@ -1,0 +1,68 @@
+{
+  "fixture": "synthetic local DOM; no production requests",
+  "results": [
+    {
+      "id": "scrollable-flow-behind-bottom-nav",
+      "status": "passed",
+      "coveredControls": [],
+      "click": {
+        "pressed": "true",
+        "trusted": true
+      }
+    },
+    {
+      "id": "fixed-control-behind-bottom-nav",
+      "status": "passed",
+      "coveredControls": [
+        "<button> \"Save\" coberto por <nav.shop-tabbar> \"Home\""
+      ],
+      "click": null
+    },
+    {
+      "id": "sticky-ancestor-behind-bottom-nav",
+      "status": "passed",
+      "coveredControls": [
+        "<button> \"Save\" coberto por <nav.shop-tabbar> \"Home\""
+      ],
+      "click": null
+    },
+    {
+      "id": "flow-without-scroll-space",
+      "status": "passed",
+      "coveredControls": [
+        "<button> \"Save\" coberto por <nav.shop-tabbar> \"Home\""
+      ],
+      "click": null
+    },
+    {
+      "id": "flow-with-document-scroll-blocked",
+      "status": "passed",
+      "coveredControls": [
+        "<button> \"Save\" coberto por <nav.shop-tabbar> \"Home\""
+      ],
+      "click": null
+    },
+    {
+      "id": "unrelated-overlay-still-covers-flow",
+      "status": "passed",
+      "coveredControls": [
+        "<button> \"Save\" coberto por <div>"
+      ],
+      "click": null
+    },
+    {
+      "id": "partially-visible-reachable-flow",
+      "status": "passed",
+      "coveredControls": [],
+      "click": null
+    },
+    {
+      "id": "pointer-events-disabled-visible-flow",
+      "status": "passed",
+      "coveredControls": [
+        "<button> \"Save\" coberto por <body> \"SaveHome\""
+      ],
+      "click": null
+    }
+  ]
+}

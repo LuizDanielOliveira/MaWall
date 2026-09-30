@@ -1,3 +1,16 @@
+import { ShopShellProvider, type ShopShell, type ShopAccount, type ShopNotification } from "./state/shop-shell";
+import { enqueueModal, removeModal, type ShopModal } from "./state/modal-queue";
+import { captureTableToken } from "./state/table-context";
+import { distanceKm, type Coordinates } from "./state/branches";
+import { prefersReducedMotion } from "./state/motion";
+import { supportsQuickAdd } from "./state/menu-view";
+import { TabBar } from "./components/TabBar";
+import { NotificationBanner } from "./components/NotificationBanner";
+import { HomeContent } from "./components/HomeContent";
+import { LoyaltyTeaser } from "./components/LoyaltyTeaser";
+import { Icon } from "./components/Icon";
+import { ta } from "./strings-app";
+import { showToast } from "./state/toasts";
 import {
   Suspense,
   useCallback,
@@ -65,6 +78,9 @@ import {
   AddressStep,
   CheckoutScreen,
   DoneScreen,
+  OrdersScreen,
+  BranchSwitcher,
+  WelcomeCouponPopup,
   prefetchCheckout,
 } from "./state/lazy-screens";
 import { MenuScreen } from "./screens/MenuScreen";
@@ -99,7 +115,7 @@ import {
   maximumOrderState,
   minimumOrderState,
 } from "./state/menu-view";
-import { configuredUnitCents, fromChoices, summarize } from "./state/modifiers";
+import { allSatisfied, groupStates, configuredUnitCents, fromChoices, summarize } from "./state/modifiers";
 import {
   paymentCardsFor,
   paymentLabelOf,
@@ -163,6 +179,7 @@ import {
   routeFromPath,
   slugFromPath,
   type Step,
+  type Route,
 } from "./state/steps";
 import { currentTrafficOrigin, reachedFunnelRung } from "./telemetry";
 import { t } from "./strings";
@@ -213,6 +230,21 @@ const STALE_GRACE_MS = 10_000;
 
 export function App() {
   const slug = useMemo(() => slugFromPath(window.location.pathname), []);
+  const [tableToken] = useState(() => {
+    if (!slug) return null;
+    try { return captureTableToken(slug, window.location, window.history, sessionStorage); }
+    catch { return captureTableToken(slug, window.location, window.history, { getItem: () => null, setItem: () => {}, removeItem: () => {} }); }
+  });
+  const [table, setTable] = useState<ShopShell["table"]>({ token: tableToken, label: null, sessionOpen: false, state: tableToken ? "loading" : "none" });
+  const [tableAttempt, setTableAttempt] = useState(0);
+  const [geoLocation, setGeoLocation] = useState<Coordinates | null>(null);
+  const [routeParam, setRouteParam] = useState<string | undefined>(() => bootRoute(window.location.pathname).param);
+  const [categoryRequest, setCategoryRequest] = useState<{ id: string; sequence: number } | null>(null);
+  const [account, setAccount] = useState<ShopAccount | null>(null);
+  const [modalQueue, setModalQueue] = useState<ShopModal[]>([]);
+  const [notification, setNotification] = useState<ShopNotification | null>(null);
+  const notificationSeq = useRef(0);
+  const welcomeSeen = useRef(false);
   /**
    * A ROTA DE ABERTURA, resolvida uma vez.
    *
@@ -256,7 +288,7 @@ export function App() {
   const orderingEnabled = Boolean(
     store?.fulfillment.pickup || store?.fulfillment.delivery,
   );
-  const canScheduleWhenClosed = canScheduleFromClosedStore(availability);
+  const canScheduleWhenClosed = canScheduleFromClosedStore(availability) && store?.schedule?.enabled !== false;
   const canOrder = orderingEnabled &&
     (availability.state === "open" || canScheduleWhenClosed);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
@@ -547,7 +579,9 @@ export function App() {
    * `pushState` por passo e `popstate` de volta resolvem os dois sentidos.
    */
   const goTo = useCallback(
-    (next: Step, options?: { replace?: boolean; token?: string | null }) => {
+    (destination: Step | Route, options?: { replace?: boolean; token?: string | null }) => {
+      const route = typeof destination === "string" ? { step: destination } : destination;
+      const next = route.step;
       if (submissionLockedRef.current && next !== "checkout" && next !== "done")
         return;
       /*
@@ -583,6 +617,9 @@ export function App() {
        */
       if (next === "address") void quoteMemory.ensureSession();
       setStep(next);
+      setRouteParam(route.param);
+      if (next === "done" && (route.token || options?.token))
+        setTrackToken(route.token ?? options?.token ?? null);
       if (!slug) return;
       // O token entra no CAMINHO quando existe: `/pedir/:slug/p/:token` e o
       // endereco que sobrevive ao F5, e e ele que o botao "copiar link" copia.
@@ -590,14 +627,16 @@ export function App() {
       // nunca viaja para terceiros.
       const url = pathFor(slug, {
         step: next,
-        token: options?.token ?? undefined,
+        token: route.token ?? options?.token ?? undefined,
+        param: route.param,
       });
       // `replace` para a confirmacao: depois de enviar, o passo anterior e um
       // checkout de sacola VAZIA. Voltar para ele seria oferecer ao cliente uma
       // tela morta em vez do cardapio.
+      const depth = Number.isInteger(window.history.state?.shopDepth) && window.history.state.shopDepth >= 0 ? window.history.state.shopDepth : 0;
       if (options?.replace)
-        window.history.replaceState({ step: next, fulfillment }, "", url);
-      else window.history.pushState({ step: next, fulfillment }, "", url);
+        window.history.replaceState({ step: next, fulfillment, shopDepth: depth }, "", url);
+      else window.history.pushState({ step: next, fulfillment, shopDepth: depth + 1 }, "", url);
     },
     [quoteMemory, slug, fulfillment],
   );
@@ -756,6 +795,10 @@ export function App() {
    */
   const openItem = useCallback((item: MenuItem) => {
     if (!canOrder || submissionLocked || !item.available) return;
+    if (item.builderKind === "HALF_AND_HALF" || item.modifierGroups.some((group) => group.pricingMode === "MAX_OF_SELECTED")) {
+      showToast("bad", ta.home.screenPending);
+      return;
+    }
     setSheet({ item, editingIndex: null });
   }, [canOrder, submissionLocked]);
 
@@ -770,7 +813,7 @@ export function App() {
     // apagaria o token da barra de enderecos no primeiro render — o
     // comprovante morreria exatamente na tela que existe para guarda-lo.
     window.history.replaceState(
-      { step: boot.step, fulfillment },
+      { step: boot.step, fulfillment, shopDepth: 0 },
       "",
       pathFor(slug, boot),
     );
@@ -792,6 +835,7 @@ export function App() {
         restoredFulfillment(next.step, event.state?.fulfillment, current),
       );
       setTrackToken(next.token ?? null);
+      setRouteParam(next.param);
       // Voltar para `/enviado` sem pedido em memoria cai no cardapio; voltar
       // para `/p/:token` continua valendo, porque o token se reidrata sozinho.
       const dead = next.step === "done" && !next.token && !placedRef.current;
@@ -1721,168 +1765,6 @@ export function App() {
   );
   // [freeze:submit:end]
 
-  /* A casa do seletor de modalidade muda com o viewport — ver o import. */
-  const wideViewport = useMediaQuery("(min-width: 62rem)");
-  /*
-   * A barra compacta e observada AQUI e o sentinela mora no MenuScreen,
-   * DEPOIS da busca do fluxo (veredito 28/08): a barra — que traz a propria
-   * lupa — so nasce quando a busca do hero ja saiu da tela. No desktop o
-   * sentinela nem monta (a Tela 04 nao tem barra compacta) e `compact` fica
-   * false para sempre.
-   */
-  const { compact, sentinelRef } = useStickyHeader();
-
-  /* O empurrao de assentamento do iOS — ver o modulo. */
-  useEffect(() => installViewportSettle(), []);
-  const updateCustomer = useCallback(
-    (next: { name: string; phone: string }) => {
-      setCustomer(next);
-      writeCustomer(next, undefined, rememberCustomer);
-    },
-    [rememberCustomer],
-  );
-  const resolveTrackedOrder = useCallback((resolvedToken: string) => {
-    const saved = transactionRef.current;
-    if (
-      saved?.outcome.state === "confirmed" &&
-      saved.outcome.result.trackingToken === resolvedToken
-    ) {
-      setTransactionState("idle");
-    }
-  }, []);
-
-  /**
-   * Baixa de um pedido em andamento (Onda 5): o tracking — na faixa do
-   * cardapio ou na tela done — disse que ele TERMINOU (entregue, retirado,
-   * cancelado) ou que o token nao existe mais. O tombstone sai da lista e a
-   * faixa correspondente sai com ele. Nada aqui toca o comando ativo: a
-   * maquina de dinheiro nao participa da baixa.
-   */
-  const settleActiveOrder = useCallback(
-    (token: string) => {
-      if (!slug) return;
-      settleConfirmedOrder(slug, token);
-      setActiveOrders(readConfirmedOrders(slug));
-    },
-    [slug],
-  );
-
-  if (!slug || loadError?.status === 404) {
-    return <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />;
-  }
-
-  if (loadError) {
-    return (
-      <Fallback
-        title={t.errors.network}
-        body={t.errors.networkHint}
-        action={{ label: t.errors.retry, onClick: () => location.reload() }}
-      />
-    );
-  }
-
-  const trackingToken = trackToken ?? placed?.token ?? null;
-
-  // Quem abre o link com token chega aqui ANTES de o cabecalho da loja voltar
-  // da rede. Sem este ramo a tela caia no `else` do render principal e piscava
-  // um CHECKOUT DE SACOLA VAZIA por alguns instantes — para quem so queria ver
-  // se a comida saiu.
-  if (step === "done" && trackingToken && !store) {
-    return <Fallback title={t.track.loadingTitle} body={t.track.loadingBody} />;
-  }
-
-  // O acompanhamento abre com o que HOUVER: a memoria de quem acabou de enviar,
-  // ou so o token de quem reabriu o link. As duas metades sao a mesma tela, e a
-  // segunda e a razao de tudo aqui poder ser nulo — ver `DoneScreen`.
-  if (step === "done" && store && (placed || trackToken)) {
-    const token = trackingToken;
-    return token ? (
-      <PublicErrorBoundary
-        surface="public-done"
-        resetKey={`done:${token}`}
-        contactPhone={store.contactPhone}
-      >
-        <Suspense fallback={<ScreenLoading />}>
-        <DoneScreen
-          slug={slug}
-          store={store}
-          token={token}
-          initialStep={placed ? stepFromOrderStatus(placed.status) : null}
-          initialTotalCents={placed?.totalCents ?? null}
-          // Modalidade vem do tracking autoritativo. A forma de pagamento da
-          // primeira pintura fica só em memória; após F5 a tela não a inventa.
-          fulfillment={placed?.fulfillment ?? null}
-          paymentLabel={
-            placed?.paymentIntent && placed.fulfillment
-              ? paymentLabelOf(
-                  placed.paymentIntent,
-                  placed.fulfillment === "PICKUP",
-                )
-              : null
-          }
-          charge={placed?.charge ?? null}
-          cardChallenge={placed?.cardChallenge ?? null}
-          /*
-           * O AGENDAMENTO DESTA SESSAO — que desde 29/08 e a SEMENTE e nao a
-           * unica fonte.
-           *
-           * Ate aqui o comentario daqui dizia que quem reabrisse o link noutro
-           * aparelho veria a tela sem a linha, e chamava isso de honesto. Era
-           * honesto e era uma perda: o link de acompanhamento existe justamente
-           * para circular, e o pedido de amanha as 20:30 ficava sem hora
-           * nenhuma para quem o abrisse fora desta aba. O acompanhamento passou
-           * a devolver `scheduledFor` (allow-list de onze campos), e a tela
-           * sobrescreve esta prop com o que o servidor disser.
-           *
-           * A prop CONTINUA existindo porque ela chega ANTES: o primeiro poll
-           * demora, e quem acabou de agendar precisa ver a hora na primeira
-           * pintura, nao quinze segundos depois.
-           */
-          scheduledFor={placed?.scheduledFor ?? null}
-          awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
-          /*
-           * QUAL pagamento online, e nao SE. `awaitingOnlinePayment` responde
-           * "o cliente ainda tem algo a fazer?" — verdadeiro no Pix, onde ele
-           * precisa abrir o banco e colar o codigo, e falso no cartao, que
-           * termina no envio. Sem esta segunda pergunta o bloco de pagamento
-           * dizia "Pagamento por Pix" para quem acabou de pagar no cartao.
-           */
-          onlineMethod={
-            placed?.paymentIntent === "CARD_ONLINE"
-              ? "CARD"
-              : placed?.paymentIntent === "PIX_ONLINE"
-                ? "PIX"
-                : null
-          }
-          newOrderBlocked={submissionLocked}
-          onTrackingConfirmed={resolveTrackedOrder}
-          onOrderSettled={settleActiveOrder}
-          // O circulo de voltar do ck-head (Tela 03): devolve ao cardapio SEM
-          // mexer no pedido — a faixa de pedido ativo continua apontando de
-          // volta para ca.
-          onViewMenu={() => goTo("menu")}
-          onNewOrder={() => {
-            // Enquanto nem o tracking confirmou o token, uma segunda UUID
-            // continua proibida — o botao nem chega aqui destravado.
-            if (submissionLockedRef.current) return;
-            // Onda 5: "fazer outro pedido" NAO apaga mais o tombstone. O
-            // pedido continua em andamento e vira faixa no cardapio; o que se
-            // limpa e so a memoria de sessao desta tela. Quem remove o
-            // tombstone e o tracking, quando o pedido termina.
-            transactionRef.current = null;
-            setTransaction(null);
-            setTransactionState("idle");
-            setPlaced(null);
-            setTrackToken(null);
-            setActiveOrders(readConfirmedOrders(slug));
-            goTo("menu");
-          }}
-        />
-        </Suspense>
-      </PublicErrorBoundary>
-    ) : null;
-  }
-
   const minimum = minimumOrderState(
     cart.subtotalCents,
     store?.minOrderCents ?? 0,
@@ -1982,10 +1864,273 @@ export function App() {
     goTo("checkout");
   };
 
+  /* A casa do seletor de modalidade muda com o viewport — ver o import. */
+  const wideViewport = useMediaQuery("(min-width: 62rem)");
+  /*
+   * A barra compacta e observada AQUI e o sentinela mora no MenuScreen,
+   * DEPOIS da busca do fluxo (veredito 28/08): a barra — que traz a propria
+   * lupa — so nasce quando a busca do hero ja saiu da tela. No desktop o
+   * sentinela nem monta (a Tela 04 nao tem barra compacta) e `compact` fica
+   * false para sempre.
+   */
+  const { compact, sentinelRef } = useStickyHeader();
+
+  /* O empurrao de assentamento do iOS — ver o modulo. */
+  useEffect(() => installViewportSettle(), []);
+  const updateCustomer = useCallback(
+    (next: { name: string; phone: string }) => {
+      setCustomer(next);
+      writeCustomer(next, undefined, rememberCustomer);
+    },
+    [rememberCustomer],
+  );
+  const resolveTrackedOrder = useCallback((resolvedToken: string) => {
+    const saved = transactionRef.current;
+    if (
+      saved?.outcome.state === "confirmed" &&
+      saved.outcome.result.trackingToken === resolvedToken
+    ) {
+      setTransactionState("idle");
+    }
+  }, []);
+
+  /**
+   * Baixa de um pedido em andamento (Onda 5): o tracking — na faixa do
+   * cardapio ou na tela done — disse que ele TERMINOU (entregue, retirado,
+   * cancelado) ou que o token nao existe mais. O tombstone sai da lista e a
+   * faixa correspondente sai com ele. Nada aqui toca o comando ativo: a
+   * maquina de dinheiro nao participa da baixa.
+   */
+  const settleActiveOrder = useCallback(
+    (token: string) => {
+      if (!slug) return;
+      settleConfirmedOrder(slug, token);
+      setActiveOrders(readConfirmedOrders(slug));
+    },
+    [slug],
+  );
+
+  const modal = modalQueue[0] ?? null;
+  const closeSheet = useCallback((id?: ShopModal) => {
+    const closing = id ?? modal;
+    if (closing === "product") { reviewQueueRef.current = []; setSheet(null); }
+    if (closing === "bag") setOrderOpen(false);
+    if (closing === "info") setInfoOpen(false);
+    setModalQueue((queue) => removeModal(queue, closing ?? undefined));
+  }, [modal]);
+  const dismissWelcome = useCallback(() => {
+    welcomeSeen.current = true;
+    try { if (slug) sessionStorage.setItem('shop:welcome-seen:v1:' + slug, '1'); } catch { /* private mode */ }
+    setModalQueue((queue) => removeModal(queue, "welcome"));
+  }, [slug]);
+  const openSheet = useCallback((id: ShopModal) => {
+    if (submissionLockedRef.current) return;
+    if (id === "branches") {
+      welcomeSeen.current = true;
+      try { if (slug) sessionStorage.setItem('shop:welcome-seen:v1:' + slug, '1'); } catch { /* private mode */ }
+    }
+    if (id === "bag") setOrderOpen(true);
+    if (id === "info") setInfoOpen(true);
+    setModalQueue((queue) => enqueueModal(queue, id));
+  }, [slug]);
+  useEffect(() => {
+    setModalQueue((queue) => {
+      let next = queue.filter((id) => id === "product" ? sheet !== null : id === "bag" ? orderOpen : id === "info" ? infoOpen : true);
+      if (sheet) next = enqueueModal(next, "product");
+      if (orderOpen) next = enqueueModal(next, "bag");
+      if (infoOpen) next = enqueueModal(next, "info");
+      return next;
+    });
+  }, [sheet, orderOpen, infoOpen]);
+  useEffect(() => {
+    if (!slug || step !== "menu" || modalQueue.length || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
+    try { if (sessionStorage.getItem('shop:welcome-seen:v1:' + slug)) { welcomeSeen.current = true; return; } } catch { /* private mode */ }
+    setModalQueue((queue) => enqueueModal(queue, "welcome"));
+  }, [slug, step, modalQueue.length, store?.welcomeCoupon, store?.capabilities.coupon]);
+  useEffect(() => {
+    if (step === "menu") return;
+    setModalQueue([]); setInfoOpen(false); setOrderOpen(false); setSheet(null);
+  }, [step]);
+  useEffect(() => {
+    if (!slug || !tableToken || !store) return;
+    if (!store.capabilities.table || !store.fulfillment.table) { setTable({ token: tableToken, label: null, sessionOpen: false, state: "unavailable" }); return; }
+    const controller = new AbortController();
+    setTable({ token: tableToken, label: null, sessionOpen: false, state: "loading" });
+    void import("./api-table").then(({ apiTable }) => apiTable.resolve(slug, tableToken, controller.signal))
+      .then((result) => { if (!controller.signal.aborted) setTable({ token: tableToken, label: result.tableLabel, sessionOpen: result.sessionOpen, state: "resolved" }); })
+      .catch(() => { if (!controller.signal.aborted) setTable({ token: tableToken, label: null, sessionOpen: false, state: "unavailable" }); });
+    return () => controller.abort();
+  }, [slug, tableToken, store?.capabilities.table, store?.fulfillment.table, tableAttempt]);
+  useEffect(() => {
+    if (!slug) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("shop:switched-from:v1") ?? "null");
+      sessionStorage.removeItem("shop:switched-from:v1");
+      if (saved && saved.to === slug && typeof saved.label === "string" && saved.label.length <= 120 && saved.expiresAt > Date.now() && saved.expiresAt <= Date.now() + 60000)
+        showToast("ok", ta.branches.switched(saved.label));
+    } catch { /* private mode or old handoff */ }
+  }, [slug]);
+  const dismissNotification = useCallback(() => setNotification(null), []);
+  const notify = useCallback((title: string, text: string) => setNotification({ id: ++notificationSeq.current, title, text }), []);
+  const setShellCoupon = useCallback((code: string) => { setCouponCode(code.trim().toUpperCase()); setQuote(null); }, []);
+  const shellTotals = checkoutTotals({ subtotalCents: cart.subtotalCents, feeCents: fulfillment === "DELIVERY" ? quote?.delivery.feeCents ?? 0 : 0, quote });
+  const savedCustomer = readCustomer();
+  const shell: ShopShell = {
+    store, categories, availability, capabilities: store?.capabilities ?? null, canOrder, canScheduleWhenClosed,
+    fulfillment, changeFulfillment, table, retryTable: () => setTableAttempt((attempt) => attempt + 1), cart,
+    addConfigured: (item, draft, editingIndex) => {
+      const current = categories?.flatMap((category) => category.items).find((candidate) => candidate.id === item.id);
+      if (submissionLocked || !canOrder || !current?.available || current.builderKind === "HALF_AND_HALF" || current.modifierGroups.some((group) => group.pricingMode === "MAX_OF_SELECTED")) return false;
+      if (!Number.isSafeInteger(draft.quantity) || draft.quantity < 1 || draft.quantity > 20 || draft.note.length > 500 || (editingIndex !== undefined && (!Number.isSafeInteger(editingIndex) || !cart.lines[editingIndex]))) return false;
+      const optionIds = new Set(current.modifierGroups.flatMap((group) => group.options.map((option) => option.id)));
+      if (new Set(draft.modifiers.map((choice) => choice.modifierId)).size !== draft.modifiers.length || !draft.modifiers.every((choice) => optionIds.has(choice.modifierId) && Number.isSafeInteger(choice.quantity) && choice.quantity >= 1 && choice.quantity <= 10)) return false;
+      const selection = fromChoices(draft.modifiers);
+      if (!allSatisfied(groupStates(current, selection))) return false;
+      const unitCents = configuredUnitCents(current, selection);
+      const line = { productId: current.id, name: current.name, priceCents: unitCents, modifiers: draft.modifiers, modifierSummary: summarize(current, selection) || null, note: draft.note || null };
+      const projected = editingIndex === undefined ? addCartLine(cart.lines, line, draft.quantity) : cart.lines.map((entry, index) => index === editingIndex ? { ...line, quantity: draft.quantity } : entry);
+      if (maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, entry) => sum + entry.quantity, 0), store?.maxOrderCents, store?.maxItems).blocked) { showToast("bad", t.errors.maximumOrder); return false; }
+      if (editingIndex === undefined) cart.add(line, draft.quantity); else cart.replace(editingIndex, line, draft.quantity);
+      return true;
+    },
+    quickAdd, openProduct: openItem,
+    openCategory: (id) => { if (!submissionLockedRef.current && categories?.some((category) => category.id === id)) { if (step !== "menu") goTo("menu"); setCategoryRequest((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 })); } },
+    editLine, removeLine, undo, couponCode, setCouponCode: setShellCoupon, applyCoupon, quote, totals: shellTotals,
+    feeLabel: fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
+    pointsPreview: account && store?.capabilities.loyalty && store.loyalty ? Math.floor(Math.max(0, shellTotals.subtotalCents - shellTotals.discountCents) / 100 * store.loyalty.pointsPerReal) : null,
+    freeDeliveryRemainingCents: fulfillment === "DELIVERY" && store?.delivery?.freeAboveCents != null ? Math.max(0, store.delivery.freeAboveCents - cart.subtotalCents) : null,
+    inCart: (productId) => cart.lines.filter((line) => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0),
+    supportsQuickAdd, upsell: (store?.upsellProductIds ?? []).flatMap((id) => categories?.flatMap((category) => category.items).filter((item) => item.id === id && item.available && !cart.lines.some((line) => line.productId === id)) ?? []).slice(0, 4),
+    customer: { ...savedCustomer, ...customer, remembered: rememberCustomer }, updateCustomer, account, setAccount,
+    route: { step, param: routeParam, token: step === "done" ? trackToken ?? undefined : undefined }, goTo: (route, options) => goTo(route, options),
+    back: () => { if (!submissionLockedRef.current) { if (window.history.state?.shopDepth > 0) window.history.back(); else goTo("menu", { replace: true }); } },
+    pushHistoryState: (state) => { if (!submissionLockedRef.current) window.history.pushState({ ...window.history.state, ...state, shopDepth: (window.history.state?.shopDepth ?? 0) + 1 }, "", window.location.pathname + window.location.search); },
+    enterCheckout, toast: showToast, notify, notification, dismissNotification, modal, openSheet, closeSheet,
+    activeOrders, pastOrders, wideViewport, reducedMotion: prefersReducedMotion(), paymentOpen: submissionLocked,
+  };
+
+  if (!slug || loadError?.status === 404) {
+    return <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />;
+  }
+
+  if (loadError) {
+    return (
+      <Fallback
+        title={t.errors.network}
+        body={t.errors.networkHint}
+        action={{ label: t.errors.retry, onClick: () => location.reload() }}
+      />
+    );
+  }
+
+  const trackingToken = trackToken ?? placed?.token ?? null;
+
+  // Quem abre o link com token chega aqui ANTES de o cabecalho da loja voltar
+  // da rede. Sem este ramo a tela caia no `else` do render principal e piscava
+  // um CHECKOUT DE SACOLA VAZIA por alguns instantes — para quem so queria ver
+  // se a comida saiu.
+  if (step === "done" && trackingToken && !store) {
+    return <Fallback title={t.track.loadingTitle} body={t.track.loadingBody} />;
+  }
+
+  // O acompanhamento abre com o que HOUVER: a memoria de quem acabou de enviar,
+  // ou so o token de quem reabriu o link. As duas metades sao a mesma tela, e a
+  // segunda e a razao de tudo aqui poder ser nulo — ver `DoneScreen`.
+  if (step === "done" && store && (placed || trackToken)) {
+    const token = trackingToken;
+    return token ? (
+      <ShopShellProvider value={shell}><PublicErrorBoundary
+        surface="public-done"
+        resetKey={`done:${token}`}
+        contactPhone={store.contactPhone}
+      >
+        <Suspense fallback={<ScreenLoading />}>
+        <DoneScreen
+          slug={slug}
+          store={store}
+          token={token}
+          initialStep={placed ? stepFromOrderStatus(placed.status) : null}
+          initialTotalCents={placed?.totalCents ?? null}
+          // Modalidade vem do tracking autoritativo. A forma de pagamento da
+          // primeira pintura fica só em memória; após F5 a tela não a inventa.
+          fulfillment={placed?.fulfillment ?? null}
+          paymentLabel={
+            placed?.paymentIntent && placed.fulfillment
+              ? paymentLabelOf(
+                  placed.paymentIntent,
+                  placed.fulfillment === "PICKUP",
+                )
+              : null
+          }
+          charge={placed?.charge ?? null}
+          cardChallenge={placed?.cardChallenge ?? null}
+          /*
+           * O AGENDAMENTO DESTA SESSAO — que desde 29/08 e a SEMENTE e nao a
+           * unica fonte.
+           *
+           * Ate aqui o comentario daqui dizia que quem reabrisse o link noutro
+           * aparelho veria a tela sem a linha, e chamava isso de honesto. Era
+           * honesto e era uma perda: o link de acompanhamento existe justamente
+           * para circular, e o pedido de amanha as 20:30 ficava sem hora
+           * nenhuma para quem o abrisse fora desta aba. O acompanhamento passou
+           * a devolver `scheduledFor` (allow-list de onze campos), e a tela
+           * sobrescreve esta prop com o que o servidor disser.
+           *
+           * A prop CONTINUA existindo porque ela chega ANTES: o primeiro poll
+           * demora, e quem acabou de agendar precisa ver a hora na primeira
+           * pintura, nao quinze segundos depois.
+           */
+          scheduledFor={placed?.scheduledFor ?? null}
+          awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
+          /*
+           * QUAL pagamento online, e nao SE. `awaitingOnlinePayment` responde
+           * "o cliente ainda tem algo a fazer?" — verdadeiro no Pix, onde ele
+           * precisa abrir o banco e colar o codigo, e falso no cartao, que
+           * termina no envio. Sem esta segunda pergunta o bloco de pagamento
+           * dizia "Pagamento por Pix" para quem acabou de pagar no cartao.
+           */
+          onlineMethod={
+            placed?.paymentIntent === "CARD_ONLINE"
+              ? "CARD"
+              : placed?.paymentIntent === "PIX_ONLINE"
+                ? "PIX"
+                : null
+          }
+          newOrderBlocked={submissionLocked}
+          onTrackingConfirmed={resolveTrackedOrder}
+          onOrderSettled={settleActiveOrder}
+          // O circulo de voltar do ck-head (Tela 03): devolve ao cardapio SEM
+          // mexer no pedido — a faixa de pedido ativo continua apontando de
+          // volta para ca.
+          onViewMenu={() => goTo("menu")}
+          onNewOrder={() => {
+            // Enquanto nem o tracking confirmou o token, uma segunda UUID
+            // continua proibida — o botao nem chega aqui destravado.
+            if (submissionLockedRef.current) return;
+            // Onda 5: "fazer outro pedido" NAO apaga mais o tombstone. O
+            // pedido continua em andamento e vira faixa no cardapio; o que se
+            // limpa e so a memoria de sessao desta tela. Quem remove o
+            // tombstone e o tracking, quando o pedido termina.
+            transactionRef.current = null;
+            setTransaction(null);
+            setTransactionState("idle");
+            setPlaced(null);
+            setTrackToken(null);
+            setActiveOrders(readConfirmedOrders(slug));
+            goTo("menu");
+          }}
+        />
+        </Suspense>
+      </PublicErrorBoundary></ShopShellProvider>
+    ) : null;
+  }
+
+
   return (
-    <div
+    <ShopShellProvider value={shell}><div
       className={[
         "shop",
+        "shop-app",
         online ? "" : "is-offline",
         // O rail de categorias so desce (top 3.25rem) quando a barra
         // compacta esta DE FATO visivel — antes ficava um vao de 52px com
@@ -2010,8 +2155,13 @@ export function App() {
           <StoreHero
             store={store}
             availability={availability}
+            fulfillment={fulfillment}
             skeletonVisible={skeletonVisible}
-            onOpenInfo={() => setInfoOpen(true)}
+            onOpenInfo={() => openSheet("info")}
+            onOpenBranch={store?.capabilities.branches ? () => openSheet("branches") : undefined}
+            avatar={<button className="shop-home-avatar" type="button" disabled title={ta.tabs.pending} aria-label={`${ta.home.account}. ${ta.tabs.pending}`}><Icon name="person" /></button>}
+            distance={store?.location && geoLocation ? distanceKm(store.location, geoLocation) : null}
+            controls={<><div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div><button className="shop-home-avatar" type="button" disabled title={ta.tabs.pending} aria-label={`${ta.home.account}. ${ta.tabs.pending}`}><Icon name="person" /></button></>}
             side={
               wideViewport ? (
                 <FulfillmentPicker
@@ -2023,6 +2173,7 @@ export function App() {
               ) : null
             }
           />
+          {wideViewport && store ? <TabBar desktop /> : null}
           <StoreBar
             store={store}
             availability={availability}
@@ -2163,6 +2314,10 @@ export function App() {
           contactPhone={store?.contactPhone}
         >
           <MenuScreen
+            categoryRequest={categoryRequest}
+            beforeMode={<HomeContent beforeMode />}
+            afterMode={<HomeContent />}
+            loyaltyTeaser={<LoyaltyTeaser />}
             store={store}
             categories={categories}
             skeletonVisible={skeletonVisible}
@@ -2173,7 +2328,7 @@ export function App() {
             // QUALQUER camada aberta esconde a pill — nao so a da sacola: a
             // captura do dono (28/08) mostra a pill flutuando POR CIMA da
             // gaveta de Informacoes; com o configurador aberto era igual.
-            orderOpen={orderOpen || infoOpen || sheet !== null}
+            orderOpen={modal !== null}
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
             searchRef={searchRef}
@@ -2186,6 +2341,12 @@ export function App() {
             onCheckout={() => void enterCheckout()}
           />
         </PublicErrorBoundary>
+      ) : step === "orders" && store ? (
+        <PublicErrorBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          <OrdersScreen orders={pastOrders} store={store} onTrack={trackPastOrder} onReorder={reorderPastOrder} onForget={() => { forgetOrders(); setPastOrders([]); }} onBack={() => goTo("menu")} />
+        </Suspense></PublicErrorBoundary>
+      ) : step !== "checkout" && step !== "address" ? (
+        <main className="shop-destination" id="conteudo-principal"><h1 data-step-title={step} tabIndex={-1}>{step === "coupons" ? ta.tabs.coupons : step === "account" || step === "login" ? ta.tabs.account : ta.home.screenPending}</h1><p>{step === "coupons" ? ta.home.couponsPending : step === "account" || step === "login" ? ta.home.accountPending : ta.home.screenPending}</p><button type="button" className="shop-action" onClick={() => goTo("menu")}>{ta.home.returnMenu}</button></main>
       ) : step === "address" && store ? (
         <PublicErrorBoundary
           surface="public-address"
@@ -2308,7 +2469,7 @@ export function App() {
         </PublicErrorBoundary>
       )}
 
-      {infoOpen && store ? (
+      {modal === "info" && infoOpen && store ? (
         <StoreInfoDrawer store={store} onClose={() => setInfoOpen(false)}>
           <RecentOrderList
             orders={pastOrders}
@@ -2323,7 +2484,7 @@ export function App() {
         </StoreInfoDrawer>
       ) : null}
 
-      {sheet && store ? (
+      {modal === "product" && sheet && store ? (
         <ProductConfigurator
           item={sheet.item}
           currency={store.currency}
@@ -2380,7 +2541,7 @@ export function App() {
 
       {/* A sacola do mobile: a MESMA lista do painel do desktop, dentro da
           camada. Dois componentes seriam duas verdades sobre o mesmo pedido. */}
-      {orderOpen && store ? (
+      {modal === "bag" && orderOpen && store ? (
         <Sheet
           title={t.cart.title}
           onClose={() => setOrderOpen(false)}
@@ -2423,7 +2584,7 @@ export function App() {
         </Sheet>
       ) : null}
 
-      {undo ? (
+      {undo && (!notification || modal !== null || submissionLocked) ? (
         <UndoToast
           key={undo.id}
           message={t.cart.removed(undo.line.name)}
@@ -2437,14 +2598,18 @@ export function App() {
 
       {/* A fila de avisos (B-02): qualquer código chama `showToast`; quem
           estiver montado mostra, um por vez. */}
-      <ToastHost />
+      {modal === "branches" ? <PublicErrorBoundary surface="public-branches" resetKey={`branches:${slug}`} contactPhone={store?.contactPhone}><Suspense fallback={<Sheet title={ta.branches.title} onClose={() => closeSheet("branches")}><p role="status">{ta.branches.loading}</p></Sheet>}><BranchSwitcher onLocated={setGeoLocation} /></Suspense></PublicErrorBoundary> : null}
+      {modal === "welcome" ? <PublicErrorBoundary surface="public-welcome" resetKey={`welcome:${slug}`} contactPhone={store?.contactPhone}><Suspense fallback={<Sheet title={ta.welcome.title} onClose={dismissWelcome}><p role="status">{t.a11y.loading}</p></Sheet>}><WelcomeCouponPopup dismiss={dismissWelcome} /></Suspense></PublicErrorBoundary> : null}
+      {store && (step === "menu" || step === "orders" || step === "coupons" || step === "account") ? <TabBar /> : null}
+      <NotificationBanner />
+      <ToastHost paused={notification !== null && modal === null && !submissionLocked} />
 
       {/* Live region: quem usa leitor de tela ouve o item somado e o total sem
           precisar navegar até a sacola. */}
       <span className="shop-sr" role="status" aria-live="polite">
         {announcement}
       </span>
-    </div>
+    </div></ShopShellProvider>
   );
 }
 

@@ -4,6 +4,7 @@ import type { MaximumOrderState, MinimumOrderState } from "../state/menu-view";
 import { prefersReducedMotion } from "../state/motion";
 import { PriceTicker } from "./PriceTicker";
 import { t } from "../strings";
+import { ta } from "../strings-app";
 
 /*
  * EXTRAIDO DE OrderPanel.tsx EM 29/09/2026 (Loja App v5, onda 0), SEM MUDANCA
@@ -43,6 +44,7 @@ export function MobileOrderBar({
   minimum,
   maximum,
   onOpen,
+  scheduled = false,
 }: {
   count: number;
   subtotalCents: number;
@@ -51,6 +53,7 @@ export function MobileOrderBar({
   minimum: MinimumOrderState;
   maximum?: MaximumOrderState;
   onOpen: () => void;
+  scheduled?: boolean;
 }) {
   /** O último conteúdo com item — o que o fantasma da saída mostra. */
   const lastVisible = useRef<{ count: number; subtotalCents: number } | null>(
@@ -123,7 +126,7 @@ export function MobileOrderBar({
       <button type="button" className="shop-orderbar__btn" onClick={onOpen}>
         <span className="shop-orderbar__count">{shown.count}</span>
         <span className="shop-orderbar__label">
-          {t.cart.view}
+          {scheduled ? ta.home.schedule : ta.home.bag}
           {/* A pill é o único lugar do cardápio que mostra o estado da sacola
               sem abri-la. Se ela some com o teto estourado, o cliente continua
               somando itens e só descobre o limite ao tocar em Continuar. O

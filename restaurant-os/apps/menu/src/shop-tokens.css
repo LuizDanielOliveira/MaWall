@@ -72,6 +72,16 @@
  */
 
 :root {
+  /* Published campaign art presets; decorative siblings only. */
+  --store-art-fry: radial-gradient(120% 120% at 30% 20%, #ffd98f, #e8963f, #a8511b);
+  --store-art-ember: radial-gradient(120% 120% at 30% 20%, #ff9d6b, #a83c14, #3a140a);
+  --store-art-shrimp: radial-gradient(120% 120% at 30% 20%, #ffc9a3, #ef7f47, #b4431d);
+  --store-art-beer: radial-gradient(120% 120% at 30% 20%, #ffe08a, #e79f2d, #8e5410);
+  --store-art-soda: radial-gradient(120% 120% at 30% 20%, #8a6a55, #4a2c1e, #241209);
+  --store-art-broth: radial-gradient(120% 120% at 30% 20%, #ffcf8f, #d0691f, #7c3410);
+  --store-art-flan: radial-gradient(120% 120% at 30% 20%, #ffe3a9, #d99a3a, #8a5314);
+  --store-art-mand: radial-gradient(120% 120% at 30% 20%, #ffe9ad, #edb84f, #a8741f);
+  --store-art-sea: radial-gradient(120% 120% at 30% 20%, #c4e4e0, #5f9aa3, #2c5660);
   /* ── Tipografia ──────────────────────────────────────────────────────── */
   --store-font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui,
     sans-serif;
@@ -531,4 +541,33 @@
  * `--store-brand` puro serve para ícone, borda e preenchimento — não para texto
  * pequeno sobre o suave.
  */
+
+/* Loja App v5: shared shell geometry, independent of payment's existing reserve. */
+:root {
+  --store-ink-surface: #1c1917; --store-ink-on: #f7f3ed;
+  --store-tabbar-bg: #ffffff; --store-tabbar-border: rgba(28,25,23,.08);
+  --store-promo-bg: #fbe7cc; --store-promo-ink: #6b3408;
+  --store-hero-solid: var(--store-brand-strong); --store-hero-a: var(--store-hero-solid); --store-hero-b: var(--store-brand); --store-hero-on: #ffffff;
+  --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
+  --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
+  --shop-tabbar-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  --shop-bagbar-height: 4.875rem;
+  --shop-z-sticky: 30; --shop-z-tabbar: 40; --shop-z-bagbar: 45; --shop-z-sheet: 60; --shop-z-toast: 70; --shop-z-notification: 75; --shop-z-payment: 80;
+}
+:root[data-theme='dark'] {
+  --store-ink-surface: #ece3d6; --store-ink-on: #1c1917;
+  --store-tabbar-bg: #1c1917; --store-tabbar-border: rgba(255,255,255,.10);
+  --store-promo-bg: #3a2410; --store-promo-ink: #fbd9a8;
+  --store-hero-solid: #301b15; --store-hero-a: var(--store-hero-solid); --store-hero-b: var(--store-brand-strong); --store-hero-on: #ffffff;
+  --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
+  --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
+}
+@media (prefers-color-scheme: dark) { :root[data-theme='auto'] {
+  --store-ink-surface: #ece3d6; --store-ink-on: #1c1917;
+  --store-tabbar-bg: #1c1917; --store-tabbar-border: rgba(255,255,255,.10);
+  --store-promo-bg: #3a2410; --store-promo-ink: #fbd9a8;
+  --store-hero-solid: #301b15; --store-hero-a: var(--store-hero-solid); --store-hero-b: var(--store-brand-strong); --store-hero-on: #ffffff;
+  --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
+  --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
+} }
 }

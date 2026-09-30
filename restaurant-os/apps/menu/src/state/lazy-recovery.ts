@@ -6,7 +6,7 @@ import {
 } from "react";
 
 type PublicChunk =
-  "AddressStep" | "CheckoutScreen" | "DoneScreen" | "CardPaymentForm";
+  "AddressStep" | "CheckoutScreen" | "DoneScreen" | "CardPaymentForm" | "OrdersScreen" | "BranchSwitcher" | "WelcomeCouponPopup";
 
 type RecoveryEnvironment = {
   origin: () => string | null;

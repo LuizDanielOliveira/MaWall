@@ -1,0 +1,80 @@
+{
+  "fixture": "declared local v5 + legacy, no production",
+  "results": [
+    {
+      "id": "capa-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-capa-390.png",
+      "bytes": 89255,
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "promo-v5",
+      "status": "passed",
+      "screenshot": "evidence/S1-promo-390.png",
+      "bytes": 79783,
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 764,
+          "width": 375,
+          "height": 80,
+          "top": 764,
+          "right": 375,
+          "bottom": 844,
+          "left": 0
+        },
+        "navDisplay": "grid",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<svg class=\"shop-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 11 9-8 9 8\"></path><path d=\"M5 10v11h14V10M9 21v-8h6v8\"></path></svg>",
+        "scrollY": 0
+      }
+    },
+    {
+      "id": "capa-v5-desktop",
+      "status": "passed",
+      "screenshot": "evidence/S1-desktop-1280.png",
+      "bytes": 188251,
+      "geometry": {
+        "nav": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "navDisplay": "none",
+        "opacity": "1",
+        "visibility": "visible",
+        "transform": "none",
+        "zIndex": "40",
+        "hit": "<button type=\"button\" class=\"shop-banner\"><span class=\"shop-campaign-art shop-banner__art\" data-gradient=\"ember\" data-glyph=\"🥤\" aria-hidden=\"true\"></span><span class=\"shop-banner__copy\"><strong>Conheça as bebidas</strong><span>Da nossa filial</span></span><span class=\"shop-sr\">Banner 1 de 2</span><",
+        "scrollY": 0
+      }
+    }
+  ]
+}
