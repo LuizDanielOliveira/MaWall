@@ -43,6 +43,8 @@
   .shop-checkout-review__row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
   .shop-checkout-review__row > div > span { color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-checkout-review__row button { min-height: var(--store-target-block); min-width: var(--store-target-block); font-weight: 800; font-size: var(--store-text-support); color: var(--store-brand-strong); }
+  .shop-checkout-review__row > button,
+  .shop-cardpay--v5 .shop-cardpay__confirmed > button { border: 0; background: transparent; font-family: var(--store-font-body); font-size: var(--store-text-support); cursor: pointer; }
   .shop-co--v5 .shop-pay__grid { display: flex; flex-direction: column; gap: .625rem; }
   .shop-co--v5 .shop-pay__card { border-radius: 1.125rem; padding: .875rem; min-height: var(--store-target-block); background: var(--store-bg); border-color: transparent; flex-wrap: wrap; }
   .shop-co--v5 .shop-pay__text { flex: 1 1 9rem; }

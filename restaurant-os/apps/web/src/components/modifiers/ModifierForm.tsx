@@ -6,6 +6,13 @@ import type { Modifier, ModifierInput } from "../../lib/api";
 import { moneyInputValue, parseMenuMoney } from "../menu/menu.utils";
 import { ProductMediaUpload } from "../menu/ProductMediaUpload";
 
+type ModifierFormError = "MEDIA_WAIT" | "NAME_REQUIRED" | "PRICE_INVALID";
+const errorMessageKeys: Record<ModifierFormError, string> = {
+  MEDIA_WAIT: "menu.productForm.upload.wait",
+  NAME_REQUIRED: "modifiers.optionForm.errors.nameRequired",
+  PRICE_INVALID: "modifiers.optionForm.errors.priceInvalid",
+};
+
 export function ModifierForm({
   modifier,
   saving,
@@ -29,7 +36,13 @@ export function ModifierForm({
   const [isActive, setIsActive] = useState(true);
   const [imageUrl, setImageUrl] = useState("");
   const [mediaBusy, setMediaBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ModifierFormError | null>(null);
+
+  useEffect(() => {
+    if (!mediaBusy) {
+      setError((current) => (current === "MEDIA_WAIT" ? null : current));
+    }
+  }, [mediaBusy]);
 
   useEffect(() => {
     setName(modifier?.name ?? "");
@@ -46,18 +59,18 @@ export function ModifierForm({
     event.preventDefault();
     if (authenticationTransitionPending()) return;
     if (mediaBusy) {
-      setError(t("menu.productForm.upload.wait"));
+      setError("MEDIA_WAIT");
       return;
     }
     const priceResult = parseMenuMoney(price);
 
     if (!name.trim()) {
-      setError(t("modifiers.optionForm.errors.nameRequired"));
+      setError("NAME_REQUIRED");
       return;
     }
 
     if (!priceResult.ok) {
-      setError(t("modifiers.optionForm.errors.priceInvalid"));
+      setError("PRICE_INVALID");
       return;
     }
 
@@ -159,7 +172,9 @@ export function ModifierForm({
         {t("modifiers.optionForm.activeLabel")}
       </label>
 
-      {error && <div className="modifier-form-error">{error}</div>}
+      {error && (
+        <div className="modifier-form-error">{t(errorMessageKeys[error])}</div>
+      )}
 
       {!chromeless && (
         <footer>
