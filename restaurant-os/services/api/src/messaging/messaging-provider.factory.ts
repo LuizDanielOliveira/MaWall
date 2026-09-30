@@ -8,6 +8,7 @@ import type { FakeMessenger } from './fake.messenger';
 import type { MessagingChannel, MessengerPort } from './messaging.port';
 import type { NoopMessenger } from './noop.messenger';
 import type { WhatsAppMessenger } from './whatsapp.messenger';
+import type { TwilioMessenger } from './twilio.messenger';
 
 /**
  * Aceita SOMENTE referencia de cofre selada (`sealed:`/`scoped:`) — o mesmo
@@ -22,9 +23,9 @@ const MESSAGING_SECRET_REF_PATTERN = /^(sealed|scoped):v\d+:/;
  * Selecao do adapter por `CUSTOMER_OTP_CHANNEL`. `noop` e o default e falha
  * alto; `fake` captura em memoria e escreve o codigo no log (dev/teste);
  * `whatsapp` e o provedor REAL (Meta Cloud API) e so entra por opt-in explicito
- * — sempre atras do cofre. `sms` ainda NAO tem fornecedor contratado (parede
- * externa, plano §7): cai no `noop` para falhar alto em vez de escolher um
- * transporte por acidente. Valor desconhecido tambem cai no `noop`.
+ * — sempre atras do cofre. `sms` seleciona explicitamente Twilio, escolhido
+ * pelo dono. Configuração incompleta falha alto; selecionar não ativa login
+ * nem comprova entrega. Valor desconhecido cai no `noop`.
  */
 export function selectMessenger(
   channel: string | undefined,
@@ -32,10 +33,12 @@ export function selectMessenger(
     fake: FakeMessenger;
     noop: NoopMessenger;
     whatsapp: WhatsAppMessenger;
+    sms: TwilioMessenger;
   },
 ): MessengerPort {
   if (channel === 'fake') return adapters.fake;
   if (channel === 'whatsapp') return adapters.whatsapp;
+  if (channel === 'sms') return adapters.sms;
   return adapters.noop;
 }
 

@@ -414,7 +414,28 @@ export function customerLoginPrerequisitesMet(
     return false;
   }
   const secretRef = values.MESSAGING_PROVIDER_SECRET_REF;
-  return typeof secretRef === 'string' && VAULT_SECRET_REF.test(secretRef);
+  if (typeof secretRef !== 'string' || !VAULT_SECRET_REF.test(secretRef))
+    return false;
+  return channel !== 'sms' || smsTransportConfigured(values);
+}
+
+/** Metadados do adapter Twilio. Não lê, resolve ou publica a credencial. */
+export function smsTransportConfigured(
+  values: Record<string, unknown>,
+): boolean {
+  const read = (key: string) => {
+    const value = values[key];
+    return typeof value === 'string' ? value.trim() : '';
+  };
+  const from = read('MESSAGING_TWILIO_FROM');
+  const service = read('MESSAGING_TWILIO_MESSAGING_SERVICE_SID');
+  return (
+    /^AC[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_ACCOUNT_SID')) &&
+    /^SK[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_API_KEY_SID')) &&
+    Boolean(from) !== Boolean(service) &&
+    (from === '' || /^\+[1-9]\d{7,14}$/.test(from)) &&
+    (service === '' || /^MG[0-9a-fA-F]{32}$/.test(service))
+  );
 }
 
 /**
@@ -653,6 +674,10 @@ export function resolveReleaseCapabilitiesFrom(
     'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
     'CUSTOMER_OTP_CHANNEL',
     'MESSAGING_PROVIDER_SECRET_REF',
+    'MESSAGING_TWILIO_ACCOUNT_SID',
+    'MESSAGING_TWILIO_API_KEY_SID',
+    'MESSAGING_TWILIO_FROM',
+    'MESSAGING_TWILIO_MESSAGING_SERVICE_SID',
   ]) {
     values[dependency] = getValue(dependency);
   }

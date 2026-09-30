@@ -167,12 +167,19 @@ describe('release capabilities', () => {
           ...completo,
           CUSTOMER_OTP_CHANNEL: 'sms',
           MESSAGING_PROVIDER_SECRET_REF: 'scoped:v2:sms-provider',
+          MESSAGING_TWILIO_ACCOUNT_SID: `AC${'a'.repeat(32)}`,
+          MESSAGING_TWILIO_API_KEY_SID: `SK${'b'.repeat(32)}`,
+          MESSAGING_TWILIO_FROM: '+15005550006',
         }),
       ).toMatchObject({ PUBLIC_CUSTOMER_LOGIN: true });
 
       // Cada chave que falta derruba a capacidade E vira contradicao nomeada
       // no preflight — nunca um `false` silencioso com `true` na Railway.
       const faltando: Array<[string, Record<string, unknown>]> = [
+        [
+          'sms sem remetente e chave',
+          { ...completo, CUSTOMER_OTP_CHANNEL: 'sms' },
+        ],
         ['sem captcha', { ...pedido, ...canalReal }],
         [
           'captcha pela metade',

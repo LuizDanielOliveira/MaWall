@@ -8,6 +8,7 @@ import {
 import { MESSAGING_PORT } from './messaging.port';
 import { NoopMessenger } from './noop.messenger';
 import { WhatsAppMessenger } from './whatsapp.messenger';
+import { TwilioMessenger } from './twilio.messenger';
 
 /**
  * Loja App v5 (B2) — modulo de mensagem curta para o cliente da loja,
@@ -16,7 +17,7 @@ import { WhatsAppMessenger } from './whatsapp.messenger';
  * Com o default (`CUSTOMER_OTP_CHANNEL=noop`) nada sai do processo e a
  * capacidade `PUBLIC_CUSTOMER_LOGIN` nem resolve `true`. O provedor real
  * (`whatsapp`, Meta Cloud API) entra por opt-in explicito e sempre atras do
- * cofre; `sms` espera fornecedor (parede externa) e hoje cai no `noop`.
+ * cofre; `sms` usa Twilio com chave exclusiva resolvida pelo mesmo cofre.
  *
  * `SecretResolverService` vem do `SecretsModule`, que e `@Global` — por isso
  * este modulo nao o importa.
@@ -27,19 +28,28 @@ import { WhatsAppMessenger } from './whatsapp.messenger';
     FakeMessenger,
     MessagingProviderCredentialsService,
     WhatsAppMessenger,
+    TwilioMessenger,
     {
       provide: MESSAGING_PORT,
-      inject: [ConfigService, FakeMessenger, NoopMessenger, WhatsAppMessenger],
+      inject: [
+        ConfigService,
+        FakeMessenger,
+        NoopMessenger,
+        WhatsAppMessenger,
+        TwilioMessenger,
+      ],
       useFactory: (
         config: ConfigService,
         fake: FakeMessenger,
         noop: NoopMessenger,
         whatsapp: WhatsAppMessenger,
+        sms: TwilioMessenger,
       ) =>
         selectMessenger(config.get<string>('CUSTOMER_OTP_CHANNEL', 'noop'), {
           fake,
           noop,
           whatsapp,
+          sms,
         }),
     },
   ],

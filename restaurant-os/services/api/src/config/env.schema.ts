@@ -311,6 +311,25 @@ export const envSchema = z
       .optional(),
     PUBLIC_STORE_IP_HASH_SALT: z.string().min(32).max(256).optional(),
 
+    // Somente identificadores/remetente. API key secret usa o cofre acima;
+    // nenhum segredo TWILIO_* plaintext é aceito como transporte de produção.
+    MESSAGING_TWILIO_ACCOUNT_SID: z
+      .string()
+      .regex(/^AC[0-9a-fA-F]{32}$/)
+      .optional(),
+    MESSAGING_TWILIO_API_KEY_SID: z
+      .string()
+      .regex(/^SK[0-9a-fA-F]{32}$/)
+      .optional(),
+    MESSAGING_TWILIO_FROM: z
+      .string()
+      .regex(/^\+[1-9]\d{7,14}$/)
+      .optional(),
+    MESSAGING_TWILIO_MESSAGING_SERVICE_SID: z
+      .string()
+      .regex(/^MG[0-9a-fA-F]{32}$/)
+      .optional(),
+
     LOGIN_LOCKOUT_MAX_ATTEMPTS: z.coerce
       .number()
       .int()
