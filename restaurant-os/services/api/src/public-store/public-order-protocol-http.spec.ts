@@ -4,6 +4,7 @@ import {
   Controller,
   ExecutionContext,
   ForbiddenException,
+  Headers,
   HttpCode,
   Injectable,
   Post,
@@ -19,9 +20,14 @@ import request from 'supertest';
 import type { Server } from 'node:http';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { CsrfOriginGuard } from '../auth/guards/csrf-origin.guard';
-import { PublicOrderProtocolBoundary } from './public-order-context';
+import {
+  assertPublicOrderCaller,
+  PublicOrderProtocolBoundary,
+} from './public-order-context';
 import { PublicOrderProtocolGuard } from './public-order-protocol.guard';
 import { PublicOrderReceiptDto } from './public-order-receipt.controller';
+import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { PublicQuoteDto } from './dto/public-quote.dto';
 
 let effects = 0;
 class PlacementDto {
@@ -36,10 +42,42 @@ class ProbeController {
   @Post('orders')
   @HttpCode(200)
   @PublicOrderProtocolBoundary()
-  order(@Body() _body: PlacementDto) {
-    void _body;
+  order(
+    @Body() body: PlacementDto,
+    @Headers('x-public-order-protocol') protocol?: string,
+  ) {
+    // Igual aos handlers reais: revalidar DEPOIS do ValidationPipe tambem.
+    assertPublicOrderCaller(body, protocol);
     effects += 1;
     return { accepted: true };
+  }
+  @Post('s/:storeSlug/quote')
+  @HttpCode(200)
+  @PublicOrderProtocolBoundary()
+  quote(
+    @Body() body: PublicQuoteDto,
+    @Headers('x-public-order-protocol') protocol?: string,
+  ) {
+    assertPublicOrderCaller(body, protocol);
+    effects += 1;
+    return {
+      accepted: true,
+      optionalProtocolOwn: Object.hasOwn(body, 'orderProtocol'),
+    };
+  }
+  @Post('s/:storeSlug/orders')
+  @HttpCode(200)
+  @PublicOrderProtocolBoundary()
+  create(
+    @Body() body: CreatePublicOrderDto,
+    @Headers('x-public-order-protocol') protocol?: string,
+  ) {
+    assertPublicOrderCaller(body, protocol);
+    effects += 1;
+    return {
+      accepted: true,
+      optionalProtocolOwn: Object.hasOwn(body, 'orderProtocol'),
+    };
   }
   @Post('receipt')
   @HttpCode(200)
@@ -204,6 +242,97 @@ describe('public order protocol HTTP ordering before guards/pipes/effects', () =
           .send({ clientRequestId: id })
       ).status,
     ).toBe(200);
+    expect(effects).toBe(1);
+  });
+
+  const guestBodies = [
+    ['quote', { fulfillment: 'PICKUP', subtotalCents: 3000 }],
+    [
+      'quote',
+      { fulfillment: 'DELIVERY', postalCode: '01001000', number: '12' },
+    ],
+    [
+      'orders',
+      {
+        clientRequestId: id,
+        customerName: 'Cliente de teste',
+        customerPhone: '11999990000',
+        items: [{ productId: 'product-fixture', quantity: 1 }],
+        fulfillment: 'PICKUP',
+        paymentIntent: 'CASH_ON_DELIVERY',
+      },
+    ],
+    [
+      'orders',
+      {
+        clientRequestId: id,
+        customerName: 'Cliente de teste',
+        customerPhone: '11999990000',
+        items: [{ productId: 'product-fixture', quantity: 1 }],
+        fulfillment: 'DELIVERY',
+        paymentIntent: 'CASH_ON_DELIVERY',
+        quoteToken: 'fixture-quote',
+      },
+    ],
+  ] as const;
+
+  it.each(guestBodies)(
+    'accepts unmarked guest %s through the actual DTO and post-pipe assertion: %j',
+    async (route, body) => {
+      const result = await request(app.getHttpServer())
+        .post(`/api/public/v1/s/design/${route}`)
+        .set('Origin', 'https://shop.example.test')
+        .send(body);
+      expect(result.status).toBe(200);
+      expect(result.body).toEqual({
+        accepted: true,
+        optionalProtocolOwn: true,
+      });
+      expect(effects).toBe(1);
+    },
+  );
+
+  it.each([
+    [null, undefined, 503, undefined],
+    ['v6', 'v5', 503, undefined],
+    ['v5', undefined, 503, undefined],
+    ['v5', 'v6', 503, undefined],
+    [undefined, 'v5', 400, 'PUBLIC_ORDER_CONTEXT_REQUIRED'],
+    [undefined, 'v6', 503, undefined],
+  ])(
+    'preserves explicit incompatible protocol rejection (%s/%s)',
+    async (orderProtocol, header, status, code) => {
+      const call = request(app.getHttpServer())
+        .post('/api/public/v1/s/design/quote')
+        .set('Origin', 'https://shop.example.test');
+      if (header !== undefined) call.set('x-public-order-protocol', header);
+      const result = await call.send({ fulfillment: 'PICKUP', orderProtocol });
+      expect(result.status).toBe(status);
+      expect(responseCode(result)).toBe(code);
+      expect(effects).toBe(0);
+    },
+  );
+
+  it.each(['customerContextRef', 'tableContextRef'])(
+    'context %s without explicit protocol is refused before the handler',
+    async (field) => {
+      const result = await request(app.getHttpServer())
+        .post('/api/public/v1/s/design/orders')
+        .set('Origin', 'https://shop.example.test')
+        .send({ ...guestBodies[2][1], [field]: 'context-fixture' });
+      expect(result.status).toBe(400);
+      expect(responseCode(result)).toBe('PUBLIC_ORDER_CONTEXT_REQUIRED');
+      expect(effects).toBe(0);
+    },
+  );
+
+  it('matching v5 survives the actual quote DTO and handler revalidation', async () => {
+    const result = await request(app.getHttpServer())
+      .post('/api/public/v1/s/design/quote')
+      .set('Origin', 'https://shop.example.test')
+      .set('x-public-order-protocol', 'v5')
+      .send({ fulfillment: 'PICKUP', orderProtocol: 'v5' });
+    expect(result.status).toBe(200);
     expect(effects).toBe(1);
   });
 

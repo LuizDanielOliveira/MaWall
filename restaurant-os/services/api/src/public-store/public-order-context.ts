@@ -50,7 +50,13 @@ export function assertPublicOrderCaller(body: unknown, header: unknown): void {
     body && typeof body === 'object' && !Array.isArray(body)
       ? (body as Record<string, unknown>)
       : null;
-  const marked = value !== null && Object.hasOwn(value, 'orderProtocol');
+  // O ValidationPipe instancia DTOs com campos opcionais proprios undefined.
+  // Isso continua sendo AUSENCIA no JSON, nao um protocolo informado pelo caller.
+  // null ou qualquer outro valor explicito continua sendo marcador incompatível.
+  const marked =
+    value !== null &&
+    Object.hasOwn(value, 'orderProtocol') &&
+    value.orderProtocol !== undefined;
   if (
     (marked && value.orderProtocol !== PUBLIC_ORDER_PROTOCOL) ||
     (marked && header !== PUBLIC_ORDER_PROTOCOL) ||
@@ -58,7 +64,7 @@ export function assertPublicOrderCaller(body: unknown, header: unknown): void {
   ) {
     throw new ServiceUnavailableException({
       message:
-        'Este pedido aguarda um chamador compativel com seu protocolo. Recupere o mesmo pedido na loja atualizada.',
+        'A loja foi atualizada. Abra novamente seu pedido para continuar com seguranca.',
     });
   }
   if (

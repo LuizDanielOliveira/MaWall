@@ -1,7 +1,10 @@
 import { HEADERS_METADATA } from '@nestjs/common/constants';
+import { ValidationPipe } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PublicOrderPaymentIntent } from '@prisma/client';
-import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { PublicQuoteDto } from './dto/public-quote.dto';
+import { PublicOrderService } from './public-order.service';
 import { handlerOf } from '../testing/controller-metadata';
 import { PublicStoreController } from './public-store.controller';
 import type { ResolvedStore } from './public-store-resolver.service';
@@ -129,7 +132,21 @@ function buildController(
   } as ConfigService;
   const quotes = {
     quotePickup: jest.fn().mockResolvedValue({ deliveryFeeCents: 0 }),
+    quote: jest
+      .fn()
+      .mockResolvedValue({ deliveryFeeCents: 500, quoteToken: 'test-quote' }),
     verifyCartSession: jest.fn().mockReturnValue(true),
+  };
+  const geocoding = {
+    resolve: jest.fn().mockResolvedValue({
+      address: { postalCode: '01001000', street: 'Praca de teste' },
+      coordinate: { latitude: -23.55, longitude: -46.63 },
+      postalCodeStatus: 'found',
+    }),
+  };
+  const quota = {
+    reserve: jest.fn().mockResolvedValue({ allowed: true }),
+    record: jest.fn(),
   };
   const prisma = {
     branchSettings: {
@@ -142,10 +159,10 @@ function buildController(
   const controller = new PublicStoreController(
     {} as never,
     orders as never,
-    {} as never,
+    geocoding as never,
     quotes as never,
     prisma as never,
-    {} as never,
+    quota as never,
     { quoteWithoutCartSession: jest.fn() } as never,
     {} as never,
     config,
@@ -162,10 +179,75 @@ function buildController(
     undefined,
     orderContexts,
   );
-  return { controller, orders, runTransactional, quotes, prisma };
+  return {
+    controller,
+    orders,
+    runTransactional,
+    quotes,
+    prisma,
+    geocoding,
+    quota,
+  };
 }
 
 describe('PublicStoreController PUB-01 contracts', () => {
+  it('legacy pickup quote reaches the real handler after transforming its production DTO', async () => {
+    const probe = buildController();
+    const pipe = new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    const dto = (await pipe.transform(
+      { fulfillment: 'PICKUP', subtotalCents: 3000 },
+      { type: 'body', metatype: PublicQuoteDto },
+    )) as PublicQuoteDto;
+    expect(Object.hasOwn(dto, 'orderProtocol')).toBe(true);
+    expect(dto.orderProtocol).toBeUndefined();
+    await expect(probe.controller.quote(STORE, dto)).resolves.toEqual({
+      deliveryFeeCents: 0,
+    });
+    expect(probe.quotes.quotePickup).toHaveBeenCalledTimes(1);
+    expect(probe.runTransactional).not.toHaveBeenCalled();
+    expect(probe.orders.create).not.toHaveBeenCalled();
+    expect(probe.orders.cobrarCartaoSeNecessario).not.toHaveBeenCalled();
+    expect(probe.orders.emitirPixSeNecessario).not.toHaveBeenCalled();
+  });
+
+  it('legacy delivery quote reaches the real controller after the pipe while disabled delivery still blocks providers', async () => {
+    const pipe = new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    const dto = (await pipe.transform(
+      { fulfillment: 'DELIVERY', postalCode: '01001000', number: '12' },
+      { type: 'body', metatype: PublicQuoteDto },
+    )) as PublicQuoteDto;
+    const probe = buildController();
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicOrderAcceptsDelivery: true,
+      publicQuoteHourlyCap: 0,
+    });
+    await expect(probe.controller.quote(STORE, dto)).resolves.toEqual({
+      deliveryFeeCents: 500,
+      quoteToken: 'test-quote',
+    });
+    expect(probe.geocoding.resolve).toHaveBeenCalledTimes(1);
+    expect(probe.quotes.quote).toHaveBeenCalledTimes(1);
+    expect(probe.quotes.quotePickup).not.toHaveBeenCalled();
+    expect(probe.runTransactional).not.toHaveBeenCalled();
+    expect(probe.orders.cobrarCartaoSeNecessario).not.toHaveBeenCalled();
+    expect(probe.orders.emitirPixSeNecessario).not.toHaveBeenCalled();
+
+    const disabled = buildController({ PUBLIC_DELIVERY: 'false' });
+    await expect(disabled.controller.quote(STORE, dto)).rejects.toMatchObject({
+      response: { code: 'PUBLIC_FULFILLMENT_UNAVAILABLE' },
+    });
+    expect(disabled.geocoding.resolve).not.toHaveBeenCalled();
+    expect(disabled.quota.reserve).not.toHaveBeenCalled();
+    expect(disabled.quotes.quote).not.toHaveBeenCalled();
+  });
   it('TABLE quote uses its own capability, without requiring delivery or charging route providers', async () => {
     const probe = buildController({
       PUBLIC_TABLE: 'true',
@@ -234,14 +316,32 @@ describe('PublicStoreController PUB-01 contracts', () => {
       };
       legacy.orders.create.mockResolvedValue(receipt);
       marked.orders.create.mockResolvedValue(receipt);
-      const body = { ...request(), paymentIntent };
+      const rawBody = { ...request(), paymentIntent };
+      const pipe = new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      });
+      const body = (await pipe.transform(rawBody, {
+        type: 'body',
+        metatype: CreatePublicOrderDto,
+      })) as CreatePublicOrderDto;
+      const v5Body = (await pipe.transform(
+        { ...rawBody, orderProtocol: 'v5' },
+        { type: 'body', metatype: CreatePublicOrderDto },
+      )) as CreatePublicOrderDto;
+      expect(Object.hasOwn(body, 'orderProtocol')).toBe(true);
+      expect(body.orderProtocol).toBeUndefined();
+      expect(PublicOrderService.canonicalIdempotencyRequest(body)).toEqual(
+        PublicOrderService.canonicalIdempotencyRequest(rawBody),
+      );
       await expect(
         legacy.controller.create(STORE, body, '203.0.113.7', REQUEST_ID),
       ).resolves.toEqual(receipt);
       await expect(
         marked.controller.create(
           STORE,
-          { ...body, orderProtocol: 'v5' },
+          v5Body,
           '203.0.113.7',
           REQUEST_ID,
           undefined,
@@ -264,7 +364,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
       });
       expect(marked.orders.create).toHaveBeenCalledWith(
         STORE,
-        { ...body, orderProtocol: 'v5' },
+        v5Body,
         '203.0.113.7',
         null,
       );
