@@ -1,0 +1,71 @@
+{
+  "status": "ALL_SEVEN_TARGET_SUCCESS",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "capturedAt": "2026-09-30T20:22:45.951Z",
+  "services": [
+    {
+      "service": "intelligent-charm",
+      "checkedAt": "2026-09-30T20:22:45.952Z",
+      "deploymentId": "a2b0560b-b1f8-4395-9ed3-62840d4f073c",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T19:53:35.478Z",
+      "deployedAt": null
+    },
+    {
+      "service": "restaurant-os-worker",
+      "checkedAt": "2026-09-30T20:22:45.973Z",
+      "deploymentId": "ac64454f-b674-41a3-a888-c8cd7e1b454e",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T19:53:36.073Z",
+      "deployedAt": null
+    },
+    {
+      "service": "restaurant-os-worker-outbound",
+      "checkedAt": "2026-09-30T20:22:48.671Z",
+      "deploymentId": "8a575e22-0f1b-444a-9855-baa659fe3753",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T19:53:35.482Z",
+      "deployedAt": null
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "checkedAt": "2026-09-30T20:22:48.686Z",
+      "deploymentId": "a421793d-9751-4a02-b02f-c43c28c6c1d7",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T19:53:35.482Z",
+      "deployedAt": null
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "checkedAt": "2026-09-30T20:22:50.715Z",
+      "deploymentId": "822cf265-1c8e-4609-a8b4-0f419b9018b3",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T19:53:35.479Z",
+      "deployedAt": null
+    },
+    {
+      "service": "storefront",
+      "checkedAt": "2026-09-30T20:22:50.730Z",
+      "deploymentId": "f7cb8822-568f-4af0-b261-673646658624",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T20:17:38.268Z",
+      "deployedAt": null
+    },
+    {
+      "service": "MaWall",
+      "checkedAt": "2026-09-30T20:22:55.920Z",
+      "deploymentId": "69c6a16e-fe8f-4c03-890c-4068ef7804fd",
+      "status": "SUCCESS",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "createdAt": "2026-09-30T20:17:41.125Z",
+      "deployedAt": null
+    }
+  ],
+  "mutations": 0
+}

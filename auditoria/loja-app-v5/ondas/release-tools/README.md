@@ -15,13 +15,20 @@ fixos. Não executar em outro projeto presumindo portabilidade. Usam Node 22.23.
   distinguindo pedido de deploy, progresso e SUCCESS efetivo no SHA alvo.
 - `wave5-schema-postdeploy-readonly.cjs`: default dry plan sem rede; confere a
   árvore Prisma, cinco processos, identidade da frota e logs de preflight estrito.
+  Reconhece o envelope Railway confirmado nesta campanha: campos JSON promovidos
+  à raiz, `message` vazio e timestamp RFC3339 com nanossegundos. O filtro combina
+  atributos `@code`/`@event` com os textos antigos e Prisma. Mantém a validação
+  exata do payload, UUID do deployment, perfil e timestamps; falha estrita posterior
+  prevalece. A fase pre-migration é separada e nunca substitui a prova strict.
   A contagem 286 é de diretórios versionados, não uma contagem SQL de produção.
 - `wave5-watchdog-state-readonly.cjs`: default dry plan sem rede; lê cinco chaves
   de estado com projeção fechada, exigindo observações posteriores ao retag.
   Não usa o endpoint de métricas que executa self-test com escrita em KV.
 
 Os quatro arquivos de testes verificam guardas e resultados com dependências
-injetadas (12 + 7 + 21 + 8 casos). Isso não prova uma publicação. Resultados
+injetadas (12 + 7 + 29 + 8 casos, 56 no total). Os 29 casos do helper de schema
+incluem os envelopes promovidos, filtro por atributos, rejeição de campos privados
+adicionais e falhas posteriores. Isso não prova uma publicação. Resultados
 efetivos, SHAs e horários pertencem aos recibos separados da campanha.
 
 Somente a coordenação realiza writes de rollout. Timeout após uma mutation
