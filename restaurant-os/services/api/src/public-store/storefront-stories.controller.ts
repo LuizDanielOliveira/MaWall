@@ -40,13 +40,19 @@ export class StorefrontStoriesController {
 
   @RequirePermissions('branch.manage')
   @Post()
-  create(@CurrentUser() user: JwtPayload, @Body() dto: CreateStorefrontStoryDto) {
+  create(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateStorefrontStoryDto,
+  ) {
     return this.stories.create(user, dto);
   }
 
   @RequirePermissions('branch.manage')
   @Put('order')
-  reorder(@CurrentUser() user: JwtPayload, @Body() dto: ReorderVitrineItemsDto) {
+  reorder(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ReorderVitrineItemsDto,
+  ) {
     return this.stories.reorder(user, dto.ids);
   }
 

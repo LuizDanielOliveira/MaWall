@@ -69,7 +69,10 @@ export class StorefrontAdminController {
    */
   @RequirePermissions('branch.manage')
   @Put('free-delivery')
-  setFreeDelivery(@CurrentUser() user: JwtPayload, @Body() dto: FreeDeliveryDto) {
+  setFreeDelivery(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: FreeDeliveryDto,
+  ) {
     return this.storefront.setFreeDelivery(user, dto.minSubtotalCents);
   }
 

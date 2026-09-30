@@ -59,7 +59,9 @@ function prismaFalso(overrides: Record<string, unknown> = {}) {
           longitude: -43.2,
         },
       ]),
-      findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ timezone: 'America/Sao_Paulo' }),
     },
     branchSettings: {
       findMany: jest.fn().mockResolvedValue([
@@ -105,7 +107,11 @@ describe('PublicBranchesService.siblings', () => {
     expect(a).not.toHaveProperty('latitude');
     expect(a).not.toHaveProperty('longitude');
     expect(a.label).toBe('Centro');
-    expect(b).toMatchObject({ latitude: -22.9, longitude: -43.2, label: 'Barra' });
+    expect(b).toMatchObject({
+      latitude: -22.9,
+      longitude: -43.2,
+      label: 'Barra',
+    });
     expect(b.prepMinutes).toEqual({ min: 15, max: 30 });
     // A consulta de filiais e presa aos ids dos slugs E a `publicOrderingEnabled`.
     expect(prisma.branch.findMany).toHaveBeenCalledWith(
@@ -174,18 +180,25 @@ describe('PublicBranchesService.publicCoupons (S-05)', () => {
   it('filtra vencido e esgotado em memoria e nunca publica os campos proibidos', async () => {
     const prisma = prismaFalso({
       coupon: {
-        findMany: jest.fn().mockResolvedValue([
-          linha({ code: 'VIVO' }),
-          linha({ code: 'VENCIDO', endsAt: new Date(AGORA.getTime() - 1) }),
-          linha({ code: 'ESGOTADO', maxRedemptions: 5, redeemedCount: 5 }),
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            linha({ code: 'VIVO' }),
+            linha({ code: 'VENCIDO', endsAt: new Date(AGORA.getTime() - 1) }),
+            linha({ code: 'ESGOTADO', maxRedemptions: 5, redeemedCount: 5 }),
+          ]),
       },
     });
     const service = new PublicBranchesService(prisma as never);
     const { coupons } = await service.publicCoupons(STORE, AGORA);
     expect(coupons.map((c) => c.code)).toEqual(['VIVO']);
     const chaves = Object.keys(coupons[0]);
-    for (const proibida of ['id', 'maxRedemptions', 'redeemedCount', 'maxRedemptionsPerPhone']) {
+    for (const proibida of [
+      'id',
+      'maxRedemptions',
+      'redeemedCount',
+      'maxRedemptionsPerPhone',
+    ]) {
       expect(chaves).not.toContain(proibida);
     }
     // A consulta ja pede so publico, ativo e sem dono, com tenant E filial.
@@ -209,26 +222,30 @@ describe('PublicBranchesService.resolveTable (S-06)', () => {
   it('responde 404 uniforme com capacidade fechada, mesa desligada, token mal formado ou desconhecido', async () => {
     const prisma = prismaFalso();
     const service = new PublicBranchesService(prisma as never);
-    await expect(service.resolveTable(STORE, TOKEN, false)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await expect(service.resolveTable(STORE, 'curto', true)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await expect(service.resolveTable(STORE, TOKEN, true)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    prisma.branchSettings.findFirst.mockResolvedValue({ publicOrderAcceptsTable: false });
-    await expect(service.resolveTable(STORE, TOKEN, true)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.resolveTable(STORE, TOKEN, false),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.resolveTable(STORE, 'curto', true),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.resolveTable(STORE, TOKEN, true),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    prisma.branchSettings.findFirst.mockResolvedValue({
+      publicOrderAcceptsTable: false,
+    });
+    await expect(
+      service.resolveTable(STORE, TOKEN, true),
+    ).rejects.toBeInstanceOf(NotFoundException);
     // Nada de banco foi tocado com a capacidade fechada ou o token mal formado.
     expect(prisma.tableQrToken.findFirst).toHaveBeenCalledTimes(1);
   });
 
   it('devolve so o rotulo e se a mesa esta aberta — nunca o id', async () => {
     const prisma = prismaFalso({
-      tableQrToken: { findFirst: jest.fn().mockResolvedValue({ tableId: 'mesa-12' }) },
+      tableQrToken: {
+        findFirst: jest.fn().mockResolvedValue({ tableId: 'mesa-12' }),
+      },
       restaurantTable: {
         findFirst: jest.fn().mockResolvedValue({ code: '12', name: null }),
       },
@@ -265,7 +282,9 @@ describe('closesAtOf', () => {
     };
     expect(closesAtOf(input, seg20h)).toBe('02:00');
     // Terca 01:00 local (04:00Z): a faixa de segunda ainda cobre a madrugada.
-    expect(closesAtOf(input, new Date('2026-09-29T04:00:00.000Z'))).toBe('02:00');
+    expect(closesAtOf(input, new Date('2026-09-29T04:00:00.000Z'))).toBe(
+      '02:00',
+    );
     // Terca 12:00 local: nenhuma faixa.
     expect(closesAtOf(input, new Date('2026-09-29T15:00:00.000Z'))).toBeNull();
   });

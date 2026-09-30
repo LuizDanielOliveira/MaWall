@@ -1,4 +1,10 @@
-import { IsBoolean, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 /**
  * O ATO DO TRABALHADOR: aceitar (ou retirar) aparecer ao cliente no

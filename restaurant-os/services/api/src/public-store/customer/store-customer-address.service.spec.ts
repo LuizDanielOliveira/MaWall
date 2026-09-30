@@ -67,7 +67,11 @@ function fake(count = 0, rows: Array<Record<string, unknown>> = []) {
   } as unknown as PrismaService;
   const verifyQuoteToken = jest.fn().mockReturnValue(payload);
   const quotes = { verifyQuoteToken } as unknown as DeliveryQuoteService;
-  return { service: new StoreCustomerAddressService(prisma, quotes), address, verifyQuoteToken };
+  return {
+    service: new StoreCustomerAddressService(prisma, quotes),
+    address,
+    verifyQuoteToken,
+  };
 }
 
 describe('maskFreeText (S-08)', () => {
@@ -155,8 +159,15 @@ describe('StoreCustomerAddressService.list / get / remove', () => {
 
   it('a lista MASCARA complemento e referencia; o "mostrar" devolve inteiro; ambos dentro da conta', async () => {
     const { service, address } = fake(1, [row]);
-    const list = await service.list({ tenantId: 'tenant-a', accountId: 'conta-1' });
-    expect(list[0]).toMatchObject({ complement: 'C••••', reference: 'P••••', street: 'Rua das Flores' });
+    const list = await service.list({
+      tenantId: 'tenant-a',
+      accountId: 'conta-1',
+    });
+    expect(list[0]).toMatchObject({
+      complement: 'C••••',
+      reference: 'P••••',
+      street: 'Rua das Flores',
+    });
     expect(address.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { tenantId: 'tenant-a', accountId: 'conta-1' },
@@ -164,8 +175,15 @@ describe('StoreCustomerAddressService.list / get / remove', () => {
       }),
     );
 
-    const full = await service.get({ tenantId: 'tenant-a', accountId: 'conta-1', addressId: 'end-1' });
-    expect(full).toMatchObject({ complement: 'Casa 2', reference: 'Portao verde ao lado da farmacia' });
+    const full = await service.get({
+      tenantId: 'tenant-a',
+      accountId: 'conta-1',
+      addressId: 'end-1',
+    });
+    expect(full).toMatchObject({
+      complement: 'Casa 2',
+      reference: 'Portao verde ao lado da farmacia',
+    });
     expect(address.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { tenantId: 'tenant-a', accountId: 'conta-1', id: 'end-1' },
@@ -175,7 +193,11 @@ describe('StoreCustomerAddressService.list / get / remove', () => {
 
   it('remove so dentro da conta (accountId + id)', async () => {
     const { service, address } = fake();
-    await service.remove({ tenantId: 'tenant-a', accountId: 'conta-1', addressId: 'end-1' });
+    await service.remove({
+      tenantId: 'tenant-a',
+      accountId: 'conta-1',
+      addressId: 'end-1',
+    });
     expect(address.deleteMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-a', accountId: 'conta-1', id: 'end-1' },
     });

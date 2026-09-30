@@ -185,7 +185,8 @@ export class StorefrontBannersService {
         dto.targetRef === undefined
           ? // Trocar o TIPO sem trocar a referencia nao pode herdar a antiga:
             // o id de um produto nao e o id de uma categoria.
-            dto.targetKind !== undefined && dto.targetKind !== current.targetKind
+            dto.targetKind !== undefined &&
+            dto.targetKind !== current.targetKind
             ? null
             : current.targetRef
           : dto.targetRef,

@@ -132,20 +132,23 @@ function servico(opcoes: Opcoes = {}) {
     shift: { count: jest.fn().mockResolvedValue(1) },
     product: {
       findMany: jest.fn().mockResolvedValue([
-        { id: 'produto-1', priceCents: 3_000, isActive: true, isAvailable: true },
+        {
+          id: 'produto-1',
+          priceCents: 3_000,
+          isActive: true,
+          isAvailable: true,
+        },
       ]),
     },
     tableSession: {
-      findFirst: jest
-        .fn()
-        .mockResolvedValue(
-          (opcoes.sessaoAberta ?? true)
-            ? {
-                id: 'sessao-1',
-                openedAt: opcoes.sessaoAbertaEm ?? SESSAO_ABERTA_EM,
-              }
-            : null,
-        ),
+      findFirst: jest.fn().mockResolvedValue(
+        (opcoes.sessaoAberta ?? true)
+          ? {
+              id: 'sessao-1',
+              openedAt: opcoes.sessaoAbertaEm ?? SESSAO_ABERTA_EM,
+            }
+          : null,
+      ),
     },
     deferAfterCommitIfActive: jest.fn().mockReturnValue(false),
   };
@@ -278,8 +281,16 @@ describe('aceite do pedido na mesa (D5/S-06)', () => {
   });
 
   it('o aceite humano pendura o pedido na sessao ABERTA via OrdersService e reivindica o ticket na mesma transacao', async () => {
-    const { service, orders, directOrders, claims, audit, events, realtime, signals } =
-      servico();
+    const {
+      service,
+      orders,
+      directOrders,
+      claims,
+      audit,
+      events,
+      realtime,
+      signals,
+    } = servico();
 
     const resultado = await service.accept(OPERADOR, 'ticket-mesa-1');
 
@@ -307,7 +318,12 @@ describe('aceite do pedido na mesa (D5/S-06)', () => {
       fulfillmentNote: 'aniversario',
       discountCents: 0,
       items: [
-        { productId: 'produto-1', quantity: 2, notes: 'sem cebola', modifiers: [] },
+        {
+          productId: 'produto-1',
+          quantity: 2,
+          notes: 'sem cebola',
+          modifiers: [],
+        },
       ],
     });
 
@@ -427,7 +443,9 @@ describe('aceite do pedido na mesa (D5/S-06)', () => {
     const { service, orders } = servico({
       sessaoAbertaEm: new Date(PEDIDO_EM.getTime() - 1),
     });
-    await expect(service.accept(OPERADOR, 'ticket-mesa-1')).resolves.toMatchObject({
+    await expect(
+      service.accept(OPERADOR, 'ticket-mesa-1'),
+    ).resolves.toMatchObject({
       orderId: 'order-1',
     });
     expect(orders.createSentForSession).toHaveBeenCalledTimes(1);
@@ -472,7 +490,11 @@ describe('aceite do pedido na mesa (D5/S-06)', () => {
       [];
     Object.assign(prisma.publicOrderTicket, {
       findMany: jest.fn().mockResolvedValue([
-        linha({ id: 'mesa-3', tableId: 'mesa-3-id', tableQrTokenHash: HASH_ATIVO }),
+        linha({
+          id: 'mesa-3',
+          tableId: 'mesa-3-id',
+          tableQrTokenHash: HASH_ATIVO,
+        }),
         linha({
           id: 'mesa-12',
           tableId: 'mesa-12-id',
@@ -483,19 +505,23 @@ describe('aceite do pedido na mesa (D5/S-06)', () => {
     });
     Object.assign(prisma, {
       restaurantTable: {
-        findMany: jest.fn().mockImplementation((args: Record<string, unknown>) => {
-          consultas.push({ modelo: 'restaurantTable', args });
-          return [
-            { id: 'mesa-3-id', code: '3', name: null },
-            { id: 'mesa-12-id', code: '12', name: 'Varanda 12' },
-          ];
-        }),
+        findMany: jest
+          .fn()
+          .mockImplementation((args: Record<string, unknown>) => {
+            consultas.push({ modelo: 'restaurantTable', args });
+            return [
+              { id: 'mesa-3-id', code: '3', name: null },
+              { id: 'mesa-12-id', code: '12', name: 'Varanda 12' },
+            ];
+          }),
       },
       tableQrToken: {
-        findMany: jest.fn().mockImplementation((args: Record<string, unknown>) => {
-          consultas.push({ modelo: 'tableQrToken', args });
-          return [{ tokenHash: HASH_ATIVO }];
-        }),
+        findMany: jest
+          .fn()
+          .mockImplementation((args: Record<string, unknown>) => {
+            consultas.push({ modelo: 'tableQrToken', args });
+            return [{ tokenHash: HASH_ATIVO }];
+          }),
       },
     });
 
@@ -503,7 +529,10 @@ describe('aceite do pedido na mesa (D5/S-06)', () => {
 
     expect(fila.map((item) => [item.id, item.table])).toEqual([
       ['mesa-3', { tableId: 'mesa-3-id', label: 'Mesa 3', qrActive: true }],
-      ['mesa-12', { tableId: 'mesa-12-id', label: 'Varanda 12', qrActive: false }],
+      [
+        'mesa-12',
+        { tableId: 'mesa-12-id', label: 'Varanda 12', qrActive: false },
+      ],
       ['retirada', null],
     ]);
     // O hash do QR NUNCA sai — nem como chave, nem como valor.

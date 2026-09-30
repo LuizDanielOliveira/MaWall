@@ -218,12 +218,37 @@ describe('resolveModifiers em MAX_OF_SELECTED', () => {
     pricingMode: 'MAX_OF_SELECTED',
   };
   const SABOR_OPTIONS = [
-    { id: 'o-marg', modifierGroupId: 'g-sabor', name: 'Marguerita', priceCents: 3_000, isActive: true },
-    { id: 'o-cala', modifierGroupId: 'g-sabor', name: 'Calabresa', priceCents: 3_500, isActive: true },
-    { id: 'o-camarao', modifierGroupId: 'g-sabor', name: 'Camarao', priceCents: 6_000, isActive: true },
+    {
+      id: 'o-marg',
+      modifierGroupId: 'g-sabor',
+      name: 'Marguerita',
+      priceCents: 3_000,
+      isActive: true,
+    },
+    {
+      id: 'o-cala',
+      modifierGroupId: 'g-sabor',
+      name: 'Calabresa',
+      priceCents: 3_500,
+      isActive: true,
+    },
+    {
+      id: 'o-camarao',
+      modifierGroupId: 'g-sabor',
+      name: 'Camarao',
+      priceCents: 6_000,
+      isActive: true,
+    },
   ];
-  const resolveMeia = (selections: Array<{ modifierId: string; quantity: number }>) =>
-    resolveModifiers({ productName: 'Pizza', groups: [SABORES], options: SABOR_OPTIONS, selections });
+  const resolveMeia = (
+    selections: Array<{ modifierId: string; quantity: number }>,
+  ) =>
+    resolveModifiers({
+      productName: 'Pizza',
+      groups: [SABORES],
+      options: SABOR_OPTIONS,
+      selections,
+    });
 
   it('cobra o mais caro dos escolhidos, e zera os demais no retrato', () => {
     const result = resolveMeia([
@@ -238,7 +263,9 @@ describe('resolveModifiers em MAX_OF_SELECTED', () => {
       ['Camarao', 6_000],
     ]);
     // A invariante do aceite: soma(price × qty) === extraCents.
-    expect(result.modifiers.reduce((t, m) => t + m.priceCents * m.quantity, 0)).toBe(6_000);
+    expect(
+      result.modifiers.reduce((t, m) => t + m.priceCents * m.quantity, 0),
+    ).toBe(6_000);
   });
 
   it('o mesmo sabor duas vezes e uma pizza inteira: cobra o sabor uma vez', () => {

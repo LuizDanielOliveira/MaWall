@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { assertHttpsUrl, MediaStorageError } from '../media/media-storage';
 
-export const STOREFRONT_IMAGE_ORIGIN_REJECTED = 'STOREFRONT_IMAGE_ORIGIN_REJECTED';
+export const STOREFRONT_IMAGE_ORIGIN_REJECTED =
+  'STOREFRONT_IMAGE_ORIGIN_REJECTED';
 export const STOREFRONT_IMAGE_STORAGE_UNAVAILABLE =
   'STOREFRONT_IMAGE_STORAGE_UNAVAILABLE';
 

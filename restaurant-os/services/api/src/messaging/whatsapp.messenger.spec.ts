@@ -6,6 +6,7 @@ import {
   WHATSAPP_ENV,
   WhatsAppMessenger,
   type WhatsAppTransportRequest,
+  type WhatsAppTransportResponse,
 } from './whatsapp.messenger';
 
 /**
@@ -23,7 +24,9 @@ function config(values: Record<string, string>): ConfigService {
 }
 
 const credentials = {
-  resolveProviderSecret: jest.fn().mockResolvedValue('EAAB-token-so-em-memoria'),
+  resolveProviderSecret: jest
+    .fn()
+    .mockResolvedValue('EAAB-token-so-em-memoria'),
 } as unknown as MessagingProviderCredentialsService;
 
 const message: OutboundOtpMessage = {
@@ -60,7 +63,9 @@ describe('WhatsAppMessenger (Meta Cloud API, transporte falso)', () => {
     expect(seen[0].url).toBe(
       'https://graph.facebook.com/v20.0/1234567890/messages',
     );
-    expect(seen[0].headers.authorization).toBe('Bearer EAAB-token-so-em-memoria');
+    expect(seen[0].headers.authorization).toBe(
+      'Bearer EAAB-token-so-em-memoria',
+    );
     expect(seen[0].signal).toBe(message.signal);
     const body = JSON.parse(seen[0].body) as ReturnType<
       typeof buildAuthenticationTemplateBody
@@ -81,7 +86,9 @@ describe('WhatsAppMessenger (Meta Cloud API, transporte falso)', () => {
   });
 
   it('honra a versao da Graph API e o idioma do template quando configurados', async () => {
-    const transport = jest.fn().mockResolvedValue({ status: 200, body: '{}' });
+    const transport = jest
+      .fn<Promise<WhatsAppTransportResponse>, [WhatsAppTransportRequest]>()
+      .mockResolvedValue({ status: 200, body: '{}' });
     const messenger = new WhatsAppMessenger(
       config({
         [WHATSAPP_ENV.phoneNumberId]: '99',
@@ -96,7 +103,7 @@ describe('WhatsAppMessenger (Meta Cloud API, transporte falso)', () => {
       provider: 'whatsapp',
       providerMessageId: null,
     });
-    const request = transport.mock.calls[0][0] as WhatsAppTransportRequest;
+    const request = transport.mock.calls[0][0];
     expect(request.url).toBe('https://graph.facebook.com/v21.0/99/messages');
     expect(JSON.parse(request.body)).toMatchObject({
       template: { language: { code: 'pt_PT' } },
@@ -108,10 +115,14 @@ describe('WhatsAppMessenger (Meta Cloud API, transporte falso)', () => {
     const transport = jest.fn();
     const messenger = new WhatsAppMessenger(
       config({ [WHATSAPP_ENV.template]: 'otp' }),
-      { resolveProviderSecret: resolve } as unknown as MessagingProviderCredentialsService,
+      {
+        resolveProviderSecret: resolve,
+      } as unknown as MessagingProviderCredentialsService,
       transport,
     );
-    await expect(messenger.sendOtp(message)).rejects.toMatchObject({ status: 503 });
+    await expect(messenger.sendOtp(message)).rejects.toMatchObject({
+      status: 503,
+    });
     expect(resolve).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();
   });
@@ -129,12 +140,14 @@ describe('WhatsAppMessenger (Meta Cloud API, transporte falso)', () => {
       credentials,
       jest.fn().mockResolvedValue({
         status: 400,
-        body: JSON.stringify({ error: { message: 'to: +5598988770142 invalid' } }),
+        body: JSON.stringify({
+          error: { message: 'to: +5598988770142 invalid' },
+        }),
       }),
     );
     await expect(recusou.sendOtp(message)).rejects.toMatchObject({
       status: 503,
-      message: expect.stringContaining('HTTP 400'),
+      message: expect.stringContaining('HTTP 400') as unknown,
     });
   });
 });

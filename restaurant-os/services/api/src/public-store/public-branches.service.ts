@@ -198,7 +198,9 @@ export class PublicBranchesService {
     summaries.sort((a, b) => {
       if (a.slug === store.slug) return -1;
       if (b.slug === store.slug) return 1;
-      return a.label.localeCompare(b.label, 'pt-BR') || a.slug.localeCompare(b.slug);
+      return (
+        a.label.localeCompare(b.label, 'pt-BR') || a.slug.localeCompare(b.slug)
+      );
     });
 
     return { etag: etagOf(summaries), branches: summaries };
@@ -369,7 +371,10 @@ export function closesAtOf(input: StoreOpenInput, now: Date): string | null {
   }
 
   for (const window of input.windows) {
-    if (window.weekday === weekday && covers(window.opensAt, window.closesAt, hhmm)) {
+    if (
+      window.weekday === weekday &&
+      covers(window.opensAt, window.closesAt, hhmm)
+    ) {
       return window.closesAt;
     }
     // A faixa de ONTEM que atravessou a meia-noite ainda cobre a madrugada.

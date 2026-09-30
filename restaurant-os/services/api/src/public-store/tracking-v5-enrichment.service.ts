@@ -194,11 +194,14 @@ export class TrackingV5EnrichmentService {
     });
     const consentiu = Boolean(
       courier?.shareWithCustomersConsentVersion &&
-        courier.shareWithCustomersConsentAt,
+      courier.shareWithCustomersConsentAt,
     );
     if (!courier || !consentiu) return v5;
 
-    v5.courier = { firstName: firstNameOf(courier.name), vehicle: courier.vehicle };
+    v5.courier = {
+      firstName: firstNameOf(courier.name),
+      vehicle: courier.vehicle,
+    };
 
     // ESTE pedido e a proxima parada? Na corrida (V3) e a parada DISPATCHED de
     // menor `routeSeq`; sem corrida (legado) e "a unica entrega na rua deste
@@ -234,7 +237,8 @@ export class TrackingV5EnrichmentService {
     const fresca =
       v5.courierPosition !== null &&
       v5.courierPosition !== undefined &&
-      now.getTime() - v5.courierPosition.at.getTime() <= COURIER_POSITION_FRESH_MS;
+      now.getTime() - v5.courierPosition.at.getTime() <=
+        COURIER_POSITION_FRESH_MS;
     if (
       settings?.publicTrackingShowsMap === true &&
       v5.isCurrentStop &&

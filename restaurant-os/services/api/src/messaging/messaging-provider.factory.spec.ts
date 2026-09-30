@@ -82,7 +82,9 @@ describe('MessagingProviderCredentialsService (fronteira do cofre)', () => {
       secrets,
     );
     expect(service.hasConfiguredSecret()).toBe(true);
-    await expect(service.resolveProviderSecret()).resolves.toBe('token-em-memoria');
+    await expect(service.resolveProviderSecret()).resolves.toBe(
+      'token-em-memoria',
+    );
     expect(resolve).toHaveBeenCalledWith('sealed:v1:abc', undefined);
   });
 

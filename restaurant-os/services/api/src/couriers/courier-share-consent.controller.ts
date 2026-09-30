@@ -17,7 +17,10 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
-import { CourierLinkGuard, type CourierRunContext } from '../delivery/courier-link.guard';
+import {
+  CourierLinkGuard,
+  type CourierRunContext,
+} from '../delivery/courier-link.guard';
 import { CourierPortalNotFoundFilter } from '../delivery/courier-portal-not-found.filter';
 import { CurrentCourierRun } from '../delivery/decorators/current-courier-run.decorator';
 import { runCriticalPublicCommand } from '../domain-events/critical-command';
@@ -30,7 +33,9 @@ import {
 } from './courier-share-consent.service';
 import { CourierShareConsentDto } from './dto/courier-share-consent.dto';
 
-const SHARE_CONSENT_IDEMPOTENCY = { scope: 'courier-run.share-consent' } as const;
+const SHARE_CONSENT_IDEMPOTENCY = {
+  scope: 'courier-run.share-consent',
+} as const;
 
 /**
  * O CONSENTIMENTO DO ENTREGADOR, no portal dele (`/public/v1/run/:token`).
@@ -75,7 +80,9 @@ export class CourierShareConsentController {
   @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
   @Header('Referrer-Policy', 'no-referrer')
   @Get(':token/share-consent')
-  read(@CurrentCourierRun() run: CourierRunContext): Promise<CourierShareConsentView> {
+  read(
+    @CurrentCourierRun() run: CourierRunContext,
+  ): Promise<CourierShareConsentView> {
     return this.consent.read(run);
   }
 

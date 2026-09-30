@@ -64,10 +64,7 @@ export class StoreCustomerAdminController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @Get(':id/personal-data')
-  exportPersonalData(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-  ) {
+  exportPersonalData(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.dataSubject.exportStoreCustomerAccountPersonalData(user, id);
   }
 

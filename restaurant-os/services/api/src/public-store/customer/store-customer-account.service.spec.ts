@@ -37,7 +37,9 @@ function fakePrisma(overrides: Record<string, unknown> = {}) {
     updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   };
   const session = {
-    create: jest.fn().mockResolvedValue({ id: 'sessao-nova' }),
+    create: jest
+      .fn<Promise<{ id: string }>, [{ data: Record<string, unknown> }]>()
+      .mockResolvedValue({ id: 'sessao-nova' }),
     updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   };
   const address = {
@@ -49,10 +51,18 @@ function fakePrisma(overrides: Record<string, unknown> = {}) {
     storeCustomerSession: session,
     storeCustomerAddress: address,
     branchStorefrontSlug: slug,
-    $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+      fn(prisma),
+    ),
     ...overrides,
   };
-  return { prisma: prisma as unknown as PrismaService, account, session, address, slug };
+  return {
+    prisma: prisma as unknown as PrismaService,
+    account,
+    session,
+    address,
+    slug,
+  };
 }
 
 const base = {
@@ -108,7 +118,7 @@ describe('StoreCustomerAccountService.loginVerified', () => {
         },
       }),
     );
-    const created = session.create.mock.calls[0][0] as { data: Record<string, unknown> };
+    const created = session.create.mock.calls[0][0];
     expect(created.data).toMatchObject({
       tenantId: 'tenant-a',
       accountId: 'conta-nova',
@@ -118,7 +128,7 @@ describe('StoreCustomerAccountService.loginVerified', () => {
     });
     expect(created.data.tokenHash).toMatch(/^[0-9a-f]{64}$/);
     expect(out).toEqual({
-      sessionToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      sessionToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) as unknown,
       account: {
         name: null,
         phoneMasked: '+55 98 •••••-0142',
@@ -141,7 +151,10 @@ describe('StoreCustomerAccountService.loginVerified', () => {
       erasedAt: null,
     });
     const service = new StoreCustomerAccountService(prisma, config());
-    const out = await service.loginVerified({ ...base, rotateSessionId: 'sessao-velha' });
+    const out = await service.loginVerified({
+      ...base,
+      rotateSessionId: 'sessao-velha',
+    });
     expect(out.account.isNew).toBe(false);
     expect(out.reactivated).toBe(false);
     expect(account.updateMany).toHaveBeenCalledWith({
@@ -173,11 +186,17 @@ describe('StoreCustomerAccountService.loginVerified', () => {
     });
     const service = new StoreCustomerAccountService(prisma, config());
     await expect(service.loginVerified(base)).rejects.toMatchObject({
-      response: { code: STORE_CUSTOMER_CODES.PRIVACY_NOTICE_REQUIRED, reactivated: true },
+      response: {
+        code: STORE_CUSTOMER_CODES.PRIVACY_NOTICE_REQUIRED,
+        reactivated: true,
+      },
     });
     expect(address.deleteMany).not.toHaveBeenCalled();
 
-    const out = await service.loginVerified({ ...base, privacyNoticeVersion: '2026-09-29' });
+    const out = await service.loginVerified({
+      ...base,
+      privacyNoticeVersion: '2026-09-29',
+    });
     expect(out.reactivated).toBe(true);
     expect(address.deleteMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-a', accountId: 'conta-1' },
@@ -201,15 +220,13 @@ describe('StoreCustomerAccountService.loginVerified', () => {
    */
   it('P2002 do telefone no create: refaz a decisao UMA vez, encontra a conta do vencedor e emite a sessao nela (isNew false), sem 500', async () => {
     const { prisma, account, session } = fakePrisma();
-    account.findFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: 'conta-vencedora',
-        name: null,
-        createdAt: NOW,
-        lastLoginAt: NOW,
-        erasedAt: null,
-      });
+    account.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'conta-vencedora',
+      name: null,
+      createdAt: NOW,
+      lastLoginAt: NOW,
+      erasedAt: null,
+    });
     account.create.mockRejectedValueOnce(colisaoDeTelefone());
     const beforeIssue = jest.fn().mockResolvedValue(undefined);
     const service = new StoreCustomerAccountService(prisma, config());
@@ -269,15 +286,26 @@ describe('StoreCustomerAccountService.loginVerified', () => {
 
   it('CUSTOMER_SESSION_DAYS fora de 7..365 ou ausente cai no padrao/limites', () => {
     const { prisma } = fakePrisma();
-    expect(new StoreCustomerAccountService(prisma, config()).sessionAbsoluteDays()).toBe(90);
     expect(
-      new StoreCustomerAccountService(prisma, config({ CUSTOMER_SESSION_DAYS: '1' })).sessionAbsoluteDays(),
+      new StoreCustomerAccountService(prisma, config()).sessionAbsoluteDays(),
+    ).toBe(90);
+    expect(
+      new StoreCustomerAccountService(
+        prisma,
+        config({ CUSTOMER_SESSION_DAYS: '1' }),
+      ).sessionAbsoluteDays(),
     ).toBe(7);
     expect(
-      new StoreCustomerAccountService(prisma, config({ CUSTOMER_SESSION_DAYS: 9_999 })).sessionAbsoluteDays(),
+      new StoreCustomerAccountService(
+        prisma,
+        config({ CUSTOMER_SESSION_DAYS: 9_999 }),
+      ).sessionAbsoluteDays(),
     ).toBe(365);
     expect(
-      new StoreCustomerAccountService(prisma, config({ CUSTOMER_SESSION_DAYS: 'abc' })).sessionAbsoluteDays(),
+      new StoreCustomerAccountService(
+        prisma,
+        config({ CUSTOMER_SESSION_DAYS: 'abc' }),
+      ).sessionAbsoluteDays(),
     ).toBe(90);
   });
 });
@@ -311,9 +339,10 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
   it('a TOMADA do clube (B3): provedor presente preenche loyalty; provedor que lanca vira null', async () => {
     const { prisma, account } = fakePrisma();
     account.findFirst.mockResolvedValue({ ...row, preferredBranchId: null });
-    const ok: LoyaltySummaryProvider = {
-      summaryFor: jest.fn().mockResolvedValue({ points: 120, level: 'Prata', nextReward: null }),
-    };
+    const summaryFor = jest
+      .fn()
+      .mockResolvedValue({ points: 120, level: 'Prata', nextReward: null });
+    const ok: LoyaltySummaryProvider = { summaryFor };
     await expect(
       new StoreCustomerAccountService(prisma, config(), ok).profile({
         tenantId: 'tenant-a',
@@ -323,7 +352,10 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
       loyalty: { points: 120, level: 'Prata', nextReward: null },
       preferredBranchSlug: null,
     });
-    expect(ok.summaryFor).toHaveBeenCalledWith({ tenantId: 'tenant-a', accountId: 'conta-1' });
+    expect(summaryFor).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+      accountId: 'conta-1',
+    });
 
     const quebrado: LoyaltySummaryProvider = {
       summaryFor: jest.fn().mockRejectedValue(new Error('clube caiu')),
@@ -362,7 +394,10 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
       response: { code: STORE_CUSTOMER_CODES.PREFERRED_BRANCH_UNKNOWN },
     });
 
-    slug.findFirst.mockResolvedValue({ branchId: 'branch-2', slug: 'loja-norte' });
+    slug.findFirst.mockResolvedValue({
+      branchId: 'branch-2',
+      slug: 'loja-norte',
+    });
     await service.updateProfile({
       tenantId: 'tenant-a',
       accountId: 'conta-1',
@@ -390,25 +425,42 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
  * e a rotina compartilhada com o pedido do titular. Provado aqui com um `tx`
  * de mentira que registra cada escrita.
  */
-function fakeTx(account: { pointsBalance: number; erasedAt: Date | null } | null) {
-  const tx = {
+function fakeTx(
+  account: { pointsBalance: number; erasedAt: Date | null } | null,
+) {
+  const mocks = {
     storeCustomerAccount: {
       findFirst: jest.fn().mockResolvedValue(account),
-      updateMany: jest.fn().mockResolvedValue({ count: account ? 1 : 0 }),
+      updateMany: jest
+        .fn<
+          Promise<{ count: number }>,
+          [{ where: Record<string, unknown>; data: Record<string, unknown> }]
+        >()
+        .mockResolvedValue({ count: account ? 1 : 0 }),
     },
-    storeCustomerSession: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
-    storeCustomerAddress: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
-    publicOrderTicket: { updateMany: jest.fn().mockResolvedValue({ count: 4 }) },
+    storeCustomerSession: {
+      updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+    },
+    storeCustomerAddress: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 3 }),
+    },
+    publicOrderTicket: {
+      updateMany: jest.fn().mockResolvedValue({ count: 4 }),
+    },
     storeOrderReview: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    loyaltyLedgerEntry: { create: jest.fn().mockResolvedValue({ id: 'ledger' }) },
+    loyaltyLedgerEntry: {
+      create: jest.fn().mockResolvedValue({ id: 'ledger' }),
+    },
   };
-  return tx as unknown as Prisma.TransactionClient & typeof tx;
+  // `client` e o que a rotina recebe; os `jest.fn` ficam expostos como
+  // PROPRIEDADES (nao metodos do delegate do Prisma) para as assercoes.
+  return { client: mocks as unknown as Prisma.TransactionClient, ...mocks };
 }
 
 describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
   it('conta ativa: lapide no telefone (CAS erasedAt: null), nome/opt-in nulos, sessoes revogadas, enderecos fora, tickets desligados, comentarios redigidos, EXPIRE do saldo', async () => {
     const tx = fakeTx({ pointsBalance: 150, erasedAt: null });
-    const out = await anonymizeStoreCustomerAccount(tx, {
+    const out = await anonymizeStoreCustomerAccount(tx.client, {
       tenantId: 'tenant-a',
       accountId: 'conta-1',
       now: NOW,
@@ -422,11 +474,12 @@ describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
       redactedReviews: 1,
       pointsZeroed: 150,
     });
-    const claim = tx.storeCustomerAccount.updateMany.mock.calls[0][0] as {
-      where: Record<string, unknown>;
-      data: Record<string, unknown>;
-    };
-    expect(claim.where).toEqual({ tenantId: 'tenant-a', id: 'conta-1', erasedAt: null });
+    const claim = tx.storeCustomerAccount.updateMany.mock.calls[0][0];
+    expect(claim.where).toEqual({
+      tenantId: 'tenant-a',
+      id: 'conta-1',
+      erasedAt: null,
+    });
     expect(claim.data).toMatchObject({
       name: null,
       marketingOptInAt: null,
@@ -448,7 +501,11 @@ describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
       data: { storeCustomerAccountId: null },
     });
     expect(tx.storeOrderReview.updateMany).toHaveBeenCalledWith({
-      where: { tenantId: 'tenant-a', accountId: 'conta-1', comment: { not: null } },
+      where: {
+        tenantId: 'tenant-a',
+        accountId: 'conta-1',
+        comment: { not: null },
+      },
       data: { comment: null, commentRedactedAt: NOW },
     });
     expect(tx.loyaltyLedgerEntry.create).toHaveBeenCalledWith({
@@ -466,7 +523,7 @@ describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
 
   it('saldo zero nao gera linha na razao (o CHECK deltaPoints <> 0); a pedido do titular a linha e ADJUST', async () => {
     const semSaldo = fakeTx({ pointsBalance: 0, erasedAt: null });
-    await anonymizeStoreCustomerAccount(semSaldo, {
+    await anonymizeStoreCustomerAccount(semSaldo.client, {
       tenantId: 't',
       accountId: 'c',
       now: NOW,
@@ -475,21 +532,26 @@ describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
     expect(semSaldo.loyaltyLedgerEntry.create).not.toHaveBeenCalled();
 
     const titular = fakeTx({ pointsBalance: 7, erasedAt: null });
-    await anonymizeStoreCustomerAccount(titular, {
+    await anonymizeStoreCustomerAccount(titular.client, {
       tenantId: 't',
       accountId: 'c',
       now: NOW,
       ledgerKind: 'ADJUST',
     });
     expect(titular.loyaltyLedgerEntry.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ kind: 'ADJUST', deltaPoints: -7 }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'ADJUST',
+          deltaPoints: -7,
+        }) as unknown,
+      }),
     );
   });
 
   it('conta ja lapide ou inexistente: skipped, NENHUMA escrita', async () => {
     for (const row of [null, { pointsBalance: 10, erasedAt: NOW }]) {
       const tx = fakeTx(row);
-      const out = await anonymizeStoreCustomerAccount(tx, {
+      const out = await anonymizeStoreCustomerAccount(tx.client, {
         tenantId: 't',
         accountId: 'c',
         now: NOW,
@@ -505,7 +567,7 @@ describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
   it('perde a corrida do CAS (outro processo anonimizou entre a leitura e a escrita): skipped', async () => {
     const tx = fakeTx({ pointsBalance: 10, erasedAt: null });
     tx.storeCustomerAccount.updateMany.mockResolvedValue({ count: 0 });
-    const out = await anonymizeStoreCustomerAccount(tx, {
+    const out = await anonymizeStoreCustomerAccount(tx.client, {
       tenantId: 't',
       accountId: 'c',
       now: NOW,
@@ -520,7 +582,9 @@ describe('StoreCustomerAccountService.anonymizeInactiveAccounts (executor de ret
   function withCandidates(candidates: string[]) {
     const tx = fakeTx({ pointsBalance: 0, erasedAt: null });
     const { prisma, account } = fakePrisma({
-      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(tx)),
+      $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+        fn(tx.client),
+      ),
     });
     account.findMany.mockResolvedValue(candidates.map((id) => ({ id })));
     return { prisma, account, tx };
@@ -529,14 +593,19 @@ describe('StoreCustomerAccountService.anonymizeInactiveAccounts (executor de ret
   it('varre por lastLoginAt < 730 d e erasedAt null, anonimiza cada uma numa transacao propria', async () => {
     const { prisma, account, tx } = withCandidates(['a', 'b']);
     const service = new StoreCustomerAccountService(prisma, config());
-    const out = await service.anonymizeInactiveAccounts({ tenantId: 'tenant-a', now: NOW });
+    const out = await service.anonymizeInactiveAccounts({
+      tenantId: 'tenant-a',
+      now: NOW,
+    });
     expect(out).toEqual({ scanned: 2, anonymized: 2, failures: 0 });
     expect(account.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           tenantId: 'tenant-a',
           erasedAt: null,
-          lastLoginAt: { lt: new Date(NOW.getTime() - INACTIVITY_ANONYMIZE_AFTER_DAYS * DAY) },
+          lastLoginAt: {
+            lt: new Date(NOW.getTime() - INACTIVITY_ANONYMIZE_AFTER_DAYS * DAY),
+          },
         },
       }),
     );

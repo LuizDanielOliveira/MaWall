@@ -116,12 +116,13 @@ function importSourcesOf(source: string, symbol: string): string[] {
   for (const match of declarations) {
     const names = match[1]
       .split(',')
-      .map((part) =>
-        part
-          .trim()
-          .replace(/^type\s+/, '')
-          .split(/\s+as\s+/)
-          .pop() ?? '',
+      .map(
+        (part) =>
+          part
+            .trim()
+            .replace(/^type\s+/, '')
+            .split(/\s+as\s+/)
+            .pop() ?? '',
       )
       .filter((name) => name.length > 0);
     if (names.includes(symbol)) sources.push(match[2]);
@@ -238,39 +239,42 @@ const FROZEN: ReadonlyArray<{
  * ARQUIVOS CONGELADOS INTEIROS (plano §4.1). Caminhos relativos a este
  * diretorio (`public-store/`).
  */
-const FROZEN_FILES: ReadonlyArray<{ file: string; sha256: string; what: string }> =
-  [
-    {
-      file: 'payment-intent.ts',
-      // 266 linhas
-      sha256: '325e517dc707c6bf12e4226e885c21c4e2bd31ee887aa0246be3af5869f6a91c',
-      what: 'resolvePaymentIntent() + publicCashChangeLimit() — a intencao e o troco calculados no servidor',
-    },
-    {
-      file: 'store-account-gate.ts',
-      // 265 linhas
-      sha256: 'f17b62b09ef2516b44350934216707ea5d9a3f5ea678f6afd5f2b14e6d3fedd4',
-      what: 'o gate da conta que recebe: quem pode publicar Pix/cartao online',
-    },
-    {
-      file: 'online-card-policy.ts',
-      // 201 linhas
-      sha256: '95beb609f87dd989ae91f4dfd6d8695502983ba969361968a0172563492bd05b',
-      what: 'a politica do cartao online publicada para a loja',
-    },
-    {
-      file: 'online-pix-policy.ts',
-      // 89 linhas
-      sha256: 'a3974718da80b8758094a433c2fc9f4ba489574c8d65f0b6322ecf0bd9962e1d',
-      what: 'a politica do Pix online publicada para a loja',
-    },
-    {
-      file: 'public-order-expiry.service.ts',
-      // 614 linhas
-      sha256: '9db7ddbe685c7ecc0b24dc42ab9006203eb62079850077dce2613cdd0de26f72',
-      what: 'expiracao, liberacao do ticket pago retido e conciliacao das cobrancas presas',
-    },
-  ];
+const FROZEN_FILES: ReadonlyArray<{
+  file: string;
+  sha256: string;
+  what: string;
+}> = [
+  {
+    file: 'payment-intent.ts',
+    // 266 linhas
+    sha256: '325e517dc707c6bf12e4226e885c21c4e2bd31ee887aa0246be3af5869f6a91c',
+    what: 'resolvePaymentIntent() + publicCashChangeLimit() — a intencao e o troco calculados no servidor',
+  },
+  {
+    file: 'store-account-gate.ts',
+    // 265 linhas
+    sha256: 'f17b62b09ef2516b44350934216707ea5d9a3f5ea678f6afd5f2b14e6d3fedd4',
+    what: 'o gate da conta que recebe: quem pode publicar Pix/cartao online',
+  },
+  {
+    file: 'online-card-policy.ts',
+    // 201 linhas
+    sha256: '95beb609f87dd989ae91f4dfd6d8695502983ba969361968a0172563492bd05b',
+    what: 'a politica do cartao online publicada para a loja',
+  },
+  {
+    file: 'online-pix-policy.ts',
+    // 89 linhas
+    sha256: 'a3974718da80b8758094a433c2fc9f4ba489574c8d65f0b6322ecf0bd9962e1d',
+    what: 'a politica do Pix online publicada para a loja',
+  },
+  {
+    file: 'public-order-expiry.service.ts',
+    // 614 linhas
+    sha256: '9db7ddbe685c7ecc0b24dc42ab9006203eb62079850077dce2613cdd0de26f72',
+    what: 'expiracao, liberacao do ticket pago retido e conciliacao das cobrancas presas',
+  },
+];
 
 /**
  * O MANIFESTO DE `services/api/src/payments/**`: todo `*.ts` que nao e
@@ -306,7 +310,8 @@ function paymentsManifest(): { rows: string[]; text: string } {
     .map((full) => relative(PAYMENTS_DIR, full).replace(/\\/g, '/'))
     .sort()
     .map(
-      (rel) => `${rel}\t${sha256(lf(readFileSync(join(PAYMENTS_DIR, rel), 'utf8')))}`,
+      (rel) =>
+        `${rel}\t${sha256(lf(readFileSync(join(PAYMENTS_DIR, rel), 'utf8')))}`,
     );
   return { rows, text: `${rows.join('\n')}\n` };
 }
@@ -342,7 +347,10 @@ const FROZEN_IMPORTS: ReadonlyArray<{
       ['resolveOnlineCardPolicy', './online-card-policy'],
       ['podeOferecerPix', './online-pix-policy'],
       ['resolveOnlinePixMode', './online-pix-policy'],
-      ['CARD_ONLINE_PROVIDER_REGISTRY', '../payments/card-online-provider.port'],
+      [
+        'CARD_ONLINE_PROVIDER_REGISTRY',
+        '../payments/card-online-provider.port',
+      ],
       ['PIX_ONLINE_PROVIDER_REGISTRY', '../payments/pix-online-provider.port'],
       ['OPEN_STORE_ACCOUNT_GATE', './store-account-gate'],
       ['StoreAccountGate', './store-account-gate'],
@@ -375,19 +383,18 @@ const APPROVAL_HINT =
   'spec ao regravar a constante.';
 
 describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => {
-  it.each(FROZEN.map((entry) => [`${entry.file} [${entry.block}]`, entry] as const))(
-    '%s tem exatamente o hash aprovado pelo dono',
-    (_label, entry) => {
-      const actual = sha256(frozenBlock(read(entry.file), entry.block));
-      if (actual !== entry.sha256) {
-        throw new Error(
-          `${entry.file} [freeze:${entry.block}] mudou (sha256 ${actual}).\n` +
-            `Bloco: ${entry.what}.\n${APPROVAL_HINT}`,
-        );
-      }
-      expect(actual).toBe(entry.sha256);
-    },
-  );
+  it.each(
+    FROZEN.map((entry) => [`${entry.file} [${entry.block}]`, entry] as const),
+  )('%s tem exatamente o hash aprovado pelo dono', (_label, entry) => {
+    const actual = sha256(frozenBlock(read(entry.file), entry.block));
+    if (actual !== entry.sha256) {
+      throw new Error(
+        `${entry.file} [freeze:${entry.block}] mudou (sha256 ${actual}).\n` +
+          `Bloco: ${entry.what}.\n${APPROVAL_HINT}`,
+      );
+    }
+    expect(actual).toBe(entry.sha256);
+  });
 
   it.each(FROZEN_FILES.map((entry) => [entry.file, entry] as const))(
     '%s (arquivo inteiro) tem exatamente o hash aprovado pelo dono',
@@ -405,7 +412,10 @@ describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => 
   it('services/api/src/payments/** e byte-identico ao manifesto aprovado', () => {
     const { rows, text } = paymentsManifest();
     const actual = sha256(text);
-    if (rows.length !== PAYMENTS_MANIFEST.files || actual !== PAYMENTS_MANIFEST.sha256) {
+    if (
+      rows.length !== PAYMENTS_MANIFEST.files ||
+      actual !== PAYMENTS_MANIFEST.sha256
+    ) {
       throw new Error(
         `services/api/src/payments/** mudou: ${rows.length} arquivo(s) (esperava ` +
           `${PAYMENTS_MANIFEST.files}), sha256 do manifesto ${actual}.\n` +
@@ -426,9 +436,10 @@ describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => 
           sources: [from],
         });
         // Redeclarar o nome no arquivo faria sombra ao import sem tocar nele.
-        expect({ symbol, declaredLocally: declaredLocally(source, symbol) }).toEqual(
-          { symbol, declaredLocally: false },
-        );
+        expect({
+          symbol,
+          declaredLocally: declaredLocally(source, symbol),
+        }).toEqual({ symbol, declaredLocally: false });
       }
     },
   );
@@ -455,7 +466,9 @@ describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => 
         marked.push(`${file}#${match[1]}`);
       }
       // O marcador so pode estar em comentario de linha: nunca dentro de codigo.
-      for (const line of source.split('\n').filter((l) => l.includes('[freeze:'))) {
+      for (const line of source
+        .split('\n')
+        .filter((l) => l.includes('[freeze:'))) {
         expect(line).toMatch(/^\s*\/\/ \[freeze:/);
       }
     }
@@ -472,7 +485,10 @@ describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => 
   it('nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)', () => {
     const files = [...MARKED_FILES, ...FROZEN_FILES.map((entry) => entry.file)];
     for (const file of files) {
-      expect({ file, loneCr: /\r/.test(read(file)) }).toEqual({ file, loneCr: false });
+      expect({ file, loneCr: /\r/.test(read(file)) }).toEqual({
+        file,
+        loneCr: false,
+      });
     }
     for (const row of paymentsManifest().rows) {
       const rel = row.split('\t')[0];
@@ -482,7 +498,8 @@ describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => 
   });
 
   it('a extracao nao depende do fim de linha do clone', () => {
-    const sample = 'a\n// [freeze:x:start]\nlinha 1\nlinha 2\n// [freeze:x:end]\nb\n';
+    const sample =
+      'a\n// [freeze:x:start]\nlinha 1\nlinha 2\n// [freeze:x:end]\nb\n';
     expect(frozenBlock(sample, 'x')).toBe('linha 1\nlinha 2\n');
     expect(sha256(lf(sample.replace(/\n/g, '\r\n')))).toBe(sha256(sample));
     // `\r` sozinho NAO e fim de linha: ele sobrevive a normalizacao e muda o hash.
@@ -494,11 +511,21 @@ describe('trilho de pagamento congelado (plano Loja App v5 §4.1/§4.4)', () => 
         'd',
       ),
     ).toEqual(['./x']);
-    expect(declaredLocally('const resolvePaymentIntent = 1;', 'resolvePaymentIntent')).toBe(true);
-    expect(declaredLocally('  resolvePaymentIntent(dto);', 'resolvePaymentIntent')).toBe(false);
+    expect(
+      declaredLocally(
+        'const resolvePaymentIntent = 1;',
+        'resolvePaymentIntent',
+      ),
+    ).toBe(true);
+    expect(
+      declaredLocally('  resolvePaymentIntent(dto);', 'resolvePaymentIntent'),
+    ).toBe(false);
     // O nome dentro da lista de um import nao e declaracao local.
     expect(
-      declaredLocally("import {\n  type StoreAccountGate,\n} from './store-account-gate';", 'StoreAccountGate'),
+      declaredLocally(
+        "import {\n  type StoreAccountGate,\n} from './store-account-gate';",
+        'StoreAccountGate',
+      ),
     ).toBe(false);
   });
 });

@@ -101,7 +101,10 @@ export class StoreCustomerAccountService {
       ),
     );
     if (!Number.isFinite(raw)) return DEFAULT_SESSION_DAYS;
-    return Math.min(MAX_SESSION_DAYS, Math.max(MIN_SESSION_DAYS, Math.trunc(raw)));
+    return Math.min(
+      MAX_SESSION_DAYS,
+      Math.max(MIN_SESSION_DAYS, Math.trunc(raw)),
+    );
   }
 
   /**
@@ -355,7 +358,11 @@ export class StoreCustomerAccountService {
     }
     if (Object.keys(data).length > 0) {
       await this.prisma.storeCustomerAccount.updateMany({
-        where: { tenantId: input.tenantId, id: input.accountId, erasedAt: null },
+        where: {
+          tenantId: input.tenantId,
+          id: input.accountId,
+          erasedAt: null,
+        },
         data,
       });
     }

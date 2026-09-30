@@ -38,18 +38,74 @@ test('o autoteste do gate passa e cobre os casos da TENANT_WIDE_ALLOWLIST', () =
   assert.ok(casos >= 32, `esperava >= 32 casos de autoteste, achei ${casos}`);
 });
 
-test('o gate inteiro esta verde na arvore atual, com ZERO leituras de tenant inteiro autorizadas', () => {
+/**
+ * As entradas da TENANT_WIDE_ALLOWLIST, lidas do FONTE do gate.
+ *
+ * A onda 0 entregou a lista VAZIA e este teste cobrava `= [];`. A onda 1b
+ * (29/09/2026) acrescentou as leituras de rede que o plano previu (filiais
+ * irmas, clube de pontos, conta do cliente, historico da conta) — e o teste
+ * passou a reprovar o PROGRESSO, nao um defeito. O que ele precisa proteger nao
+ * e "a lista e vazia", e sim o contrato de cada entrada: mora em
+ * `public-store/`, nomeia ao menos uma chave de identidade e escreve o motivo.
+ * Entrada morta continua reprovando no proprio gate (`allowlist-morta`).
+ */
+function tenantWideEntries(source) {
+  const start = source.indexOf('const TENANT_WIDE_ALLOWLIST = [');
+  assert.notEqual(start, -1, 'TENANT_WIDE_ALLOWLIST sumiu do gate');
+  const end = source.indexOf('\n];', start);
+  assert.notEqual(end, -1, 'nao achei o fim da TENANT_WIDE_ALLOWLIST');
+  const block = source.slice(start, end);
+  return block
+    .split(/\n  \{\n/)
+    .slice(1)
+    .map((entry) => ({
+      file: entry.match(/file:\s*"([^"]+)"/)?.[1] ?? null,
+      identityKeys: (entry.match(/identityKeys:\s*\[([^\]]*)\]/)?.[1] ?? '')
+        .split(',')
+        .map((key) => key.trim().replace(/^"|"$/g, ''))
+        .filter(Boolean),
+      // String JS com escape (`\"mostrar\"` aparece no motivo de uma entrada).
+      reason: entry.match(/reason:\s*\n?\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '',
+    }));
+}
+
+test('o gate inteiro esta verde na arvore atual, e toda leitura de tenant inteiro e uma entrada viva', () => {
   const { status, output } = runGate();
   assert.equal(status, 0, output);
   assert.match(output, /0 violacoes/);
-  assert.match(output, /0 leitura\(s\) de tenant inteiro autorizada\(s\)/);
   assert.match(output, /OK — baseline zero mantido/);
+  // A contagem impressa pelo gate e a de consultas AUTORIZADAS por entrada; a
+  // lista tem de ter pelo menos uma entrada por consulta autorizada — nunca
+  // consulta autorizada sem entrada escrita.
+  const autorizadas = Number(
+    output.match(/(\d+) leitura\(s\) de tenant inteiro autorizada\(s\)/)?.[1] ?? NaN,
+  );
+  assert.ok(Number.isInteger(autorizadas), output);
+  const entradas = tenantWideEntries(readFileSync(GATE, 'utf8'));
+  assert.ok(
+    autorizadas >= entradas.length,
+    `o gate autorizou ${autorizadas} consulta(s) para ${entradas.length} entrada(s): alguma entrada nao casou com consulta nenhuma`,
+  );
+});
+
+test('cada entrada da TENANT_WIDE_ALLOWLIST mora em public-store, nomeia identidade e escreve o motivo', () => {
+  const entradas = tenantWideEntries(readFileSync(GATE, 'utf8'));
+  for (const [index, entrada] of entradas.entries()) {
+    const rotulo = `entrada ${index + 1} (${entrada.file ?? 'sem file'})`;
+    assert.ok(entrada.file, `${rotulo}: sem file`);
+    assert.ok(
+      entrada.file.startsWith('services/api/src/public-store/'),
+      `${rotulo}: leitura de tenant inteiro FORA de public-store/ (D24 proibe mover o arquivo para fugir do gate)`,
+    );
+    assert.ok(entrada.identityKeys.length > 0, `${rotulo}: sem chave de identidade`);
+    assert.ok(entrada.reason.length >= 40, `${rotulo}: motivo curto demais ou ausente`);
+  }
 });
 
 test('as regras da onda 0 continuam escritas no gate', () => {
   const source = readFileSync(GATE, 'utf8');
-  // A lista existe, nasce vazia, e as duas regras dela tem nome.
-  assert.match(source, /const TENANT_WIDE_ALLOWLIST = \[\];/);
+  // A lista existe e as duas regras dela tem nome.
+  assert.match(source, /const TENANT_WIDE_ALLOWLIST = \[/);
   assert.match(source, /"sem-identidade"/);
   assert.match(source, /"allowlist-invalida"/);
   // Uma entrada relaxa SO o branchId: o tenantId continua sendo cobrado

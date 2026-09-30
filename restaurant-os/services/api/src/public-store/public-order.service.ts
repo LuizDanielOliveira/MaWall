@@ -67,10 +67,7 @@ import {
   tableClosed,
   tableNotFound,
 } from './public-store-error-copy';
-import {
-  TABLE_TOKEN_SHAPE,
-  hashTableToken,
-} from './public-branches.service';
+import { TABLE_TOKEN_SHAPE, hashTableToken } from './public-branches.service';
 import { readStoreOpenInput } from './branch-opening-hours.service';
 import { composeAddressLine } from './brazilian-address';
 import {
@@ -2092,7 +2089,9 @@ export class PublicOrderService {
                 {
                   status: PublicOrderTicketStatus.PENDING_REVIEW,
                   createdAt: {
-                    gte: new Date(commitNow.getTime() - SCHEDULED_PENDING_HOLD_MS),
+                    gte: new Date(
+                      commitNow.getTime() - SCHEDULED_PENDING_HOLD_MS,
+                    ),
                   },
                 },
               ],

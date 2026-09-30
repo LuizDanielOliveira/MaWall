@@ -33,7 +33,11 @@ export class CourierShareConsentService {
 
   async read(run: CourierRunContext): Promise<CourierShareConsentView> {
     const courier = await this.prisma.courier.findFirst({
-      where: { tenantId: run.tenantId, branchId: run.branchId, id: run.courierId },
+      where: {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        id: run.courierId,
+      },
       select: {
         shareWithCustomersConsentVersion: true,
         shareWithCustomersConsentAt: true,
@@ -49,7 +53,11 @@ export class CourierShareConsentService {
     now: Date = new Date(),
   ): Promise<CourierShareConsentView> {
     const updated = await this.prisma.courier.updateMany({
-      where: { tenantId: run.tenantId, branchId: run.branchId, id: run.courierId },
+      where: {
+        tenantId: run.tenantId,
+        branchId: run.branchId,
+        id: run.courierId,
+      },
       // Retirar limpa as DUAS colunas: `null`/`null` e o unico estado que a
       // tela do cliente le como "nao consentiu" — versao sem data, ou data
       // sem versao, seria meio consentimento.
@@ -73,7 +81,8 @@ function view(courier: {
   shareWithCustomersConsentAt: Date | null;
 }): CourierShareConsentView {
   const accepted = Boolean(
-    courier.shareWithCustomersConsentVersion && courier.shareWithCustomersConsentAt,
+    courier.shareWithCustomersConsentVersion &&
+    courier.shareWithCustomersConsentAt,
   );
   return {
     accepted,

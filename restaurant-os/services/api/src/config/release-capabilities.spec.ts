@@ -114,7 +114,10 @@ describe('release capabilities', () => {
     };
 
     it('nasce fechado e cascateia do storefront, como toda superficie do link', () => {
-      for (const capability of ['PUBLIC_CUSTOMER_LOGIN', 'PUBLIC_TABLE'] as const) {
+      for (const capability of [
+        'PUBLIC_CUSTOMER_LOGIN',
+        'PUBLIC_TABLE',
+      ] as const) {
         expect(
           resolveReleaseCapabilities({
             ...explicitOff,
@@ -191,11 +194,21 @@ describe('release capabilities', () => {
         ['sem canal', { ...pedido, ...captchaAtivo }],
         [
           'canal fake',
-          { ...pedido, ...captchaAtivo, ...canalReal, CUSTOMER_OTP_CHANNEL: 'fake' },
+          {
+            ...pedido,
+            ...captchaAtivo,
+            ...canalReal,
+            CUSTOMER_OTP_CHANNEL: 'fake',
+          },
         ],
         [
           'canal noop',
-          { ...pedido, ...captchaAtivo, ...canalReal, CUSTOMER_OTP_CHANNEL: 'noop' },
+          {
+            ...pedido,
+            ...captchaAtivo,
+            ...canalReal,
+            CUSTOMER_OTP_CHANNEL: 'noop',
+          },
         ],
         [
           'credencial crua em vez de referencia do cofre',
@@ -278,29 +291,51 @@ describe('release capabilities', () => {
       // desconhecido, e tratado como se servisse (fail-closed no papel).
       for (const role of [undefined, '', 'api', 'worker-critical', ' api ']) {
         const values = { ...semCaptcha, FLEET_PROCESS_ROLE: role };
-        expect({ role, serves: servesAnonymousRoutes(values) }).toEqual({ role, serves: true });
+        expect({ role, serves: servesAnonymousRoutes(values) }).toEqual({
+          role,
+          serves: true,
+        });
         expect(releaseCapabilityIssues(values)).toEqual([contradicao]);
-        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(false);
+        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(
+          false,
+        );
         // Com os pre-requisitos, nada e cobrado em nenhum papel.
-        expect(releaseCapabilityIssues({ ...completo, FLEET_PROCESS_ROLE: role })).toEqual([]);
+        expect(
+          releaseCapabilityIssues({ ...completo, FLEET_PROCESS_ROLE: role }),
+        ).toEqual([]);
       }
 
       // Os quatro papeis que nao servem rota anonima: a resolucao continua
       // fail-closed (false), mas o preflight NAO acusa contradicao.
       for (const role of ['critical', 'outbound', 'analytics', 'kafka']) {
         const values = { ...semCaptcha, FLEET_PROCESS_ROLE: role };
-        expect({ role, serves: servesAnonymousRoutes(values) }).toEqual({ role, serves: false });
+        expect({ role, serves: servesAnonymousRoutes(values) }).toEqual({
+          role,
+          serves: false,
+        });
         expect(releaseCapabilityIssues(values)).toEqual([]);
-        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(false);
+        expect(resolveReleaseCapabilities(values).PUBLIC_CUSTOMER_LOGIN).toBe(
+          false,
+        );
         expect(
-          resolveReleaseCapabilities({ ...values, NODE_ENV: 'production' }).PUBLIC_CUSTOMER_LOGIN,
+          resolveReleaseCapabilities({ ...values, NODE_ENV: 'production' })
+            .PUBLIC_CUSTOMER_LOGIN,
         ).toBe(false);
         // A cascata do storefront continua sendo cobrada em todo papel: ela
         // nao depende de env da API, so de outra capacidade.
         expect(
-          releaseCapabilityIssues({ ...explicitOff, PUBLIC_CUSTOMER_LOGIN: 'true', FLEET_PROCESS_ROLE: role }),
+          releaseCapabilityIssues({
+            ...explicitOff,
+            PUBLIC_CUSTOMER_LOGIN: 'true',
+            FLEET_PROCESS_ROLE: role,
+          }),
         ).toEqual(
-          expect.arrayContaining([{ code: 'PUBLIC_STOREFRONT_REQUIRED', name: 'PUBLIC_CUSTOMER_LOGIN' }]),
+          expect.arrayContaining([
+            {
+              code: 'PUBLIC_STOREFRONT_REQUIRED',
+              name: 'PUBLIC_CUSTOMER_LOGIN',
+            },
+          ]),
         );
       }
     });

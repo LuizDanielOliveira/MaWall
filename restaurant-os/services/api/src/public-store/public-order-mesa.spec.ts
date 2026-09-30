@@ -186,7 +186,8 @@ function servico(opcoes: Opcoes = {}) {
         if (key === 'PUBLIC_STORE_ENABLED') return 'true';
         if (key === 'PUBLIC_STOREFRONT') return 'true';
         if (key === 'PUBLIC_PICKUP') return 'true';
-        if (key === 'PUBLIC_TABLE') return opcoes.publicTable === false ? 'false' : 'true';
+        if (key === 'PUBLIC_TABLE')
+          return opcoes.publicTable === false ? 'false' : 'true';
         if (key === 'PUBLIC_PIX_ONLINE') return 'true';
         return 'segredo-de-teste';
       }),
@@ -218,7 +219,10 @@ async function recusa(promise: Promise<unknown>) {
     await promise;
   } catch (error) {
     const http = error as { getStatus(): number; getResponse(): unknown };
-    return { status: http.getStatus(), body: http.getResponse() as Record<string, unknown> };
+    return {
+      status: http.getStatus(),
+      body: http.getResponse() as Record<string, unknown>,
+    };
   }
   throw new Error('esperava recusa');
 }
@@ -290,20 +294,27 @@ describe('pedido na mesa pelo QR — admissao (D5/S-06)', () => {
     ['mesa apagada', { mesaExiste: false }, pedido()],
     ['token ausente', {}, pedido({ tableToken: undefined })],
     ['token mal formado', {}, pedido({ tableToken: 'curto' })],
-    ['token com caractere fora do alfabeto', {}, pedido({ tableToken: 'x'.repeat(20) + '!' })],
-  ])('%s e 404 UNIFORME (PUBLIC_TABLE_NOT_FOUND), sem escrita', async (_nome, opcoes, dto) => {
-    const { service, criados, prisma } = servico(opcoes as Opcoes);
-    const r = await recusa(service.create(STORE, dto, '203.0.113.7'));
-    expect(r.status).toBe(404);
-    expect(r.body.code).toBe(PUBLIC_TABLE_NOT_FOUND);
-    expect(criados).toHaveLength(0);
-    // Token fora do formato nem chega ao banco: nao ha o que procurar.
-    if (dto.tableToken === undefined || dto.tableToken.length < 16) {
-      expect(
-        (prisma.tableQrToken as { findFirst: jest.Mock }).findFirst,
-      ).not.toHaveBeenCalled();
-    }
-  });
+    [
+      'token com caractere fora do alfabeto',
+      {},
+      pedido({ tableToken: 'x'.repeat(20) + '!' }),
+    ],
+  ])(
+    '%s e 404 UNIFORME (PUBLIC_TABLE_NOT_FOUND), sem escrita',
+    async (_nome, opcoes, dto) => {
+      const { service, criados, prisma } = servico(opcoes);
+      const r = await recusa(service.create(STORE, dto, '203.0.113.7'));
+      expect(r.status).toBe(404);
+      expect(r.body.code).toBe(PUBLIC_TABLE_NOT_FOUND);
+      expect(criados).toHaveLength(0);
+      // Token fora do formato nem chega ao banco: nao ha o que procurar.
+      if (dto.tableToken === undefined || dto.tableToken.length < 16) {
+        expect(
+          (prisma.tableQrToken as { findFirst: jest.Mock }).findFirst,
+        ).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it('PUBLIC_TABLE desligada e a mesma recusa das outras modalidades, antes de olhar a mesa', async () => {
     const { service, prisma } = servico({ publicTable: false });
@@ -334,7 +345,9 @@ describe('pedido na mesa pelo QR — admissao (D5/S-06)', () => {
     const r = await recusa(
       service.create(
         STORE,
-        pedido({ scheduledFor: new Date(Date.now() + 3_600_000).toISOString() }),
+        pedido({
+          scheduledFor: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
         '203.0.113.7',
       ),
     );

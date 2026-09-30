@@ -40,14 +40,16 @@ const STORE: ResolvedStore = {
 
 const NOW = new Date('2026-09-29T12:00:00.000Z');
 
-function sessionRow(overrides: Partial<{
-  id: string;
-  tenantId: string;
-  accountId: string;
-  expiresAt: Date;
-  lastSeenAt: Date;
-  revokedAt: Date | null;
-}> = {}) {
+function sessionRow(
+  overrides: Partial<{
+    id: string;
+    tenantId: string;
+    accountId: string;
+    expiresAt: Date;
+    lastSeenAt: Date;
+    revokedAt: Date | null;
+  }> = {},
+) {
   return {
     id: 'session-1',
     tenantId: 'tenant-a',
@@ -152,7 +154,9 @@ describe('StoreCustomerSessionResolver — um predicado por vez', () => {
     const { prisma, findFirst } = prismaWith(sessionRow());
     const resolver = new StoreCustomerSessionResolver(prisma);
     await expect(resolver.resolve(STORE, undefined, NOW)).resolves.toBeNull();
-    await expect(resolver.resolve(STORE, 'Bearer !!!', NOW)).resolves.toBeNull();
+    await expect(
+      resolver.resolve(STORE, 'Bearer !!!', NOW),
+    ).resolves.toBeNull();
     expect(findFirst).not.toHaveBeenCalled();
   });
 
@@ -182,7 +186,9 @@ describe('StoreCustomerSessionResolver — um predicado por vez', () => {
   });
 
   it('resolveAccountId devolve so o id ou null', async () => {
-    const ok = new StoreCustomerSessionResolver(prismaWith(sessionRow()).prisma);
+    const ok = new StoreCustomerSessionResolver(
+      prismaWith(sessionRow()).prisma,
+    );
     await expect(ok.resolveAccountId(STORE, header)).resolves.toBe('account-1');
     const nao = new StoreCustomerSessionResolver(prismaWith(null).prisma);
     await expect(nao.resolveAccountId(STORE, header)).resolves.toBeNull();
@@ -219,9 +225,9 @@ describe('StoreCustomerGuard', () => {
       store: STORE,
       headers: { authorization: `Bearer ${token}` },
     } as Partial<CustomerRequest>;
-    await expect(guard.canActivate(contextFor(request, true))).rejects.toMatchObject(
-      { status: 404, message: 'Recurso indisponivel' },
-    );
+    await expect(
+      guard.canActivate(contextFor(request, true)),
+    ).rejects.toMatchObject({ status: 404, message: 'Recurso indisponivel' });
     expect(findFirst).not.toHaveBeenCalled();
   });
 
@@ -294,7 +300,9 @@ describe('StoreCustomerGuard', () => {
       new Reflector(),
     );
     await expect(
-      guard.canActivate(contextFor({ headers: {} } as Partial<CustomerRequest>, true)),
+      guard.canActivate(
+        contextFor({ headers: {} } as Partial<CustomerRequest>, true),
+      ),
     ).rejects.toThrow('PublicStoreGuard nao rodou antes do StoreCustomerGuard');
   });
 });
@@ -325,13 +333,18 @@ describe('contrato do modulo da conta (S-07/S-09)', () => {
   });
 
   it('a busca da sessao leva tenantId literal no where (nunca so o tokenHash)', () => {
-    const source = readFileSync(resolve(dir, 'store-customer.guard.ts'), 'utf8');
+    const source = readFileSync(
+      resolve(dir, 'store-customer.guard.ts'),
+      'utf8',
+    );
     expect(source).toMatch(
       /storeCustomerSession\.findFirst\(\{\s*where:\s*\{\s*tenantId:\s*store\.tenantId,\s*tokenHash\s*\}/,
     );
     // E o predicado redundante continua escrito, para o dia em que a consulta
     // perder o filtro.
-    expect(source).toContain('if (session.tenantId !== store.tenantId) return null;');
+    expect(source).toContain(
+      'if (session.tenantId !== store.tenantId) return null;',
+    );
   });
 
   it('nenhuma rota da conta usa cookie: a credencial e so o Authorization', () => {

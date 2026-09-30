@@ -57,165 +57,199 @@ describe('catalogo publico da vitrine (Loja App v5)', () => {
     it(name, () => tenantContext.runWithTenant(randomUUID(), callback));
   }
 
-  ti('lista as filiais irmas da MESMA rede, com coordenada so onde a distancia esta ligada', async () => {
-    const rede = await seedNetwork(prisma, tenantContext, 'rede-a');
-    const outra = await seedNetwork(prisma, tenantContext, 'rede-b');
+  ti(
+    'lista as filiais irmas da MESMA rede, com coordenada so onde a distancia esta ligada',
+    async () => {
+      const rede = await seedNetwork(prisma, tenantContext, 'rede-a');
+      const outra = await seedNetwork(prisma, tenantContext, 'rede-b');
 
-    const headers: Record<string, string> = {};
-    const response = { setHeader: (k: string, v: string) => (headers[k] = v) };
-    const payload = await tenantContext.runWithTenant(rede.tenantId, () =>
-      catalog.branchesOf(rede.centro, response as never),
-    );
+      const headers: Record<string, string> = {};
+      const response = {
+        setHeader: (k: string, v: string) => (headers[k] = v),
+      };
+      const payload = await tenantContext.runWithTenant(rede.tenantId, () =>
+        catalog.branchesOf(rede.centro, response as never),
+      );
 
-    expect(payload.branches.map((b) => b.slug).sort()).toEqual(
-      [rede.centro.slug, rede.barra.slug].sort(),
-    );
-    // A filial B da outra rede nunca entra, mesmo publicando.
-    expect(payload.branches.map((b) => b.slug)).not.toContain(outra.centro.slug);
-    // A filial "despublicada" tem slug ativo e fica de fora.
-    expect(payload.branches.map((b) => b.slug)).not.toContain(rede.escondidaSlug);
+      expect(payload.branches.map((b) => b.slug).sort()).toEqual(
+        [rede.centro.slug, rede.barra.slug].sort(),
+      );
+      // A filial B da outra rede nunca entra, mesmo publicando.
+      expect(payload.branches.map((b) => b.slug)).not.toContain(
+        outra.centro.slug,
+      );
+      // A filial "despublicada" tem slug ativo e fica de fora.
+      expect(payload.branches.map((b) => b.slug)).not.toContain(
+        rede.escondidaSlug,
+      );
 
-    const centro = payload.branches.find((b) => b.slug === rede.centro.slug)!;
-    const barra = payload.branches.find((b) => b.slug === rede.barra.slug)!;
-    // Centro nao ligou a distancia: sem coordenada. Barra ligou: com.
-    expect(centro).not.toHaveProperty('latitude');
-    expect(barra).toMatchObject({ latitude: -22.9, longitude: -43.2, label: 'Barra' });
-    expect(headers.ETag).toMatch(/^"[A-Za-z0-9_-]{27}"$/);
-  });
+      const centro = payload.branches.find((b) => b.slug === rede.centro.slug)!;
+      const barra = payload.branches.find((b) => b.slug === rede.barra.slug)!;
+      // Centro nao ligou a distancia: sem coordenada. Barra ligou: com.
+      expect(centro).not.toHaveProperty('latitude');
+      expect(barra).toMatchObject({
+        latitude: -22.9,
+        longitude: -43.2,
+        label: 'Barra',
+      });
+      expect(headers.ETag).toMatch(/^"[A-Za-z0-9_-]{27}"$/);
+    },
+  );
 
-  ti('publica so os cupons PUBLICOS desta filial, com a projecao fechada', async () => {
-    const rede = await seedNetwork(prisma, tenantContext, 'rede-cupom');
-    await tenantContext.runWithTenant(rede.tenantId, async () => {
-      const fim = new Date(Date.now() + 86_400_000);
-      await prisma.coupon.createMany({
-        data: [
-          {
+  ti(
+    'publica so os cupons PUBLICOS desta filial, com a projecao fechada',
+    async () => {
+      const rede = await seedNetwork(prisma, tenantContext, 'rede-cupom');
+      await tenantContext.runWithTenant(rede.tenantId, async () => {
+        const fim = new Date(Date.now() + 86_400_000);
+        await prisma.coupon.createMany({
+          data: [
+            {
+              tenantId: rede.tenantId,
+              branchId: rede.centro.branchId,
+              code: 'PUBLICO10',
+              type: CouponType.PERCENT,
+              percentOff: 10,
+              isPublic: true,
+              headline: '10% hoje',
+              maxRedemptions: 50,
+              endsAt: fim,
+            },
+            {
+              tenantId: rede.tenantId,
+              branchId: rede.centro.branchId,
+              code: 'SECRETO',
+              type: CouponType.PERCENT,
+              percentOff: 50,
+              isPublic: false,
+            },
+            {
+              tenantId: rede.tenantId,
+              branchId: rede.barra.branchId,
+              code: 'DABARRA',
+              type: CouponType.PERCENT,
+              percentOff: 5,
+              isPublic: true,
+              headline: 'So na Barra',
+              maxRedemptions: 5,
+              endsAt: fim,
+            },
+          ],
+        });
+      });
+
+      const payload = await tenantContext.runWithTenant(rede.tenantId, () =>
+        catalog.couponsOf(rede.centro),
+      );
+      expect(payload.coupons.map((c) => c.code)).toEqual(['PUBLICO10']);
+      const chaves = Object.keys(payload.coupons[0]);
+      for (const proibida of [
+        'id',
+        'maxRedemptions',
+        'redeemedCount',
+        'maxRedemptionsPerPhone',
+      ]) {
+        expect(chaves).not.toContain(proibida);
+      }
+    },
+  );
+
+  ti(
+    'o cabecalho v5 publica as chaves novas, nunca o id do tenant nem o motivo da pausa',
+    async () => {
+      const rede = await seedNetwork(prisma, tenantContext, 'rede-cab');
+      await tenantContext.runWithTenant(rede.tenantId, async () => {
+        await prisma.branchSettings.updateMany({
+          where: { tenantId: rede.tenantId, branchId: rede.centro.branchId },
+          data: {
+            publicStorePausedUntil: new Date(Date.now() + 3_600_000),
+            publicStorePauseReason: 'texto livre do gerente',
+            publicHomeVariant: 'PROMO',
+          },
+        });
+        await prisma.storefrontBanner.create({
+          data: {
             tenantId: rede.tenantId,
             branchId: rede.centro.branchId,
-            code: 'PUBLICO10',
-            type: CouponType.PERCENT,
-            percentOff: 10,
-            isPublic: true,
-            headline: '10% hoje',
-            maxRedemptions: 50,
-            endsAt: fim,
+            title: 'Combo',
+            gradientKey: 'ember',
+            emoji: '🍕',
+            targetKind: 'SCREEN',
+            targetRef: 'coupons',
           },
-          {
-            tenantId: rede.tenantId,
-            branchId: rede.centro.branchId,
-            code: 'SECRETO',
-            type: CouponType.PERCENT,
-            percentOff: 50,
-            isPublic: false,
-          },
-          {
-            tenantId: rede.tenantId,
-            branchId: rede.barra.branchId,
-            code: 'DABARRA',
-            type: CouponType.PERCENT,
-            percentOff: 5,
-            isPublic: true,
-            headline: 'So na Barra',
-            maxRedemptions: 5,
-            endsAt: fim,
-          },
-        ],
+        });
       });
-    });
 
-    const payload = await tenantContext.runWithTenant(rede.tenantId, () =>
-      catalog.couponsOf(rede.centro),
-    );
-    expect(payload.coupons.map((c) => c.code)).toEqual(['PUBLICO10']);
-    const chaves = Object.keys(payload.coupons[0]);
-    for (const proibida of ['id', 'maxRedemptions', 'redeemedCount', 'maxRedemptionsPerPhone']) {
-      expect(chaves).not.toContain(proibida);
-    }
-  });
+      const controller = new PublicStoreController(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        prisma,
+        {} as never,
+        {} as never,
+        {} as never,
+        config,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        OPEN_STORE_ACCOUNT_GATE,
+        vitrine,
+      );
+      const payload = (await tenantContext.runWithTenant(rede.tenantId, () =>
+        controller.store(rede.centro),
+      )) as Record<string, unknown>;
 
-  ti('o cabecalho v5 publica as chaves novas, nunca o id do tenant nem o motivo da pausa', async () => {
-    const rede = await seedNetwork(prisma, tenantContext, 'rede-cab');
-    await tenantContext.runWithTenant(rede.tenantId, async () => {
-      await prisma.branchSettings.updateMany({
-        where: { tenantId: rede.tenantId, branchId: rede.centro.branchId },
-        data: {
-          publicStorePausedUntil: new Date(Date.now() + 3_600_000),
-          publicStorePauseReason: 'texto livre do gerente',
-          publicHomeVariant: 'PROMO',
-        },
+      expect(payload).toMatchObject({
+        network: { name: 'Rede Teste' },
+        branchLabel: 'Centro',
+        variants: { home: 'PROMO', product: 'PAGE', checkout: 'SINGLE' },
+        capabilities: expect.objectContaining({
+          branches: true,
+          table: false,
+        }) as unknown,
+        fulfillment: expect.objectContaining({ table: false }) as unknown,
+        location: null,
+        rating: null,
+        loyalty: null,
+        welcomeCoupon: null,
       });
-      await prisma.storefrontBanner.create({
-        data: {
-          tenantId: rede.tenantId,
-          branchId: rede.centro.branchId,
+      expect(payload.banners).toEqual([
+        expect.objectContaining({
           title: 'Combo',
-          gradientKey: 'ember',
-          emoji: '🍕',
           targetKind: 'SCREEN',
           targetRef: 'coupons',
-        },
-      });
-    });
+        }),
+      ]);
+      expect(typeof payload.tenantRef).toBe('string');
+      expect(JSON.stringify(payload)).not.toContain(rede.tenantId);
+      expect(JSON.stringify(payload)).not.toContain('texto livre do gerente');
+      expect(payload).not.toHaveProperty('iconUrl');
+      expect(payload).not.toHaveProperty('publicStorePauseReason');
+    },
+  );
 
-    const controller = new PublicStoreController(
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      prisma,
-      {} as never,
-      {} as never,
-      {} as never,
-      config,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      OPEN_STORE_ACCOUNT_GATE,
-      vitrine,
-    );
-    const payload = (await tenantContext.runWithTenant(rede.tenantId, () =>
-      controller.store(rede.centro),
-    )) as Record<string, unknown>;
-
-    expect(payload).toMatchObject({
-      network: { name: 'Rede Teste' },
-      branchLabel: 'Centro',
-      variants: { home: 'PROMO', product: 'PAGE', checkout: 'SINGLE' },
-      capabilities: expect.objectContaining({ branches: true, table: false }) as unknown,
-      fulfillment: expect.objectContaining({ table: false }) as unknown,
-      location: null,
-      rating: null,
-      loyalty: null,
-      welcomeCoupon: null,
-    });
-    expect(payload.banners).toEqual([
-      expect.objectContaining({ title: 'Combo', targetKind: 'SCREEN', targetRef: 'coupons' }),
-    ]);
-    expect(typeof payload.tenantRef).toBe('string');
-    expect(JSON.stringify(payload)).not.toContain(rede.tenantId);
-    expect(JSON.stringify(payload)).not.toContain('texto livre do gerente');
-    expect(payload).not.toHaveProperty('iconUrl');
-    expect(payload).not.toHaveProperty('publicStorePauseReason');
-  });
-
-  ti('a mesa responde 404 uniforme sem QR ativo, mesmo com a capacidade ligada', async () => {
-    const rede = await seedNetwork(prisma, tenantContext, 'rede-mesa');
-    await tenantContext.runWithTenant(rede.tenantId, () =>
-      prisma.branchSettings.updateMany({
-        where: { tenantId: rede.tenantId, branchId: rede.centro.branchId },
-        data: { publicOrderAcceptsTable: true },
-      }),
-    );
-    await expect(
-      tenantContext.runWithTenant(rede.tenantId, () =>
-        catalog.tableOf(rede.centro, 'x'.repeat(32)),
-      ),
-    ).rejects.toMatchObject({ status: 404 });
-  });
+  ti(
+    'a mesa responde 404 uniforme sem QR ativo, mesmo com a capacidade ligada',
+    async () => {
+      const rede = await seedNetwork(prisma, tenantContext, 'rede-mesa');
+      await tenantContext.runWithTenant(rede.tenantId, () =>
+        prisma.branchSettings.updateMany({
+          where: { tenantId: rede.tenantId, branchId: rede.centro.branchId },
+          data: { publicOrderAcceptsTable: true },
+        }),
+      );
+      await expect(
+        tenantContext.runWithTenant(rede.tenantId, () =>
+          catalog.tableOf(rede.centro, 'x'.repeat(32)),
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    },
+  );
 });
 
 /**

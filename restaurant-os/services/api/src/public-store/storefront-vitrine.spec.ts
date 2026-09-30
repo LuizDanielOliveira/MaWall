@@ -93,11 +93,17 @@ describe('janela e selo "novo"', () => {
   it('a janela e [startsAt, endsAt): datas nulas nao limitam', () => {
     expect(isLiveWindow(AGORA, { startsAt: null, endsAt: null })).toBe(true);
     expect(
-      isLiveWindow(AGORA, { startsAt: new Date(AGORA.getTime() + 1), endsAt: null }),
+      isLiveWindow(AGORA, {
+        startsAt: new Date(AGORA.getTime() + 1),
+        endsAt: null,
+      }),
     ).toBe(false);
     expect(isLiveWindow(AGORA, { startsAt: null, endsAt: AGORA })).toBe(false);
     expect(
-      isLiveWindow(AGORA, { startsAt: AGORA, endsAt: new Date(AGORA.getTime() + 1) }),
+      isLiveWindow(AGORA, {
+        startsAt: AGORA,
+        endsAt: new Date(AGORA.getTime() + 1),
+      }),
     ).toBe(true);
   });
 
@@ -115,7 +121,10 @@ describe('cupons publicos (S-05)', () => {
     expect(isPubliclyListable(cupom({ isPublic: false }), AGORA)).toBe(false);
     expect(isPubliclyListable(cupom({ active: false }), AGORA)).toBe(false);
     expect(
-      isPubliclyListable(cupom({ endsAt: new Date(AGORA.getTime() - 1) }), AGORA),
+      isPubliclyListable(
+        cupom({ endsAt: new Date(AGORA.getTime() - 1) }),
+        AGORA,
+      ),
     ).toBe(false);
     expect(
       isPubliclyListable(cupom({ storeCustomerAccountId: 'conta-1' }), AGORA),
@@ -188,7 +197,10 @@ describe('frete gratis acima de X, DERIVADO do motor de cupons (D11)', () => {
   it('publica o MENOR piso entre os automaticos vivos', () => {
     expect(
       deriveFreeAboveCents(
-        [frete({ minSubtotalCents: 8_000 }), frete({ minSubtotalCents: 5_000 })],
+        [
+          frete({ minSubtotalCents: 8_000 }),
+          frete({ minSubtotalCents: 5_000 }),
+        ],
         AGORA,
       ),
     ).toBe(5_000);
@@ -257,22 +269,46 @@ describe('a janela de agendamento publicada', () => {
         publicScheduleMaxDays: 3,
         publicScheduleSlotMinutes: 45,
       }),
-    ).toEqual({ enabled: false, minLeadMinutes: 45, maxDays: 3, slotMinutes: 30 });
+    ).toEqual({
+      enabled: false,
+      minLeadMinutes: 45,
+      maxDays: 3,
+      slotMinutes: 30,
+    });
   });
 });
 
 describe('destino e arte de banner/story (D27)', () => {
-  const allowed = ['PRODUCT', 'CATEGORY', 'COUPON', 'BUILDER', 'SCREEN', 'NONE'];
+  const allowed = [
+    'PRODUCT',
+    'CATEGORY',
+    'COUPON',
+    'BUILDER',
+    'SCREEN',
+    'NONE',
+  ];
 
   it('URL nao existe; SCREEN aceita so coupons|orders; NONE/BUILDER sem referencia', () => {
     expect(
-      vitrineTargetProblem({ targetKind: 'URL', targetRef: 'https://x', allowed }),
+      vitrineTargetProblem({
+        targetKind: 'URL',
+        targetRef: 'https://x',
+        allowed,
+      }),
     ).not.toBeNull();
     expect(
-      vitrineTargetProblem({ targetKind: 'SCREEN', targetRef: 'coupons', allowed }),
+      vitrineTargetProblem({
+        targetKind: 'SCREEN',
+        targetRef: 'coupons',
+        allowed,
+      }),
     ).toBeNull();
     expect(
-      vitrineTargetProblem({ targetKind: 'SCREEN', targetRef: 'admin', allowed }),
+      vitrineTargetProblem({
+        targetKind: 'SCREEN',
+        targetRef: 'admin',
+        allowed,
+      }),
     ).not.toBeNull();
     expect(
       vitrineTargetProblem({ targetKind: 'NONE', targetRef: null, allowed }),
@@ -287,13 +323,21 @@ describe('destino e arte de banner/story (D27)', () => {
 
   it('imagem OU gradiente+emoji, nunca os dois e nunca nenhum', () => {
     expect(
-      vitrineArtProblem({ imageUrl: 'https://cdn/x.png', gradientKey: null, emoji: null }),
+      vitrineArtProblem({
+        imageUrl: 'https://cdn/x.png',
+        gradientKey: null,
+        emoji: null,
+      }),
     ).toBeNull();
     expect(
       vitrineArtProblem({ imageUrl: null, gradientKey: 'ember', emoji: '🍕' }),
     ).toBeNull();
     expect(
-      vitrineArtProblem({ imageUrl: 'https://cdn/x.png', gradientKey: 'ember', emoji: '🍕' }),
+      vitrineArtProblem({
+        imageUrl: 'https://cdn/x.png',
+        gradientKey: 'ember',
+        emoji: '🍕',
+      }),
     ).not.toBeNull();
     expect(
       vitrineArtProblem({ imageUrl: null, gradientKey: null, emoji: null }),

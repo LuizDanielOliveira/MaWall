@@ -205,7 +205,6 @@ describe('o rotulo da linha', () => {
   });
 });
 
-
 /**
  * O CUPOM PUBLICO E O DE BOAS-VINDAS (Loja App v5, §2.7): uma promocao
  * ANUNCIADA na loja precisa do que um anuncio precisa — titulo, teto, fim e
@@ -239,14 +238,15 @@ describe('o cupom publico e o de boas-vindas', () => {
     expect(refuseCouponDraft(publico({ endsAt: null }))?.reason).toBe(
       COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_END,
     );
-    expect(refuseCouponDraft(publico({ maxRedemptionsPerPhone: 0 }))?.reason).toBe(
-      COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_PHONE_CAP,
-    );
+    expect(
+      refuseCouponDraft(publico({ maxRedemptionsPerPhone: 0 }))?.reason,
+    ).toBe(COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_PHONE_CAP);
   });
 
   it('boas-vindas exige publico e primeiro pedido', () => {
     expect(
-      refuseCouponDraft(rascunho({ isWelcome: true, firstOrderOnly: true }))?.reason,
+      refuseCouponDraft(rascunho({ isWelcome: true, firstOrderOnly: true }))
+        ?.reason,
     ).toBe(COUPON_DRAFT_REFUSAL.WELCOME_REQUIRES_PUBLIC);
     expect(refuseCouponDraft(publico({ isWelcome: true }))?.reason).toBe(
       COUPON_DRAFT_REFUSAL.WELCOME_REQUIRES_FIRST_ORDER,
@@ -254,15 +254,17 @@ describe('o cupom publico e o de boas-vindas', () => {
   });
 
   it('titulo e descricao respeitam as colunas', () => {
-    expect(refuseCouponDraft(publico({ headline: 'x'.repeat(49) }))?.reason).toBe(
-      COUPON_DRAFT_REFUSAL.HEADLINE_TOO_LONG,
-    );
-    expect(refuseCouponDraft(publico({ description: 'x'.repeat(121) }))?.reason).toBe(
-      COUPON_DRAFT_REFUSAL.DESCRIPTION_TOO_LONG,
-    );
+    expect(
+      refuseCouponDraft(publico({ headline: 'x'.repeat(49) }))?.reason,
+    ).toBe(COUPON_DRAFT_REFUSAL.HEADLINE_TOO_LONG);
+    expect(
+      refuseCouponDraft(publico({ description: 'x'.repeat(121) }))?.reason,
+    ).toBe(COUPON_DRAFT_REFUSAL.DESCRIPTION_TOO_LONG);
   });
 
   it('o cupom nao-publico continua livre das exigencias do anuncio', () => {
-    expect(refuseCouponDraft(rascunho({ maxRedemptions: 0, endsAt: null }))).toBeNull();
+    expect(
+      refuseCouponDraft(rascunho({ maxRedemptions: 0, endsAt: null })),
+    ).toBeNull();
   });
 });

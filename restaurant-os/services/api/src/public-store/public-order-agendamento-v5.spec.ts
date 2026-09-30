@@ -54,7 +54,9 @@ const PRODUTO = {
   modifierGroups: [],
 };
 
-function pedido(patch: Partial<CreatePublicOrderDto> = {}): CreatePublicOrderDto {
+function pedido(
+  patch: Partial<CreatePublicOrderDto> = {},
+): CreatePublicOrderDto {
   return {
     clientRequestId: '253f1258-3b43-4a6d-924c-593c59542ea9',
     customerName: 'Cliente',
@@ -64,20 +66,28 @@ function pedido(patch: Partial<CreatePublicOrderDto> = {}): CreatePublicOrderDto
     elapsedMs: 31_000,
     items: [{ productId: 'produto-1', quantity: 1 }],
     ...patch,
-  } as CreatePublicOrderDto;
+  };
 }
 
-function servico(opcoes: {
-  schedule?: Record<string, unknown>;
-  contagens?: number[];
-} = {}) {
+function servico(
+  opcoes: {
+    schedule?: Record<string, unknown>;
+    contagens?: number[];
+  } = {},
+) {
   const criados: Array<Record<string, unknown>> = [];
-  const count = jest.fn();
-  for (const valor of opcoes.contagens ?? []) count.mockResolvedValueOnce(valor);
+  const count = jest.fn<
+    Promise<number>,
+    [{ where: Record<string, unknown> }]
+  >();
+  for (const valor of opcoes.contagens ?? [])
+    count.mockResolvedValueOnce(valor);
   count.mockResolvedValue(0);
 
   const prisma: Record<string, unknown> = {
-    branch: { findUnique: jest.fn().mockResolvedValue({ timezone: STORE.timezone }) },
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: STORE.timezone }),
+    },
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -104,16 +114,24 @@ function servico(opcoes: {
         ...opcoes.schedule,
       }),
     },
-    branchOpeningHours: { findMany: jest.fn().mockResolvedValue(JANELA_SEGUNDA) },
+    branchOpeningHours: {
+      findMany: jest.fn().mockResolvedValue(JANELA_SEGUNDA),
+    },
     branchOpeningException: { findMany: jest.fn().mockResolvedValue([]) },
     shift: { count: jest.fn().mockResolvedValue(0) },
     publicOrderTicket: {
       count,
       aggregate: jest.fn().mockResolvedValue({ _sum: { totalCents: 0 } }),
-      create: jest.fn().mockImplementation((args: { data: Record<string, unknown> }) => {
-        criados.push(args.data);
-        return { ...args.data, id: `ticket-${criados.length}`, status: 'PENDING_REVIEW' };
-      }),
+      create: jest
+        .fn()
+        .mockImplementation((args: { data: Record<string, unknown> }) => {
+          criados.push(args.data);
+          return {
+            ...args.data,
+            id: `ticket-${criados.length}`,
+            status: 'PENDING_REVIEW',
+          };
+        }),
       findFirst: jest.fn().mockResolvedValue(null),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
@@ -128,7 +146,15 @@ function servico(opcoes: {
     {
       build: jest.fn().mockResolvedValue({
         etag: 'etag-1',
-        categories: [{ id: 'cat', name: 'Cat', featured: false, note: null, items: [PRODUTO] }],
+        categories: [
+          {
+            id: 'cat',
+            name: 'Cat',
+            featured: false,
+            note: null,
+            items: [PRODUTO],
+          },
+        ],
       }),
     } as never,
     { emitToBranch: jest.fn() } as never,
@@ -153,7 +179,10 @@ function servico(opcoes: {
       orderRefusedByCap: jest.fn(),
       deliveryQuoteQuotaExhausted: jest.fn(),
     } as never,
-    { reserveTicketPixCharge: jest.fn(), issueTicketPixChargeQr: jest.fn() } as never,
+    {
+      reserveTicketPixCharge: jest.fn(),
+      issueTicketPixChargeQr: jest.fn(),
+    } as never,
     { resolveForOrder: jest.fn() } as never,
   );
   return { service, criados, count, prisma };
@@ -169,26 +198,44 @@ describe('agendamento por filial (Loja App v5)', () => {
   it('com a janela default, o agendamento para daqui a 2 h entra', async () => {
     const { service, criados } = servico();
     await expect(
-      service.create(STORE, pedido({ scheduledFor: SEGUNDA_20H30 }), '203.0.113.9'),
+      service.create(
+        STORE,
+        pedido({ scheduledFor: SEGUNDA_20H30 }),
+        '203.0.113.9',
+      ),
     ).resolves.toBeDefined();
     expect(criados[0].scheduledFor).toEqual(new Date(SEGUNDA_20H30));
   });
 
   it('a filial que DESLIGOU o agendamento recusa a data com 400', async () => {
-    const { service, criados } = servico({ schedule: { publicScheduleEnabled: false } });
+    const { service, criados } = servico({
+      schedule: { publicScheduleEnabled: false },
+    });
     await expect(
-      service.create(STORE, pedido({ scheduledFor: SEGUNDA_20H30 }), '203.0.113.9'),
+      service.create(
+        STORE,
+        pedido({ scheduledFor: SEGUNDA_20H30 }),
+        '203.0.113.9',
+      ),
     ).rejects.toMatchObject({ status: 400 });
     expect(criados).toHaveLength(0);
     // Pedido "para agora" continua entrando normalmente.
-    await expect(service.create(STORE, pedido(), '203.0.113.9')).resolves.toBeDefined();
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).resolves.toBeDefined();
   });
 
   it('o piso de antecedencia e o da filial, nao a constante antiga', async () => {
     // 120 min de antecedencia passam com 30, e nao com 180.
-    const { service } = servico({ schedule: { publicScheduleMinLeadMinutes: 180 } });
+    const { service } = servico({
+      schedule: { publicScheduleMinLeadMinutes: 180 },
+    });
     await expect(
-      service.create(STORE, pedido({ scheduledFor: SEGUNDA_20H30 }), '203.0.113.9'),
+      service.create(
+        STORE,
+        pedido({ scheduledFor: SEGUNDA_20H30 }),
+        '203.0.113.9',
+      ),
     ).rejects.toMatchObject({
       status: 400,
       response: expect.objectContaining({
@@ -205,10 +252,14 @@ describe('agendamento por filial (Loja App v5)', () => {
       contagens: [2],
     });
     await expect(
-      service.create(STORE, pedido({ scheduledFor: SEGUNDA_20H30 }), '203.0.113.9'),
+      service.create(
+        STORE,
+        pedido({ scheduledFor: SEGUNDA_20H30 }),
+        '203.0.113.9',
+      ),
     ).rejects.toMatchObject({ status: 409 });
     expect(criados).toHaveLength(0);
-    const slotCall = count.mock.calls[0][0] as { where: Record<string, unknown> };
+    const slotCall = count.mock.calls[0][0];
     expect(slotCall.where).toMatchObject({
       tenantId: 'tenant-1',
       branchId: 'branch-1',
@@ -223,10 +274,14 @@ describe('agendamento por filial (Loja App v5)', () => {
     // Sem teto de slot a primeira contagem e a do IP.
     const { service, criados, count } = servico({ contagens: [3] });
     await expect(
-      service.create(STORE, pedido({ scheduledFor: SEGUNDA_20H30 }), '203.0.113.9'),
+      service.create(
+        STORE,
+        pedido({ scheduledFor: SEGUNDA_20H30 }),
+        '203.0.113.9',
+      ),
     ).rejects.toMatchObject({ status: 409 });
     expect(criados).toHaveLength(0);
-    const ipCall = count.mock.calls[0][0] as { where: Record<string, unknown> };
+    const ipCall = count.mock.calls[0][0];
     expect(ipCall.where).toMatchObject({
       tenantId: 'tenant-1',
       branchId: 'branch-1',
@@ -236,14 +291,22 @@ describe('agendamento por filial (Loja App v5)', () => {
   });
 
   it('pedido para agora nao consulta slot nem IP', async () => {
-    const { service, count } = servico({ schedule: { publicScheduleSlotCapacity: 2 } });
+    const { service, count } = servico({
+      schedule: { publicScheduleSlotCapacity: 2 },
+    });
     await service.create(STORE, pedido(), '203.0.113.9');
     expect(count).not.toHaveBeenCalled();
   });
 
   it('o captcha estrito e exigido exatamente quando ha agendamento', () => {
-    expect(scheduledOrderRequiresStrictCaptcha({ scheduledFor: SEGUNDA_20H30 })).toBe(true);
-    expect(scheduledOrderRequiresStrictCaptcha({ scheduledFor: undefined })).toBe(false);
-    expect(scheduledOrderRequiresStrictCaptcha({ scheduledFor: '' })).toBe(false);
+    expect(
+      scheduledOrderRequiresStrictCaptcha({ scheduledFor: SEGUNDA_20H30 }),
+    ).toBe(true);
+    expect(
+      scheduledOrderRequiresStrictCaptcha({ scheduledFor: undefined }),
+    ).toBe(false);
+    expect(scheduledOrderRequiresStrictCaptcha({ scheduledFor: '' })).toBe(
+      false,
+    );
   });
 });

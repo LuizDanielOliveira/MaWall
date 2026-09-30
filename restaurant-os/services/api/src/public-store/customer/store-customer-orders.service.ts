@@ -3,10 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OrderChannel, StorefrontSlugStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
-import {
-  journeyStepOf,
-  type JourneyStep,
-} from '../public-order-tracking';
+import { journeyStepOf, type JourneyStep } from '../public-order-tracking';
 import { derivedTrackingTokenForHash } from '../public-order.service';
 import { publicStoreTokenKeyring } from '../public-store-token-keyring';
 import {

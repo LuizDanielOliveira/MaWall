@@ -19,14 +19,19 @@ function config(values: Record<string, unknown> = {}): ConfigService {
   } as unknown as ConfigService;
 }
 
-function harness(options: {
-  config?: ConfigService;
-  results?: Array<{ scanned: number; anonymized: number; failures: number }>;
-} = {}) {
+function harness(
+  options: {
+    config?: ConfigService;
+    results?: Array<{ scanned: number; anonymized: number; failures: number }>;
+  } = {},
+) {
   const prisma = {
-    tenant: { findMany: jest.fn().mockResolvedValue([{ id: 't1' }, { id: 't2' }]) },
+    tenant: {
+      findMany: jest.fn().mockResolvedValue([{ id: 't1' }, { id: 't2' }]),
+    },
   } as unknown as PrismaService;
   const scopes: string[] = [];
+  const runWithTenant = jest.fn((_tenantId: string, fn: () => unknown) => fn());
   const tenantContext = {
     runWithSystemScope: jest.fn(
       (request: { owner: string; subject?: string }, fn: () => unknown) => {
@@ -34,10 +39,11 @@ function harness(options: {
         return fn();
       },
     ),
-    runWithTenant: jest.fn((_tenantId: string, fn: () => unknown) => fn()),
+    runWithTenant,
   } as unknown as TenantContextService;
   const anonymize = jest.fn();
-  for (const result of options.results ?? []) anonymize.mockResolvedValueOnce(result);
+  for (const result of options.results ?? [])
+    anonymize.mockResolvedValueOnce(result);
   anonymize.mockResolvedValue({ scanned: 0, anonymized: 0, failures: 0 });
   const accounts = {
     anonymizeInactiveAccounts: anonymize,
@@ -48,7 +54,7 @@ function harness(options: {
     tenantContext,
     accounts,
   );
-  return { monitor, anonymize, scopes, tenantContext };
+  return { monitor, anonymize, scopes, runWithTenant };
 }
 
 describe('StoreCustomerAnonymizeMonitor (job store-customer.anonymize)', () => {
@@ -60,7 +66,7 @@ describe('StoreCustomerAnonymizeMonitor (job store-customer.anonymize)', () => {
   });
 
   it('descobre os tenants em escopo de sistema e anonimiza cada um sob o proprio TenantScope, drenando em lotes', async () => {
-    const { monitor, anonymize, scopes, tenantContext } = harness({
+    const { monitor, anonymize, scopes, runWithTenant } = harness({
       results: [
         // t1: lote CHEIO (200 pedidos, 200 vistos) → pede mais um; o segundo
         // vem menor que o pedido → drenado, para.
@@ -76,9 +82,11 @@ describe('StoreCustomerAnonymizeMonitor (job store-customer.anonymize)', () => {
       anonymized: 203,
       failures: 0,
     });
-    expect(scopes).toEqual(['StoreCustomerAnonymizeMonitor.tick:sweep.discovery']);
-    expect(tenantContext.runWithTenant).toHaveBeenCalledWith('t1', expect.any(Function));
-    expect(tenantContext.runWithTenant).toHaveBeenCalledWith('t2', expect.any(Function));
+    expect(scopes).toEqual([
+      'StoreCustomerAnonymizeMonitor.tick:sweep.discovery',
+    ]);
+    expect(runWithTenant).toHaveBeenCalledWith('t1', expect.any(Function));
+    expect(runWithTenant).toHaveBeenCalledWith('t2', expect.any(Function));
     expect(anonymize).toHaveBeenCalledTimes(3);
   });
 
@@ -116,8 +124,7 @@ describe('StoreCustomerAnonymizeMonitor (job store-customer.anonymize)', () => {
     anonymize.mockImplementationOnce(
       () =>
         new Promise((resolveIt) => {
-          release = () =>
-            resolveIt({ scanned: 0, anonymized: 0, failures: 0 });
+          release = () => resolveIt({ scanned: 0, anonymized: 0, failures: 0 });
         }),
     );
     const first = monitor.tick();

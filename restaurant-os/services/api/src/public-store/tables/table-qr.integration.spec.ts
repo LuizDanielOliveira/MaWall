@@ -83,7 +83,8 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
   let inbox: PublicOrderInboxService;
   let quotes: DeliveryQuoteService;
   let idempotency: IdempotencyService;
-  let realtime: RealtimeService & { emitToBranch: jest.Mock };
+  let realtime: RealtimeService;
+  let emitToBranch: jest.Mock;
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -100,14 +101,15 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
     prisma = new PrismaService(config, tenantContext);
     await prisma.onModuleInit();
 
+    emitToBranch = jest.fn();
     realtime = {
-      emitToBranch: jest.fn(),
+      emitToBranch,
       emitToTenant: jest.fn(),
       emitToKitchen: jest.fn(),
       emitToBar: jest.fn(),
       emitToUser: jest.fn(),
       emitToSession: jest.fn(),
-    } as unknown as RealtimeService & { emitToBranch: jest.Mock };
+    } as unknown as RealtimeService;
     const signals = {
       onPressure: jest.fn(),
       quoteWithoutCartSession: jest.fn(),
@@ -307,7 +309,11 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
     });
     await tenantContext.runWithTenant(loja.tenantId, async () => {
       const order = await prisma.order.findFirstOrThrow({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, id: aceite.orderId },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: aceite.orderId,
+        },
       });
       expect(order).toMatchObject({
         tableSessionId: sessao.sessionId,
@@ -324,7 +330,11 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       expect(order.sentAt).not.toBeNull();
 
       const itens = await prisma.orderItem.findMany({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, orderId: order.id },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          orderId: order.id,
+        },
       });
       expect(itens).toHaveLength(2);
       const burger = itens.find((item) => item.productId === loja.productId)!;
@@ -345,23 +355,37 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       // O retrato dos sabores na comanda: a Portuguesa com o preco dela, a
       // Calabresa a zero ("inclusa no preco do maior") — o que a cozinha le.
       const sabores = await prisma.orderItemModifier.findMany({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, orderItemId: pizza.id },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          orderItemId: pizza.id,
+        },
         orderBy: { nameSnapshot: 'asc' },
       });
-      expect(sabores.map((s) => [s.nameSnapshot, s.priceCents, s.quantity])).toEqual([
+      expect(
+        sabores.map((s) => [s.nameSnapshot, s.priceCents, s.quantity]),
+      ).toEqual([
         ['Calabresa', 0, 1],
         ['Portuguesa', 1_500, 1],
       ]);
 
       // Uma praca so (Cozinha): os dois itens saem na MESMA comanda.
       const comandas = await prisma.kitchenTicket.count({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, orderId: order.id },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          orderId: order.id,
+        },
       });
       expect(comandas).toBe(1);
 
       // A conta da MESA recebeu as linhas; nenhuma conta nova nasceu.
       const linhas = await prisma.billItem.findMany({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, billId: sessao.billId },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          billId: sessao.billId,
+        },
       });
       expect(linhas).toHaveLength(2);
       expect(
@@ -373,7 +397,11 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
         ].sort(),
       );
       const conta = await prisma.bill.findFirstOrThrow({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, id: sessao.billId },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: sessao.billId,
+        },
       });
       expect(conta).toMatchObject({
         status: BillStatus.OPEN,
@@ -382,12 +410,20 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       });
       expect(
         await prisma.bill.count({
-          where: { tenantId: loja.tenantId, branchId: loja.branchId, orderId: order.id },
+          where: {
+            tenantId: loja.tenantId,
+            branchId: loja.branchId,
+            orderId: order.id,
+          },
         }),
       ).toBe(0);
 
       const depois = await prisma.publicOrderTicket.findFirstOrThrow({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, id: ticket.id },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: ticket.id,
+        },
       });
       expect(depois).toMatchObject({
         status: PublicOrderTicketStatus.ACCEPTED,
@@ -396,11 +432,15 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       });
 
       const mesa = await prisma.restaurantTable.findFirstOrThrow({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, id: loja.tableId },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: loja.tableId,
+        },
       });
       expect(mesa.status).toBe(TableStatus.ORDER_IN_PROGRESS);
     });
-    expect(realtime.emitToBranch).toHaveBeenCalledWith(
+    expect(emitToBranch).toHaveBeenCalledWith(
       loja.tenantId,
       loja.branchId,
       'public_order.accepted',
@@ -440,7 +480,9 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       expect.objectContaining({
         tableId: loja.tableId,
         tableLabel: 'Mesa 12',
-        active: expect.objectContaining({ tokenHash: rotacionado.tokenHash }) as unknown,
+        active: expect.objectContaining({
+          tokenHash: rotacionado.tokenHash,
+        }) as unknown,
         rotatedCount: 1,
       }),
     ]);
@@ -486,7 +528,9 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       // coluna nenhuma. E a rota nem abre recibo (`ONE_TIME_SECRET`).
       expect(JSON.stringify(recibos)).not.toContain(emitido.token);
       expect(
-        recibos.filter((recibo) => recibo.scope.startsWith('storefront-tables')),
+        recibos.filter((recibo) =>
+          recibo.scope.startsWith('storefront-tables'),
+        ),
       ).toHaveLength(0);
     });
 
@@ -638,7 +682,11 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
         }),
       ).toBe(0);
       const depois = await prisma.publicOrderTicket.findFirstOrThrow({
-        where: { tenantId: loja.tenantId, branchId: loja.branchId, id: ticket.id },
+        where: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          id: ticket.id,
+        },
       });
       expect(depois).toMatchObject({
         status: PublicOrderTicketStatus.PENDING_REVIEW,
@@ -701,11 +749,19 @@ async function fecharMesa(
 ) {
   await tenantContext.runWithTenant(loja.tenantId, async () => {
     await prisma.tableSession.updateMany({
-      where: { tenantId: loja.tenantId, branchId: loja.branchId, id: sessionId },
+      where: {
+        tenantId: loja.tenantId,
+        branchId: loja.branchId,
+        id: sessionId,
+      },
       data: { status: TableSessionStatus.CLOSED, closedAt: new Date() },
     });
     await prisma.restaurantTable.updateMany({
-      where: { tenantId: loja.tenantId, branchId: loja.branchId, id: loja.tableId },
+      where: {
+        tenantId: loja.tenantId,
+        branchId: loja.branchId,
+        id: loja.tableId,
+      },
       data: { status: TableStatus.AVAILABLE, currentSessionId: null },
     });
   });
@@ -718,7 +774,12 @@ const sha256 = (value: string) =>
 const TOTAL_DO_PEDIDO_CENTS = 2 * 2_290 + (4_990 + 1_500);
 
 function pedido(
-  loja: { productId: string; pizzaId: string; calabresaId: string; portuguesaId: string },
+  loja: {
+    productId: string;
+    pizzaId: string;
+    calabresaId: string;
+    portuguesaId: string;
+  },
   tableToken: string,
 ): CreatePublicOrderDto {
   return {
@@ -960,7 +1021,11 @@ async function abrirMesa(
       },
     });
     await prisma.restaurantTable.updateMany({
-      where: { tenantId: loja.tenantId, branchId: loja.branchId, id: loja.tableId },
+      where: {
+        tenantId: loja.tenantId,
+        branchId: loja.branchId,
+        id: loja.tableId,
+      },
       data: { status: TableStatus.OCCUPIED, currentSessionId: session.id },
     });
     return { sessionId: session.id, billId: bill.id };

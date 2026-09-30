@@ -48,7 +48,10 @@ describe('StoreCustomerAccountThrottleGuard (S-18)', () => {
     await expect(
       guard.canActivate(
         contextFor(
-          { method: 'GET', customerAccount: { accountId: 'a', sessionId: 's' } },
+          {
+            method: 'GET',
+            customerAccount: { accountId: 'a', sessionId: 's' },
+          },
           null,
         ),
       ),
@@ -62,7 +65,9 @@ describe('StoreCustomerAccountThrottleGuard (S-18)', () => {
       new Reflector(),
     );
     await expect(
-      guard.canActivate(contextFor({ method: 'GET' }, { limit: 1, ttlMs: 60_000 })),
+      guard.canActivate(
+        contextFor({ method: 'GET' }, { limit: 1, ttlMs: 60_000 }),
+      ),
     ).resolves.toBe(true);
   });
 
@@ -74,8 +79,14 @@ describe('StoreCustomerAccountThrottleGuard (S-18)', () => {
       new Reflector(),
     );
     const policy = { limit: 2, ttlMs: 60_000 };
-    const a = { method: 'GET', customerAccount: { accountId: 'a', sessionId: 's1' } };
-    const b = { method: 'GET', customerAccount: { accountId: 'b', sessionId: 's2' } };
+    const a = {
+      method: 'GET',
+      customerAccount: { accountId: 'a', sessionId: 's1' },
+    };
+    const b = {
+      method: 'GET',
+      customerAccount: { accountId: 'b', sessionId: 's2' },
+    };
     await expect(guard.canActivate(contextFor(a, policy))).resolves.toBe(true);
     await expect(guard.canActivate(contextFor(a, policy))).resolves.toBe(true);
     const setHeader = jest.fn();
@@ -91,22 +102,38 @@ describe('StoreCustomerAccountThrottleGuard (S-18)', () => {
   });
 
   it('a chave leva o prefixo fail-closed e o hash da conta com o sal, nunca o id cru', async () => {
-    const reserve = jest.fn().mockResolvedValue({
-      allowed: true,
-      used: 1,
-      limit: 5,
-      resetInMs: 1_000,
-      degraded: false,
-    });
-    const store = { reserve, peek: jest.fn(), close: jest.fn() } as QuoteQuotaStore;
-    const guard = new StoreCustomerAccountThrottleGuard(store, config, new Reflector());
+    const reserve = jest
+      .fn<
+        ReturnType<QuoteQuotaStore['reserve']>,
+        Parameters<QuoteQuotaStore['reserve']>
+      >()
+      .mockResolvedValue({
+        allowed: true,
+        used: 1,
+        limit: 5,
+        resetInMs: 1_000,
+        degraded: false,
+      });
+    const store = {
+      reserve,
+      peek: jest.fn(),
+      close: jest.fn(),
+    } as QuoteQuotaStore;
+    const guard = new StoreCustomerAccountThrottleGuard(
+      store,
+      config,
+      new Reflector(),
+    );
     await guard.canActivate(
       contextFor(
-        { method: 'GET', customerAccount: { accountId: 'conta-secreta', sessionId: 's' } },
+        {
+          method: 'GET',
+          customerAccount: { accountId: 'conta-secreta', sessionId: 's' },
+        },
         { limit: 5, ttlMs: 60_000 },
       ),
     );
-    const key = reserve.mock.calls[0][0] as string;
+    const key = reserve.mock.calls[0][0];
     expect(key.startsWith('closed:sca:FakeController:handlerX:')).toBe(true);
     expect(key).not.toContain('conta-secreta');
     expect(key).toMatch(/[0-9a-f]{64}$/);
@@ -125,16 +152,26 @@ describe('StoreCustomerAccountThrottleGuard (S-18)', () => {
       peek: jest.fn(),
       close: jest.fn(),
     } as QuoteQuotaStore;
-    const guard = new StoreCustomerAccountThrottleGuard(store, config, new Reflector());
+    const guard = new StoreCustomerAccountThrottleGuard(
+      store,
+      config,
+      new Reflector(),
+    );
     const binding = { accountId: 'a', sessionId: 's' };
     await expect(
       guard.canActivate(
-        contextFor({ method: 'GET', customerAccount: binding }, { limit: 5, ttlMs: 60_000 }),
+        contextFor(
+          { method: 'GET', customerAccount: binding },
+          { limit: 5, ttlMs: 60_000 },
+        ),
       ),
     ).resolves.toBe(true);
     await expect(
       guard.canActivate(
-        contextFor({ method: 'PUT', customerAccount: binding }, { limit: 5, ttlMs: 60_000 }),
+        contextFor(
+          { method: 'PUT', customerAccount: binding },
+          { limit: 5, ttlMs: 60_000 },
+        ),
       ),
     ).rejects.toMatchObject({
       status: 503,

@@ -41,15 +41,21 @@ async function validar(payload: Record<string, unknown>) {
   return errors.map((error) => error.property);
 }
 
-function montar(input: {
-  coordinates?: boolean;
-  qrs?: number;
-  category?: boolean;
-  ownedProducts?: number;
-  mediaBase?: string;
-  settings?: Record<string, unknown> | null;
-  freeCoupon?: { id: string; active: boolean; minSubtotalCents: number } | null;
-} = {}) {
+function montar(
+  input: {
+    coordinates?: boolean;
+    qrs?: number;
+    category?: boolean;
+    ownedProducts?: number;
+    mediaBase?: string;
+    settings?: Record<string, unknown> | null;
+    freeCoupon?: {
+      id: string;
+      active: boolean;
+      minSubtotalCents: number;
+    } | null;
+  } = {},
+) {
   const trilhas: Array<Record<string, unknown>> = [];
   const prisma = {
     branch: {
@@ -70,14 +76,19 @@ function montar(input: {
       findUnique: jest.fn().mockResolvedValue({ publicNetworkName: null }),
       update: jest.fn().mockResolvedValue({}),
     },
-    branchStorefrontSlug: { findMany: jest.fn().mockResolvedValue([]) , count: jest.fn().mockResolvedValue(1) },
+    branchStorefrontSlug: {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(1),
+    },
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue(input.settings ?? null),
       upsert: jest.fn().mockResolvedValue({}),
     },
     tableQrToken: { count: jest.fn().mockResolvedValue(input.qrs ?? 0) },
     category: {
-      findFirst: jest.fn().mockResolvedValue(input.category ? { id: 'cat-1' } : null),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(input.category ? { id: 'cat-1' } : null),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     product: { count: jest.fn().mockResolvedValue(input.ownedProducts ?? 0) },
@@ -98,14 +109,29 @@ function montar(input: {
     }),
   } as unknown as AuditLogService;
   const config = {
-    get: (key: string) => (key === 'MEDIA_PUBLIC_BASE_URL' ? input.mediaBase : undefined),
+    get: (key: string) =>
+      key === 'MEDIA_PUBLIC_BASE_URL' ? input.mediaBase : undefined,
   } as unknown as ConfigService;
   const service = new StorefrontAdminService(
     prisma as never,
     audit,
     {} as never,
-    { snapshot: jest.fn().mockResolvedValue({ limit: 0, used: 0, remaining: null, resetInSeconds: 0 }) } as never,
-    { summary: jest.fn().mockResolvedValue({ windowHours: 24, visits: 0, orders: 0, conversionPercent: null }) } as never,
+    {
+      snapshot: jest.fn().mockResolvedValue({
+        limit: 0,
+        used: 0,
+        remaining: null,
+        resetInSeconds: 0,
+      }),
+    } as never,
+    {
+      summary: jest.fn().mockResolvedValue({
+        windowHours: 24,
+        visits: 0,
+        orders: 0,
+        conversionPercent: null,
+      }),
+    } as never,
     config,
   );
   return { prisma, trilhas, service };
@@ -119,7 +145,10 @@ async function mensagemDaRecusa(acao: () => Promise<unknown>) {
     const body = (error as BadRequestException).getResponse();
     return typeof body === 'string'
       ? body
-      : String((body as { code?: string; message?: string }).code ?? (body as { message?: string }).message);
+      : String(
+          (body as { code?: string; message?: string }).code ??
+            (body as { message?: string }).message,
+        );
   }
   throw new Error('esperava recusa');
 }
@@ -181,12 +210,20 @@ describe('UpdateStorefrontDto v5', () => {
       expect(await validar({ [campo]: true })).toEqual([]);
     }
     expect(await validar({ homeVariant: 'capa' })).toEqual(['homeVariant']);
-    expect(await validar({ scheduleSlotMinutes: 45 })).toEqual(['scheduleSlotMinutes']);
-    expect(await validar({ scheduleMinLeadMinutes: 5 })).toEqual(['scheduleMinLeadMinutes']);
-    expect(await validar({ newBadgeDays: 91 })).toEqual(['newBadgeDays']);
-    expect(await validar({ upsellProductIds: new Array(7).fill('2f1b9d4e-7c3a-4a1e-9f6b-1c2d3e4f5a6b') })).toEqual([
-      'upsellProductIds',
+    expect(await validar({ scheduleSlotMinutes: 45 })).toEqual([
+      'scheduleSlotMinutes',
     ]);
+    expect(await validar({ scheduleMinLeadMinutes: 5 })).toEqual([
+      'scheduleMinLeadMinutes',
+    ]);
+    expect(await validar({ newBadgeDays: 91 })).toEqual(['newBadgeDays']);
+    expect(
+      await validar({
+        upsellProductIds: new Array(7).fill(
+          '2f1b9d4e-7c3a-4a1e-9f6b-1c2d3e4f5a6b',
+        ),
+      }),
+    ).toEqual(['upsellProductIds']);
     expect(await validar({ iconUrl: 'https://x' })).toEqual(['iconUrl']);
   });
 });
@@ -194,9 +231,11 @@ describe('UpdateStorefrontDto v5', () => {
 describe('StorefrontAdminService — regras cruzadas (§3.3)', () => {
   it('mesa exige um QR ativo', async () => {
     const h = montar({ qrs: 0 });
-    expect(await mensagemDaRecusa(() => h.service.update(DONO, { acceptsTable: true }))).toMatch(
-      /QR/,
-    );
+    expect(
+      await mensagemDaRecusa(() =>
+        h.service.update(DONO, { acceptsTable: true }),
+      ),
+    ).toMatch(/QR/);
     const ok = montar({ qrs: 1 });
     await ok.service.update(DONO, { acceptsTable: true });
     expect(ok.prisma.branchSettings.upsert).toHaveBeenCalledWith(
@@ -206,9 +245,11 @@ describe('StorefrontAdminService — regras cruzadas (§3.3)', () => {
 
   it('distancia exige coordenada', async () => {
     const h = montar({ coordinates: false });
-    expect(await mensagemDaRecusa(() => h.service.update(DONO, { showDistance: true }))).toMatch(
-      /mapa/,
-    );
+    expect(
+      await mensagemDaRecusa(() =>
+        h.service.update(DONO, { showDistance: true }),
+      ),
+    ).toMatch(/mapa/);
   });
 
   it('a categoria em destaque precisa ser ativa da filial, e a anterior e limpa', async () => {
@@ -264,7 +305,10 @@ describe('StorefrontAdminService — regras cruzadas (§3.3)', () => {
         h.service.update(DONO, { logoUrl: 'https://outro.host/logo.png' }),
       ),
     ).toBe(STOREFRONT_IMAGE_ORIGIN_REJECTED);
-    await h.service.update(DONO, { logoUrl: null, coverUrl: 'https://media.mawall.app/c.png' });
+    await h.service.update(DONO, {
+      logoUrl: null,
+      coverUrl: 'https://media.mawall.app/c.png',
+    });
     expect(h.prisma.branch.updateMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-1', id: 'branch-1' },
       data: {
@@ -326,9 +370,15 @@ describe('StorefrontAdminService.get — D20 e os defaults v5', () => {
 
   it('os tres defaults do D20 batem com o schema', () => {
     const schema = read('../../prisma/schema.prisma');
-    expect(schema).toMatch(/publicOrderOnlinePixMode\s+PublicOrderOnlinePixMode\s+@default\(OFFERED\)/);
-    expect(schema).toMatch(/publicOrderAcceptsOnlineCard\s+Boolean\s+@default\(true\)/);
-    expect(schema).toMatch(/publicOrderPaymentFirst\s+Boolean\s+@default\(true\)/);
+    expect(schema).toMatch(
+      /publicOrderOnlinePixMode\s+PublicOrderOnlinePixMode\s+@default\(OFFERED\)/,
+    );
+    expect(schema).toMatch(
+      /publicOrderAcceptsOnlineCard\s+Boolean\s+@default\(true\)/,
+    );
+    expect(schema).toMatch(
+      /publicOrderPaymentFirst\s+Boolean\s+@default\(true\)/,
+    );
     const service = read('./storefront-admin.service.ts');
     expect(service).toMatch(/publicOrderOnlinePixMode \?\? 'OFFERED'/);
     expect(service).toMatch(/publicOrderAcceptsOnlineCard \?\? true/);
@@ -358,16 +408,23 @@ describe('PUT config/free-delivery (D11)', () => {
         }) as unknown,
       }),
     );
-    expect(h.trilhas.at(-1)).toMatchObject({ action: 'storefront.free_delivery_set' });
+    expect(h.trilhas.at(-1)).toMatchObject({
+      action: 'storefront.free_delivery_set',
+    });
   });
 
   it('ajusta o existente e `null` pausa em vez de apagar', async () => {
-    const h = montar({ freeCoupon: { id: 'c1', active: true, minSubtotalCents: 5_000 } });
+    const h = montar({
+      freeCoupon: { id: 'c1', active: true, minSubtotalCents: 5_000 },
+    });
     await h.service.setFreeDelivery(DONO, 9_000);
     expect(h.prisma.coupon.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { tenantId: 'tenant-1', branchId: 'branch-1', id: 'c1' },
-        data: expect.objectContaining({ active: true, minSubtotalCents: 9_000 }) as unknown,
+        data: expect.objectContaining({
+          active: true,
+          minSubtotalCents: 9_000,
+        }) as unknown,
       }),
     );
     await h.service.setFreeDelivery(DONO, null);
@@ -376,6 +433,8 @@ describe('PUT config/free-delivery (D11)', () => {
       data: { active: false },
     });
     expect(h.prisma.coupon.create).not.toHaveBeenCalled();
-    expect(h.trilhas.at(-1)).toMatchObject({ action: 'storefront.free_delivery_disabled' });
+    expect(h.trilhas.at(-1)).toMatchObject({
+      action: 'storefront.free_delivery_disabled',
+    });
   });
 });

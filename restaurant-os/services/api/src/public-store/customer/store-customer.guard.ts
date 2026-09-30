@@ -10,7 +10,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service';
 import type { ResolvedStore } from '../public-store-resolver.service';
 import type { StoreRequest } from '../public-store.guard';
-import { customerLoginUnavailable, sessionInvalid } from './store-customer.errors';
+import {
+  customerLoginUnavailable,
+  sessionInvalid,
+} from './store-customer.errors';
 
 /**
  * A SESSAO DO CLIENTE — token opaco, hash no banco, tenant literal na busca.
@@ -120,7 +123,10 @@ export class StoreCustomerSessionResolver {
       return null;
     }
 
-    if (now.getTime() - session.lastSeenAt.getTime() > SESSION_TOUCH_INTERVAL_MS) {
+    if (
+      now.getTime() - session.lastSeenAt.getTime() >
+      SESSION_TOUCH_INTERVAL_MS
+    ) {
       // `revokedAt: null` no `where`: uma revogacao concorrente (logout,
       // "encerrar sessoes" do admin) nao pode ser desfeita por um carimbo de
       // uso que chegou um instante depois.

@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  NotFoundException,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   DeliveryStatus,
   OrderChannel,
@@ -30,21 +26,90 @@ const ENTREGUE_EM = new Date('2026-10-04T20:00:00.000Z');
 const STORE = { tenantId: 'tenant-a', branchId: 'branch-1' };
 const HASH = 'a'.repeat(64);
 
-type Row = Record<string, any>;
+type Scope = { tenantId: string; branchId: string };
+
+type SettingsRow = Scope & {
+  publicReviewsEnabled: boolean;
+  publicReviewWindowDays: number;
+  publicRatingSum: number;
+  publicRatingCount: number;
+};
+
+type TicketRow = {
+  id: string;
+  status: PublicOrderTicketStatus;
+  channel: OrderChannel;
+  totalCents: number;
+  createdAt: Date;
+  reviewedAt: Date | null;
+  updatedAt: Date;
+  orderId: string | null;
+  customerPhone: string | null;
+  storeCustomerAccountId: string | null;
+};
+
+type OrderRow = { status: OrderStatus; updatedAt: Date };
+
+type DeliveryRow = {
+  status: DeliveryStatus;
+  deliveredAt: Date | null;
+  promisedAt: Date | null;
+  promisedDeadlineAt: Date | null;
+};
+
+/** O que `tx.storeOrderReview.create` recebe em `data` no servico real. */
+type ReviewCreateData = Scope & {
+  ticketId: string;
+  accountId: string | null;
+  rating: number;
+  tags: string[];
+  comment: string | null;
+  createdAt: Date;
+};
+
+type ReviewRow = Scope & {
+  id: string;
+  ticketId: string;
+  accountId?: string | null;
+  rating: number;
+  tags: string[];
+  comment: string | null;
+  commentRedactedAt?: Date | null;
+  createdAt: Date;
+};
+
+type ReviewCountArgs = { where: Scope & { createdAt: { gte: Date } } };
+type ReviewCreateArgs = { data: ReviewCreateData };
+type RatingUpdateArgs = {
+  data: {
+    publicRatingSum: { increment: number };
+    publicRatingCount: { increment: number };
+  };
+};
+type TicketFindArgs = { where: { trackingTokenHash: string } };
+type ReviewFindArgs = { where: { ticketId: string } };
+type ReviewGroupByArgs = { where: { createdAt: { lt: Date } } };
+type ReviewRedactArgs = {
+  where: Scope & { createdAt: { lt: Date } };
+  data: { comment: null; commentRedactedAt: Date };
+};
 
 function p2002() {
-  return new Prisma.PrismaClientKnownRequestError('Unique', { code: 'P2002', clientVersion: 'test' });
+  return new Prisma.PrismaClientKnownRequestError('Unique', {
+    code: 'P2002',
+    clientVersion: 'test',
+  });
 }
 
 function buildWorld(seed: {
-  settings?: Row | null;
-  ticket?: Row | null;
-  order?: Row | null;
-  delivery?: Row | null;
-  reviews?: Row[];
+  settings?: Partial<SettingsRow> | null;
+  ticket?: Partial<TicketRow> | null;
+  order?: Partial<OrderRow> | null;
+  delivery?: DeliveryRow | null;
+  reviews?: ReviewRow[];
   raceOnCreate?: boolean;
 }) {
-  const settings: Row | null =
+  const settings: SettingsRow | null =
     seed.settings === null
       ? null
       : {
@@ -56,101 +121,161 @@ function buildWorld(seed: {
           publicRatingCount: 0,
           ...seed.settings,
         };
-  const reviews: Row[] = [...(seed.reviews ?? [])];
+  const reviews: ReviewRow[] = [...(seed.reviews ?? [])];
   const tx = {
     storeOrderReview: {
-      count: jest.fn(async (args: Row) =>
-        reviews.filter(
-          (r) => r.tenantId === args.where.tenantId && r.branchId === args.where.branchId && r.createdAt >= args.where.createdAt.gte,
-        ).length,
+      count: jest.fn((args: ReviewCountArgs) =>
+        Promise.resolve(
+          reviews.filter(
+            (r) =>
+              r.tenantId === args.where.tenantId &&
+              r.branchId === args.where.branchId &&
+              r.createdAt >= args.where.createdAt.gte,
+          ).length,
+        ),
       ),
-      create: jest.fn(async (args: Row) => {
+      create: jest.fn((args: ReviewCreateArgs) => {
         if (seed.raceOnCreate) {
-          reviews.push({ id: 'rev-vencedora', ...args.data, rating: 3, tags: ['RAPIDEZ'] });
-          throw p2002();
+          reviews.push({
+            id: 'rev-vencedora',
+            ...args.data,
+            rating: 3,
+            tags: ['RAPIDEZ'],
+          });
+          return Promise.reject(p2002());
         }
-        if (reviews.some((r) => r.ticketId === args.data.ticketId)) throw p2002();
-        const row = { id: `rev-${reviews.length + 1}`, ...args.data };
+        if (reviews.some((r) => r.ticketId === args.data.ticketId))
+          return Promise.reject(p2002());
+        const row: ReviewRow = {
+          id: `rev-${reviews.length + 1}`,
+          ...args.data,
+        };
         reviews.push(row);
-        return { id: row.id, rating: row.rating, tags: row.tags };
+        return Promise.resolve({
+          id: row.id,
+          rating: row.rating,
+          tags: row.tags,
+        });
       }),
     },
     branchSettings: {
-      updateMany: jest.fn(async (args: Row) => {
-        if (!settings) return { count: 0 };
+      updateMany: jest.fn((args: RatingUpdateArgs) => {
+        if (!settings) return Promise.resolve({ count: 0 });
         settings.publicRatingSum += args.data.publicRatingSum.increment;
         settings.publicRatingCount += args.data.publicRatingCount.increment;
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
   };
   const prisma = {
     branchSettings: {
-      findFirst: jest.fn(async () => settings),
+      findFirst: jest.fn(() => Promise.resolve(settings)),
       updateMany: tx.branchSettings.updateMany,
     },
     publicOrderTicket: {
-      findFirst: jest.fn(async (args: Row) =>
-        seed.ticket === null || args.where.trackingTokenHash !== HASH
-          ? null
-          : {
-              id: 'tk-1',
-              status: PublicOrderTicketStatus.ACCEPTED,
-              channel: OrderChannel.TAKEAWAY,
-              totalCents: 4_580,
-              createdAt: new Date('2026-10-04T19:00:00.000Z'),
-              reviewedAt: new Date('2026-10-04T19:05:00.000Z'),
-              updatedAt: ENTREGUE_EM,
-              orderId: 'ord-1',
-              customerPhone: '11987654321',
-              storeCustomerAccountId: 'acc-1',
-              ...seed.ticket,
-            },
+      findFirst: jest.fn((args: TicketFindArgs) =>
+        Promise.resolve<TicketRow | null>(
+          seed.ticket === null || args.where.trackingTokenHash !== HASH
+            ? null
+            : {
+                id: 'tk-1',
+                status: PublicOrderTicketStatus.ACCEPTED,
+                channel: OrderChannel.TAKEAWAY,
+                totalCents: 4_580,
+                createdAt: new Date('2026-10-04T19:00:00.000Z'),
+                reviewedAt: new Date('2026-10-04T19:05:00.000Z'),
+                updatedAt: ENTREGUE_EM,
+                orderId: 'ord-1',
+                customerPhone: '11987654321',
+                storeCustomerAccountId: 'acc-1',
+                ...seed.ticket,
+              },
+        ),
       ),
     },
     order: {
-      findFirst: jest.fn(async () =>
-        seed.order === null ? null : { status: OrderStatus.DELIVERED, updatedAt: ENTREGUE_EM, ...seed.order },
+      findFirst: jest.fn(() =>
+        Promise.resolve<OrderRow | null>(
+          seed.order === null
+            ? null
+            : {
+                status: OrderStatus.DELIVERED,
+                updatedAt: ENTREGUE_EM,
+                ...seed.order,
+              },
+        ),
       ),
     },
-    deliveryOrder: { findFirst: jest.fn(async () => seed.delivery ?? null) },
+    deliveryOrder: {
+      findFirst: jest.fn(() => Promise.resolve(seed.delivery ?? null)),
+    },
     storeOrderReview: {
-      findFirst: jest.fn(async (args: Row) => {
+      findFirst: jest.fn((args: ReviewFindArgs) => {
         const hit = reviews.find((r) => r.ticketId === args.where.ticketId);
-        return hit ? { rating: hit.rating, tags: hit.tags } : null;
+        return Promise.resolve(
+          hit ? { rating: hit.rating, tags: hit.tags } : null,
+        );
       }),
-      groupBy: jest.fn(async (args: Row) => {
-        const hit = reviews.filter((r) => r.comment != null && r.commentRedactedAt == null && r.createdAt < args.where.createdAt.lt);
-        const scopes = new Map<string, Row>();
-        for (const r of hit) scopes.set(`${r.tenantId}::${r.branchId}`, { tenantId: r.tenantId, branchId: r.branchId });
-        return [...scopes.values()];
-      }),
-      updateMany: jest.fn(async (args: Row) => {
+      groupBy: jest.fn((args: ReviewGroupByArgs) => {
         const hit = reviews.filter(
-          (r) => r.tenantId === args.where.tenantId && r.branchId === args.where.branchId && r.comment != null && r.commentRedactedAt == null && r.createdAt < args.where.createdAt.lt,
+          (r) =>
+            r.comment != null &&
+            r.commentRedactedAt == null &&
+            r.createdAt < args.where.createdAt.lt,
+        );
+        const scopes = new Map<string, Scope>();
+        for (const r of hit)
+          scopes.set(`${r.tenantId}::${r.branchId}`, {
+            tenantId: r.tenantId,
+            branchId: r.branchId,
+          });
+        return Promise.resolve([...scopes.values()]);
+      }),
+      updateMany: jest.fn((args: ReviewRedactArgs) => {
+        const hit = reviews.filter(
+          (r) =>
+            r.tenantId === args.where.tenantId &&
+            r.branchId === args.where.branchId &&
+            r.comment != null &&
+            r.commentRedactedAt == null &&
+            r.createdAt < args.where.createdAt.lt,
         );
         for (const r of hit) {
           r.comment = args.data.comment;
           r.commentRedactedAt = args.data.commentRedactedAt;
         }
-        return { count: hit.length };
+        return Promise.resolve({ count: hit.length });
       }),
       count: tx.storeOrderReview.count,
     },
-    $transaction: jest.fn((cb: (t: Row) => Promise<unknown>) => cb(tx)),
+    $transaction: jest.fn((cb: (t: typeof tx) => Promise<unknown>) => cb(tx)),
   };
-  return { prisma: prisma as unknown as PrismaService, settings, reviews, mocks: prisma, tx };
+  return {
+    prisma: prisma as unknown as PrismaService,
+    settings,
+    reviews,
+    mocks: prisma,
+    tx,
+  };
 }
 
-const dto = { rating: 5, tags: ['SABOR', 'RAPIDEZ', 'SABOR'], comment: '  Chegou quentinho <b>!</b> ' };
+const dto = {
+  rating: 5,
+  tags: ['SABOR', 'RAPIDEZ', 'SABOR'],
+  comment: '  Chegou quentinho <b>!</b> ',
+};
 
 describe('StoreOrderReviewService.submit', () => {
   it('grava a avaliacao de um pedido ENTREGUE e materializa a nota na MESMA transacao', async () => {
     const world = buildWorld({});
-    const loyalty = { creditReviewBonus: jest.fn(async () => 20) };
+    const loyalty = { creditReviewBonus: jest.fn(() => Promise.resolve(20)) };
     const svc = new StoreOrderReviewService(world.prisma, loyalty as never);
     const recibo = await svc.submit(STORE, HASH, dto, AGORA);
-    expect(recibo).toEqual({ rating: 5, tags: ['SABOR', 'RAPIDEZ'], thanksPoints: 20 });
+    expect(recibo).toEqual({
+      rating: 5,
+      tags: ['SABOR', 'RAPIDEZ'],
+      thanksPoints: 20,
+    });
     expect(world.reviews).toHaveLength(1);
     expect(world.reviews[0]).toMatchObject({
       tenantId: STORE.tenantId,
@@ -161,32 +286,49 @@ describe('StoreOrderReviewService.submit', () => {
       tags: ['SABOR', 'RAPIDEZ'],
       comment: 'Chegou quentinho !',
     });
-    expect(world.settings).toMatchObject({ publicRatingSum: 5, publicRatingCount: 1 });
+    expect(world.settings).toMatchObject({
+      publicRatingSum: 5,
+      publicRatingCount: 1,
+    });
     expect(world.mocks.$transaction).toHaveBeenCalledTimes(1);
     expect(loyalty.creditReviewBonus).toHaveBeenCalledWith(
-      expect.objectContaining({ ticketId: 'tk-1', accountId: 'acc-1', customerPhone: '11987654321' }),
+      expect.objectContaining({
+        ticketId: 'tk-1',
+        accountId: 'acc-1',
+        customerPhone: '11987654321',
+      }),
     );
   });
 
   it('sem clube injetado, thanksPoints e 0 e a avaliacao nasce igual', async () => {
     const world = buildWorld({});
-    const recibo = await new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA);
+    const recibo = await new StoreOrderReviewService(world.prisma).submit(
+      STORE,
+      HASH,
+      dto,
+      AGORA,
+    );
     expect(recibo.thanksPoints).toBe(0);
     expect(world.reviews).toHaveLength(1);
   });
 
   it('filial com avaliacoes DESLIGADAS: 404 uniforme, sem ler o ticket', async () => {
     const world = buildWorld({ settings: { publicReviewsEnabled: false } });
-    await expect(new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(world.mocks.publicOrderTicket.findFirst).not.toHaveBeenCalled();
   });
 
   it('token desconhecido: o MESMO 404', async () => {
     const world = buildWorld({});
     await expect(
-      new StoreOrderReviewService(world.prisma).submit(STORE, 'b'.repeat(64), dto, AGORA),
+      new StoreOrderReviewService(world.prisma).submit(
+        STORE,
+        'b'.repeat(64),
+        dto,
+        AGORA,
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -196,12 +338,33 @@ describe('StoreOrderReviewService.submit', () => {
       buildWorld({
         ticket: { channel: OrderChannel.DELIVERY },
         order: { status: OrderStatus.READY },
-        delivery: { status: DeliveryStatus.DISPATCHED, deliveredAt: null, promisedAt: null, promisedDeadlineAt: null },
+        delivery: {
+          status: DeliveryStatus.DISPATCHED,
+          deliveredAt: null,
+          promisedAt: null,
+          promisedDeadlineAt: null,
+        },
       }),
-      buildWorld({ ticket: { status: PublicOrderTicketStatus.REJECTED, orderId: null }, order: null }),
-      buildWorld({ ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW, orderId: null }, order: null }),
+      buildWorld({
+        ticket: { status: PublicOrderTicketStatus.REJECTED, orderId: null },
+        order: null,
+      }),
+      buildWorld({
+        ticket: {
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+          orderId: null,
+        },
+        order: null,
+      }),
     ]) {
-      await expect(new StoreOrderReviewService(cenario.prisma).submit(STORE, HASH, dto, AGORA)).rejects.toMatchObject({
+      await expect(
+        new StoreOrderReviewService(cenario.prisma).submit(
+          STORE,
+          HASH,
+          dto,
+          AGORA,
+        ),
+      ).rejects.toMatchObject({
         response: { code: 'REVIEW_NOT_TERMINAL' },
       });
       expect(cenario.reviews).toHaveLength(0);
@@ -211,12 +374,26 @@ describe('StoreOrderReviewService.submit', () => {
   it('fora da janela (publicReviewWindowDays): 409 REVIEW_WINDOW_CLOSED', async () => {
     const world = buildWorld({ settings: { publicReviewWindowDays: 3 } });
     const depoisDaJanela = new Date(ENTREGUE_EM.getTime() + 3 * 86_400_000 + 1);
-    await expect(new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, depoisDaJanela)).rejects.toMatchObject({
+    await expect(
+      new StoreOrderReviewService(world.prisma).submit(
+        STORE,
+        HASH,
+        dto,
+        depoisDaJanela,
+      ),
+    ).rejects.toMatchObject({
       response: { code: 'REVIEW_WINDOW_CLOSED' },
     });
     // No limite ainda vale.
     const noLimite = new Date(ENTREGUE_EM.getTime() + 3 * 86_400_000);
-    await expect(new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, noLimite)).resolves.toMatchObject({
+    await expect(
+      new StoreOrderReviewService(world.prisma).submit(
+        STORE,
+        HASH,
+        dto,
+        noLimite,
+      ),
+    ).resolves.toMatchObject({
       rating: 5,
     });
   });
@@ -226,9 +403,16 @@ describe('StoreOrderReviewService.submit', () => {
     const world = buildWorld({
       ticket: { channel: OrderChannel.DELIVERY },
       order: { status: OrderStatus.READY, updatedAt: AGORA },
-      delivery: { status: DeliveryStatus.DELIVERED, deliveredAt: entregaAntiga, promisedAt: null, promisedDeadlineAt: null },
+      delivery: {
+        status: DeliveryStatus.DELIVERED,
+        deliveredAt: entregaAntiga,
+        promisedAt: null,
+        promisedDeadlineAt: null,
+      },
     });
-    await expect(new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA)).rejects.toMatchObject({
+    await expect(
+      new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA),
+    ).rejects.toMatchObject({
       response: { code: 'REVIEW_WINDOW_CLOSED' },
     });
   });
@@ -237,59 +421,99 @@ describe('StoreOrderReviewService.submit', () => {
     const world = buildWorld({});
     const svc = new StoreOrderReviewService(world.prisma);
     await svc.submit(STORE, HASH, dto, AGORA);
-    const repetida = await svc.submit(STORE, HASH, { rating: 1, tags: ['FRIO'] }, AGORA);
-    expect(repetida).toEqual({ rating: 5, tags: ['SABOR', 'RAPIDEZ'], thanksPoints: 0 });
+    const repetida = await svc.submit(
+      STORE,
+      HASH,
+      { rating: 1, tags: ['FRIO'] },
+      AGORA,
+    );
+    expect(repetida).toEqual({
+      rating: 5,
+      tags: ['SABOR', 'RAPIDEZ'],
+      thanksPoints: 0,
+    });
     expect(world.reviews).toHaveLength(1);
-    expect(world.settings).toMatchObject({ publicRatingSum: 5, publicRatingCount: 1 });
+    expect(world.settings).toMatchObject({
+      publicRatingSum: 5,
+      publicRatingCount: 1,
+    });
   });
 
   it('corrida entre dois envios do mesmo link: o perdedor do unico recebe a vencedora', async () => {
     const world = buildWorld({ raceOnCreate: true });
-    const recibo = await new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA);
+    const recibo = await new StoreOrderReviewService(world.prisma).submit(
+      STORE,
+      HASH,
+      dto,
+      AGORA,
+    );
     expect(recibo).toEqual({ rating: 3, tags: ['RAPIDEZ'], thanksPoints: 0 });
   });
 
   it('teto por hora por filial: 503 e nada gravado', async () => {
-    const cheias = Array.from({ length: REVIEW_HOURLY_CAP_PER_BRANCH }, (_, i) => ({
-      id: `r-${i}`,
-      tenantId: STORE.tenantId,
-      branchId: STORE.branchId,
-      ticketId: `outro-${i}`,
-      rating: 4,
-      tags: [],
-      comment: null,
-      createdAt: new Date(AGORA.getTime() - 60_000),
-    }));
-    const world = buildWorld({ reviews: cheias });
-    await expect(new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA)).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
+    const cheias = Array.from(
+      { length: REVIEW_HOURLY_CAP_PER_BRANCH },
+      (_, i) => ({
+        id: `r-${i}`,
+        tenantId: STORE.tenantId,
+        branchId: STORE.branchId,
+        ticketId: `outro-${i}`,
+        rating: 4,
+        tags: [],
+        comment: null,
+        createdAt: new Date(AGORA.getTime() - 60_000),
+      }),
     );
+    const world = buildWorld({ reviews: cheias });
+    await expect(
+      new StoreOrderReviewService(world.prisma).submit(STORE, HASH, dto, AGORA),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(world.reviews).toHaveLength(REVIEW_HOURLY_CAP_PER_BRANCH);
-    expect(world.settings).toMatchObject({ publicRatingSum: 0, publicRatingCount: 0 });
+    expect(world.settings).toMatchObject({
+      publicRatingSum: 0,
+      publicRatingCount: 0,
+    });
   });
 
   it('etiqueta fora do vocabulario e descartada; nota fora da escala e 400', async () => {
     const world = buildWorld({});
     const svc = new StoreOrderReviewService(world.prisma);
-    const recibo = await svc.submit(STORE, HASH, { rating: 4, tags: ['SABOR', 'HACK', 'FRIO'] }, AGORA);
+    const recibo = await svc.submit(
+      STORE,
+      HASH,
+      { rating: 4, tags: ['SABOR', 'HACK', 'FRIO'] },
+      AGORA,
+    );
     expect(recibo.tags).toEqual(['SABOR', 'FRIO']);
     const outro = buildWorld({});
-    await expect(new StoreOrderReviewService(outro.prisma).submit(STORE, HASH, { rating: 9 }, AGORA)).rejects.toMatchObject({
+    await expect(
+      new StoreOrderReviewService(outro.prisma).submit(
+        STORE,
+        HASH,
+        { rating: 9 },
+        AGORA,
+      ),
+    ).rejects.toMatchObject({
       status: 400,
     });
   });
 
   it('o bonus do clube falhar NAO desfaz a avaliacao', async () => {
     const world = buildWorld({});
-    const loyalty = { creditReviewBonus: jest.fn(async () => { throw new Error('clube fora'); }) };
-    const recibo = await new StoreOrderReviewService(world.prisma, loyalty as never).submit(STORE, HASH, dto, AGORA);
+    const loyalty = {
+      creditReviewBonus: jest.fn(() => Promise.reject(new Error('clube fora'))),
+    };
+    const recibo = await new StoreOrderReviewService(
+      world.prisma,
+      loyalty as never,
+    ).submit(STORE, HASH, dto, AGORA);
     expect(recibo).toMatchObject({ rating: 5, thanksPoints: 0 });
     expect(world.reviews).toHaveLength(1);
   });
 });
 
 describe('StoreOrderReviewService.redactExpiredComments (o executor da retencao)', () => {
-  const linha = (over: Row): Row => ({
+  const linha = (over: Partial<ReviewRow> & { id: string }): ReviewRow => ({
     id: over.id,
     tenantId: STORE.tenantId,
     branchId: STORE.branchId,
@@ -303,8 +527,12 @@ describe('StoreOrderReviewService.redactExpiredComments (o executor da retencao)
   });
 
   it('redige aos 365 d, carimba commentRedactedAt, e nao toca a recente nem o agregado', async () => {
-    const velha = new Date(AGORA.getTime() - (REVIEW_COMMENT_RETENTION_DAYS + 1) * 86_400_000);
-    const noLimite = new Date(AGORA.getTime() - REVIEW_COMMENT_RETENTION_DAYS * 86_400_000);
+    const velha = new Date(
+      AGORA.getTime() - (REVIEW_COMMENT_RETENTION_DAYS + 1) * 86_400_000,
+    );
+    const noLimite = new Date(
+      AGORA.getTime() - REVIEW_COMMENT_RETENTION_DAYS * 86_400_000,
+    );
     const world = buildWorld({
       settings: { publicRatingSum: 40, publicRatingCount: 9 },
       reviews: [
@@ -315,15 +543,37 @@ describe('StoreOrderReviewService.redactExpiredComments (o executor da retencao)
       ],
     });
     const svc = new StoreOrderReviewService(world.prisma);
-    await expect(svc.redactExpiredComments(AGORA)).resolves.toEqual({ branches: 1, redacted: 1, failed: 0 });
+    await expect(svc.redactExpiredComments(AGORA)).resolves.toEqual({
+      branches: 1,
+      redacted: 1,
+      failed: 0,
+    });
     const porId = Object.fromEntries(world.reviews.map((r) => [r.id, r]));
-    expect(porId.a).toMatchObject({ comment: null, commentRedactedAt: AGORA, rating: 4, tags: ['SABOR'] });
-    expect(porId.b).toMatchObject({ comment: 'o Joao foi otimo', commentRedactedAt: null });
-    expect(porId.c).toMatchObject({ comment: 'o Joao foi otimo', commentRedactedAt: null });
+    expect(porId.a).toMatchObject({
+      comment: null,
+      commentRedactedAt: AGORA,
+      rating: 4,
+      tags: ['SABOR'],
+    });
+    expect(porId.b).toMatchObject({
+      comment: 'o Joao foi otimo',
+      commentRedactedAt: null,
+    });
+    expect(porId.c).toMatchObject({
+      comment: 'o Joao foi otimo',
+      commentRedactedAt: null,
+    });
     expect(porId.d).toMatchObject({ comment: null, commentRedactedAt: null });
     // A nota da loja e materializada: redigir comentario nao a move.
-    expect(world.settings).toMatchObject({ publicRatingSum: 40, publicRatingCount: 9 });
+    expect(world.settings).toMatchObject({
+      publicRatingSum: 40,
+      publicRatingCount: 9,
+    });
     // Segunda passada: idempotente.
-    await expect(svc.redactExpiredComments(AGORA)).resolves.toEqual({ branches: 0, redacted: 0, failed: 0 });
+    await expect(svc.redactExpiredComments(AGORA)).resolves.toEqual({
+      branches: 0,
+      redacted: 0,
+      failed: 0,
+    });
   });
 });

@@ -28,15 +28,21 @@ describe('resolvePublicStoreIpHashSalt (S-19)', () => {
   });
 
   it('sem o sal cai no keyring.current e avisa UMA vez por processo', () => {
-    const warn = jest.fn();
+    const warn = jest.fn<void, [message: unknown, ...rest: unknown[]]>();
     const cfg = config({
       PUBLIC_STORE_TOKEN_SECRET: 'segredo-do-token',
       NODE_ENV: 'test',
     });
-    expect(resolvePublicStoreIpHashSalt(cfg, { warn })).toBe('segredo-do-token');
-    expect(resolvePublicStoreIpHashSalt(cfg, { warn })).toBe('segredo-do-token');
+    expect(resolvePublicStoreIpHashSalt(cfg, { warn })).toBe(
+      'segredo-do-token',
+    );
+    expect(resolvePublicStoreIpHashSalt(cfg, { warn })).toBe(
+      'segredo-do-token',
+    );
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain('PUBLIC_STORE_IP_HASH_SALT ausente');
+    expect(warn.mock.calls[0][0]).toContain(
+      'PUBLIC_STORE_IP_HASH_SALT ausente',
+    );
   });
 });
 

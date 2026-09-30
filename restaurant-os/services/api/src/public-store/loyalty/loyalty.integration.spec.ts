@@ -80,87 +80,133 @@ describe('clube de pontos sob o banco', () => {
     await Promise.all([prismaA.onModuleDestroy(), prismaB.onModuleDestroy()]);
   });
 
-  ti('credita UMA vez no ENTREGUE, com maturacao de 24 h para o pago na porta', async () => {
-    const world = await seed(prismaB, { paymentIntent: PublicOrderPaymentIntent.CASH_ON_DELIVERY });
-    tenantIds.add(world.tenantId);
-    const svc = new LoyaltyService(prismaA, config);
-    const agora = new Date();
+  ti(
+    'credita UMA vez no ENTREGUE, com maturacao de 24 h para o pago na porta',
+    async () => {
+      const world = await seed(prismaB, {
+        paymentIntent: PublicOrderPaymentIntent.CASH_ON_DELIVERY,
+      });
+      tenantIds.add(world.tenantId);
+      const svc = new LoyaltyService(prismaA, config);
+      const agora = new Date();
 
-    const alvo = { tenantId: world.tenantId, branchId: world.branchId, ticketId: world.ticketId, now: agora };
-    // Em preparo: nada.
-    expect(await svc.creditTerminalSuccess(alvo)).toBe(0);
+      const alvo = {
+        tenantId: world.tenantId,
+        branchId: world.branchId,
+        ticketId: world.ticketId,
+        now: agora,
+      };
+      // Em preparo: nada.
+      expect(await svc.creditTerminalSuccess(alvo)).toBe(0);
 
-    await prismaB.order.update({ where: { id: world.orderId }, data: { status: OrderStatus.DELIVERED } });
-    expect(await svc.creditTerminalSuccess(alvo)).toBe(129);
-    // Replay (o gancho E a varredura chamam a mesma funcao): o indice parcial
-    // segura a segunda escrita.
-    expect(await svc.creditTerminalSuccess(alvo)).toBe(0);
-    expect(await svc.sweepEarn(agora)).toMatchObject({ earned: 0, failed: 0 });
+      await prismaB.order.update({
+        where: { id: world.orderId },
+        data: { status: OrderStatus.DELIVERED },
+      });
+      expect(await svc.creditTerminalSuccess(alvo)).toBe(129);
+      // Replay (o gancho E a varredura chamam a mesma funcao): o indice parcial
+      // segura a segunda escrita.
+      expect(await svc.creditTerminalSuccess(alvo)).toBe(0);
+      expect(await svc.sweepEarn(agora)).toMatchObject({
+        earned: 0,
+        failed: 0,
+      });
 
-    const lancamentos = await prismaB.loyaltyLedgerEntry.findMany({
-      where: { tenantId: world.tenantId, accountId: world.accountId },
-    });
-    expect(lancamentos).toHaveLength(1);
-    expect(lancamentos[0]).toMatchObject({ kind: 'EARN_ORDER', deltaPoints: 129, ticketId: world.ticketId });
-    expect(lancamentos[0]!.availableAt.getTime() - agora.getTime()).toBe(ON_DELIVERY_MATURATION_MS);
+      const lancamentos = await prismaB.loyaltyLedgerEntry.findMany({
+        where: { tenantId: world.tenantId, accountId: world.accountId },
+      });
+      expect(lancamentos).toHaveLength(1);
+      expect(lancamentos[0]).toMatchObject({
+        kind: 'EARN_ORDER',
+        deltaPoints: 129,
+        ticketId: world.ticketId,
+      });
+      expect(lancamentos[0].availableAt.getTime() - agora.getTime()).toBe(
+        ON_DELIVERY_MATURATION_MS,
+      );
 
-    const conta = await prismaB.storeCustomerAccount.findUniqueOrThrow({
-      where: { id: world.accountId },
-      select: { pointsBalance: true },
-    });
-    expect(conta.pointsBalance).toBe(129);
-    // Disponivel: nada ainda (carencia); total: 129.
-    expect(await svc.summaryFor({ tenantId: world.tenantId, accountId: world.accountId, now: agora })).toEqual({
-      points: 0,
-      level: null,
-      nextReward: { name: 'Refrigerante', costPoints: 300 },
-    });
-  });
+      const conta = await prismaB.storeCustomerAccount.findUniqueOrThrow({
+        where: { id: world.accountId },
+        select: { pointsBalance: true },
+      });
+      expect(conta.pointsBalance).toBe(129);
+      // Disponivel: nada ainda (carencia); total: 129.
+      expect(
+        await svc.summaryFor({
+          tenantId: world.tenantId,
+          accountId: world.accountId,
+          now: agora,
+        }),
+      ).toEqual({
+        points: 0,
+        level: null,
+        nextReward: { name: 'Refrigerante', costPoints: 300 },
+      });
+    },
+  );
 
-  ti('dois resgates SIMULTANEOS em duas conexoes: UM cupom, UM REDEEM, UM debito, o outro 409', async () => {
-    const world = await seed(prismaB, {
-      paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
-      pointsBalance: 300,
-    });
-    tenantIds.add(world.tenantId);
-    const svcA = new LoyaltyService(prismaA, config);
-    const svcB = new LoyaltyService(prismaB, config);
-    const store = { tenantId: world.tenantId, branchId: world.branchId };
-    const conta = { accountId: world.accountId };
+  ti(
+    'dois resgates SIMULTANEOS em duas conexoes: UM cupom, UM REDEEM, UM debito, o outro 409',
+    async () => {
+      const world = await seed(prismaB, {
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+        pointsBalance: 300,
+      });
+      tenantIds.add(world.tenantId);
+      const svcA = new LoyaltyService(prismaA, config);
+      const svcB = new LoyaltyService(prismaB, config);
+      const store = { tenantId: world.tenantId, branchId: world.branchId };
+      const conta = { accountId: world.accountId };
 
-    const resultados = await Promise.allSettled([
-      tenantContext.runWithTenant(world.tenantId, () => svcA.redeem(store, conta, world.rewardId)),
-      tenantContext.runWithTenant(world.tenantId, () => svcB.redeem(store, conta, world.rewardId)),
-    ]);
-    const ok = resultados.filter((r) => r.status === 'fulfilled') as PromiseFulfilledResult<any>[];
-    const falhou = resultados.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
-    expect(ok).toHaveLength(1);
-    expect(falhou).toHaveLength(1);
-    expect(falhou[0]!.reason).toBeInstanceOf(ConflictException);
-    expect(ok[0]!.value.couponCode).toMatch(/^CLUBE-[A-Z2-9]{8}$/);
+      const resultados = await Promise.allSettled([
+        tenantContext.runWithTenant(world.tenantId, () =>
+          svcA.redeem(store, conta, world.rewardId),
+        ),
+        tenantContext.runWithTenant(world.tenantId, () =>
+          svcB.redeem(store, conta, world.rewardId),
+        ),
+      ]);
+      const ok = resultados.filter((r) => r.status === 'fulfilled');
+      const falhou = resultados.filter((r) => r.status === 'rejected');
+      expect(ok).toHaveLength(1);
+      expect(falhou).toHaveLength(1);
+      expect(falhou[0].reason).toBeInstanceOf(ConflictException);
+      expect(ok[0].value.couponCode).toMatch(/^CLUBE-[A-Z2-9]{8}$/);
 
-    const cupons = await prismaB.coupon.findMany({
-      where: { tenantId: world.tenantId, storeCustomerAccountId: world.accountId },
-    });
-    expect(cupons).toHaveLength(1);
-    expect(cupons[0]).toMatchObject({
-      type: 'FIXED',
-      amountOffCents: 1_290,
-      maxRedemptions: 1,
-      maxRedemptionsPerPhone: 1,
-      branchId: world.branchId,
-    });
-    const redeems = await prismaB.loyaltyLedgerEntry.findMany({
-      where: { tenantId: world.tenantId, accountId: world.accountId, kind: 'REDEEM' },
-    });
-    expect(redeems).toHaveLength(1);
-    expect(redeems[0]).toMatchObject({ deltaPoints: -300, couponId: cupons[0]!.id, rewardId: world.rewardId });
-    const saldo = await prismaB.storeCustomerAccount.findUniqueOrThrow({
-      where: { id: world.accountId },
-      select: { pointsBalance: true },
-    });
-    expect(saldo.pointsBalance).toBe(0);
-  });
+      const cupons = await prismaB.coupon.findMany({
+        where: {
+          tenantId: world.tenantId,
+          storeCustomerAccountId: world.accountId,
+        },
+      });
+      expect(cupons).toHaveLength(1);
+      expect(cupons[0]).toMatchObject({
+        type: 'FIXED',
+        amountOffCents: 1_290,
+        maxRedemptions: 1,
+        maxRedemptionsPerPhone: 1,
+        branchId: world.branchId,
+      });
+      const redeems = await prismaB.loyaltyLedgerEntry.findMany({
+        where: {
+          tenantId: world.tenantId,
+          accountId: world.accountId,
+          kind: 'REDEEM',
+        },
+      });
+      expect(redeems).toHaveLength(1);
+      expect(redeems[0]).toMatchObject({
+        deltaPoints: -300,
+        couponId: cupons[0].id,
+        rewardId: world.rewardId,
+      });
+      const saldo = await prismaB.storeCustomerAccount.findUniqueOrThrow({
+        where: { id: world.accountId },
+        select: { pointsBalance: true },
+      });
+      expect(saldo.pointsBalance).toBe(0);
+    },
+  );
 });
 
 async function seed(
@@ -168,7 +214,8 @@ async function seed(
   options: { paymentIntent: PublicOrderPaymentIntent; pointsBalance?: number },
 ) {
   const scope = new TenantContextService().current()?.scope;
-  if (scope?.kind !== 'tenant') throw new Error('TenantScope de fixture ausente');
+  if (scope?.kind !== 'tenant')
+    throw new Error('TenantScope de fixture ausente');
   const tenantId = scope.tenantId;
   const branchId = randomUUID();
   const productId = randomUUID();
@@ -187,11 +234,23 @@ async function seed(
       }),
   );
   await prisma.branch.create({
-    data: { id: branchId, tenantId, name: 'Centro', slug: 'centro', publicOrderingEnabled: true },
+    data: {
+      id: branchId,
+      tenantId,
+      name: 'Centro',
+      slug: 'centro',
+      publicOrderingEnabled: true,
+    },
   });
   await prisma.branchSettings.create({ data: { tenantId, branchId } });
   await prisma.product.create({
-    data: { id: productId, tenantId, branchId, name: 'Refrigerante 2L', priceCents: 1_290 },
+    data: {
+      id: productId,
+      tenantId,
+      branchId,
+      name: 'Refrigerante 2L',
+      priceCents: 1_290,
+    },
   });
   await prisma.storeCustomerAccount.create({
     data: {
@@ -202,7 +261,13 @@ async function seed(
     },
   });
   await prisma.loyaltyProgram.create({
-    data: { tenantId, enabled: true, name: 'Clube', pointsPerReal: 1, maxPointsPerDay: 500 },
+    data: {
+      tenantId,
+      enabled: true,
+      name: 'Clube',
+      pointsPerReal: 1,
+      maxPointsPerDay: 500,
+    },
   });
   const reward = await prisma.loyaltyReward.create({
     data: { tenantId, name: 'Refrigerante', costPoints: 300, productId },
@@ -231,7 +296,16 @@ async function seed(
       customerName: 'Maria',
       customerPhone: '11987654321',
       paymentIntent: options.paymentIntent,
-      itemsSnapshot: [{ productId, name: 'Refrigerante 2L', quantity: 1, unitPriceCents: 12_990, note: null, modifiers: [] }],
+      itemsSnapshot: [
+        {
+          productId,
+          name: 'Refrigerante 2L',
+          quantity: 1,
+          unitPriceCents: 12_990,
+          note: null,
+          modifiers: [],
+        },
+      ],
       subtotalCents: 12_990,
       totalCents: 12_990,
       menuEtag: 'etag-de-teste',
@@ -243,7 +317,15 @@ async function seed(
     },
     select: { id: true },
   });
-  return { tenantId, branchId, productId, accountId, orderId, ticketId: ticket.id, rewardId: reward.id };
+  return {
+    tenantId,
+    branchId,
+    productId,
+    accountId,
+    orderId,
+    ticketId: ticket.id,
+    rewardId: reward.id,
+  };
 }
 
 function configService(databaseUrl: string): ConfigService {

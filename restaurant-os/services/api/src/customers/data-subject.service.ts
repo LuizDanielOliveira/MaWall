@@ -1065,7 +1065,11 @@ export class DataSubjectService {
     const account = await this.getStoreCustomerAccount(user.tenantId, id);
     const now = new Date();
     const revoked = await this.prisma.storeCustomerSession.updateMany({
-      where: { tenantId: user.tenantId, accountId: account.id, revokedAt: null },
+      where: {
+        tenantId: user.tenantId,
+        accountId: account.id,
+        revokedAt: null,
+      },
       data: { revokedAt: now },
     });
     await this.auditLogService.create({
@@ -1077,7 +1081,11 @@ export class DataSubjectService {
       entityId: account.id,
       metadata: { revoked: revoked.count },
     });
-    return { accountId: account.id, revoked: revoked.count, at: now.toISOString() };
+    return {
+      accountId: account.id,
+      revoked: revoked.count,
+      at: now.toISOString(),
+    };
   }
 
   private async getStoreCustomerAccount(tenantId: string, id: string) {
@@ -1366,9 +1374,7 @@ export function storeCustomerPhoneVariants(phoneE164: string): string[] {
   const digits = phoneE164.replace(/\D+/g, '');
   const national =
     digits.length === 13 && digits.startsWith('55') ? digits.slice(2) : null;
-  return [
-    ...new Set([phoneE164, digits, ...(national ? [national] : [])]),
-  ];
+  return [...new Set([phoneE164, digits, ...(national ? [national] : [])])];
 }
 
 export type StoreCustomerAnonymizationResult = {

@@ -1483,7 +1483,9 @@ describe('production deploy preflight', () => {
     );
 
     expect(result.issues).not.toContainEqual(
-      expect.objectContaining({ code: expect.stringMatching(/^REDIS_/) }),
+      expect.objectContaining({
+        code: expect.stringMatching(/^REDIS_/) as unknown,
+      }),
     );
   });
 
@@ -1506,7 +1508,9 @@ describe('production deploy preflight', () => {
     );
 
     expect(equivalent.issues).not.toContainEqual(
-      expect.objectContaining({ code: expect.stringMatching(/^REDIS_/) }),
+      expect.objectContaining({
+        code: expect.stringMatching(/^REDIS_/) as unknown,
+      }),
     );
     expect(conflict.issues).toContainEqual({
       code: 'REDIS_ENDPOINT_INVALID',

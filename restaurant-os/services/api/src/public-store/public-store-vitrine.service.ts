@@ -277,8 +277,7 @@ export class PublicStoreVitrineService {
     ]);
 
     const showDistance = settings?.publicShowDistance ?? false;
-    const hasCoordinates =
-      branch?.latitude != null && branch.longitude != null;
+    const hasCoordinates = branch?.latitude != null && branch.longitude != null;
     const acceptsTable =
       release.PUBLIC_TABLE && (settings?.publicOrderAcceptsTable ?? false);
     const customerLogin =
@@ -333,7 +332,7 @@ export class PublicStoreVitrineService {
       // unica coisa deste payload que nao esta em nenhum cartao de visita.
       location:
         showDistance && hasCoordinates
-          ? { latitude: branch!.latitude!, longitude: branch!.longitude! }
+          ? { latitude: branch.latitude!, longitude: branch.longitude! }
           : null,
       rating: ratingOf({
         showRating: settings?.publicShowRating ?? false,
@@ -375,7 +374,8 @@ export class PublicStoreVitrineService {
         // O seletor so faz sentido com DUAS filiais publicando; desligar aqui
         // esconde a folha nesta filial, e a lista continua respondendo (S-15).
         branches:
-          (settings?.publicShowBranchSwitcher ?? true) && publishedBranches >= 2,
+          (settings?.publicShowBranchSwitcher ?? true) &&
+          publishedBranches >= 2,
         couponsList: release.PUBLIC_COUPON,
         table: acceptsTable,
       },

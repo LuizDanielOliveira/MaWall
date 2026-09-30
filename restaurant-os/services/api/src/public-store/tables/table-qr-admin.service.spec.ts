@@ -222,8 +222,7 @@ describe('QR da mesa — emissao, rotacao e lista (S-24)', () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const issue = TableQrAdminController.prototype.issue;
     const skip = Reflect.getMetadata(SKIP_HTTP_IDEMPOTENCY, issue) as
-      | { reason: string; justification: string }
-      | undefined;
+      { reason: string; justification: string } | undefined;
     expect(skip).toMatchObject({ reason: 'ONE_TIME_SECRET' });
     expect(skip?.justification).toMatch(/S-24/);
     // O decorator de CLASSE (`@RequireTransactionalMutations`) nao pode ter

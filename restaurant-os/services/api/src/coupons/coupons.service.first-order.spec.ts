@@ -61,9 +61,9 @@ const pedido = (patch: Record<string, unknown> = {}) => ({
 describe('cupom preso a uma conta (S-13)', () => {
   it('sem sessao, ou com a sessao de outra conta, e recusado com a frase generica', async () => {
     const h = montar(cupom({ storeCustomerAccountId: 'conta-a' }));
-    await expect(h.service.resolveForOrder(ESCOPO, pedido())).rejects.toBeInstanceOf(
-      CouponUnavailableException,
-    );
+    await expect(
+      h.service.resolveForOrder(ESCOPO, pedido()),
+    ).rejects.toBeInstanceOf(CouponUnavailableException);
     await expect(
       h.service.resolveForOrder(ESCOPO, pedido({ accountId: 'conta-b' })),
     ).rejects.toBeInstanceOf(CouponUnavailableException);
@@ -143,7 +143,9 @@ describe('so no primeiro pedido (S-05)', () => {
     ).resolves.toMatchObject({ couponId: 'cupom-1', discountCents: 1_000 });
     expect(h.prisma.publicOrderTicket.count).toHaveBeenCalledTimes(2);
     for (const [args] of h.prisma.publicOrderTicket.count.mock.calls) {
-      expect((args as { where: Record<string, unknown> }).where).not.toHaveProperty('sourceIpHash');
+      expect(
+        (args as { where: Record<string, unknown> }).where,
+      ).not.toHaveProperty('sourceIpHash');
     }
   });
 
@@ -151,13 +153,19 @@ describe('so no primeiro pedido (S-05)', () => {
     // Telefone ja pediu.
     const porTelefone = montar(cupom({ firstOrderOnly: true }), [1]);
     await expect(
-      porTelefone.service.resolveForOrder(ESCOPO, pedido({ sourceIpHash: 'a'.repeat(64) })),
+      porTelefone.service.resolveForOrder(
+        ESCOPO,
+        pedido({ sourceIpHash: 'a'.repeat(64) }),
+      ),
     ).rejects.toBeInstanceOf(CouponUnavailableException);
 
     // Telefone novo, mas o mesmo IP pediu hoje.
     const porIp = montar(cupom({ firstOrderOnly: true }), [0, 1]);
     await expect(
-      porIp.service.resolveForOrder(ESCOPO, pedido({ sourceIpHash: 'a'.repeat(64) })),
+      porIp.service.resolveForOrder(
+        ESCOPO,
+        pedido({ sourceIpHash: 'a'.repeat(64) }),
+      ),
     ).rejects.toBeInstanceOf(CouponUnavailableException);
     expect(porIp.prisma.publicOrderTicket.count).toHaveBeenLastCalledWith({
       where: {
@@ -171,7 +179,10 @@ describe('so no primeiro pedido (S-05)', () => {
     // Os dois limpos: passa, e o desconto sai.
     const limpo = montar(cupom({ firstOrderOnly: true }), [0, 0]);
     await expect(
-      limpo.service.resolveForOrder(ESCOPO, pedido({ sourceIpHash: 'a'.repeat(64) })),
+      limpo.service.resolveForOrder(
+        ESCOPO,
+        pedido({ sourceIpHash: 'a'.repeat(64) }),
+      ),
     ).resolves.toMatchObject({ couponId: 'cupom-1', discountCents: 1_000 });
   });
 

@@ -55,7 +55,11 @@ const REDEEM_IDEMPOTENCY = { scope: 'loyalty.redeem' } as const;
     'o codigo do cupom preso a conta e a validade — nunca dados de outra conta.',
 )
 @ApiExcludeController()
-@UseGuards(PublicStoreGuard, StoreCustomerGuard, StoreCustomerAccountThrottleGuard)
+@UseGuards(
+  PublicStoreGuard,
+  StoreCustomerGuard,
+  StoreCustomerAccountThrottleGuard,
+)
 @Controller('public/v1')
 export class PublicLoyaltyController {
   constructor(

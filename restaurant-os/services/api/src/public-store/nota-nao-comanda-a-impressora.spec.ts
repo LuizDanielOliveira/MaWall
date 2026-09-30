@@ -70,7 +70,7 @@ function comanda(notes: string | null, channel?: unknown): DocumentEnvelope {
       ],
       ...(channel ? { channel } : {}),
     },
-  } as DocumentEnvelope;
+  };
 }
 
 /** Quantas vezes a sequencia de bytes aparece no documento. */
@@ -89,17 +89,31 @@ const ESC_P = [0x1b, 0x70];
 const GS_V = [0x1d, 0x56];
 const ESC_AT = [0x1b, 0x40];
 
+/*
+ * As classes de byte de controle sao o ASSUNTO deste arquivo. Ficam como texto
+ * e viram RegExp pelo construtor porque o `no-control-regex` (com razao no
+ * codigo comum) recusa esses bytes escritos num padrao literal. O padrao
+ * resultante e o mesmo, caractere a caractere:
+ *   C0 = U+0000..U+001F, DEL = U+007F, C1 = U+0080..U+009F.
+ */
+const C0 = '\\u0000-\\u001f';
+const DEL = '\\u007f';
+/** C0, DEL e C1: tudo o que `sanitizeText` troca por espaco. */
+const QUALQUER_CONTROLE = new RegExp(`[${C0}${DEL}-\\u009f]`);
+/** Largura zero e marcas de direcao (U+200B..U+200F, U+202A..U+202E). */
+const INVISIVEIS = /[\u200b-\u200f\u202a-\u202e]/;
+
 describe('S-26 — a nota do cliente nao comanda a impressora', () => {
   it('ENTRADA: sanitizeText tira ESC/GS/DEL e os invisiveis de paymentIntentNote e da nota do item', () => {
     for (const bruto of [
       NOTA_MALICIOSA,
       `Crédito${ESC}p\u0000`,
       'nota de 100\u007f\u0085',
-      'sem‮cebola​',
+      'sem\u202ecebola\u200b',
     ]) {
       const limpo = sanitizeText(bruto, ITEM_NOTE_MAX);
-      expect(limpo).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
-      expect(limpo).not.toMatch(/[​-‏‪-‮]/);
+      expect(limpo).not.toMatch(QUALQUER_CONTROLE);
+      expect(limpo).not.toMatch(INVISIVEIS);
     }
     // O texto que importa sobrevive; do comando sobram so as letras inertes
     // (`p`, `V`, `B`, `@`) — sem o byte de controle na frente elas sao texto.
@@ -139,7 +153,9 @@ describe('S-26 — a nota do cliente nao comanda a impressora', () => {
     const texto = Buffer.from(suja).toString('latin1');
     // (o `ú` da carga vira 0x96 no CP860 — por isso a classe exclui so os
     // bytes de controle, e nao lista os inertes um a um)
-    expect(texto).toMatch(/Obs: sem cebola[^\u0000-\u001f\u007f]*por favor/);
+    expect(texto).toMatch(
+      new RegExp(`Obs: sem cebola[^${C0}${DEL}]*por favor`),
+    );
     // O corte legitimo do fim do documento continua la (e so ele — a contagem
     // acima ja provou); a gaveta nao aparece em lugar nenhum.
     expect(texto).not.toContain(GAVETA);
@@ -148,11 +164,18 @@ describe('S-26 — a nota do cliente nao comanda a impressora', () => {
 
   it('o nome do item e o complemento passam pelo mesmo filtro', () => {
     const envelope = comanda(null);
-    (envelope.data as { items: Array<{ name: string; modifiers: Array<{ group: string; name: string }> }> }).items[0] = {
+    (
+      envelope.data as {
+        items: Array<{
+          name: string;
+          modifiers: Array<{ group: string; name: string }>;
+        }>;
+      }
+    ).items[0] = {
       name: `X-Burger${GAVETA}`,
       modifiers: [{ group: `Ponto${CORTE}`, name: `Ao ponto${RESET}` }],
       ...({ quantity: 1, notes: null } as object),
-    } as never;
+    };
     const limpa = renderEnvelopeToEscPos(comanda(null));
     const suja = renderEnvelopeToEscPos(envelope);
     expect(ocorrencias(suja, ESC_P)).toBe(0);
@@ -183,7 +206,13 @@ describe('S-26 — a nota do cliente nao comanda a impressora', () => {
       orderObservations: `Sem talher${CORTE}`,
     };
     const limpa = renderEnvelopeToEscPos(
-      comanda('ok', { ...canal, customerName: 'Fulano', address: null, deliveryObservations: 'x', orderObservations: 'y' }),
+      comanda('ok', {
+        ...canal,
+        customerName: 'Fulano',
+        address: null,
+        deliveryObservations: 'x',
+        orderObservations: 'y',
+      }),
     );
     const suja = renderEnvelopeToEscPos(comanda('ok', canal));
     expect(ocorrencias(suja, ESC_P)).toBe(0);

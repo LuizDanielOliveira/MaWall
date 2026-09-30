@@ -120,4 +120,3 @@ export class CreateProductDto {
   @IsIn(PRODUCT_BUILDER_KINDS)
   builderKind?: ProductBuilderKind;
 }
-

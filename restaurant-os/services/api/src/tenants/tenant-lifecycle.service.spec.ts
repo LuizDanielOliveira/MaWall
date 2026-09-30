@@ -937,7 +937,9 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
       where: { tenantId: TENANT.id, erasedAt: null },
       data: { name: null, marketingOptInAt: null },
     });
-    expect((conta?.args as { data: { erasedAt: unknown } }).data.erasedAt).toBeInstanceOf(Date);
+    expect(
+      (conta?.args as { data: { erasedAt: unknown } }).data.erasedAt,
+    ).toBeInstanceOf(Date);
   });
 
   it('carimba o degrau terminal com a versao da politica aplicada', async () => {

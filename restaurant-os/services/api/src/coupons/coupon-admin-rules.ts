@@ -266,7 +266,9 @@ export function refuseCouponDraft(
  * Os tamanhos de `headline`/`description` espelham as colunas VarChar(48/120);
  * o DTO ja recusa antes, e esta copia existe para o estado FINAL da edicao.
  */
-function refusePublicCouponDraft(draft: CouponDraft): CouponDraftProblem | null {
+function refusePublicCouponDraft(
+  draft: CouponDraft,
+): CouponDraftProblem | null {
   const headline = draft.headline?.trim() ?? '';
   if (headline.length > COUPON_HEADLINE_MAX) {
     return {

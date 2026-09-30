@@ -56,7 +56,8 @@ const CACHE_SWEEP_ABOVE = 4_096;
  * `alert.constants.ts` de proposito: `moduleOfType` cai em `SYSTEM` para tipo
  * desconhecido, que e o modulo certo para um interruptor de custo.
  */
-export const PUBLIC_TRACKING_MAP_CAP_REACHED = 'PUBLIC_TRACKING_MAP_CAP_REACHED';
+export const PUBLIC_TRACKING_MAP_CAP_REACHED =
+  'PUBLIC_TRACKING_MAP_CAP_REACHED';
 
 export type MapPoint = { latitude: number; longitude: number };
 
@@ -163,8 +164,8 @@ export class TrackingMapService {
       1_000,
       nextMonthStartUtc(request.now).getTime() - request.now.getTime(),
     );
-    let allowed = false;
-    let used = 0;
+    let allowed: boolean;
+    let used: number;
     try {
       const reservation = await this.quota.reserve(
         `tracking-map:${request.tenantId}:${request.branchId}:${monthKeyUtc(request.now)}`,
@@ -210,8 +211,8 @@ export class TrackingMapService {
       // perfeito, e nao precisa ser — a chave e o ticket em rua, e o conjunto
       // de tickets em rua ao mesmo tempo e pequeno por natureza.
       if (this.cache.size >= CACHE_SWEEP_ABOVE) {
-        const primeiro = this.cache.keys().next().value;
-        if (primeiro !== undefined) this.cache.delete(primeiro);
+        const primeiro = this.cache.keys().next();
+        if (!primeiro.done) this.cache.delete(primeiro.value);
       }
     }
     this.cache.set(key, {

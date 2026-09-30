@@ -163,7 +163,12 @@ export class ModifierGroupsService {
     const isRequired = dto.isRequired ?? current.isRequired;
     const pricingMode = dto.pricingMode ?? current.pricingMode ?? 'ADDITIVE';
 
-    this.validateSelectionRules(minSelected, maxSelected, isRequired, pricingMode);
+    this.validateSelectionRules(
+      minSelected,
+      maxSelected,
+      isRequired,
+      pricingMode,
+    );
 
     if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
       await this.ensureUniqueGroupName(user.tenantId, branchId, name, id);

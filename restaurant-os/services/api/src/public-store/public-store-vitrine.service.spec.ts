@@ -44,7 +44,10 @@ const RELEASE_OFF = {
 
 const AGORA = new Date('2026-09-29T12:00:00.000Z');
 
-function montar(overrides: Record<string, unknown> = {}, publishedBranches = 2) {
+function montar(
+  overrides: Record<string, unknown> = {},
+  publishedBranches = 2,
+) {
   const prisma = {
     tenant: {
       findUnique: jest
@@ -97,7 +100,9 @@ function montar(overrides: Record<string, unknown> = {}, publishedBranches = 2) 
     branchOpeningHours: {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ weekday: 1, opensAt: '18:00', closesAt: '23:00' }]),
+        .mockResolvedValue([
+          { weekday: 1, opensAt: '18:00', closesAt: '23:00' },
+        ]),
     },
     loyaltyProgram: {
       findFirst: jest.fn().mockResolvedValue({
@@ -147,7 +152,9 @@ function montar(overrides: Record<string, unknown> = {}, publishedBranches = 2) 
   };
   const config = {
     get: (key: string) =>
-      key === 'PUBLIC_STORE_TOKEN_SECRET' ? 'segredo-da-loja-com-32-bytes-ok!' : undefined,
+      key === 'PUBLIC_STORE_TOKEN_SECRET'
+        ? 'segredo-da-loja-com-32-bytes-ok!'
+        : undefined,
   } as unknown as ConfigService;
   const branches = {
     publishedBranchCount: jest.fn().mockResolvedValue(publishedBranches),
@@ -198,11 +205,17 @@ describe('PublicStoreVitrineService.build', () => {
     expect(vitrine.network).toEqual({ name: 'Rede do Ze' });
     expect(vitrine.branchLabel).toBe('Centro');
     expect(vitrine.tagline).toBe('Desde 1998');
-    expect(vitrine.variants).toEqual({ home: 'PROMO', product: 'SHEET', checkout: 'STEPS' });
+    expect(vitrine.variants).toEqual({
+      home: 'PROMO',
+      product: 'SHEET',
+      checkout: 'STEPS',
+    });
     // O banner vencido ficou de fora; o vivo saiu sem `startsAt/endsAt`.
     expect(vitrine.banners.map((b) => b.id)).toEqual(['b-vivo']);
     expect(vitrine.banners[0]).not.toHaveProperty('endsAt');
-    expect(vitrine.openingHours).toEqual([{ weekday: 1, opensAt: '18:00', closesAt: '23:00' }]);
+    expect(vitrine.openingHours).toEqual([
+      { weekday: 1, opensAt: '18:00', closesAt: '23:00' },
+    ]);
     expect(vitrine.location).toEqual({ latitude: -23.5, longitude: -46.6 });
     expect(vitrine.rating).toEqual({ average: 4.6, count: 10 });
     expect(vitrine.loyalty).toEqual({
@@ -216,11 +229,21 @@ describe('PublicStoreVitrineService.build', () => {
       maxDays: 3,
       slotMinutes: 15,
     });
-    expect(vitrine.delivery).toEqual({ extraMinutes: 20, freeAboveCents: 8_000 });
+    expect(vitrine.delivery).toEqual({
+      extraMinutes: 20,
+      freeAboveCents: 8_000,
+    });
     expect(vitrine.upsellProductIds).toEqual(['p1']);
     expect(vitrine.newBadgeDays).toBe(7);
-    expect(vitrine.tracking).toEqual({ showsItems: true, showsCourier: true, showsMap: false });
-    expect(vitrine.welcomeCoupon).toMatchObject({ code: 'BEMVINDO', firstOrderOnly: true });
+    expect(vitrine.tracking).toEqual({
+      showsItems: true,
+      showsCourier: true,
+      showsMap: false,
+    });
+    expect(vitrine.welcomeCoupon).toMatchObject({
+      code: 'BEMVINDO',
+      firstOrderOnly: true,
+    });
     expect(vitrine.capabilities).toEqual({
       customerLogin: true,
       reviews: true,
@@ -276,7 +299,9 @@ describe('PublicStoreVitrineService.build', () => {
     const { service } = montar(
       {
         tenant: {
-          findUnique: jest.fn().mockResolvedValue({ name: 'Rede', publicNetworkName: null }),
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ name: 'Rede', publicNetworkName: null }),
         },
       },
       1,
@@ -303,16 +328,24 @@ describe('PublicStoreVitrineService.build', () => {
     await service.build(STORE, SETTINGS_ON, RELEASE_ON, AGORA);
     const escopo = { tenantId: 'tenant-1', branchId: 'branch-1' };
     expect(prisma.storefrontBanner.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining(escopo) as unknown }),
+      expect.objectContaining({
+        where: expect.objectContaining(escopo) as unknown,
+      }),
     );
     expect(prisma.storefrontStory.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining(escopo) as unknown }),
+      expect.objectContaining({
+        where: expect.objectContaining(escopo) as unknown,
+      }),
     );
     expect(prisma.coupon.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining(escopo) as unknown }),
+      expect.objectContaining({
+        where: expect.objectContaining(escopo) as unknown,
+      }),
     );
     expect(prisma.loyaltyProgram.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { tenantId: 'tenant-1', enabled: true } }),
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', enabled: true },
+      }),
     );
     expect(prisma.tenant.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'tenant-1' } }),

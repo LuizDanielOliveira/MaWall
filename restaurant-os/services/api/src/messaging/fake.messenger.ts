@@ -31,7 +31,10 @@ export class FakeMessenger implements MessengerPort {
   sendOtp(message: OutboundOtpMessage): Promise<MessageSendReceipt> {
     const failure = this.scriptedFailures.shift();
     if (failure) return Promise.reject(failure);
-    const { signal: _signal, ...semSinal } = message;
+    // Copia rasa SEM o `signal` (o AbortSignal nao e dado da mensagem).
+    const semSinal: Omit<OutboundOtpMessage, 'signal'> &
+      Partial<Pick<OutboundOtpMessage, 'signal'>> = { ...message };
+    delete semSinal.signal;
     this.captured.push(semSinal);
     this.sequence += 1;
     // O telefone NAO vai para o log: mesmo em desenvolvimento, e dado pessoal

@@ -72,7 +72,9 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
   ];
 
   function fakePrisma() {
-    const publicOrderTicket = { findMany: jest.fn().mockResolvedValue(tickets) };
+    const publicOrderTicket = {
+      findMany: jest.fn().mockResolvedValue(tickets),
+    };
     const branch = {
       findFirst: jest.fn((args: { where: { id: string } }) =>
         Promise.resolve(
@@ -92,17 +94,23 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
     const order = {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ id: 'order-1', status: OrderStatus.READY, code: '2534' }]),
+        .mockResolvedValue([
+          { id: 'order-1', status: OrderStatus.READY, code: '2534' },
+        ]),
     };
     const deliveryOrder = {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ orderId: 'order-1', status: DeliveryStatus.DISPATCHED }]),
+        .mockResolvedValue([
+          { orderId: 'order-1', status: DeliveryStatus.DISPATCHED },
+        ]),
     };
     const storeOrderReview = {
       findMany: jest.fn((args: { where: { branchId: string } }) =>
         Promise.resolve(
-          args.where.branchId === 'branch-1' ? [{ ticketId: 'ticket-entrega', rating: 5 }] : [],
+          args.where.branchId === 'branch-1'
+            ? [{ ticketId: 'ticket-entrega', rating: 5 }]
+            : [],
         ),
       ),
     };
@@ -126,7 +134,10 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
   it('le os tickets pelo VINCULO da conta (nunca por telefone), no maximo 20, mais novos primeiro', async () => {
     const { prisma, publicOrderTicket } = fakePrisma();
     const service = new StoreCustomerOrdersService(prisma, config);
-    const out = await service.listForAccount({ tenantId: 'tenant-a', accountId: 'conta-1' });
+    const out = await service.listForAccount({
+      tenantId: 'tenant-a',
+      accountId: 'conta-1',
+    });
     expect(publicOrderTicket.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { tenantId: 'tenant-a', storeCustomerAccountId: 'conta-1' },
@@ -176,19 +187,28 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
   });
 
   it('as consultas complementares sao POR FILIAL, com tenantId + branchId literais', async () => {
-    const { prisma, order, deliveryOrder, storeOrderReview, branch } = fakePrisma();
+    const { prisma, order, deliveryOrder, storeOrderReview, branch } =
+      fakePrisma();
     await new StoreCustomerOrdersService(prisma, config).listForAccount({
       tenantId: 'tenant-a',
       accountId: 'conta-1',
     });
     expect(order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-a', branchId: 'branch-1', id: { in: ['order-1'] } },
+        where: {
+          tenantId: 'tenant-a',
+          branchId: 'branch-1',
+          id: { in: ['order-1'] },
+        },
       }),
     );
     expect(deliveryOrder.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-a', branchId: 'branch-1', orderId: { in: ['order-1'] } },
+        where: {
+          tenantId: 'tenant-a',
+          branchId: 'branch-1',
+          orderId: { in: ['order-1'] },
+        },
       }),
     );
     // A filial 2 nao tem pedido interno: nem `order` nem `deliveryOrder` sao
@@ -196,7 +216,9 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
     expect(order.findMany).toHaveBeenCalledTimes(1);
     expect(storeOrderReview.findMany).toHaveBeenCalledTimes(2);
     expect(branch.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { tenantId: 'tenant-a', id: 'branch-2' } }),
+      expect.objectContaining({
+        where: { tenantId: 'tenant-a', id: 'branch-2' },
+      }),
     );
   });
 
@@ -215,11 +237,16 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
 
 describe('itemsTextOf', () => {
   it('resume as linhas sem a nota e corta em 120 caracteres', () => {
-    expect(itemsTextOf([{ name: 'A', quantity: 2 }, { name: 'B' }])).toBe('2x A, 1x B');
+    expect(itemsTextOf([{ name: 'A', quantity: 2 }, { name: 'B' }])).toBe(
+      '2x A, 1x B',
+    );
     expect(itemsTextOf('lixo')).toBe('');
     expect(itemsTextOf([{ quantity: 3 }, null, { name: '  ' }])).toBe('');
     const longo = itemsTextOf(
-      Array.from({ length: 30 }, (_, i) => ({ name: `Item numero ${i}`, quantity: 1 })),
+      Array.from({ length: 30 }, (_, i) => ({
+        name: `Item numero ${i}`,
+        quantity: 1,
+      })),
     );
     expect(longo.length).toBeLessThanOrEqual(120);
     expect(longo.endsWith('…')).toBe(true);
@@ -228,7 +255,10 @@ describe('itemsTextOf', () => {
 
 describe('S-09 no codigo', () => {
   it('o servico de "meus pedidos" nao tem customerPhone em nenhum where', () => {
-    const source = readFileSync(resolve(__dirname, 'store-customer-orders.service.ts'), 'utf8');
+    const source = readFileSync(
+      resolve(__dirname, 'store-customer-orders.service.ts'),
+      'utf8',
+    );
     for (const block of source.match(/where:\s*\{[^}]*\}/gs) ?? []) {
       expect(block).not.toMatch(/customerPhone\s*:/);
     }

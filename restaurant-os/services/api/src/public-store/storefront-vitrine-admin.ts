@@ -43,7 +43,11 @@ export function assertVitrineEmoji(emoji: string | null): void {
 export async function resolveVitrineTarget(
   prisma: PrismaService,
   scope: VitrineScope,
-  input: { targetKind: string; targetRef: string | null; allowed: readonly string[] },
+  input: {
+    targetKind: string;
+    targetRef: string | null;
+    allowed: readonly string[];
+  },
 ): Promise<string | null> {
   const problem = vitrineTargetProblem(input);
   if (problem) throw new BadRequestException(problem);
@@ -133,7 +137,10 @@ export function parseVitrineWindow(input: {
   return { startsAt, endsAt };
 }
 
-function parseInstant(value: string | null, field: 'inicio' | 'fim'): Date | null {
+function parseInstant(
+  value: string | null,
+  field: 'inicio' | 'fim',
+): Date | null {
   if (value === null) return null;
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {

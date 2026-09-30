@@ -395,9 +395,7 @@ export function vitrineTargetProblem(input: {
   }
   const ref = input.targetRef?.trim() ?? '';
   if (input.targetKind === 'BUILDER' || input.targetKind === 'NONE') {
-    return ref.length > 0
-      ? 'Este destino nao leva referencia.'
-      : null;
+    return ref.length > 0 ? 'Este destino nao leva referencia.' : null;
   }
   if (ref.length === 0) return 'Informe para onde o destaque leva.';
   if (

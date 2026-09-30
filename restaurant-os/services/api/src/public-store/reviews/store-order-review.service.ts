@@ -180,7 +180,12 @@ export class StoreOrderReviewService {
               branchId: store.branchId,
               orderId: ticket.orderId,
             },
-            select: { status: true, deliveredAt: true, promisedAt: true, promisedDeadlineAt: true },
+            select: {
+              status: true,
+              deliveredAt: true,
+              promisedAt: true,
+              promisedDeadlineAt: true,
+            },
           })
         : null;
 
@@ -384,7 +389,10 @@ export class StoreOrderReviewService {
   ): Promise<AdminReviewPage> {
     const branchId = requireBranch(user);
     const page = Math.max(1, Math.trunc(query.page ?? 1) || 1);
-    const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 20) || 20));
+    const limit = Math.min(
+      100,
+      Math.max(1, Math.trunc(query.limit ?? 20) || 20),
+    );
 
     const [total, reviews] = await Promise.all([
       this.prisma.storeOrderReview.count({
@@ -445,7 +453,7 @@ export class StoreOrderReviewService {
     return {
       items: reviews.map((review) => {
         const orderId = orderIdPorTicket.get(review.ticketId) ?? null;
-        const code = orderId ? codePorOrder.get(orderId) ?? null : null;
+        const code = orderId ? (codePorOrder.get(orderId) ?? null) : null;
         return {
           id: review.id,
           rating: review.rating,

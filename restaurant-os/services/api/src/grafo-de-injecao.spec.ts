@@ -64,14 +64,14 @@ import { MetricsService } from './observability/metrics.service';
  * exatamente como o defeito chegou em producao.
  */
 const prismaFalso = {
-  $connect: async () => undefined,
-  $disconnect: async () => undefined,
-  onModuleInit: async () => undefined,
-  onModuleDestroy: async () => undefined,
+  $connect: () => Promise.resolve(undefined),
+  $disconnect: () => Promise.resolve(undefined),
+  onModuleInit: () => Promise.resolve(undefined),
+  onModuleDestroy: () => Promise.resolve(undefined),
   $on: () => undefined,
-  $transaction: async () => undefined,
-  $queryRaw: async () => [],
-  $executeRaw: async () => 0,
+  $transaction: () => Promise.resolve(undefined),
+  $queryRaw: () => Promise.resolve([]),
+  $executeRaw: () => Promise.resolve(0),
 };
 
 describe('o grafo de injecao monta', () => {
@@ -106,17 +106,18 @@ describe('o grafo de injecao monta', () => {
      *
      * Estas asserções sao a unica coisa entre esse cenario e o ar.
      */
-    const registryDeCartao = modulo.get(CARD_ONLINE_PROVIDER_REGISTRY, {
-      strict: false,
-    });
+    const registryDeCartao = modulo.get<unknown>(
+      CARD_ONLINE_PROVIDER_REGISTRY,
+      { strict: false },
+    );
     expect(registryDeCartao).toBeInstanceOf(MercadoPagoCardRegistry);
 
-    const registryDePix = modulo.get(PIX_ONLINE_PROVIDER_REGISTRY, {
+    const registryDePix = modulo.get<unknown>(PIX_ONLINE_PROVIDER_REGISTRY, {
       strict: false,
     });
     expect(registryDePix).toBeInstanceOf(MercadoPagoProviderRegistry);
 
-    const registryDaMaquininha = modulo.get(POINT_TERMINAL_REGISTRY, {
+    const registryDaMaquininha = modulo.get<unknown>(POINT_TERMINAL_REGISTRY, {
       strict: false,
     });
     expect(registryDaMaquininha).toBeInstanceOf(MercadoPagoPointRegistry);

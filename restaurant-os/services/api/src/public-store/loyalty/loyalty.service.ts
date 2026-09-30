@@ -263,7 +263,10 @@ export function parseLevels(value: Prisma.JsonValue): LoyaltyLevel[] {
   return niveis.sort((a, b) => a.minPoints - b.minPoints).slice(0, 5);
 }
 
-export function levelFor(levels: LoyaltyLevel[], points: number): string | null {
+export function levelFor(
+  levels: LoyaltyLevel[],
+  points: number,
+): string | null {
   let atual: string | null = null;
   for (const nivel of levels) {
     if (points >= nivel.minPoints) atual = nivel.name;
@@ -275,7 +278,7 @@ function couponCode(): string {
   const bytes = randomBytes(8);
   let out = 'CLUBE-';
   for (let i = 0; i < 8; i += 1) {
-    out += COUPON_ALPHABET[bytes[i]! % COUPON_ALPHABET.length];
+    out += COUPON_ALPHABET[bytes[i] % COUPON_ALPHABET.length];
   }
   return out;
 }
@@ -462,7 +465,9 @@ export class LoyaltyService implements LoyaltySummaryProvider {
             tenantId: input.tenantId,
             accountId: input.accountId,
             kind: { in: [LOYALTY_KIND.EARN_ORDER, LOYALTY_KIND.EARN_REVIEW] },
-            createdAt: { gte: new Date(input.now.getTime() - DAILY_CAP_WINDOW_MS) },
+            createdAt: {
+              gte: new Date(input.now.getTime() - DAILY_CAP_WINDOW_MS),
+            },
           },
           _sum: { deltaPoints: true },
         });
@@ -551,7 +556,8 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       orderBy: [{ costPoints: 'asc' }, { sortOrder: 'asc' }],
       select: { name: true, costPoints: true },
     });
-    const proxima = rewards.find((reward) => reward.costPoints > points) ?? null;
+    const proxima =
+      rewards.find((reward) => reward.costPoints > points) ?? null;
     return {
       points,
       level: levelFor(parseLevels(program.levels), account.pointsBalance),
@@ -696,8 +702,12 @@ export class LoyaltyService implements LoyaltySummaryProvider {
             isPublic: false,
             isWelcome: false,
             firstOrderOnly: false,
-            headline: sanitizeText(input.rewardName, 48) || 'Recompensa do clube',
-            description: sanitizeText(`Resgate do clube: ${input.rewardName}`, 120),
+            headline:
+              sanitizeText(input.rewardName, 48) || 'Recompensa do clube',
+            description: sanitizeText(
+              `Resgate do clube: ${input.rewardName}`,
+              120,
+            ),
             storeCustomerAccountId: input.accountId,
           },
           select: { id: true, code: true },
@@ -825,7 +835,9 @@ export class LoyaltyService implements LoyaltySummaryProvider {
         const accountIds = [
           ...new Set(
             pendentes.flatMap((ticket) =>
-              ticket.storeCustomerAccountId ? [ticket.storeCustomerAccountId] : [],
+              ticket.storeCustomerAccountId
+                ? [ticket.storeCustomerAccountId]
+                : [],
             ),
           ),
         ];
@@ -837,16 +849,23 @@ export class LoyaltyService implements LoyaltySummaryProvider {
 
         for (const ticket of pendentes) {
           execution?.signal.throwIfAborted();
-          const order = ticket.orderId ? orderById.get(ticket.orderId) ?? null : null;
+          const order = ticket.orderId
+            ? (orderById.get(ticket.orderId) ?? null)
+            : null;
           const delivery = ticket.orderId
-            ? deliveryByOrder.get(ticket.orderId) ?? null
+            ? (deliveryByOrder.get(ticket.orderId) ?? null)
             : null;
           if (!isTerminalSuccess(ticket, order, delivery)) continue;
           const account = ticket.storeCustomerAccountId
             ? accountById.get(ticket.storeCustomerAccountId)
             : undefined;
           if (!account) continue;
-          const pontos = await this.earnForTicket(program, ticket, account, now);
+          const pontos = await this.earnForTicket(
+            program,
+            ticket,
+            account,
+            now,
+          );
           if (pontos > 0) earned += 1;
         }
       } catch (error) {
@@ -975,7 +994,10 @@ export class LoyaltyService implements LoyaltySummaryProvider {
           select: { id: true, pointsBalance: true },
         });
         if (!conta) return false;
-        const removivel = Math.min(Math.max(0, input.earned), conta.pointsBalance);
+        const removivel = Math.min(
+          Math.max(0, input.earned),
+          conta.pointsBalance,
+        );
         if (removivel <= 0) return false;
 
         await tx.loyaltyLedgerEntry.create({
@@ -1108,7 +1130,8 @@ export class LoyaltyService implements LoyaltySummaryProvider {
         where: { tenantId, id: accountId, pointsBalance: conta.pointsBalance },
         data: { pointsBalance: 0 },
       });
-      if (zerado.count !== 1) throw new Error('Saldo mudou durante a expiracao');
+      if (zerado.count !== 1)
+        throw new Error('Saldo mudou durante a expiracao');
       return true;
     });
   }
@@ -1146,7 +1169,8 @@ export class LoyaltyService implements LoyaltySummaryProvider {
     dto: UpdateLoyaltyProgramDto,
   ): Promise<LoyaltyProgramView> {
     const antes = await this.programOf(user.tenantId);
-    const levels = dto.levels !== undefined ? validateLevels(dto.levels) : undefined;
+    const levels =
+      dto.levels !== undefined ? validateLevels(dto.levels) : undefined;
 
     // A pre-condicao do §2.8: pontos exigem telefone verificado, e telefone
     // verificado exige o login do cliente resolvido (captcha + canal).
@@ -1164,14 +1188,18 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       ...(dto.name !== undefined
         ? { name: sanitizeText(dto.name, 24) || 'Clube' }
         : {}),
-      ...(dto.pointsPerReal !== undefined ? { pointsPerReal: dto.pointsPerReal } : {}),
+      ...(dto.pointsPerReal !== undefined
+        ? { pointsPerReal: dto.pointsPerReal }
+        : {}),
       ...(dto.ratingBonusPoints !== undefined
         ? { ratingBonusPoints: dto.ratingBonusPoints }
         : {}),
       ...(dto.maxPointsPerDay !== undefined
         ? { maxPointsPerDay: dto.maxPointsPerDay }
         : {}),
-      ...(levels !== undefined ? { levels: levels as unknown as Prisma.InputJsonValue } : {}),
+      ...(levels !== undefined
+        ? { levels: levels as unknown as Prisma.InputJsonValue }
+        : {}),
       ...(dto.pointsExpireMonths !== undefined
         ? { pointsExpireMonths: dto.pointsExpireMonths }
         : {}),
@@ -1289,9 +1317,14 @@ export class LoyaltyService implements LoyaltySummaryProvider {
     }
     const data = {
       ...(dto.name !== undefined ? { name: sanitizeText(dto.name, 40) } : {}),
-      ...(dto.emoji !== undefined ? { emoji: this.emojiOrNull(dto.emoji) } : {}),
+      ...(dto.emoji !== undefined
+        ? { emoji: this.emojiOrNull(dto.emoji) }
+        : {}),
       ...(dto.imageUrl !== undefined
-        ? { imageUrl: this.imageUrlOrNull(dto.imageUrl, 'Imagem da recompensa') ?? null }
+        ? {
+            imageUrl:
+              this.imageUrlOrNull(dto.imageUrl, 'Imagem da recompensa') ?? null,
+          }
         : {}),
       ...(dto.costPoints !== undefined ? { costPoints: dto.costPoints } : {}),
       ...(dto.productId !== undefined ? { productId: dto.productId } : {}),
@@ -1388,7 +1421,9 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       pointsPerReal: program?.pointsPerReal ?? 1,
       ratingBonusPoints: program?.ratingBonusPoints ?? 20,
       maxPointsPerDay: program?.maxPointsPerDay ?? 500,
-      levels: program ? parseLevels(program.levels) : [{ name: 'Maré', minPoints: 0 }],
+      levels: program
+        ? parseLevels(program.levels)
+        : [{ name: 'Maré', minPoints: 0 }],
       pointsExpireMonths: program?.pointsExpireMonths ?? 12,
       customerLoginResolved: this.customerLoginResolved(),
       rewards,
@@ -1454,7 +1489,11 @@ export function isTerminalSuccess(
       },
       order: order ? { status: order.status } : null,
       delivery: delivery
-        ? { status: delivery.status, promisedAt: null, promisedDeadlineAt: null }
+        ? {
+            status: delivery.status,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+          }
         : null,
       prepMinutes: null,
       charge: null,
@@ -1473,7 +1512,7 @@ function validateLevels(levels: unknown): LoyaltyLevel[] {
     );
   }
   for (let i = 1; i < parsed.length; i += 1) {
-    if (parsed[i]!.minPoints <= parsed[i - 1]!.minPoints) {
+    if (parsed[i].minPoints <= parsed[i - 1].minPoints) {
       throw new BadRequestException('Niveis: minPoints precisa ser crescente');
     }
   }

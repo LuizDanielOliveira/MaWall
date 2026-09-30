@@ -450,7 +450,9 @@ export class PublicOrderInboxService
     const ativos = new Set(qrsAtivos.map((qr) => qr.tokenHash));
 
     return tickets.map(({ tableQrTokenHash, ...resto }) => {
-      const label = resto.tableId ? rotuloPorMesa.get(resto.tableId) : undefined;
+      const label = resto.tableId
+        ? rotuloPorMesa.get(resto.tableId)
+        : undefined;
       return {
         ...resto,
         table:
@@ -458,7 +460,9 @@ export class PublicOrderInboxService
             ? {
                 tableId: resto.tableId,
                 label,
-                qrActive: tableQrTokenHash ? ativos.has(tableQrTokenHash) : false,
+                qrActive: tableQrTokenHash
+                  ? ativos.has(tableQrTokenHash)
+                  : false,
               }
             : null,
       };
@@ -1553,7 +1557,7 @@ export class PublicOrderInboxService
       {
         // O canal vem do TICKET. Fixar TAKEAWAY aqui faria o pedido de entrega
         // nascer como retirada e sumir da Central de Rotas.
-        channel: ticket.channel as Exclude<OrderChannel, 'DINE_IN'>,
+        channel: ticket.channel,
         // O pedido nasceu no cardapio publico, nao no balcao. Sem marcar a
         // origem, o relatorio conta a venda do link como venda da casa e a
         // comparacao entre canais perde o sentido.
@@ -2154,7 +2158,7 @@ export class PublicOrderInboxService
     // A TAXA de recusa do operador vira alerta na varredura: uma loja que de
     // repente recusa metade do que chega esta sob enxurrada, e o numero e o
     // unico jeito de saber isso antes de a cozinha reclamar.
-    const publicarRecusa = async () => {
+    const publicarRecusa = () => {
       this.signals.ticketRejectedByOperator();
       this.realtime.emitToBranch(
         user.tenantId,
@@ -2164,7 +2168,7 @@ export class PublicOrderInboxService
       );
     };
     if (!this.prisma.deferAfterCommitIfActive(publicarRecusa)) {
-      await publicarRecusa();
+      publicarRecusa();
     }
 
     return { ticketId };
@@ -2243,7 +2247,7 @@ export class PublicOrderInboxService
     });
 
     let cancelamentoPersistido = false;
-    const publicarCancelamento = async () => {
+    const publicarCancelamento = () => {
       if (!cancelamentoPersistido) return;
       this.signals.ticketCancelledByCustomer();
       this.realtime.emitToBranch(
@@ -2396,7 +2400,7 @@ export class PublicOrderInboxService
      * O ATOR SINTETIZADO carrega a filial porque o caminho adiante chama
      * `requireBranch` — o mesmo padrao (e o mesmo motivo) do aceite automatico.
      */
-    if (!herdouAfterCommit) await publicarCancelamento();
+    if (!herdouAfterCommit) publicarCancelamento();
 
     /*
      * A FILA DO OPERADOR PRECISA PERDER O CARTAO NA HORA.

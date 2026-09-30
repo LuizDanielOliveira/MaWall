@@ -1,8 +1,16 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 // Importe de VALOR, e nao `import type`: o Nest injeta por `design:paramtypes`.
 import { ConfigService } from '@nestjs/config';
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { CaptchaService, type CaptchaVerdict } from '../../antifraud/captcha.service';
+import {
+  createHmac,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
+import {
+  CaptchaService,
+  type CaptchaVerdict,
+} from '../../antifraud/captcha.service';
 import type { QuoteQuotaStore } from '../../common/quota-window.store';
 import { PrismaService } from '../../database/prisma.service';
 import {
@@ -167,7 +175,11 @@ export class StoreCustomerOtpService {
 
     // Do mais barato ao mais caro, e do individual ao agregado: um IP que ja
     // estourou nao gasta a cota da filial; um telefone travado idem.
-    const ip = await this.reserve(`ip:${store.tenantId}:${ipHash}`, IP_LIMIT, IP_WINDOW_MS);
+    const ip = await this.reserve(
+      `ip:${store.tenantId}:${ipHash}`,
+      IP_LIMIT,
+      IP_WINDOW_MS,
+    );
     if (ip === 'degraded') return this.decoy(scope, 'store_degraded');
     if (ip === 'refused') return this.decoy(scope, 'ip_cap');
 
@@ -391,7 +403,10 @@ export class StoreCustomerOtpService {
         select: { attempts: true },
       });
       if ((after?.attempts ?? challenge.attempts + 1) >= OTP_MAX_ATTEMPTS) {
-        await this.recordExhaustedChallenge(store.tenantId, challenge.phoneE164);
+        await this.recordExhaustedChallenge(
+          store.tenantId,
+          challenge.phoneE164,
+        );
       }
       throw otpInvalid();
     }
@@ -464,7 +479,11 @@ export class StoreCustomerOtpService {
         HOUR_MS,
       );
       if (failed.used >= FAILED_CHALLENGES_LIMIT) {
-        await this.store.reserve(this.lockKey(tenantId, phoneE164), 1, PHONE_LOCK_MS);
+        await this.store.reserve(
+          this.lockKey(tenantId, phoneE164),
+          1,
+          PHONE_LOCK_MS,
+        );
       }
     } catch (error) {
       // A trava nunca derruba a recusa: o 400 sai do mesmo jeito.
@@ -511,7 +530,9 @@ export class StoreCustomerOtpService {
         DEFAULT_DAILY_BUDGET,
       ),
     );
-    return Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : DEFAULT_DAILY_BUDGET;
+    return Number.isFinite(raw) && raw >= 0
+      ? Math.trunc(raw)
+      : DEFAULT_DAILY_BUDGET;
   }
 
   /**
@@ -525,7 +546,9 @@ export class StoreCustomerOtpService {
       where: { id: store.tenantId },
       select: { publicNetworkName: true, name: true },
     });
-    return tenant?.publicNetworkName?.trim() || tenant?.name?.trim() || store.name;
+    return (
+      tenant?.publicNetworkName?.trim() || tenant?.name?.trim() || store.name
+    );
   }
 }
 

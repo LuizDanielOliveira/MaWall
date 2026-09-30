@@ -31,28 +31,49 @@ function configWith(token: string): ConfigService {
   } as unknown as ConfigService;
 }
 
-/** Contador em memoria com o contrato do `QuoteQuotaStore`. */
-function fakeQuota(): QuoteQuotaStore & {
-  reserve: jest.Mock;
-  used: Map<string, number>;
-} {
+/**
+ * Contador em memoria com o contrato do `QuoteQuotaStore`. Os mocks sao
+ * PROPRIEDADES (nao metodos da interface): a assercao segura o `jest.fn`
+ * tipado, com os quatro parametros de `reserve` visiveis em `mock.calls`.
+ */
+function fakeQuota() {
   const used = new Map<string, number>();
-  const reserve = jest.fn(
-    async (key: string, limit: number): Promise<QuotaReservation> => {
-      const atual = used.get(key) ?? 0;
-      if (atual + 1 > limit) {
-        return { allowed: false, used: atual, limit, resetInMs: 1, degraded: false };
-      }
-      used.set(key, atual + 1);
-      return { allowed: true, used: atual + 1, limit, resetInMs: 1, degraded: false };
-    },
-  );
-  return {
+  const reserve = jest.fn<
+    Promise<QuotaReservation>,
+    Parameters<QuoteQuotaStore['reserve']>
+  >((key, limit) => {
+    const atual = used.get(key) ?? 0;
+    if (atual + 1 > limit) {
+      return Promise.resolve({
+        allowed: false,
+        used: atual,
+        limit,
+        resetInMs: 1,
+        degraded: false,
+      });
+    }
+    used.set(key, atual + 1);
+    return Promise.resolve({
+      allowed: true,
+      used: atual + 1,
+      limit,
+      resetInMs: 1,
+      degraded: false,
+    });
+  });
+  const quota = {
     reserve,
     used,
-    peek: jest.fn(),
-    close: jest.fn(),
-  } as never;
+    peek: jest.fn<
+      ReturnType<QuoteQuotaStore['peek']>,
+      Parameters<QuoteQuotaStore['peek']>
+    >(),
+    close: jest.fn<
+      ReturnType<QuoteQuotaStore['close']>,
+      Parameters<QuoteQuotaStore['close']>
+    >(),
+  };
+  return quota satisfies QuoteQuotaStore;
 }
 
 function fakePrisma(settingsOn = true) {
@@ -60,19 +81,23 @@ function fakePrisma(settingsOn = true) {
   let showsMap = settingsOn;
   const prisma = {
     branchSettings: {
-      updateMany: jest.fn(async (args: { where: { publicTrackingShowsMap?: boolean } }) => {
-        if (args.where.publicTrackingShowsMap === true && !showsMap) {
-          return { count: 0 };
-        }
-        showsMap = false;
-        return { count: 1 };
-      }),
+      updateMany: jest.fn(
+        (args: { where: { publicTrackingShowsMap?: boolean } }) => {
+          if (args.where.publicTrackingShowsMap === true && !showsMap) {
+            return Promise.resolve({ count: 0 });
+          }
+          showsMap = false;
+          return Promise.resolve({ count: 1 });
+        },
+      ),
     },
     operationalAlert: {
-      findFirst: jest.fn(async () => (alerts.length > 0 ? { id: 'a1' } : null)),
-      create: jest.fn(async (args: { data: Record<string, unknown> }) => {
+      findFirst: jest.fn(() =>
+        Promise.resolve(alerts.length > 0 ? { id: 'a1' } : null),
+      ),
+      create: jest.fn((args: { data: Record<string, unknown> }) => {
         alerts.push(args.data);
-        return { id: `a${alerts.length}` };
+        return Promise.resolve({ id: `a${alerts.length}` });
       }),
     },
   };
@@ -81,12 +106,20 @@ function fakePrisma(settingsOn = true) {
 
 describe('buildTrackingMapUrl', () => {
   it('leva LOJA e ENTREGADOR, arredondados a 4 casas, e o token publico', () => {
-    const url = buildTrackingMapUrl({ store: LOJA, courier: MOTO, token: 'pk.abc' });
+    const url = buildTrackingMapUrl({
+      store: LOJA,
+      courier: MOTO,
+      token: 'pk.abc',
+    });
     const parsed = new URL(url);
     expect(parsed.host).toBe('api.mapbox.com');
-    expect(parsed.pathname.startsWith('/styles/v1/mapbox/streets-v12/static/')).toBe(true);
+    expect(
+      parsed.pathname.startsWith('/styles/v1/mapbox/streets-v12/static/'),
+    ).toBe(true);
     expect(parsed.searchParams.get('access_token')).toBe('pk.abc');
-    const overlay = decodeURIComponent(parsed.pathname.split('/static/')[1]!.split('/auto/')[0]!);
+    const overlay = decodeURIComponent(
+      parsed.pathname.split('/static/')[1].split('/auto/')[0],
+    );
     expect(overlay).toBe(
       'pin-s-shop+e55e5e(-46.6565,-23.5613),pin-s-bicycle+3bb2d0(-46.6333,-23.5505)',
     );
@@ -100,10 +133,12 @@ describe('buildTrackingMapUrl', () => {
 describe('a janela do mes', () => {
   it('a chave leva o mes por escrito e a janela fecha na virada (UTC)', () => {
     expect(monthKeyUtc(AGORA)).toBe('2026-10');
-    expect(nextMonthStartUtc(AGORA).toISOString()).toBe('2026-11-01T00:00:00.000Z');
-    expect(nextMonthStartUtc(new Date('2026-12-31T23:59:59.000Z')).toISOString()).toBe(
-      '2027-01-01T00:00:00.000Z',
+    expect(nextMonthStartUtc(AGORA).toISOString()).toBe(
+      '2026-11-01T00:00:00.000Z',
     );
+    expect(
+      nextMonthStartUtc(new Date('2026-12-31T23:59:59.000Z')).toISOString(),
+    ).toBe('2027-01-01T00:00:00.000Z');
   });
 });
 
@@ -121,7 +156,11 @@ describe('TrackingMapService', () => {
   it('sem MAPBOX_PUBLIC_TOKEN (ou com token que nao e pk.*) nao ha mapa e nada e contado', async () => {
     const quota = fakeQuota();
     for (const token of ['', 'sk.secreto']) {
-      const service = new TrackingMapService(fakePrisma().prisma, configWith(token), quota);
+      const service = new TrackingMapService(
+        fakePrisma().prisma,
+        configWith(token),
+        quota,
+      );
       await expect(service.imageUrlFor(base)).resolves.toEqual({
         url: null,
         reason: 'no-token',
@@ -132,7 +171,11 @@ describe('TrackingMapService', () => {
 
   it('teto 0 = mapa desligado, sem contar', async () => {
     const quota = fakeQuota();
-    const service = new TrackingMapService(fakePrisma().prisma, configWith('pk.x'), quota);
+    const service = new TrackingMapService(
+      fakePrisma().prisma,
+      configWith('pk.x'),
+      quota,
+    );
     await expect(
       service.imageUrlFor({ ...base, monthlyCap: 0 }),
     ).resolves.toEqual({ url: null, reason: 'cap-off' });
@@ -141,7 +184,11 @@ describe('TrackingMapService', () => {
 
   it('cache por ticket: o poll de 25 s reusa a URL e conta UMA vez por minuto', async () => {
     const quota = fakeQuota();
-    const service = new TrackingMapService(fakePrisma().prisma, configWith('pk.x'), quota);
+    const service = new TrackingMapService(
+      fakePrisma().prisma,
+      configWith('pk.x'),
+      quota,
+    );
 
     const primeira = await service.imageUrlFor(base);
     expect(primeira).toMatchObject({ source: 'fresh' });
@@ -151,8 +198,14 @@ describe('TrackingMapService', () => {
       // A moto andou: a URL cacheada continua valendo dentro do TTL.
       courier: { latitude: -23.56, longitude: -46.64 },
     });
-    expect(aos25).toEqual({ url: (primeira as { url: string }).url, source: 'cache' });
-    const aos50 = await service.imageUrlFor({ ...base, now: new Date(AGORA.getTime() + 50_000) });
+    expect(aos25).toEqual({
+      url: (primeira as { url: string }).url,
+      source: 'cache',
+    });
+    const aos50 = await service.imageUrlFor({
+      ...base,
+      now: new Date(AGORA.getTime() + 50_000),
+    });
     expect(aos50).toMatchObject({ source: 'cache' });
     expect(quota.reserve).toHaveBeenCalledTimes(1);
 
@@ -174,7 +227,11 @@ describe('TrackingMapService', () => {
 
   it('tickets diferentes sao contados separadamente (a chave do cache e o ticket)', async () => {
     const quota = fakeQuota();
-    const service = new TrackingMapService(fakePrisma().prisma, configWith('pk.x'), quota);
+    const service = new TrackingMapService(
+      fakePrisma().prisma,
+      configWith('pk.x'),
+      quota,
+    );
     await service.imageUrlFor(base);
     await service.imageUrlFor({ ...base, ticketId: 'tk2' });
     expect(quota.reserve).toHaveBeenCalledTimes(2);
@@ -184,7 +241,11 @@ describe('TrackingMapService', () => {
   it('estourou o teto: sem URL, filial DESLIGADA (CAS) e UM alerta na Central', async () => {
     const quota = fakeQuota();
     const world = fakePrisma();
-    const service = new TrackingMapService(world.prisma, configWith('pk.x'), quota);
+    const service = new TrackingMapService(
+      world.prisma,
+      configWith('pk.x'),
+      quota,
+    );
 
     await service.imageUrlFor({ ...base, ticketId: 'a' });
     await service.imageUrlFor({ ...base, ticketId: 'b' });
@@ -215,13 +276,20 @@ describe('TrackingMapService', () => {
   it('contador indisponivel = fail-closed: sem mapa, sem derrubar a resposta', async () => {
     const quota = fakeQuota();
     quota.reserve.mockRejectedValueOnce(new Error('redis down'));
-    const service = new TrackingMapService(fakePrisma().prisma, configWith('pk.x'), quota);
+    const service = new TrackingMapService(
+      fakePrisma().prisma,
+      configWith('pk.x'),
+      quota,
+    );
     await expect(service.imageUrlFor(base)).resolves.toEqual({
       url: null,
       reason: 'store-error',
     });
     // Sem contador injetado, idem.
-    const semContador = new TrackingMapService(fakePrisma().prisma, configWith('pk.x'));
+    const semContador = new TrackingMapService(
+      fakePrisma().prisma,
+      configWith('pk.x'),
+    );
     await expect(semContador.imageUrlFor(base)).resolves.toEqual({
       url: null,
       reason: 'store-error',

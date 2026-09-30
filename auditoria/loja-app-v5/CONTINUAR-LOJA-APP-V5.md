@@ -127,12 +127,32 @@ agentes concluídos voltam do cache).
   (Git Bash converte LF→CRLF). Nunca `pnpm install`.
 - **Git:** agentes nunca fazem `git add`/`commit`; o orquestrador commita por
   caminho ao fim de cada onda. Nada de `git add -A` com agente vivo.
+- **NÃO HÁ GITHUB ACTIONS** (dono, 30/09) e o repo não permite auto-merge: o PR
+  não recebe check nenhum. Antes de mesclar QUALQUER onda, rodar pelo
+  PowerShell `pnpm gate:local -- --required` (53 etapas, ~50 min, inclui os
+  ORÇAMENTOS DE LINT da API e do painel — os verificadores da onda 1 não
+  rodaram e o gate pegou +200 violações novas) e, se `apps/menu` mudou, os dois
+  perfis do gate de navegador da loja (`node ./scripts/check-menu-browser-quality.mjs`
+  e `... --include-conditional-online-payment --include-conditional-public-link`).
+  Etapa que termina INDETERMINADA por timeout roda de novo sozinha, com a
+  máquina livre. Depois: `gh pr merge <n> --squash`, e vigiar a Railway.
 - **Railway:** toda mutação termina vigiada até estado terminal, e o dono é
   avisado antes de ver vermelho (memória `ficar-de-olho-no-railway`).
 
 ## 6. O que foi mesclado e em que estado a produção ficou
 
-(preenchido no fim da sessão de 30/09 — ver §9)
+- PR [LuizDanielOliveira/MaWall#397](https://github.com/LuizDanielOliveira/MaWall/pull/397)
+  (branch `feat/loja-app-v5`, commits `350cb905` ondas 0+1a e `85036da2` ondas
+  1a-menores+1b+1c), squash na main. SHA da main após o merge e estado dos
+  deploys: ver §9.
+- **Nada muda para o cliente com este merge.** Login, mesa, avaliações e Clube
+  nascem desligados (capacidade de release + configuração da filial com default
+  `false`); o payload público só ganhou chaves OPCIONAIS que a loja atual
+  ignora; as chaves novas do acompanhamento só saem depois de
+  `TRACKING_V5_KEYS_EMIT_AFTER`; as 7 migrations são aditivas.
+- Provas do merge: API typecheck, 9.797 unit, 1.094 integração (banco limpo,
+  285 migrations), isolamento 0 violações, congelamento 23/23; loja typecheck +
+  1.071 testes + contratos de front-end com build hermético.
 
 ## 7. Paredes externas (só o dono resolve) e o que o produto faz enquanto isso
 
@@ -143,7 +163,8 @@ agentes concluídos voltam do cache).
 | W3 | Captcha de produção (`PUBLIC_CHECKOUT_CAPTCHA_*`) — NÃO VERIFICADO | login continua desligado mesmo com W2 |
 | W4 | `MAPBOX_PUBLIC_TOKEN` (pk.*) restrito por URL | sem mapa no acompanhamento; entregador aparece sem mapa |
 | W5 | `PUBLIC_COUPON=true` | sem lista de cupons nem pop-up de boas-vindas |
-| W6 | `PUBLIC_CUSTOMER_LOGIN` e `PUBLIC_TABLE` nos 5 serviços | FEITO em 30/09 com valor `false` (ver §9) |
+| W6 | `PUBLIC_CUSTOMER_LOGIN` e `PUBLIC_TABLE` nos 5 serviços | FEITO em 30/09 com valor `false` (ver §9) — virar `true` só quando W2+W3 (login) / fluxo de mesa na loja (onda 2) + W8 existirem |
+| W10 | (ver acima) | FEITO em 30/09: `PUBLIC_STORE_IP_HASH_SALT` aleatório de 64 hex na API |
 | W7 | Consentimento de cada entregador (portal) | nome/veículo do entregador nunca aparecem |
 | W8 | `PUBLIC_TABLE=true` + mesa aberta pelo garçom + QR impresso | pedido na mesa recusado (409) |
 | W9 | Texto novo do aviso de privacidade (nomeia provedor de mensagens e Mapbox) | login não pode ser ligado |
@@ -165,7 +186,38 @@ desvios visuais está no plano §5 "Open questions (4)".
 
 ## 9. Registro desta sessão (30/09)
 
-(preenchido no fim — PR, SHA mesclado, variáveis criadas na Railway, deploys vigiados)
+**Variáveis criadas na Railway** (projeto `zoological-energy`
+`e479532f-934b-48c4-a03b-e4fb52b685e2`, ambiente `production`), todas com
+`--skip-deploys` (nenhum serviço reiniciou; o deploy do merge as carrega):
+
+| Serviço | Variáveis |
+| --- | --- |
+| `intelligent-charm` (API) | `PUBLIC_CUSTOMER_LOGIN=false`, `PUBLIC_TABLE=false`, `TRACKING_V5_KEYS_EMIT_AFTER=2026-10-02T00:00:00Z`, `PUBLIC_STORE_IP_HASH_SALT` (64 hex aleatório, nunca exibido) |
+| `restaurant-os-worker`, `restaurant-os-worker-outbound`, `restaurant-os-worker-analytics`, `restaurant-os-kafka-consumer` | `PUBLIC_CUSTOMER_LOGIN=false`, `PUBLIC_TABLE=false` |
+
+`TRACKING_V5_KEYS_EMIT_AFTER` foi fixada ≥24 h depois do deploy da loja de
+30/09 (regra D30). **Se algum deploy futuro da loja alargar de novo os
+`allowedKeys` do `/t/:token`, empurre essa data para ≥24 h depois dele.**
+
+**Prova do pré-deploy com as variáveis REAIS contra o código novo** (feita
+antes do merge; nenhum valor impresso): `PRODUCTION_DEPLOY_PREFLIGHT_OK` em
+api/worker×3/consumer; o controle SEM as duas variáveis reprova com
+`RELEASE_CAPABILITY_REQUIRED`. Receita (Git Bash, na pasta `restaurant-os`):
+leia as variáveis com o CLI OFICIAL
+(`/c/Users/Luiz/AppData/Roaming/npm/railway variables -p <proj> -e production -s <svc> --kv`),
+passe por stdin a um script Node que monta o `env` + as variáveis de papel do
+`railway.json` + `RAILWAY_GIT_COMMIT_SHA=<sha>` e roda
+`services/api/src/config/production-deploy-preflight.ts <perfil>` com o CLI real
+do tsx (`node_modules/.pnpm/tsx@4.23.13/node_modules/tsx/dist/cli.mjs`).
+**Armadilha medida:** com o Node portátil na frente do PATH, `npx railway`
+resolve OUTRO pacote npm chamado `railway` (uma ferramenta de IaC) — o
+`railway run` "vira" `plan` e o `railway variables` trava. Use sempre o
+caminho do CLI oficial.
+
+**Produção antes do merge:** os 7 serviços (API, 4 workers, `storefront`,
+`MaWall`) em `df8bfda7`, todos SUCCESS.
+
+**Merge e deploy:** (ver o fim desta seção — preenchido depois do CI)
 
 ## 10. Pendências técnicas conhecidas (não bloqueiam a onda 2)
 

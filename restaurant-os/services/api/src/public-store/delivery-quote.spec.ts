@@ -158,7 +158,7 @@ describe('cotacao de entrega do storefront', () => {
       const [body, signature] = quoted.quoteToken.split('.');
       const payload = JSON.parse(
         Buffer.from(body, 'base64url').toString('utf8'),
-      );
+      ) as Record<string, unknown>;
       payload.feeCents = 0;
       payload.distanceMeters = 1;
       const forged = `${Buffer.from(JSON.stringify(payload), 'utf8').toString(

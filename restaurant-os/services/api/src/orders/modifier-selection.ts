@@ -178,8 +178,9 @@ export function resolveModifiers(input: {
    */
   for (const group of activeGroups) {
     if (!isMaxOfSelectedRow(group)) continue;
-    const inGroup = resolved.filter((modifier) =>
-      optionById.get(modifier.modifierId)?.modifierGroupId === group.id,
+    const inGroup = resolved.filter(
+      (modifier) =>
+        optionById.get(modifier.modifierId)?.modifierGroupId === group.id,
     );
     if (inGroup.length === 0) continue;
     if (inGroup.some((modifier) => modifier.quantity !== 1)) {

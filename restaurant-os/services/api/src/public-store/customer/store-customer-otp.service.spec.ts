@@ -54,13 +54,15 @@ function configService(overrides: Record<string, unknown> = {}): ConfigService {
 
 type Harness = ReturnType<typeof harness>;
 
-function harness(options: {
-  captcha?: 'passed' | 'failed' | 'unavailable' | 'skipped' | 'none';
-  store?: QuoteQuotaStore;
-  config?: ConfigService;
-  messenger?: FakeMessenger | null;
-  challenge?: Record<string, unknown> | null;
-} = {}) {
+function harness(
+  options: {
+    captcha?: 'passed' | 'failed' | 'unavailable' | 'skipped' | 'none';
+    store?: QuoteQuotaStore;
+    config?: ConfigService;
+    messenger?: FakeMessenger | null;
+    challenge?: Record<string, unknown> | null;
+  } = {},
+) {
   const created: Array<Record<string, unknown>> = [];
   /*
    * O DUBLE DO DESAFIO TEM ESTADO, e honra a catraca: `findFirst` devolve
@@ -77,25 +79,36 @@ function harness(options: {
     where: Record<string, unknown> & { attempts?: { lt?: unknown } };
     data: Record<string, unknown> & { attempts?: { increment?: number } };
   };
+  // A decisao do CAS roda SINCRONA no instante da chamada (como antes, num
+  // `async` sem `await`): e isso que torna o teste de corrida deterministico.
+  const concede = (args: UpdateManyArgs): { count: number } => {
+    const row = state.row as {
+      id: string;
+      attempts: number;
+      consumedAt: unknown;
+      supersededAt: unknown;
+    } | null;
+    const increment = args.data.attempts?.increment;
+    if (typeof increment !== 'number') return { count: 0 };
+    if (!row || args.where.id !== row.id) return { count: 0 };
+    if (row.consumedAt !== null || row.supersededAt !== null)
+      return { count: 0 };
+    const lt = args.where.attempts?.lt;
+    if (typeof lt !== 'number' || row.attempts >= lt) return { count: 0 };
+    row.attempts += increment;
+    return { count: 1 };
+  };
   const otp = {
-    updateMany: jest.fn(async (args: UpdateManyArgs) => {
-      const row = state.row as
-        | { id: string; attempts: number; consumedAt: unknown; supersededAt: unknown }
-        | null;
-      const increment = args.data.attempts?.increment;
-      if (typeof increment !== 'number') return { count: 0 };
-      if (!row || args.where.id !== row.id) return { count: 0 };
-      if (row.consumedAt !== null || row.supersededAt !== null) return { count: 0 };
-      const lt = args.where.attempts?.lt;
-      if (typeof lt !== 'number' || row.attempts >= lt) return { count: 0 };
-      row.attempts += increment;
-      return { count: 1 };
-    }),
+    updateMany: jest.fn((args: UpdateManyArgs) =>
+      Promise.resolve(concede(args)),
+    ),
     create: jest.fn((args: { data: Record<string, unknown> }) => {
       created.push(args.data);
       return Promise.resolve({ id: args.data.id });
     }),
-    findFirst: jest.fn(async () => (state.row ? { ...state.row } : null)),
+    findFirst: jest.fn(() =>
+      Promise.resolve(state.row ? { ...state.row } : null),
+    ),
   };
   const prisma = {
     storeCustomerOtp: otp,
@@ -103,22 +116,28 @@ function harness(options: {
       findFirst: jest.fn().mockResolvedValue({ publicOtpHourlyCap: 30 }),
     },
     tenant: {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ publicNetworkName: 'Rede Sabor', name: 'Sabor LTDA' }),
+      findUnique: jest.fn().mockResolvedValue({
+        publicNetworkName: 'Rede Sabor',
+        name: 'Sabor LTDA',
+      }),
     },
     $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
       fn({ storeCustomerOtp: otp }),
     ),
   } as unknown as PrismaService;
+  // Os `jest.fn` ficam em variaveis proprias: as assercoes olham para ELES,
+  // nao para metodos do servico real (que perderiam o `this`).
+  const customerOtpBudgetExhausted = jest.fn();
+  const loginVerified = jest.fn();
+  const resolveSession = jest.fn().mockResolvedValue(null);
   const signals = {
-    customerOtpBudgetExhausted: jest.fn(),
+    customerOtpBudgetExhausted,
   } as unknown as PublicStorefrontSignalsService;
   const accounts = {
-    loginVerified: jest.fn(),
+    loginVerified,
   } as unknown as StoreCustomerAccountService;
   const sessions = {
-    resolve: jest.fn().mockResolvedValue(null),
+    resolve: resolveSession,
   } as unknown as StoreCustomerSessionResolver;
   const captcha =
     options.captcha === 'none'
@@ -127,7 +146,9 @@ function harness(options: {
           verify: jest.fn().mockResolvedValue(options.captcha ?? 'passed'),
         } as unknown as CaptchaService);
   const messenger =
-    options.messenger === null ? undefined : (options.messenger ?? new FakeMessenger());
+    options.messenger === null
+      ? undefined
+      : (options.messenger ?? new FakeMessenger());
   const service = new StoreCustomerOtpService(
     prisma,
     options.config ?? configService(),
@@ -138,7 +159,17 @@ function harness(options: {
     captcha,
     messenger,
   );
-  return { service, otp, state, created, signals, accounts, sessions, messenger, captcha };
+  return {
+    service,
+    otp,
+    state,
+    created,
+    customerOtpBudgetExhausted,
+    loginVerified,
+    resolveSession,
+    messenger,
+    captcha,
+  };
 }
 
 async function request(h: Harness, phone: string, ip = '203.0.113.7') {
@@ -150,7 +181,7 @@ describe('StoreCustomerOtpService.request — 202 uniforme', () => {
     const h = harness({ captcha: 'none' });
     const out = await request(h, '(98) 98877-0142');
     expect(out).toEqual({
-      challengeId: expect.stringMatching(UUID),
+      challengeId: expect.stringMatching(UUID) as unknown,
       resendAfterSeconds: OTP_RESEND_AFTER_SECONDS,
     });
     expect(h.created).toHaveLength(0);
@@ -238,11 +269,14 @@ describe('StoreCustomerOtpService.request — 202 uniforme', () => {
     // Um `branchId` aqui deixaria N codigos vivos por telefone numa rede com
     // N filiais publicando (revisao adversarial 1b, M4).
     const supersedes = h.otp.updateMany.mock.calls.filter(
-      ([args]) => 'supersededAt' in (args as { data: Record<string, unknown> }).data,
+      ([args]) =>
+        'supersededAt' in (args as { data: Record<string, unknown> }).data,
     );
     expect(supersedes).toHaveLength(2);
     for (const [args] of supersedes) {
-      expect((args as { where: Record<string, unknown> }).where).not.toHaveProperty('branchId');
+      expect(
+        (args as { where: Record<string, unknown> }).where,
+      ).not.toHaveProperty('branchId');
     }
   });
 
@@ -250,7 +284,11 @@ describe('StoreCustomerOtpService.request — 202 uniforme', () => {
     const h = harness();
     for (let i = 0; i < 20; i += 1) {
       // Telefones diferentes para nao bater no teto por telefone.
-      await request(h, `+5598988${String(770100 + i).padStart(6, '0')}`, '203.0.113.7');
+      await request(
+        h,
+        `+5598988${String(770100 + i).padStart(6, '0')}`,
+        '203.0.113.7',
+      );
     }
     expect(h.messenger?.sentMessages).toHaveLength(20);
     await request(h, '+5598988779999', '203.0.113.7');
@@ -258,16 +296,18 @@ describe('StoreCustomerOtpService.request — 202 uniforme', () => {
   });
 
   it('teto por filial (publicOtpHourlyCap) e orcamento do tenant: esgotar o tenant acende o sinal e ainda responde 202', async () => {
-    const h = harness({ config: configService({ CUSTOMER_OTP_DAILY_BUDGET: 2 }) });
+    const h = harness({
+      config: configService({ CUSTOMER_OTP_DAILY_BUDGET: 2 }),
+    });
     await request(h, '+5598988770001', '203.0.113.1');
     await request(h, '+5598988770002', '203.0.113.2');
     expect(h.messenger?.sentMessages).toHaveLength(2);
     const out = await request(h, '+5598988770003', '203.0.113.3');
     expect(out.challengeId).toMatch(UUID);
     expect(h.messenger?.sentMessages).toHaveLength(2);
-    expect(h.signals.customerOtpBudgetExhausted).toHaveBeenCalledWith(
+    expect(h.customerOtpBudgetExhausted).toHaveBeenCalledWith(
       { tenantId: 'tenant-a', branchId: 'branch-1' },
-      { budget: 2, resetInMs: expect.any(Number) },
+      { budget: 2, resetInMs: expect.any(Number) as unknown },
     );
   });
 
@@ -280,7 +320,9 @@ describe('StoreCustomerOtpService.request — 202 uniforme', () => {
         resetInMs: 1,
         degraded: true,
       }),
-      peek: jest.fn().mockResolvedValue({ used: 0, resetInMs: 0, degraded: true }),
+      peek: jest
+        .fn()
+        .mockResolvedValue({ used: 0, resetInMs: 0, degraded: true }),
       close: jest.fn(),
     } as QuoteQuotaStore;
     const h = harness({ store: degraded });
@@ -336,7 +378,7 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
       await expect(
         h.service.verify(STORE, { challengeId, code, now: NOW }),
       ).rejects.toMatchObject(invalid);
-      expect(h.accounts.loginVerified).not.toHaveBeenCalled();
+      expect(h.loginVerified).not.toHaveBeenCalled();
     }
   });
 
@@ -368,7 +410,7 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
     await expect(
       h.service.verify(STORE, { challengeId, code, now: NOW }),
     ).rejects.toMatchObject(invalid);
-    expect(h.accounts.loginVerified).not.toHaveBeenCalled();
+    expect(h.loginVerified).not.toHaveBeenCalled();
   });
 
   /*
@@ -397,14 +439,18 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
       expect((r as PromiseRejectedResult).reason).toMatchObject(invalid);
     }
     const grants = await Promise.all(
-      h.otp.updateMany.mock.results.map((r) => r.value as Promise<{ count: number }>),
+      h.otp.updateMany.mock.results.map(
+        (r) => r.value as Promise<{ count: number }>,
+      ),
     );
     expect(grants.filter((g) => g.count === 1)).toHaveLength(OTP_MAX_ATTEMPTS);
     expect(grants.filter((g) => g.count === 0)).toHaveLength(1);
     expect(h.state.row?.attempts).toBe(OTP_MAX_ATTEMPTS);
     // Todas as seis leram a linha velha: a pre-checagem NAO foi o que barrou.
-    expect(h.otp.findFirst).toHaveBeenCalledTimes(6 + grants.filter((g) => g.count === 1).length);
-    expect(h.accounts.loginVerified).not.toHaveBeenCalled();
+    expect(h.otp.findFirst).toHaveBeenCalledTimes(
+      6 + grants.filter((g) => g.count === 1).length,
+    );
+    expect(h.loginVerified).not.toHaveBeenCalled();
   });
 
   it('a trava do telefone decide pela RELEITURA de attempts, nao pela linha velha: cinco erros paralelos travam o numero', async () => {
@@ -416,7 +462,11 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
       const h = harness({ store, challenge: challenge() });
       await Promise.allSettled(
         Array.from({ length: 5 }, (_, j) =>
-          h.service.verify(STORE, { challengeId, code: String(200_000 + j), now: NOW }),
+          h.service.verify(STORE, {
+            challengeId,
+            code: String(200_000 + j),
+            now: NOW,
+          }),
         ),
       );
       expect(h.state.row?.attempts).toBe(OTP_MAX_ATTEMPTS);
@@ -431,7 +481,10 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
     const store = new MemoryQuoteQuotaStore();
     // Tres desafios no 5o erro (attempts 4 → 5).
     for (let i = 0; i < 3; i += 1) {
-      const h = harness({ store, challenge: challenge({ attempts: OTP_MAX_ATTEMPTS - 1 }) });
+      const h = harness({
+        store,
+        challenge: challenge({ attempts: OTP_MAX_ATTEMPTS - 1 }),
+      });
       await expect(
         h.service.verify(STORE, { challengeId, code: '000000', now: NOW }),
       ).rejects.toMatchObject(invalid);
@@ -448,13 +501,22 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
 
   it('codigo certo consome o desafio por CAS DENTRO da transacao da conta e devolve a sessao', async () => {
     const h = harness({ challenge: challenge() });
-    const tx = { storeCustomerOtp: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
-    (h.accounts.loginVerified as jest.Mock).mockImplementation(
+    const tx = {
+      storeCustomerOtp: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    h.loginVerified.mockImplementation(
       async (input: { beforeIssue: (tx: unknown) => Promise<void> }) => {
         await input.beforeIssue(tx);
         return {
           sessionToken: 'token',
-          account: { name: null, phoneMasked: '+55 98 •••••-0142', since: 'x', isNew: true },
+          account: {
+            name: null,
+            phoneMasked: '+55 98 •••••-0142',
+            since: 'x',
+            isNew: true,
+          },
           reactivated: false,
         };
       },
@@ -466,7 +528,7 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
       now: NOW,
     });
     expect(out.sessionToken).toBe('token');
-    expect(h.accounts.loginVerified).toHaveBeenCalledWith(
+    expect(h.loginVerified).toHaveBeenCalledWith(
       expect.objectContaining({
         tenantId: 'tenant-a',
         branchId: 'branch-1',
@@ -488,8 +550,12 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
 
   it('dois verify simultaneos com o mesmo codigo: o segundo perde o CAS e recebe o 400 uniforme', async () => {
     const h = harness({ challenge: challenge() });
-    const tx = { storeCustomerOtp: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) } };
-    (h.accounts.loginVerified as jest.Mock).mockImplementation(
+    const tx = {
+      storeCustomerOtp: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+    h.loginVerified.mockImplementation(
       async (input: { beforeIssue: (tx: unknown) => Promise<void> }) => {
         await input.beforeIssue(tx);
         throw new Error('nao deveria emitir sessao');
@@ -502,13 +568,15 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
 
   it('aceita o codigo assinado pela chave ANTERIOR durante a rotacao do keyring', async () => {
     const h = harness({
-      challenge: challenge({ codeHash: hashOtpCode('chave-antiga', challengeId, code) }),
+      challenge: challenge({
+        codeHash: hashOtpCode('chave-antiga', challengeId, code),
+      }),
       config: configService({
         PUBLIC_STORE_TOKEN_SECRET: SECRET,
         PUBLIC_STORE_TOKEN_SECRET_PREVIOUS: 'chave-antiga',
       }),
     });
-    (h.accounts.loginVerified as jest.Mock).mockResolvedValue({
+    h.loginVerified.mockResolvedValue({
       sessionToken: 't',
       account: { name: null, phoneMasked: 'm', since: 's', isNew: false },
       reactivated: false,
@@ -520,11 +588,11 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
 
   it('passa a sessao do Bearer apresentado para a rotacao', async () => {
     const h = harness({ challenge: challenge() });
-    (h.sessions.resolve as jest.Mock).mockResolvedValue({
+    h.resolveSession.mockResolvedValue({
       accountId: 'conta',
       sessionId: 'sessao-velha',
     });
-    (h.accounts.loginVerified as jest.Mock).mockResolvedValue({
+    h.loginVerified.mockResolvedValue({
       sessionToken: 't',
       account: { name: null, phoneMasked: 'm', since: 's', isNew: false },
       reactivated: false,
@@ -535,7 +603,7 @@ describe('StoreCustomerOtpService.verify — 400 uniforme', () => {
       authorization: 'Bearer abcdefghijklmnopqrstuvwxyz0123456789',
       now: NOW,
     });
-    expect(h.accounts.loginVerified).toHaveBeenCalledWith(
+    expect(h.loginVerified).toHaveBeenCalledWith(
       expect.objectContaining({ rotateSessionId: 'sessao-velha' }),
     );
   });

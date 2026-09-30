@@ -216,7 +216,8 @@ describe('jornada publica do pedido', () => {
           at: POSICAO_FRESCA,
         },
         isCurrentStop: true,
-        mapImageUrl: 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/x',
+        mapImageUrl:
+          'https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/x',
         review: { rating: 5 },
         table: null,
       };
@@ -269,7 +270,11 @@ describe('jornada publica do pedido', () => {
       });
 
       it('publica o retrato cheio na rua: itens sem note, entregador sem placa, posicao arredondada', () => {
-        const corpo = projectPublicTracking(naRua(retratoCheio), SERVIDOR, LIGADO);
+        const corpo = projectPublicTracking(
+          naRua(retratoCheio),
+          SERVIDOR,
+          LIGADO,
+        );
         expect(corpo).toMatchObject({
           acceptedAt: ACEITE.toISOString(),
           readyAt: '2026-08-11T18:25:00.000Z',
@@ -357,7 +362,11 @@ describe('jornada publica do pedido', () => {
             projectPublicTracking(
               naRua({
                 ...retratoCheio,
-                courierPosition: { latitude: -23.5, longitude: -46.6, at: velha },
+                courierPosition: {
+                  latitude: -23.5,
+                  longitude: -46.6,
+                  at: velha,
+                },
               }),
               SERVIDOR,
               LIGADO,
@@ -371,7 +380,11 @@ describe('jornada publica do pedido', () => {
             projectPublicTracking(
               naRua({
                 ...retratoCheio,
-                courierPosition: { latitude: -23.5, longitude: -46.6, at: noLimite },
+                courierPosition: {
+                  latitude: -23.5,
+                  longitude: -46.6,
+                  at: noLimite,
+                },
               }),
               SERVIDOR,
               LIGADO,
@@ -404,7 +417,9 @@ describe('jornada publica do pedido', () => {
             order: { status: OrderStatus.IN_PREPARATION },
             v5: retratoCheio,
           });
-          expect(projectPublicTracking(preparo, SERVIDOR, LIGADO)).toMatchObject({
+          expect(
+            projectPublicTracking(preparo, SERVIDOR, LIGADO),
+          ).toMatchObject({
             journeyStep: 'EM_PREPARO',
             courierPosition: null,
             courier: null,
@@ -449,7 +464,10 @@ describe('jornada publica do pedido', () => {
           SERVIDOR,
           LIGADO,
         );
-        expect(corpo).toMatchObject({ serviceMode: 'TABLE', tableLabel: 'Mesa 12' });
+        expect(corpo).toMatchObject({
+          serviceMode: 'TABLE',
+          tableLabel: 'Mesa 12',
+        });
         expect(JSON.stringify(corpo)).not.toContain('mesa-uuid-interno');
         // O enriquecimento so preenche `table` quando leu um `tableId`, entao
         // o retrato sozinho tambem basta para dizer "mesa".
@@ -461,9 +479,9 @@ describe('jornada publica do pedido', () => {
           ),
         ).toMatchObject({ serviceMode: 'TABLE', tableLabel: 'Mesa 12' });
         // Retirada de balcao: nem modo nem etiqueta.
-        expect(projectPublicTracking(snapshot(), SERVIDOR, LIGADO)).toMatchObject(
-          { serviceMode: null, tableLabel: null },
-        );
+        expect(
+          projectPublicTracking(snapshot(), SERVIDOR, LIGADO),
+        ).toMatchObject({ serviceMode: null, tableLabel: null });
       });
 
       it('retirada concluida: deliveredAt vem do retrato quando nao ha corrida', () => {

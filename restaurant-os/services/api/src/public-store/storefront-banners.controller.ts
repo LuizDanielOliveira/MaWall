@@ -45,14 +45,20 @@ export class StorefrontBannersController {
 
   @RequirePermissions('branch.manage')
   @Post()
-  create(@CurrentUser() user: JwtPayload, @Body() dto: CreateStorefrontBannerDto) {
+  create(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateStorefrontBannerDto,
+  ) {
     return this.banners.create(user, dto);
   }
 
   /** A ordem inteira de uma vez (`{ ids }`). ANTES de `:id` por clareza. */
   @RequirePermissions('branch.manage')
   @Put('order')
-  reorder(@CurrentUser() user: JwtPayload, @Body() dto: ReorderVitrineItemsDto) {
+  reorder(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ReorderVitrineItemsDto,
+  ) {
     return this.banners.reorder(user, dto.ids);
   }
 

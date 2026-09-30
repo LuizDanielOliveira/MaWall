@@ -1133,15 +1133,20 @@ describe('retention policy', () => {
   });
 
   it('todo executor declarado EXISTE no modulo — ou esta em EXECUTORES_PENDENTES com onda e dono', () => {
-    const declared = PERSONAL_DATA_MODELS.filter((d) => d.executor !== undefined);
+    const declared = PERSONAL_DATA_MODELS.filter(
+      (d) => d.executor !== undefined,
+    );
     expect(declared.length).toBeGreaterThanOrEqual(2);
 
     for (const declaration of declared) {
       const executor = declaration.executor!;
       const pending = EXECUTORES_PENDENTES.get(declaration.model);
-      let source: string | null = null;
+      let source: string | null;
       try {
-        source = readFileSync(resolve(__dirname, '..', executor.module), 'utf8');
+        source = readFileSync(
+          resolve(__dirname, '..', executor.module),
+          'utf8',
+        );
       } catch {
         source = null;
       }
@@ -1150,7 +1155,7 @@ describe('retention policy', () => {
         // Modulo ainda nao escrito: so passa com a pendencia nomeada.
         expect({ model: declaration.model, pending }).toEqual({
           model: declaration.model,
-          pending: expect.stringMatching(/^Wave 1[bc] \/ B[1-3] — /),
+          pending: expect.stringMatching(/^Wave 1[bc] \/ B[1-3] — /) as unknown,
         });
         expect(pending).toContain(`#${executor.symbol}`);
         continue;

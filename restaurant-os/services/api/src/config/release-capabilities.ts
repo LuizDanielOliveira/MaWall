@@ -455,7 +455,9 @@ const ROLES_WITHOUT_ANONYMOUS_ROUTES = new Set([
  * de fora. Se um dia um worker passar a expor rota publica, ele sai desta
  * lista — e o spec que a espelha reprova ate isso acontecer.
  */
-export function servesAnonymousRoutes(values: Record<string, unknown>): boolean {
+export function servesAnonymousRoutes(
+  values: Record<string, unknown>,
+): boolean {
   const role = values.FLEET_PROCESS_ROLE;
   return !(
     typeof role === 'string' && ROLES_WITHOUT_ANONYMOUS_ROUTES.has(role.trim())

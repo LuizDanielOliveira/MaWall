@@ -1548,12 +1548,22 @@ export class OrdersService {
       { tableSessionId: input.tableSessionId, orderId: fullOrder.id },
     );
     if (fullOrder.session) {
-      this.realtimeService.emitToBranch(user.tenantId, branchId, 'table.updated', {
-        table: fullOrder.session.table,
-      });
-      this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
-        bill: fullOrder.session.bill,
-      });
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'table.updated',
+        {
+          table: fullOrder.session.table,
+        },
+      );
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'bill.updated',
+        {
+          bill: fullOrder.session.bill,
+        },
+      );
     }
 
     return {

@@ -955,7 +955,10 @@ describe('cabecalho da loja v5', () => {
       maxDays: 7,
       slotMinutes: 30,
     });
-    expect(payload.delivery).toEqual({ extraMinutes: 15, freeAboveCents: null });
+    expect(payload.delivery).toEqual({
+      extraMinutes: 15,
+      freeAboveCents: null,
+    });
     expect(payload).not.toHaveProperty('iconUrl');
     expect(payload).not.toHaveProperty('publicStorePauseReason');
     expect(JSON.stringify(payload)).not.toContain('texto livre do gerente');
@@ -976,7 +979,12 @@ describe('cabecalho da loja v5', () => {
         location: null,
         rating: null,
         loyalty: null,
-        schedule: { enabled: false, minLeadMinutes: 60, maxDays: 2, slotMinutes: 60 },
+        schedule: {
+          enabled: false,
+          minLeadMinutes: 60,
+          maxDays: 2,
+          slotMinutes: 60,
+        },
         delivery: { extraMinutes: 10, freeAboveCents: 5_000 },
         upsellProductIds: [],
         newBadgeDays: 0,
@@ -998,7 +1006,9 @@ describe('cabecalho da loja v5', () => {
       {} as never,
       {} as never,
       {} as never,
-      { branchSettings: { findFirst: jest.fn().mockResolvedValue(null) } } as never,
+      {
+        branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+      } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -1016,8 +1026,17 @@ describe('cabecalho da loja v5', () => {
     const payload = await controller.store(STORE);
     expect(payload.tenantRef).toBe('ref-opaca');
     expect(payload.fulfillment.table).toBe(true);
-    expect(payload.capabilities).toMatchObject({ reviews: true, branches: true, table: true });
-    expect(payload.schedule).toEqual({ enabled: false, minLeadMinutes: 60, maxDays: 2, slotMinutes: 60 });
+    expect(payload.capabilities).toMatchObject({
+      reviews: true,
+      branches: true,
+      table: true,
+    });
+    expect(payload.schedule).toEqual({
+      enabled: false,
+      minLeadMinutes: 60,
+      maxDays: 2,
+      slotMinutes: 60,
+    });
     expect(payload.delivery.freeAboveCents).toBe(5_000);
     // O servico recebe a linha de settings e a release resolvida.
     expect(vitrine.build).toHaveBeenCalledWith(

@@ -1600,7 +1600,9 @@ export class StorefrontAdminService {
 
   /** A origem que toda imagem da loja precisa ter; ausente = sem armazenamento. */
   private mediaPublicBaseUrl(): string | undefined {
-    return this.config?.get<string>('MEDIA_PUBLIC_BASE_URL')?.trim() || undefined;
+    return (
+      this.config?.get<string>('MEDIA_PUBLIC_BASE_URL')?.trim() || undefined
+    );
   }
 
   private requireBranch(user: JwtPayload) {

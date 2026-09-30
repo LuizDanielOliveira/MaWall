@@ -652,12 +652,12 @@ function projectV5Keys(
     // seria o carimbo de uma corrida anterior aparecendo por baixo.
     deliveredAt:
       step === 'ENTREGUE'
-        ? (
+        ? ((
             snapshot.delivery?.deliveredAt ??
             v5.deliveredAt ??
             v5.concludedAt ??
             null
-          )?.toISOString() ?? null
+          )?.toISOString() ?? null)
         : null,
     // Copiado campo a campo, e nao espalhado: um `note` que chegasse no
     // retrato por engano morreria aqui, no ultimo lugar antes da fronteira.
@@ -702,7 +702,10 @@ function publicCourierPosition(
 ): PublicTrackingV5Keys['courierPosition'] {
   const posicao = v5.courierPosition;
   if (!naRua || !posicao || v5.isCurrentStop !== true) return null;
-  if (!Number.isFinite(posicao.latitude) || !Number.isFinite(posicao.longitude)) {
+  if (
+    !Number.isFinite(posicao.latitude) ||
+    !Number.isFinite(posicao.longitude)
+  ) {
     return null;
   }
   const idade = serverNow.getTime() - posicao.at.getTime();

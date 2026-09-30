@@ -4,7 +4,10 @@ import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { StorefrontBannersService } from './storefront-banners.service';
 import { StorefrontStoriesService } from './storefront-stories.service';
-import { STOREFRONT_IMAGE_ORIGIN_REJECTED, STOREFRONT_IMAGE_STORAGE_UNAVAILABLE } from './storefront-image-url';
+import {
+  STOREFRONT_IMAGE_ORIGIN_REJECTED,
+  STOREFRONT_IMAGE_STORAGE_UNAVAILABLE,
+} from './storefront-image-url';
 
 /**
  * OS DESTAQUES DA VITRINE — as regras do cadastro, sem banco.
@@ -21,13 +24,15 @@ const DONO: JwtPayload = {
   branchId: 'branch-1',
 } as unknown as JwtPayload;
 
-function montar(input: {
-  banners?: number;
-  mediaBase?: string;
-  product?: { id: string } | null;
-  category?: { id: string } | null;
-  coupon?: { code: string } | null;
-} = {}) {
+function montar(
+  input: {
+    banners?: number;
+    mediaBase?: string;
+    product?: { id: string } | null;
+    category?: { id: string } | null;
+    coupon?: { code: string } | null;
+  } = {},
+) {
   const criados: Array<Record<string, unknown>> = [];
   const trilhas: Array<Record<string, unknown>> = [];
   const prisma = {
@@ -35,15 +40,17 @@ function montar(input: {
       count: jest.fn().mockResolvedValue(input.banners ?? 0),
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([{ id: 'b1' }, { id: 'b2' }]),
-      create: jest.fn().mockImplementation((args: { data: Record<string, unknown> }) => {
-        criados.push(args.data);
-        return Promise.resolve({
-          id: 'novo',
-          ...args.data,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-      }),
+      create: jest
+        .fn()
+        .mockImplementation((args: { data: Record<string, unknown> }) => {
+          criados.push(args.data);
+          return Promise.resolve({
+            id: 'novo',
+            ...args.data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
@@ -51,20 +58,26 @@ function montar(input: {
       count: jest.fn().mockResolvedValue(0),
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn().mockImplementation((args: { data: Record<string, unknown> }) => {
-        criados.push(args.data);
-        return Promise.resolve({
-          id: 'novo',
-          ...args.data,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-      }),
+      create: jest
+        .fn()
+        .mockImplementation((args: { data: Record<string, unknown> }) => {
+          criados.push(args.data);
+          return Promise.resolve({
+            id: 'novo',
+            ...args.data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }),
     },
     product: { findFirst: jest.fn().mockResolvedValue(input.product ?? null) },
-    category: { findFirst: jest.fn().mockResolvedValue(input.category ?? null) },
+    category: {
+      findFirst: jest.fn().mockResolvedValue(input.category ?? null),
+    },
     coupon: { findFirst: jest.fn().mockResolvedValue(input.coupon ?? null) },
-    $transaction: jest.fn().mockImplementation((ops: unknown[]) => Promise.all(ops)),
+    $transaction: jest
+      .fn()
+      .mockImplementation((ops: unknown[]) => Promise.all(ops)),
   };
   const audit = {
     create: jest.fn((row: Record<string, unknown>) => {
@@ -73,7 +86,8 @@ function montar(input: {
     }),
   } as unknown as AuditLogService;
   const config = {
-    get: (key: string) => (key === 'MEDIA_PUBLIC_BASE_URL' ? input.mediaBase : undefined),
+    get: (key: string) =>
+      key === 'MEDIA_PUBLIC_BASE_URL' ? input.mediaBase : undefined,
   } as unknown as ConfigService;
   return {
     prisma,
@@ -132,24 +146,36 @@ describe('StorefrontBannersService', () => {
     const h = montar({ banners: 6 });
     expect(
       await codigoDaRecusa(() =>
-        h.banners.create(DONO, { title: 'x', gradientKey: 'ember', emoji: '🍕' }),
+        h.banners.create(DONO, {
+          title: 'x',
+          gradientKey: 'ember',
+          emoji: '🍕',
+        }),
       ),
     ).toMatch(/ate 6 banners/);
   });
 
   it('exige imagem OU gradiente+emoji, e um emoji de verdade', async () => {
     const h = montar();
-    expect(await codigoDaRecusa(() => h.banners.create(DONO, { title: 'x' }))).toMatch(
-      /imagem ou um gradiente/,
-    );
+    expect(
+      await codigoDaRecusa(() => h.banners.create(DONO, { title: 'x' })),
+    ).toMatch(/imagem ou um gradiente/);
     expect(
       await codigoDaRecusa(() =>
-        h.banners.create(DONO, { title: 'x', gradientKey: 'ember', emoji: 'abc' }),
+        h.banners.create(DONO, {
+          title: 'x',
+          gradientKey: 'ember',
+          emoji: 'abc',
+        }),
       ),
     ).toMatch(/nao e um emoji/);
     expect(
       await codigoDaRecusa(() =>
-        h.banners.create(DONO, { title: 'x', gradientKey: 'ember', emoji: '‮🍕' }),
+        h.banners.create(DONO, {
+          title: 'x',
+          gradientKey: 'ember',
+          emoji: '‮🍕',
+        }),
       ),
     ).toMatch(/direcao/);
   });
@@ -158,14 +184,20 @@ describe('StorefrontBannersService', () => {
     const semStorage = montar();
     expect(
       await codigoDaRecusa(() =>
-        semStorage.banners.create(DONO, { title: 'x', imageUrl: 'https://cdn.x/a.png' }),
+        semStorage.banners.create(DONO, {
+          title: 'x',
+          imageUrl: 'https://cdn.x/a.png',
+        }),
       ),
     ).toBe(STOREFRONT_IMAGE_STORAGE_UNAVAILABLE);
 
     const comStorage = montar({ mediaBase: 'https://media.mawall.app' });
     expect(
       await codigoDaRecusa(() =>
-        comStorage.banners.create(DONO, { title: 'x', imageUrl: 'https://outro.host/a.png' }),
+        comStorage.banners.create(DONO, {
+          title: 'x',
+          imageUrl: 'https://outro.host/a.png',
+        }),
       ),
     ).toBe(STOREFRONT_IMAGE_ORIGIN_REJECTED);
     expect(
@@ -265,15 +297,17 @@ describe('StorefrontBannersService', () => {
     expect(await codigoDaRecusa(() => h.banners.reorder(DONO, ['b1']))).toMatch(
       /exatamente os banners/,
     );
-    expect(await codigoDaRecusa(() => h.banners.reorder(DONO, ['b1', 'b1']))).toMatch(
-      /exatamente os banners/,
-    );
+    expect(
+      await codigoDaRecusa(() => h.banners.reorder(DONO, ['b1', 'b1'])),
+    ).toMatch(/exatamente os banners/);
     await h.banners.reorder(DONO, ['b2', 'b1']);
     expect(h.prisma.storefrontBanner.updateMany).toHaveBeenCalledWith({
       where: { tenantId: 'tenant-1', branchId: 'branch-1', id: 'b2' },
       data: { sortOrder: 0 },
     });
-    expect(h.trilhas.at(-1)).toMatchObject({ action: 'storefront.banners_reordered' });
+    expect(h.trilhas.at(-1)).toMatchObject({
+      action: 'storefront.banners_reordered',
+    });
   });
 });
 
@@ -298,7 +332,13 @@ describe('StorefrontStoriesService', () => {
       targetKind: 'CATEGORY',
       targetRef: 'cat-1',
     });
-    expect(story).toMatchObject({ targetKind: 'CATEGORY', targetRef: 'cat-1', label: 'Sobremesas' });
-    expect(h.trilhas.at(-1)).toMatchObject({ action: 'storefront.story_created' });
+    expect(story).toMatchObject({
+      targetKind: 'CATEGORY',
+      targetRef: 'cat-1',
+      label: 'Sobremesas',
+    });
+    expect(h.trilhas.at(-1)).toMatchObject({
+      action: 'storefront.story_created',
+    });
   });
 });
