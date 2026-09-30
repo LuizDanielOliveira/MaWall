@@ -188,12 +188,17 @@ class Cdp {
     }
     return result.result?.value;
   }
+
+  close() {
+    this.socket.close();
+  }
 }
 
 const failures = [];
 let server;
 let chromium;
 let profile;
+let cdp;
 
 try {
   if (!skipBuild) {
@@ -230,9 +235,12 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}/`;
   profile = mkdtempSync(join(tmpdir(), "mawall-studio-console-"));
   const port = 9411;
+  const browserExecutable = findBrowserExecutable();
   chromium = spawn(
-    findBrowserExecutable(),
+    browserExecutable,
     [
+      ...(process.platform === "win32" && /msedge\.exe$/i.test(browserExecutable)
+        ? ["--edge-skip-compat-layer-relaunch"] : []),
       "--headless=new",
       "--disable-background-networking",
       "--disable-component-update",
@@ -255,7 +263,7 @@ try {
   );
 
   const target = await browserTarget(port);
-  const cdp = await Cdp.connect(target.webSocketDebuggerUrl);
+  cdp = await Cdp.connect(target.webSocketDebuggerUrl);
   // Ligado ANTES de navegar: um aviso do primeiro quadro nao pode escapar.
   await cdp.send("Runtime.enable");
   await cdp.send("Page.enable");
@@ -411,7 +419,9 @@ try {
 } catch (error) {
   failures.push(error instanceof Error ? error.message : String(error));
 } finally {
+  cdp?.close();
   chromium?.kill("SIGKILL");
+  server?.closeAllConnections();
   server?.close();
   if (profile) {
     try {

@@ -2445,6 +2445,8 @@ function pub03RuntimeAudit({ label, expected }) {
 
   const theme = {
     dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    appliedTheme: document.documentElement.dataset.theme ?? null,
+    bodyBackground: getComputedStyle(document.body).backgroundColor,
     forcedColors: matchMedia("(forced-colors: active)").matches,
     reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
     rootFontPx: Number.parseFloat(
@@ -2454,6 +2456,16 @@ function pub03RuntimeAudit({ label, expected }) {
   };
   if (theme.dark !== (expected.colorScheme === "dark")) {
     failures.push(`tema ${expected.colorScheme} nao foi aplicado`);
+  }
+  const appliedDark = theme.appliedTheme === "dark" || (theme.appliedTheme === "auto" && theme.dark);
+  if (appliedDark !== (expected.colorScheme === "dark")) {
+    failures.push(`tema efetivo ${theme.appliedTheme} diverge do perfil ${expected.colorScheme}`);
+  }
+  const backgroundRgb = theme.bodyBackground.match(/^rgba?\(\s*(\d+(?:\.\d+)?)[, ]+\s*(\d+(?:\.\d+)?)[, ]+\s*(\d+(?:\.\d+)?)/);
+  const backgroundBrightness = backgroundRgb ? (0.2126 * Number(backgroundRgb[1]) + 0.7152 * Number(backgroundRgb[2]) + 0.0722 * Number(backgroundRgb[3])) / 255 : null;
+  theme.backgroundBrightness = backgroundBrightness;
+  if (!expected.forcedColors && (backgroundBrightness === null || (backgroundBrightness < 0.5) !== appliedDark)) {
+    failures.push(`fundo CSS efetivo ${theme.bodyBackground} diverge do tema ${expected.colorScheme}`);
   }
   if (theme.forcedColors !== expected.forcedColors) {
     failures.push("emulacao de alto contraste nao corresponde ao perfil");
@@ -5664,6 +5676,7 @@ async function installProviderDouble(
  * segundo item do percurso.
  */
 const STORE_FIXTURE = {
+  theme: "auto",
   name: "Cantina da Esquina",
   slug: SLUG,
   logoUrl: null,

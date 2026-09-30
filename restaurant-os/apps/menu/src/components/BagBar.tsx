@@ -157,26 +157,6 @@ export function MobileOrderBar({
           <span className="shop-orderbar__count">{shown.count}</span>
           <span className="shop-orderbar__label">
             {scheduled ? ta.home.schedule : ta.home.bag}
-            {/* A pill é o único lugar do cardápio que mostra o estado da sacola
-              sem abri-la. Se ela some com o teto estourado, o cliente continua
-              somando itens e só descobre o limite ao tocar em Continuar. O
-              fantasma da saída não mostra dica nenhuma: sacola vazia não tem
-              mínimo a cobrar. */}
-            {leaving ? null : maximum?.blocked ? (
-              <em>
-                {maximum.reason === "total"
-                  ? t.cart.overTotal(
-                      money(maximum.overCents, { currency, locale }),
-                    )
-                  : t.cart.overItems(maximum.overItems)}
-              </em>
-            ) : !minimum.reached ? (
-              <em>
-                {t.cart.minMissing(
-                  money(minimum.missingCents, { currency, locale }),
-                )}
-              </em>
-            ) : null}
           </span>
         </span>
         <strong className="shop-price">
@@ -184,6 +164,20 @@ export function MobileOrderBar({
             value={money(shown.subtotalCents, { currency, locale })}
           />
         </strong>
+        {/* The warning keeps the full row when text grows; its business rule is unchanged. */}
+        {leaving ? null : maximum?.blocked ? (
+          <em className="shop-orderbar__hint">
+            {maximum.reason === "total"
+              ? t.cart.overTotal(money(maximum.overCents, { currency, locale }))
+              : t.cart.overItems(maximum.overItems)}
+          </em>
+        ) : !minimum.reached ? (
+          <em className="shop-orderbar__hint">
+            {t.cart.minMissing(
+              money(minimum.missingCents, { currency, locale }),
+            )}
+          </em>
+        ) : null}
       </button>
     </div>
   );
