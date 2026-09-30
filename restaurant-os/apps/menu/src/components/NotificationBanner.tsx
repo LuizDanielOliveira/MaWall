@@ -11,8 +11,8 @@ export function NotificationBanner() {
     return () => window.clearTimeout(timer);
   }, [visible, dismissNotification]);
   if (!visible) return null;
-  return <div className="shop-notification" role="status" aria-live="polite"><Icon name="orders" />
-    <div><strong>{notification.title}</strong><p>{notification.text}</p></div>
-    <button type="button" onClick={dismissNotification} aria-label={ta.notice.close}><Icon name="close" /></button>
+  return <div className="shop-notification" role="status" aria-live="polite"><div className="shop-notification__content"><Icon name="orders" />
+    <div className="shop-notification__message"><strong>{notification.title}</strong><p>{notification.text}</p></div>
+    <button className="shop-notification__dismiss" type="button" onClick={dismissNotification} aria-label={ta.notice.close}><Icon name="close" /></button></div>
   </div>;
 }

@@ -384,7 +384,7 @@ test("a escala tem cinco degraus e mede 32/24/18/16/15 em 390px", () => {
   }
 });
 
-test("texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas de pedido", () => {
+test("texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas v5", () => {
   const tokens = textTokens();
   const steps = new Set([
     "--store-text-display",
@@ -395,11 +395,14 @@ test("texto respeita piso de 14px; papeis usam escala ou displays exatos do canv
   ]);
   // Excecoes visuais nomeadas do canvas v5, sem alterar a escala de leitura.
   // Valor exato impede que qualquer papel novo escape pelo nome desta lista.
-  const orderDisplays = new Map([
+  const canvasDisplays = new Map([
     ["--store-text-order-amount", "3.125rem"],
     ["--store-text-order-eta", "clamp(3rem, 20vw, 4.875rem)"],
     ["--store-text-order-heading", "1.9375rem"],
     ["--store-text-order-header", "1.3125rem"],
+    // Card 1c: destaque do desconto e alternativa compacta para moeda/200%.
+    ["--store-text-offer", "clamp(5.25rem, 3rem + 12vw, 7.5rem)"],
+    ["--store-text-offer-compact", "clamp(2.625rem, 1.5rem + 6vw, 3.75rem)"],
   ]);
   for (const [token, value] of tokens) {
     if (!token.startsWith("--store-text-")) continue;
@@ -411,7 +414,7 @@ test("texto respeita piso de 14px; papeis usam escala ou displays exatos do canv
       );
     }
     if (steps.has(token)) continue;
-    if (orderDisplays.has(token)) { assert.equal(value, orderDisplays.get(token), `${token}: display do canvas mudou`); continue; }
+    if (canvasDisplays.has(token)) { assert.equal(value, canvasDisplays.get(token), `${token}: display do canvas mudou`); continue; }
     // Papel (hero, section, price, label...) e um NOME para um degrau, nunca
     // um sexto tamanho. A unica excecao e a etiqueta, que E o piso.
     const isStep = /^var\(--store-text-[a-z-]+\)$/.test(value);

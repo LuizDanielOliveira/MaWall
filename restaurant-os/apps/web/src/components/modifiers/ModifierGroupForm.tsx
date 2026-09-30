@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { ModifierGroup, ModifierGroupInput } from "../../lib/api";
+import { menuFormShellRef } from "../menu/menu-form-shell";
 
 export function ModifierGroupForm({
   group,
@@ -79,6 +80,7 @@ export function ModifierGroupForm({
   return (
     <form
       className="modifier-form-panel"
+      ref={menuFormShellRef}
       onSubmit={(event) => void submit(event)}
     >
       <header>
@@ -114,7 +116,7 @@ export function ModifierGroupForm({
       </label>
 
       <div className="modifier-form-grid">
-        <label>
+        <label className="is-wide">
           {t("menu.storefrontFields.pricingMode")}
           <select
             value={pricingMode}

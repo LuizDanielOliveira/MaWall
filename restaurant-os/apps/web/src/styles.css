@@ -2919,6 +2919,7 @@ textarea:focus-visible {
 
 .modifier-form-panel input,
 .modifier-form-panel textarea,
+.modifier-form-panel select,
 .modifier-option-form input {
   width: 100%;
   min-height: 36px;
@@ -2937,6 +2938,11 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
+}
+
+.modifier-form-grid > .is-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .modifier-form-switches {
@@ -3015,6 +3021,11 @@ textarea:focus-visible {
   color: var(--text-soft);
   font-size: 0.5625rem;
   font-weight: 850;
+}
+
+.modifier-form-panel footer button {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .modifier-form-panel footer button.is-primary,

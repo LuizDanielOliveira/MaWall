@@ -1,6 +1,7 @@
 import {
   Suspense,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -87,6 +88,7 @@ import { paymentLabelOf } from "../state/online-payment";
 import { scheduledLabel } from "../state/schedule";
 import type { SavedAddress } from "../state/customer";
 import "../shop-checkout-v5.css";
+import { useCatalogFooter } from "../state/catalog-footer";
 
 type Cart = ReturnType<typeof useCart>;
 
@@ -399,6 +401,30 @@ export function CheckoutScreen({
    * UM botão visível em qualquer viewport.
    */
   const wide = useMediaQuery("(min-width: 62rem)");
+  const checkoutLayoutRef = useRef<HTMLFormElement | null>(null);
+  const { footerRef, footerInFlow } = useCatalogFooter(!wide && !cardPage);
+  const [contentNeedsFlow, setContentNeedsFlow] = useState(false);
+  useLayoutEffect(() => {
+    const form = checkoutLayoutRef.current;
+    if (!form || wide || cardPage) { setContentNeedsFlow(false); return; }
+    const root = form.closest<HTMLElement>('.shop');
+    const measure = () => {
+      const topInset = root?.classList.contains('is-offline') && !root.hasAttribute('data-offline-flow') ? Number.parseFloat(getComputedStyle(root).paddingBlockStart) || 0 : 0;
+      const height = Math.max(0, (window.visualViewport?.height ?? window.innerHeight) - topInset);
+      const blockHeight = (selector: string) => form.querySelector<HTMLElement>(selector)?.getBoundingClientRect().height ?? 0;
+      const reserved = blockHeight('.shop-co__head') + blockHeight('.shop-checkout-steps') + blockHeight('.shop-bar');
+      const controls = [...form.querySelectorAll<HTMLElement>('.shop-co__grid button,.shop-co__grid input,.shop-co__grid select,.shop-pay__card')];
+      const needed = Math.min(height * .4, Math.max(44, ...controls.map(node => node.getBoundingClientRect().height)));
+      setContentNeedsFlow(height - reserved < needed);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    for (const node of form.querySelectorAll('.shop-co__head,.shop-checkout-steps,.shop-bar,.shop-co__grid,.shop-co__main')) observer?.observe(node);
+    root?.addEventListener('shop:offline-layout', measure);
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => { observer?.disconnect(); root?.removeEventListener('shop:offline-layout', measure); window.removeEventListener('resize', measure); window.visualViewport?.removeEventListener('resize', measure); };
+  }, [wide, cardPage, currentStep]);
   const [error, setError] = useState<{ title: string; hint?: string } | null>(
     null,
   );
@@ -997,7 +1023,7 @@ export function CheckoutScreen({
    * tira a pele de barra quando ele vive no painel.
    */
   const submitBar = (
-    <div className={wide ? "shop-bar shop-bar--panel" : "shop-bar"}>
+    <div ref={node => { footerRef.current = node; }} className={wide ? "shop-bar shop-bar--panel" : "shop-bar"}>
       <div className="shop-bar__inner">
         {/*
           Falta de endereço explica a si mesma no lugar do botão, como o
@@ -1128,12 +1154,14 @@ export function CheckoutScreen({
 
   return (
     <form
+      ref={checkoutLayoutRef}
       id="conteudo-principal"
       role="main"
       aria-labelledby={cardPage ? "card-title" : "checkout-title"}
       className="shop-co shop-co--v5"
       data-screen={cardPage ? "card" : "checkout"}
       data-checkout-step={steps ? currentStep : undefined}
+      data-checkout-flow={!wide && !cardPage && (footerInFlow || contentNeedsFlow) ? "true" : undefined}
       onSubmit={(event) => {
         if (cardPage) { event.preventDefault(); return; }
         if (steps && currentStep < 2) { event.preventDefault(); advanceStep(); return; }

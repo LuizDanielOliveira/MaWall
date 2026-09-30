@@ -110,7 +110,7 @@
   .shop-cart__linebody small, .shop-cart__linebody p { color: var(--store-text-muted); font-size: var(--store-text-support); margin: 0; overflow-wrap: anywhere; }
   .shop-cart__linebody > strong { overflow-wrap: anywhere; }
   .shop-cart__edit { justify-self: start; border: 0; padding: 0.35rem 0; min-height: var(--store-tap-min); color: var(--store-brand-strong); background: transparent; font-size: var(--store-text-support); font-weight: 800; }
-  .shop-cart__line .shop-stepper { flex: none; flex-wrap: wrap; max-width: min(7.5rem, 100%); margin-left: auto; border-radius: var(--store-radius-pill); background: var(--store-field); }
+  .shop-cart__line .shop-stepper { flex: none; flex-wrap: wrap; max-width: 100%; margin-left: auto; border-radius: var(--store-radius-pill); background: var(--store-field); }
   .shop-cart__more { display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.8rem 0; width: 100%; min-height: var(--store-tap-min); color: var(--store-brand-strong); background: transparent; border: 0; font-size: var(--store-text-support); font-weight: 800; }
   .shop-cart__undo { display: flex; gap: 0.625rem; align-items: center; padding: 0.875rem 0; color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-cart__undo button { flex: none; min-height: var(--store-tap-min); padding: 0.35rem 0.5rem; color: var(--store-brand-strong); background: var(--store-brand-soft); border: 0; border-radius: var(--store-radius-sm); font-size: var(--store-text-support); font-weight: 800; }
