@@ -74,7 +74,7 @@ import { MfaSecurityPanel } from "./MfaSecurityPanel";
 import { PaymentAccountPanel } from "./PaymentAccountPanel";
 import { PointTerminalPanel } from "./PointTerminalPanel";
 import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
-import { StorefrontPanel } from "./StorefrontPanel";
+
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
 import { withLocalePart } from "../../i18n";
@@ -91,6 +91,10 @@ import { retryableLazyComponent } from "../../lib/retryable-lazy";
  * de fato faz. `retryableLazyComponent` e o mesmo mecanismo das outras
  * fronteiras lazy do app (BrainChat, IntegrationManagementCenter).
  */
+const StorefrontPanel = retryableLazyComponent(
+  withLocalePart("storefrontV5", () => import("./StorefrontPanel")),
+);
+
 const SettlementReconciliationPanel = retryableLazyComponent(() =>
   import("./SettlementReconciliationPanel").then((module) => ({
     default: module.SettlementReconciliationPanel,

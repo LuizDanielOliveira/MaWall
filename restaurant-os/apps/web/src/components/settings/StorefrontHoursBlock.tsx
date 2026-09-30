@@ -1,5 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useMutation,
   useQuery,
@@ -43,7 +43,19 @@ import { useToast } from "../../ui/components";
  * proposito, e validar aqui fecharia todo bar deste sistema.
  */
 
-const QUERY_KEY = ["storefront-opening-hours"] as const;
+const openingHoursKey = (branchId: string | null) =>
+  ["storefront-opening-hours", branchId] as const;
+
+/** A identidade do pai remonta os editores; abort evita retries com a sessao nova. */
+function useHoursLifetimeSignal() {
+  const controller = useRef(new AbortController());
+  useEffect(() => {
+    const active = new AbortController();
+    controller.current = active;
+    return () => active.abort();
+  }, []);
+  return controller;
+}
 
 /** O MESMO formato do DTO e do CHECK do banco: "HH:MM" em 24 h. */
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -81,10 +93,11 @@ function nextKey() {
  * Toda mutacao devolve o retrato completo e o grava com `setQueryData` — a
  * tela nunca costura o proprio estado a partir de respostas parciais.
  */
-function useOpeningHours(token: string | null) {
+function useOpeningHours(token: string | null, branchId: string | null) {
   return useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: () => api.storefront.openingHours(token as string),
+    queryKey: openingHoursKey(branchId),
+    queryFn: ({ signal }) =>
+      api.storefront.openingHours(token as string, signal),
     enabled: Boolean(token),
   });
 }
@@ -92,6 +105,7 @@ function useOpeningHours(token: string | null) {
 type BlockProps = {
   token: string | null;
   canManage: boolean;
+  branchId: string | null;
 };
 
 /**
@@ -152,11 +166,17 @@ function signatureOf(
   );
 }
 
-export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
+export function StorefrontHoursBlock({
+  token,
+  canManage,
+  branchId,
+}: BlockProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const query = useOpeningHours(token);
+  const query = useOpeningHours(token, branchId);
+  const signal = useHoursLifetimeSignal();
+  const queryKey = openingHoursKey(branchId);
 
   const [draft, setDraft] = useState<DraftWindow[] | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -187,19 +207,26 @@ export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
 
   const save = useMutation({
     mutationFn: (windows: StorefrontOpeningWindowInput[]) =>
-      api.storefront.saveOpeningHours(token as string, windows),
+      api.storefront.saveOpeningHours(
+        token as string,
+        windows,
+        signal.current.signal,
+      ),
     onSuccess: (snapshot, sent) => {
-      queryClient.setQueryData(QUERY_KEY, snapshot);
+      if (signal.current.signal.aborted) return;
+      queryClient.setQueryData(queryKey, snapshot);
       toast.success(
         sent.length === 0
           ? t("settings.storefront.hours.savedEmpty")
           : t("settings.storefront.hours.saved"),
       );
     },
-    onError: (error: unknown) =>
+    onError: (error: unknown) => {
+      if (signal.current.signal.aborted) return;
       toast.danger(
         operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
-      ),
+      );
+    },
   });
 
   const issues = useMemo(() => {
@@ -227,7 +254,10 @@ export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
 
   if (query.isLoading || query.isError || !query.data) {
     return (
-      <HoursFallback title={t("settings.storefront.hours.title")} query={query} />
+      <HoursFallback
+        title={t("settings.storefront.hours.title")}
+        query={query}
+      />
     );
   }
 
@@ -308,7 +338,12 @@ export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
                       current
                         ? [
                             ...current,
-                            { key: nextKey(), weekday, opensAt: "", closesAt: "" },
+                            {
+                              key: nextKey(),
+                              weekday,
+                              opensAt: "",
+                              closesAt: "",
+                            },
                           ]
                         : current,
                     )
@@ -435,6 +470,7 @@ export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
       <ExceptionsSection
         token={token}
         canManage={canManage}
+        branchId={branchId}
         data={data}
       />
     </section>
@@ -451,11 +487,14 @@ export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
 function ExceptionsSection({
   token,
   canManage,
+  branchId,
   data,
 }: BlockProps & { data: StorefrontOpeningHours }) {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const signal = useHoursLifetimeSignal();
+  const queryKey = openingHoursKey(branchId);
 
   const [date, setDate] = useState("");
   const [closed, setClosed] = useState(true);
@@ -466,9 +505,14 @@ function ExceptionsSection({
 
   const upsert = useMutation({
     mutationFn: (exception: StorefrontOpeningExceptionInput) =>
-      api.storefront.saveOpeningException(token as string, exception),
+      api.storefront.saveOpeningException(
+        token as string,
+        exception,
+        signal.current.signal,
+      ),
     onSuccess: (snapshot) => {
-      queryClient.setQueryData(QUERY_KEY, snapshot);
+      if (signal.current.signal.aborted) return;
+      queryClient.setQueryData(queryKey, snapshot);
       toast.success(t("settings.storefront.hours.exceptions.added"));
       setDate("");
       setClosed(true);
@@ -477,29 +521,37 @@ function ExceptionsSection({
       setNote("");
       setAttempted(false);
     },
-    onError: (error: unknown) =>
+    onError: (error: unknown) => {
+      if (signal.current.signal.aborted) return;
       toast.danger(
         operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
-      ),
+      );
+    },
   });
 
   const remove = useMutation({
     mutationFn: (exceptionDate: string) =>
-      api.storefront.deleteOpeningException(token as string, exceptionDate),
+      api.storefront.deleteOpeningException(
+        token as string,
+        exceptionDate,
+        signal.current.signal,
+      ),
     onSuccess: (snapshot) => {
-      queryClient.setQueryData(QUERY_KEY, snapshot);
+      if (signal.current.signal.aborted) return;
+      queryClient.setQueryData(queryKey, snapshot);
       toast.success(t("settings.storefront.hours.exceptions.removed"));
     },
-    onError: (error: unknown) =>
+    onError: (error: unknown) => {
+      if (signal.current.signal.aborted) return;
       toast.danger(
         operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
-      ),
+      );
+    },
   });
 
   const dateMissing = !/^\d{4}-\d{2}-\d{2}$/.test(date);
   // O DTO exige os DOIS horarios quando o dia abre em horario especial.
-  const timesMissing =
-    !closed && (!HHMM.test(opensAt) || !HHMM.test(closesAt));
+  const timesMissing = !closed && (!HHMM.test(opensAt) || !HHMM.test(closesAt));
 
   function submit() {
     if (dateMissing || timesMissing) {
@@ -535,9 +587,7 @@ function ExceptionsSection({
               exception={exception}
               timezone={data.timezone}
               canManage={canManage}
-              removing={
-                remove.isPending && remove.variables === exception.date
-              }
+              removing={remove.isPending && remove.variables === exception.date}
               onRemove={() => remove.mutate(exception.date)}
             />
           ))}
@@ -622,9 +672,7 @@ function ExceptionsSection({
               className="sfp__control"
               value={opensAt}
               disabled={!canManage}
-              aria-invalid={
-                (attempted && !HHMM.test(opensAt)) || undefined
-              }
+              aria-invalid={(attempted && !HHMM.test(opensAt)) || undefined}
               onChange={(event) => setOpensAt(event.target.value)}
             />
           </label>
@@ -640,9 +688,7 @@ function ExceptionsSection({
               className="sfp__control"
               value={closesAt}
               disabled={!canManage}
-              aria-invalid={
-                (attempted && !HHMM.test(closesAt)) || undefined
-              }
+              aria-invalid={(attempted && !HHMM.test(closesAt)) || undefined}
               onChange={(event) => setClosesAt(event.target.value)}
             />
           </label>
@@ -732,18 +778,30 @@ function ExceptionRow({
  * aberta. O hint diz isso — prometer o contrario aqui seria mentir sobre o
  * que o cliente ve.
  */
-export function StorefrontPauseBlock({ token, canManage }: BlockProps) {
+export function StorefrontPauseBlock({
+  token,
+  canManage,
+  branchId,
+}: BlockProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const query = useOpeningHours(token);
+  const query = useOpeningHours(token, branchId);
+  const signal = useHoursLifetimeSignal();
+  const queryKey = openingHoursKey(branchId);
   const [reason, setReason] = useState("");
 
   const pause = useMutation({
     mutationFn: (input: { minutes: number; reason?: string }) =>
-      api.storefront.pause(token as string, input.minutes, input.reason),
+      api.storefront.pause(
+        token as string,
+        input.minutes,
+        input.reason,
+        signal.current.signal,
+      ),
     onSuccess: (snapshot, input) => {
-      queryClient.setQueryData(QUERY_KEY, snapshot);
+      if (signal.current.signal.aborted) return;
+      queryClient.setQueryData(queryKey, snapshot);
       if (input.minutes === 0 || !snapshot.pause) {
         toast.success(t("settings.storefront.pause.resumedToast"));
       } else {
@@ -755,15 +813,20 @@ export function StorefrontPauseBlock({ token, canManage }: BlockProps) {
       }
       setReason("");
     },
-    onError: (error: unknown) =>
+    onError: (error: unknown) => {
+      if (signal.current.signal.aborted) return;
       toast.danger(
         operatorErrorMessage(error, t, t("settings.storefront.pause.failed")),
-      ),
+      );
+    },
   });
 
   if (query.isLoading || query.isError || !query.data) {
     return (
-      <HoursFallback title={t("settings.storefront.pause.title")} query={query} />
+      <HoursFallback
+        title={t("settings.storefront.pause.title")}
+        query={query}
+      />
     );
   }
 

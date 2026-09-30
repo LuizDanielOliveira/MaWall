@@ -36,28 +36,28 @@ test("cada metodo novo do namespace storefront chama a rota e o VERBO que o cont
   // GET (sem `method`) — `storefront-admin.controller.ts` @Get('opening-hours')
   assert.match(
     api,
-    /openingHours\(token: string\) \{\s*return apiFetch<StorefrontOpeningHours>\(\s*"\/v1\/storefront\/config\/opening-hours",\s*\{ token \},/,
+    /openingHours\(\s*token: string,\s*signal\?: AbortSignal,?\s*\) \{\s*return apiFetch<StorefrontOpeningHours>\(\s*"\/v1\/storefront\/config\/opening-hours",\s*\{ token, signal \},/,
     "o GET de opening-hours sumiu ou ganhou um method que o servidor nao espera",
   );
 
   // PUT da semana inteira, corpo `{ windows }` — @Put('opening-hours')
   assert.match(
     api,
-    /"\/v1\/storefront\/config\/opening-hours",\s*\{ method: "PUT", token, body: \{ windows \} \},/,
+    /"\/v1\/storefront\/config\/opening-hours",\s*\{ method: "PUT", token, body: \{ windows \}, signal \},/,
     "o PUT da grade precisa mandar a semana INTEIRA em `{ windows }`",
   );
 
   // PUT da excecao — @Put('opening-exceptions'), corpo e o proprio DTO
   assert.match(
     api,
-    /"\/v1\/storefront\/config\/opening-exceptions",\s*\{ method: "PUT", token, body: exception \},/,
+    /"\/v1\/storefront\/config\/opening-exceptions",\s*\{ method: "PUT", token, body: exception, signal \},/,
     "o PUT de excecao sumiu ou trocou de forma",
   );
 
   // DELETE por data — @Delete('opening-exceptions/:date')
   assert.match(
     api,
-    /`\/v1\/storefront\/config\/opening-exceptions\/\$\{date\}`,\s*\{ method: "DELETE", token \},/,
+    /`\/v1\/storefront\/config\/opening-exceptions\/\$\{date\}`,\s*\{ method: "DELETE", token, signal \},/,
     "o DELETE de excecao precisa levar a data na ROTA, nao no corpo",
   );
 
@@ -72,12 +72,12 @@ test("cada metodo novo do namespace storefront chama a rota e o VERBO que o cont
 test("o painel monta os DOIS blocos na aba de atendimento, cada um em wrapper proprio", () => {
   assert.match(
     panel,
-    /<div data-sfp-section="atendimento">\s*<StorefrontHoursBlock token=\{token\} canManage=\{canManage\} \/>\s*<\/div>/,
+    /<div data-sfp-section="atendimento">\s*<StorefrontHoursBlock\s+token=\{token\}\s+canManage=\{canManage\}\s+branchId=\{branchId\}\s*\/>\s*<\/div>/,
     "o bloco de horarios precisa estar sob a aba atendimento",
   );
   assert.match(
     panel,
-    /<div data-sfp-section="atendimento">\s*<StorefrontPauseBlock token=\{token\} canManage=\{canManage\} \/>\s*<\/div>/,
+    /<div data-sfp-section="atendimento">\s*<StorefrontPauseBlock\s+token=\{token\}\s+canManage=\{canManage\}\s+branchId=\{branchId\}\s*\/>\s*<\/div>/,
     "o bloco de pausa precisa estar sob a aba atendimento",
   );
 });

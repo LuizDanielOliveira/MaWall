@@ -48,6 +48,7 @@ export const LOCALE_PARTS = [
    * `settings.view` / `settings.manage`, que são nomes de PERMISSÃO.
    */
   "settings",
+  "storefrontV5",
   /*
    * "signup" nasceu como parte, e não passou pelo núcleo nem por um dia.
    *
@@ -164,6 +165,7 @@ const partLoaders: Record<
     reports: () => import("./locales/parts/pt-BR.reports"),
     waiter: () => import("./locales/parts/pt-BR.waiter"),
     settings: () => import("./locales/parts/pt-BR.settings"),
+    storefrontV5: () => import("./locales/parts/pt-BR.storefrontV5"),
     signup: () => import("./locales/parts/pt-BR.signup"),
     cash: () => import("./locales/parts/pt-BR.cash"),
     customers: () => import("./locales/parts/pt-BR.customers"),
@@ -190,6 +192,7 @@ const partLoaders: Record<
     reports: () => import("./locales/parts/en-US.reports"),
     waiter: () => import("./locales/parts/en-US.waiter"),
     settings: () => import("./locales/parts/en-US.settings"),
+    storefrontV5: () => import("./locales/parts/en-US.storefrontV5"),
     signup: () => import("./locales/parts/en-US.signup"),
     cash: () => import("./locales/parts/en-US.cash"),
     customers: () => import("./locales/parts/en-US.customers"),

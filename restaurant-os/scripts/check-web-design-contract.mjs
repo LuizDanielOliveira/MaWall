@@ -5,6 +5,7 @@ const root = process.cwd();
 const read = (relative) => readFileSync(join(root, relative), "utf8");
 
 const visualCssFiles = [
+  "apps/web/src/components/settings/storefront-v5-blocks.css",
   "apps/web/src/design-system/v2/tokens.css",
   "apps/web/src/design-system/v2/foundations.css",
   "apps/web/src/design-system/v2/design-100.css",

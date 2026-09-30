@@ -141,7 +141,13 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   ],
   // Os resultados da Sinapse (Entregas V3 8.8): a secao e o texto dela
   // chegam no toque em "Ver os resultados", dentro do painel da Sinapse.
-  settings: ["SinapseOutcomeSection-", "pt-BR.sinapseOutcome-"],
+  settings: [
+    "SinapseOutcomeSection-",
+    "pt-BR.sinapseOutcome-",
+    "StorefrontPanel-",
+    "pt-BR.storefrontV5-",
+    "en-US.storefrontV5-",
+  ],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];
