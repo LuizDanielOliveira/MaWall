@@ -1,18 +1,21 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Icon } from '../components/Icon';
 import { OrderFreshness } from '../components/OrderFreshness';
 import { OrderHeader } from '../components/OrderHeader';
 import { money } from '../format';
 import type { OrderScreenProps } from '../state/order-view';
 import { to } from '../strings-order';
+import { useCatalogFooter } from '../state/catalog-footer';
 import '../shop-order.css';
 
 export function PixScreen({ view }: OrderScreenProps) {
+  const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
   const [checked, setChecked] = useState(false);
   const expired = view.secondsLeft === 0;
   const timer = view.secondsLeft === null ? null : `${Math.floor(view.secondsLeft / 60)}:${String(view.secondsLeft % 60).padStart(2, '0')}`;
   const subtotal = [view.displayCode ? to.common.order(view.displayCode) : to.common.sent, view.store.name].join(' · ');
-  return <main className="shop shop-order shop-order--pix" id="conteudo-principal" data-screen="pix">
+  return <main className="shop shop-order shop-order--pix shop-order--scroll" id="conteudo-principal" data-screen="pix" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
+    <div className="shop-order__content">
     <OrderHeader title={to.pix.title} subtitle={subtotal} onBack={view.onHome} />
     <OrderFreshness view={view} />
     <div className="shop-order__pix-hero">{timer ? <span className={`shop-order__timer${expired ? ' is-expired' : ''}`}><Icon name="clock" />{expired ? to.pix.expired : to.pix.expires(timer)}</span> : null}
@@ -26,7 +29,8 @@ export function PixScreen({ view }: OrderScreenProps) {
     {view.challengeContent}
     <ol className="shop-order__pix-steps"><li>{to.pix.stepOne}</li><li>{to.pix.stepTwo}</li><li>{to.pix.stepThree}</li></ol>
     {view.shareActions}
-    <footer className="shop-order__footer">
+    </div>
+    <footer ref={footerRef} className="shop-order__footer">
       <button type="button" className="shop-order__cta" disabled={!view.online || view.checking || view.trackError === 'gone'} onClick={async () => { setChecked(false); try { await view.refresh(); setChecked(true); } catch { /* The shared engine owns the error state. */ } }}>
         {view.checking ? to.common.checking : expired ? to.common.retry : to.pix.verify}
       </button>

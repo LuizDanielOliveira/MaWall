@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { prefersReducedMotion } from '../state/motion';
 import {
   dismissToast,
@@ -49,7 +49,19 @@ export function Toast({
 }) {
   const [leaving, setLeaving] = useState(false);
   const expireRef = useRef(onExpire);
+  const hasAction = Boolean(actionLabel && onAction);
   expireRef.current = onExpire;
+
+  useEffect(() => {
+    if (hasAction) return;
+    const initialFocus = document.activeElement;
+    const followFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (target !== initialFocus && target instanceof HTMLElement && target.matches('button, input, select, textarea, a[href], [tabindex], [contenteditable="true"]')) expireRef.current();
+    };
+    document.addEventListener('focusin', followFocus);
+    return () => document.removeEventListener('focusin', followFocus);
+  }, [hasAction]);
 
   useEffect(() => {
     let exitTimer = 0;
@@ -81,7 +93,7 @@ export function Toast({
 
   return (
     <div
-      className={`shop-undo shop-toast is-${variant}${leaving ? ' is-leaving' : ''}`}
+      className={`shop-undo shop-toast is-${variant}${!hasAction ? ' shop-toast--passive' : ''}${leaving ? ' is-leaving' : ''}`}
       // Falha interrompe (o gesto não deu certo); o resto informa.
       role={variant === 'bad' ? 'alert' : 'status'}
     >
@@ -171,8 +183,46 @@ export function ToastHost({ paused = false }: { paused?: boolean }) {
  * baixo da faixa em vez de deixá-la coberta.
  */
 export function OfflineBanner() {
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const banner = bannerRef.current;
+    const root = banner?.closest<HTMLElement>('.shop');
+    if (!banner || !root) return;
+    const previousHeight = root.style.getPropertyValue('--shop-offline-height');
+    const previousPriority = root.style.getPropertyPriority('--shop-offline-height');
+    const previousFlow = root.getAttribute('data-offline-flow');
+    let previousMeasurement = '';
+    const measure = () => {
+      const height = banner.getBoundingClientRect().height;
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const flow = height > viewportHeight * 0.4;
+      const measurement = `${height}:${flow}`;
+      if (measurement === previousMeasurement) return;
+      previousMeasurement = measurement;
+      root.style.setProperty('--shop-offline-height', `${height}px`);
+      root.toggleAttribute('data-offline-flow', flow);
+      // Scoped to this shop: fixed-footer consumers remeasure after a banner
+      // appears, wraps or disappears, without observing a layout feedback loop.
+      root.dispatchEvent(new Event('shop:offline-layout'));
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(banner);
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+      if (previousHeight) root.style.setProperty('--shop-offline-height', previousHeight, previousPriority);
+      else root.style.removeProperty('--shop-offline-height');
+      if (previousFlow !== null) root.setAttribute('data-offline-flow', previousFlow);
+      else root.removeAttribute('data-offline-flow');
+      root.dispatchEvent(new Event('shop:offline-layout'));
+    };
+  }, []);
   return (
-    <div className="shop-offline" role="alert">
+    <div ref={bannerRef} className="shop-offline" role="alert">
       <Icon name="wifi-off" />
       <span>{t.offline.banner}</span>
     </div>

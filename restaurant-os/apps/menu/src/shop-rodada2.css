@@ -81,11 +81,24 @@
    pilha sticky do cardápio desce junto — senão a barra compacta nasceria
    embaixo da faixa. */
 .shop.is-offline {
-  padding-block-start: 2.75rem;
+  padding-block-start: var(--shop-offline-height, 2.75rem);
 }
 
 .shop.is-offline .shop-sticky {
-  top: 2.75rem;
+  top: var(--shop-offline-height, 2.75rem);
+}
+
+.shop.is-offline[data-offline-flow] {
+  padding-block-start: 0;
+}
+
+.shop.is-offline[data-offline-flow] > .shop-offline {
+  position: static;
+  flex: none;
+}
+
+.shop.is-offline[data-offline-flow] .shop-sticky {
+  top: 0;
 }
 
 /* ═══ Toasts (B-02) ══════════════════════════════════════════════════════ */
@@ -95,6 +108,10 @@
 .shop-toast .shop-icon {
   width: 1.125rem;
   height: 1.125rem;
+}
+
+.shop-toast--passive {
+  pointer-events: none;
 }
 
 .shop-toast.is-ok {

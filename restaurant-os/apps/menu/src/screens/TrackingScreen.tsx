@@ -12,6 +12,8 @@ import { t } from '../strings';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { useShopShell } from '../state/shop-shell';
 import { advanceJourney } from '../state/journey';
+import { useCatalogFooter } from '../state/catalog-footer';
+import type { CSSProperties } from 'react';
 import '../shop-order.css';
 
 export function TrackingScreen({ view }: OrderScreenProps) {
@@ -21,6 +23,7 @@ export function TrackingScreen({ view }: OrderScreenProps) {
 function ScopedTrackingScreen({ view }: OrderScreenProps) {
   const { store, tracked, step } = view;
   const { notify } = useShopShell();
+  const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
   const observed = useRef<{ last: JourneyStep | null; seen: Set<string> }>({ last: null, seen: new Set() });
   const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
   const [reviewReadFailed, setReviewReadFailed] = useState(false);
@@ -61,7 +64,8 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
   const badge = !failed && view.paymentStatus === 'PAID' ? (view.onlineMethod === 'PIX' ? to.tracking.paidPix : view.onlineMethod === 'CARD' ? to.tracking.paidCard : to.tracking.paid) : null;
   const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
   const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
-  return <main className="shop shop-order shop-order--tracking" id="conteudo-principal" data-screen="tracking">
+  return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
+    <div className="shop-order__content">
     <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : to.common.sent} subtitle={store.name} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
@@ -79,7 +83,8 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
     {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
     {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}
     {view.shareActions}
-    <footer className="shop-order__footer">
+    </div>
+    <footer ref={footerRef} className="shop-order__footer">
       {reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}
       {reviewCandidate && reviewReadFailed ? <><p role="status">{to.rate.unavailable}</p><button type="button" className="shop-order__cancel" disabled={!view.online} onClick={() => setReviewReadTick((value) => value + 1)}>{to.common.retry}</button></> : null}
       {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}

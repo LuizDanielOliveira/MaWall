@@ -1,6 +1,12 @@
 /* Order presentation; financial effects and provider DOM remain in DoneScreen. */
 @layer screens {
   .shop-order { position: relative; min-height: 100dvh; max-width: 44rem; margin-inline: auto; padding: 0 0 calc(11rem + env(safe-area-inset-bottom)); background: var(--store-bg); color: var(--store-text); font-family: var(--store-font-ui); }
+  .shop-order.shop-order--scroll { height: 100dvh; min-height: 0; padding: 0; overflow: hidden; }
+  .shop-order--scroll > .shop-order__content { height: calc(100dvh - var(--shop-order-footer-height, 11rem) - 1.5rem); min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .shop-order--scroll[data-footer-flow] { height: auto; min-height: 100dvh; overflow: visible; }
+  .shop-order--scroll[data-footer-flow] > .shop-order__content { height: auto; overflow: visible; }
+  .shop-order--scroll[data-footer-flow] > .shop-order__footer { position: static; width: 100%; transform: none; }
+  .shop-order--scroll[data-footer-flow] > .shop-order__footer::before { display: none; }
   .shop-order__header { display: flex; align-items: center; gap: 0.875rem; padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.375rem; }
   .shop-order__back { display: grid; place-items: center; width: var(--store-tap-min); height: var(--store-tap-min); flex: none; border: 0; border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
   .shop-order__back .shop-icon { width: 1rem; height: 1rem; }
@@ -27,7 +33,8 @@
   .shop-order__pix-steps { display: grid; gap: 0.75rem; counter-reset: pix-step; padding: 1.375rem 1.5rem 0; margin: 0; list-style: none; }
   .shop-order__pix-steps li { display: flex; gap: 0.75rem; align-items: center; font-size: var(--store-text-support); font-weight: 600; }
   .shop-order__pix-steps li::before { counter-increment: pix-step; content: counter(pix-step); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; flex: none; border-radius: var(--store-radius-pill); color: var(--store-brand); background: var(--store-brand-soft); font-family: var(--store-font-display); font-size: var(--store-text-label); font-weight: 700; }
-  .shop-order__footer { position: fixed; z-index: var(--shop-z-sticky); bottom: 0; left: 50%; width: min(100%, 44rem); transform: translateX(-50%); padding: 1.5rem 1rem calc(0.875rem + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--store-bg) 36%); }
+  .shop-order__footer { position: fixed; z-index: var(--shop-z-sticky); bottom: 0; left: 50%; width: min(100%, 44rem); transform: translateX(-50%); padding: 1.5rem 1rem calc(0.875rem + env(safe-area-inset-bottom)); background: var(--store-bg); }
+  .shop-order__footer::before { content: ''; position: absolute; inset-inline: 0; bottom: 100%; height: 1.5rem; pointer-events: none; background: linear-gradient(180deg, transparent, var(--store-bg)); }
   .shop-order__cta { display: flex; align-items: center; justify-content: center; gap: 0.625rem; --store-target-block: 3.75rem; min-height: var(--store-target-block); width: 100%; padding: 0.875rem 1.5rem; border: 0; border-radius: var(--store-radius-pill); background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-body); font-weight: 800; text-align: center; text-decoration: none; box-shadow: var(--store-shadow-md); }
   .shop-order__cta.is-ink { background: var(--store-ink-surface); color: var(--store-ink-on); box-shadow: none; }
   .shop-order__cta .shop-icon { width: 1.25rem; height: 1.25rem; }
@@ -91,7 +98,7 @@
   .shop-order__ending .shop-icon { width: 2.75rem; height: 2.75rem; }
   .shop-order__ending h2 { font-family: var(--store-font-display); font-size: var(--store-text-order-heading); letter-spacing: -0.03em; margin: 1rem 0 0; }
   .shop-order__ending p { color: var(--store-text-muted); font-size: var(--store-text-body); }
-  .shop-order--tracking > .shop-pix, .shop-order--tracking > .shop-note { margin: 1rem; }
+  .shop-order--tracking > .shop-pix, .shop-order--tracking > .shop-note, .shop-order--tracking > .shop-order__content > .shop-pix, .shop-order--tracking > .shop-order__content > .shop-note { margin: 1rem; }
   .shop-order__share { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem; }
   .shop-order__share > button { min-height: var(--store-tap-min); }
   .shop-order__share > p { width: 100%; }
