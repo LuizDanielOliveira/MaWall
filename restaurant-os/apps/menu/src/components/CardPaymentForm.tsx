@@ -24,7 +24,7 @@ import {
 } from '../state/card-tokenization';
 import type { OnlineCardPolicy } from '../state/online-payment';
 import { Card3D } from './Card3D';
-import { useCardPreviewFocus } from '../state/card-preview-focus';
+import { useCardPreviewFocus, type CardPreviewField } from '../state/card-preview-focus';
 
 /**
  * O FORMULÁRIO DE CARTÃO — e o que ele NÃO enxerga é a mudança desta versão.
@@ -307,7 +307,8 @@ export function CardPaymentForm({
   const busy = phase === 'loading' || phase === 'preparing';
   const locked = disabled || busy;
   const previewRoot = useRef<HTMLDivElement>(null);
-  const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS.securityCode, experience && !locked);
+  const [focusedField, setFocusedField] = useState<CardPreviewField | null>(null);
+  const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS, experience && !locked, setFocusedField);
   const errorOf = (field: CardHolderField) =>
     invalid?.field === field ? invalid.message : null;
 
@@ -327,7 +328,7 @@ export function CardPaymentForm({
             inputs.current.holder?.focus();
           }}>{tc.preview.change}</button>
         </div> : null}
-        <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={focusedBack} />
+        <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={focusedBack} focusedField={focusedField} />
       </> : null}
       <p className="shop-cardpay__secure">
         <LockGlyph />

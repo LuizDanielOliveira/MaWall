@@ -41,6 +41,14 @@
   .shop-pay__group { padding-block-start: .375rem; margin: 0; font-weight: 800; color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-co--v5 .shop-pay__expand { border: 0; border-radius: 1rem; padding: .875rem; background: var(--store-bg); }
   .shop-checkout-card-open { display: block; width: 100%; min-height: var(--store-target-block); border-radius: .875rem; padding: .625rem; color: var(--store-brand-strong); background: var(--store-surface); font-weight: 800; }
+  .shop-cardpay--v5 .shop-cardpay__preview-glare { position: absolute; inset-block: -50%; left: 20%; width: 60%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent); transform: translateX(-160%) skewX(-12deg); animation: shop-cardpay-glare 4.2s .5s ease-in-out infinite; }
+  .shop-cardpay--v5 .shop-cardpay__preview-frame { position: absolute; pointer-events: none; border-radius: .75rem; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.85); opacity: 0; transition: left .42s cubic-bezier(.3,1.2,.5,1), top .42s cubic-bezier(.3,1.2,.5,1), width .42s cubic-bezier(.3,1.2,.5,1), height .42s, opacity .3s; }
+  .shop-cardpay--v5 .shop-cardpay__preview-frame[data-active="true"] { opacity: 1; }
+  .shop-cardpay--v5 .shop-cardpay__preview-back-hint { font-size: var(--store-text-support); }
+  .shop-cardpay--v5 .shop-field:has(input[aria-invalid="true"]) { animation: shop-cardpay-invalid 440ms ease-out; }
+  @keyframes shop-cardpay-glare { 0% { transform: translateX(-160%) skewX(-12deg); } 57.143%, 100% { transform: translateX(160%) skewX(-12deg); } }
+  @keyframes shop-cardpay-invalid { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+  @media (prefers-reduced-motion: reduce) { .shop-cardpay--v5 .shop-cardpay__preview-glare { animation: none; opacity: 0; } .shop-cardpay--v5 .shop-cardpay__preview-frame { transition: none; } .shop-cardpay--v5 .shop-field:has(input[aria-invalid="true"]) { animation: none; } }
   .shop-co--v5 .shop-co__contact-summary { padding: 0; border: 0; background: var(--store-surface); }
   .shop-co--v5 .shop-co__privacybox { border-radius: 1.5rem; padding: 1.125rem; background: var(--store-surface); }
   .shop-co--v5 .shop-co__consent { margin-block-end: 0; }
