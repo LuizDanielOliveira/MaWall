@@ -64,6 +64,8 @@
 .shop-app .shop-fulfil-top .shop-fulfillment { margin: 0; padding: 0; border: 0; }
 .shop-app .shop-fulfil-top legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .shop-app .shop-fulfil-top .shop-segment { background: var(--store-bg); border-radius: 1.1875rem; border: 0; }
+.shop-app .shop-fulfil-top .shop-segment:has(.shop-choice:nth-of-type(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.shop-app .shop-fulfil-top .shop-segment:has(.shop-choice:nth-of-type(3)) .shop-segment__thumb { width: calc((100% - .5rem) / 3); }
 .shop-app .shop-fulfil-top .shop-segment__thumb { background: var(--store-surface); border-radius: 1rem; }
 .shop-app .shop-fulfil-top .shop-choice { min-height: 2.75rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 800; }
 .shop-app .shop-fulfil-top .shop-choice:has(input:checked) { color: var(--store-text); }

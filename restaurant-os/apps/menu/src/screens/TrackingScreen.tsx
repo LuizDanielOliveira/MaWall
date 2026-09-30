@@ -8,6 +8,9 @@ import { isBadEnding } from '../state/journey';
 import { canReviewOrder, orderEta, orderMap, orderServiceTitle, orderTimeline } from '../state/order-presentation';
 import type { OrderScreenProps } from '../state/order-view';
 import { to } from '../strings-order';
+import { NotificationBanner } from '../components/NotificationBanner';
+import { useShopShell } from '../state/shop-shell';
+import { advanceJourney } from '../state/journey';
 import '../shop-order.css';
 
 export function TrackingScreen({ view }: OrderScreenProps) {
@@ -16,6 +19,8 @@ export function TrackingScreen({ view }: OrderScreenProps) {
 
 function ScopedTrackingScreen({ view }: OrderScreenProps) {
   const { store, tracked, step } = view;
+  const { notify } = useShopShell();
+  const observed = useRef<{ last: JourneyStep | null; seen: Set<string> }>({ last: null, seen: new Set() });
   const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
   const [reviewReadFailed, setReviewReadFailed] = useState(false);
   const [reviewReadTick, setReviewReadTick] = useState(0);
@@ -34,6 +39,20 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
   const failed = step !== null && isBadEnding(step);
   const table = tracked?.serviceMode === 'TABLE';
   const title = orderServiceTitle(step, tracked, view.title, view.awaitingPayment);
+  useEffect(() => {
+    const incoming = tracked?.journeyStep;
+    if (!incoming) return;
+    const stage = incoming === 'ACEITO' || incoming === 'EM_PREPARO' ? 'preparing' : incoming === 'PRONTO' || incoming === 'PRONTO_PARA_RETIRAR' ? 'ready' : incoming;
+    const previous = observed.current.last;
+    // The first authoritative projection is the page, not a new event. A fresh
+    // mount/F5 and another tracking token never replay an old notification.
+    if (!previous) { observed.current.last = incoming; observed.current.seen.add(stage); return; }
+    if (previous === incoming || advanceJourney(previous, incoming) !== incoming) return;
+    observed.current.last = incoming;
+    if (observed.current.seen.has(stage)) return;
+    observed.current.seen.add(stage);
+    notify(title, view.body);
+  }, [tracked?.journeyStep, title, view.body, notify]);
   const eta = step ? orderEta(step, view.fulfillment, tracked, view.scheduledAt, view.serverNowMs, store, view.awaitingPayment) : null;
   const timeline = step ? orderTimeline(step, view.fulfillment, tracked, store, view.awaitingPayment) : null;
   const map = orderMap(tracked, step, store);
@@ -63,8 +82,9 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
       {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}
       {failed || step === 'ENTREGUE' ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
       {view.newOrderBlocked ? <p className="shop-order__warning">{to.common.blocked}</p> : null}
-    </footer>{view.cancelDialog}
+    </footer>{view.cancelDialog}<NotificationBanner />
   </main>;
 }
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { JourneyStep } from '../api';
 import { reviewApi, type ReviewEligibility } from '../api-review';

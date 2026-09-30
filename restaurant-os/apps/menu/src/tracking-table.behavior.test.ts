@@ -8,7 +8,9 @@ import { loadComponent, mount } from '../../web/src/lib/test-support/component-h
 
 const { TrackingScreen } = loadComponent(fileURLToPath(new URL('./screens/TrackingScreen.tsx', import.meta.url)), {
   '../api-review': { reviewApi: { receivedEligibility: () => { throw Error('Reviews are disabled in this fixture'); } } },
+  '../state/shop-shell': { useShopShell: () => ({ notify: (title: string, text: string) => notifications.push({ title, text }), notification: null, modal: null, paymentOpen: false, dismissNotification: () => {} }) },
 });
+const notifications: Array<{ title: string; text: string }> = [];
 const store = { slug: 'table-proof', name: 'Filial de prova', locale: 'pt-BR', currency: 'BRL', timezone: 'America/Sao_Paulo',
   addressLabel: 'Retire no balcão da Rua 12', contactPhone: null, capabilities: { reviews: false },
   tracking: { showsItems: true, showsCourier: true, showsMap: true } } as Store;
@@ -68,4 +70,30 @@ test('TABLE does not replace authoritative rejection or pending-payment title', 
     try { assert.match(screen.element.textContent ?? '', new RegExp(view.title)); }
     finally { await screen.unmount(); }
   }
+});
+
+test('notifications report only new authoritative stages, never initial/F5, regression or another token', async () => {
+  notifications.length = 0;
+  const screen = await mount(TrackingScreen, { view: viewOf(parseFresh('PENDING_REVIEW')) });
+  try {
+    assert.deepEqual(notifications, []);
+    await screen.render({ view: viewOf(parseFresh('ACEITO')) });
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].title, 'Em preparo');
+    await screen.render({ view: viewOf(parseFresh('EM_PREPARO')) });
+    await screen.render({ view: { ...viewOf(parseFresh('EM_PREPARO')), body: 'A mesma etapa com nova previsão' } });
+    await screen.render({ view: viewOf(parseFresh('PENDING_REVIEW')) });
+    assert.equal(notifications.length, 1, 'same visual stage, repeated response and late response are silent');
+    await screen.render({ view: viewOf(parseFresh('PRONTO')) });
+    assert.equal(notifications.length, 2);
+    assert.equal(notifications[1].title, 'Pronto para servir');
+    await screen.render({ view: viewOf(parseFresh('ENTREGUE')) });
+    assert.equal(notifications.length, 3);
+    assert.equal(notifications[2].title, 'Servido');
+    await screen.render({ view: { ...viewOf(parseFresh('ENTREGUE')), token: 'another-tracking-token' } });
+    assert.equal(notifications.length, 3, 'a different token begins with its received projection');
+  } finally { await screen.unmount(); }
+  const reopened = await mount(TrackingScreen, { view: viewOf(parseFresh('ENTREGUE')) });
+  try { assert.equal(notifications.length, 3, 'F5/remount never replays the last stage'); }
+  finally { await reopened.unmount(); }
 });
