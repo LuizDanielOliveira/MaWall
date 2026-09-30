@@ -82,9 +82,17 @@ import { PublicGeocodingService } from './public-geocoding.service';
 import { etagOf, PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
-import { projectPublicTracking } from './public-order-tracking';
-import { PublicOrderService, hashTrackingToken } from './public-order.service';
+import { journeyStepOf, projectPublicTracking } from './public-order-tracking';
+import {
+  PublicOrderService,
+  hashTrackingToken,
+  scheduledOrderRequiresStrictCaptcha,
+} from './public-order.service';
 import type { ResolvedStore } from './public-store-resolver.service';
+import {
+  PublicStoreVitrineService,
+  VITRINE_OFF,
+} from './public-store-vitrine.service';
 import { PublicStoreGuard } from './public-store.guard';
 import {
   DeliveryQuoteQuotaExceededException,
@@ -97,6 +105,8 @@ import {
 } from './store-account-gate';
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { StoreCustomerSessionResolver } from './customer/store-customer.guard';
+import { TrackingV5EnrichmentService } from './tracking-v5-enrichment.service';
 
 const PUBLIC_ORDER_IDEMPOTENCY = {
   create: {
@@ -223,6 +233,46 @@ export class PublicStoreController {
      * opcional.
      */
     private readonly account: StoreAccountGate = OPEN_STORE_ACCOUNT_GATE,
+    /*
+     * A VITRINE v5 (Loja App v5, plano §3.2) — POR ULTIMO E OPCIONAL, pela
+     * regra que o `funnel` acima documenta: os specs deste controller
+     * constroem por POSICAO.
+     *
+     * `@Optional` aqui significa o que significa no `funnel`: um controller
+     * montado a mao sem o servico publica a vitrine "desligada"
+     * (`VITRINE_OFF`, cada chave no padrao "ausente/nulo = desligado"), que e
+     * o comportamento da API antes desta frente existir. O modulo registra o
+     * servico de verdade; sem esta linha em `public-store.module.ts` a loja
+     * subiria sem banner, sem filiais e sem clube, em silencio.
+     */
+    @Optional() private readonly vitrine?: PublicStoreVitrineService,
+    /*
+     * QUEM RESOLVE O BEARER OPCIONAL DA CONTA DO CLIENTE (Loja App v5, B2).
+     *
+     * `POST /quote` e `POST /orders` aceitam um `Authorization: Bearer` que
+     * NAO e exigido: com ele o cupom preso a uma conta pode ser aplicado (S-13)
+     * e o ticket nasce ligado a conta (S-09); sem ele, ou com token ruim, o
+     * pedido segue como visitante — um Bearer invalido NUNCA derruba a compra
+     * de quem nao tem conta. POR ULTIMO e `@Optional()` pela regra dos
+     * parametros acima (specs constroem por posicao); ausente, `accountId` e
+     * `null` sempre.
+     */
+    @Optional()
+    private readonly customerSessions?: StoreCustomerSessionResolver,
+    /*
+     * QUEM MONTA O BLOCO V5 DO ACOMPANHAMENTO (Loja App v5, B3 — costura
+     * aplicada pelo verificador da onda 1b).
+     *
+     * `GET /t/:token` ganha onze chaves opcionais (itens, entregador, mapa,
+     * avaliacao, mesa) que SO saem com o interruptor D30
+     * (`TRACKING_V5_KEYS_EMIT_AFTER`) ligado — e quem le o banco para elas e
+     * este servico, nunca o controller. POR ULTIMO e `@Optional()` pela regra
+     * dos parametros acima: um controller montado a mao sem ele publica o
+     * corpo historico de treze chaves, byte-identico ao de antes desta frente,
+     * que e tambem o que a API publica em producao ate o dono fixar a data.
+     */
+    @Optional()
+    private readonly trackingV5?: TrackingV5EnrichmentService,
   ) {}
 
   /**
@@ -343,8 +393,46 @@ export class PublicStoreController {
         publicOrderAcceptsCardOnDelivery: true,
         publicOrderAcceptsPixOnDelivery: true,
         publicOrderPaymentFirst: true,
+        /*
+         * AS COLUNAS DA VITRINE v5 (plano §3.1), na MESMA consulta: uma
+         * segunda ida a `BranchSettings` por visita seria trabalho puro no
+         * caminho mais quente da loja. Quem as traduz em payload e
+         * `PublicStoreVitrineService`; aqui elas so viajam.
+         */
+        publicHomeVariant: true,
+        publicProductVariant: true,
+        publicCheckoutVariant: true,
+        publicShowRating: true,
+        publicRatingMinReviews: true,
+        publicRatingSum: true,
+        publicRatingCount: true,
+        publicShowDistance: true,
+        publicShowBranchSwitcher: true,
+        publicNewBadgeDays: true,
+        publicUpsellProductIds: true,
+        publicOrderAcceptsTable: true,
+        publicDeliveryExtraMinutes: true,
+        publicScheduleEnabled: true,
+        publicScheduleMinLeadMinutes: true,
+        publicScheduleMaxDays: true,
+        publicScheduleSlotMinutes: true,
+        publicTrackingShowsItems: true,
+        publicTrackingShowsCourier: true,
+        publicTrackingShowsMap: true,
+        publicReviewsEnabled: true,
+        publicCustomerLoginEnabled: true,
+        publicContactViaWhatsApp: true,
       },
     });
+
+    /*
+     * A VITRINE v5 — as leituras a mais (banner, story, horario, clube, cupom
+     * de boas-vindas, filiais irmas), num servico proprio para o bloco
+     * congelado abaixo nao crescer. Ver `PublicStoreVitrineService`.
+     */
+    const vitrine = this.vitrine
+      ? await this.vitrine.build(store, settings, release)
+      : VITRINE_OFF;
 
     /*
      * A CONTA DE CARTAO DA FILIAL — consultada SO quando ha chance de importar.
@@ -503,10 +591,17 @@ export class PublicStoreController {
         delivery:
           release.PUBLIC_DELIVERY &&
           (settings?.publicOrderAcceptsDelivery ?? false),
+        // NA MESA pelo QR (D5): `PUBLIC_TABLE` × `publicOrderAcceptsTable`.
+        // A presenca e provada no envio (mesa ABERTA pelo garcom, 1c).
+        table: vitrine.fulfillmentTable,
       },
       capabilities: {
         coupon: release.PUBLIC_COUPON,
         addressMap: release.PUBLIC_ADDRESS_MAP,
+        // As seis da Loja App v5 (D29): release × settings, resolvidas no
+        // servico da vitrine. `false` e "esta API nao tem", e a tela some
+        // com a aba sozinha — nada aqui e parede de dinheiro.
+        ...vitrine.capabilities,
       },
       /*
        * A CHAVE PÚBLICA DO CAPTCHA — o que transforma ligar a defesa numa
@@ -673,6 +768,33 @@ export class PublicStoreController {
        * uma regra de fila.
        */
       paymentFirst: settings?.publicOrderPaymentFirst ?? false,
+      /*
+       * A VITRINE v5 (plano §3.2) — tudo ADITIVO e opcional para a tela: um
+       * bundle antigo ignora o que nao conhece, e o novo trata ausente/nulo
+       * como desligado. `tenantRef` e um HMAC opaco do tenant (S-07), nunca o
+       * id; `location` so com `publicShowDistance` (D12); `rating` do
+       * agregado materializado (S-14); NAO ha `iconUrl` (D21) e
+       * `publicStorePauseReason` nunca sai daqui (S-22). `capabilities` e
+       * `fulfillment.table` ja entraram nos objetos acima.
+       */
+      tenantRef: vitrine.tenantRef,
+      network: vitrine.network,
+      branchLabel: vitrine.branchLabel,
+      tagline: vitrine.tagline,
+      contactViaWhatsApp: vitrine.contactViaWhatsApp,
+      variants: vitrine.variants,
+      banners: vitrine.banners,
+      stories: vitrine.stories,
+      openingHours: vitrine.openingHours,
+      location: vitrine.location,
+      rating: vitrine.rating,
+      loyalty: vitrine.loyalty,
+      schedule: vitrine.schedule,
+      delivery: vitrine.delivery,
+      upsellProductIds: vitrine.upsellProductIds,
+      newBadgeDays: vitrine.newBadgeDays,
+      tracking: vitrine.tracking,
+      welcomeCoupon: vitrine.welcomeCoupon,
     };
     // Derivado do CONTEUDO, pelo mesmo motivo do `/menu`: o que muda este
     // corpo e uma decisao do dono (teto, modalidade, aviso), nunca um relogio.
@@ -764,6 +886,7 @@ export class PublicStoreController {
     @CurrentStore() store: ResolvedStore,
     @Body() dto: PublicQuoteDto,
     @Res({ passthrough: true }) response?: Response,
+    @Headers('authorization') authorization?: string,
   ) {
     const release = this.releaseCapabilities();
     if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
@@ -850,10 +973,33 @@ export class PublicStoreController {
      * A recusa de entrega continua existindo, logo abaixo, e agora só alcança
      * quem de fato pediu entrega.
      */
-    if (dto.fulfillment === 'PICKUP') {
+    /*
+     * O BEARER OPCIONAL DA CONTA (Loja App v5, S-13): resolvido aqui, uma
+     * vez, e passado para baixo como `accountId | null`. Token ausente ou ruim
+     * e `null` — visitante — e a cotacao segue; so o cupom preso a uma conta
+     * deixa de se aplicar. Nunca um 401 nesta rota.
+     */
+    const accountId = await this.optionalCustomerAccountId(
+      store,
+      authorization,
+    );
+
+    // NA MESA cota como RETIRADA (Loja App v5, D5): sem endereco, sem taxa. O
+    // token que sai e o mesmo envelope de retirada que o pedido com
+    // `fulfillment: 'TABLE'` aceita — ver `PublicQuoteDto.fulfillment`.
+    //
+    // E SEM CUPOM (revisao da onda 1c, M4): o pedido de mesa recusa cupom
+    // (o desconto iria para a conta compartilhada da mesa, onde o desconto
+    // manual do garcom o substitui). `subtotalCents` ausente e a autoridade
+    // explicita de `quotePickup` para NAO consultar cupom nem promocao
+    // automatica; um codigo digitado volta como `applied: false`, e o envelope
+    // nasce sem `couponId`.
+    if (dto.fulfillment === 'PICKUP' || dto.fulfillment === 'TABLE') {
+      const cotaCupom = release.PUBLIC_COUPON && dto.fulfillment === 'PICKUP';
       return this.quotes.quotePickup(store, {
         couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
-        subtotalCents: release.PUBLIC_COUPON ? dto.subtotalCents : undefined,
+        subtotalCents: cotaCupom ? dto.subtotalCents : undefined,
+        accountId,
       });
     }
 
@@ -956,6 +1102,7 @@ export class PublicStoreController {
     try {
       return await this.quotes.quote(store, {
         address: located.address,
+        accountId,
         // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
         // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
         // e a cotação outra.
@@ -1002,6 +1149,7 @@ export class PublicStoreController {
     @Body() dto: CreatePublicOrderDto,
     @Ip() ip: string,
     @Headers('idempotency-key') key?: string,
+    @Headers('authorization') authorization?: string,
   ) {
     const release = this.releaseCapabilities();
     if (key !== dto.clientRequestId) {
@@ -1068,7 +1216,19 @@ export class PublicStoreController {
      * loja recusa na revisão, e deixar passar um pagamento com cartão custa
      * chargeback. A loja segue vendendo pelas outras formas.
      */
-    if (captchaAdmission(verdict, { strict: onlinePayment }) === 'refuse') {
+    /*
+     * `strict` TAMBEM PARA O PEDIDO AGENDADO (Loja App v5, S-16): um
+     * agendamento ocupa uma vaga do slot dias antes de existir comida, e um
+     * robo que preenche a agenda de sabado na quinta nao e um trote que a
+     * revisao recusa em dez minutos — e uma loja com a agenda cheia de vazio.
+     * A regra mora em `scheduledOrderRequiresStrictCaptcha` para o servico e
+     * o controller dizerem a mesma coisa.
+     */
+    if (
+      captchaAdmission(verdict, {
+        strict: onlinePayment || scheduledOrderRequiresStrictCaptcha(dto),
+      }) === 'refuse'
+    ) {
       /*
        * RECUSA EXPLÍCITA, ao contrário da isca `website`.
        *
@@ -1081,6 +1241,19 @@ export class PublicStoreController {
        */
       throw captchaRequired();
     }
+
+    /*
+     * O BEARER OPCIONAL DA CONTA (Loja App v5, S-09/S-13), resolvido FORA do
+     * comando transacional como o captcha: e uma leitura de sessao que nao
+     * precisa segurar a transacao do pedido. Ausente ou ruim → `null`, e o
+     * pedido segue como visitante: a conta e uma conveniencia, nunca uma
+     * exigencia do link. `looksAutomated` e os tetos continuam iguais com ou
+     * sem Bearer (S-10): uma conta e uma credencial barata.
+     */
+    const accountId = await this.optionalCustomerAccountId(
+      store,
+      authorization,
+    );
 
     const request = PublicOrderService.canonicalIdempotencyRequest(dto);
     // FASE 1 — SO BANCO. Ticket, cobranca reservada, journal e outbox fecham
@@ -1123,7 +1296,7 @@ export class PublicStoreController {
           throw paymentMethodUnavailable('CARD_ONLINE');
         }
       },
-      handler: () => this.orders.create(store, dto, ip),
+      handler: () => this.orders.create(store, dto, ip, accountId),
     });
 
     /*
@@ -1368,25 +1541,44 @@ export class PublicStoreController {
         })
       : null;
 
-    return projectPublicTracking(
-      {
-        ticket,
-        order,
-        delivery,
-        charge,
-        refundIntent,
-        // Os mesmos padrões do cabeçalho da loja: a tela promete 20–40 min
-        // quando a filial não configurou nada, e a janela do acompanhamento não
-        // pode prometer outra coisa.
-        prepMinutes: needsPrepRange
-          ? {
-              min: settings?.publicStorePrepMinutesMin ?? 20,
-              max: settings?.publicStorePrepMinutesMax ?? 40,
-            }
-          : null,
-      },
-      new Date(),
-    );
+    const now = new Date();
+    const retrato = {
+      ticket,
+      order,
+      delivery,
+      charge,
+      refundIntent,
+      // Os mesmos padrões do cabeçalho da loja: a tela promete 20–40 min
+      // quando a filial não configurou nada, e a janela do acompanhamento não
+      // pode prometer outra coisa.
+      prepMinutes: needsPrepRange
+        ? {
+            min: settings?.publicStorePrepMinutesMin ?? 20,
+            max: settings?.publicStorePrepMinutesMax ?? 40,
+          }
+        : null,
+    };
+
+    // O bloco v5 (D30) e ADITIVO e fail-closed: sem o servico, ou com o
+    // interruptor desligado, `emitV5Keys` e `false` e a projecao devolve as
+    // treze chaves historicas — o mesmo corpo de antes desta frente. O passo
+    // da jornada viaja para o enriquecimento porque `courier`/`courierPosition`
+    // so existem em `SAIU_PARA_ENTREGA` e `deliveredAt` so em `ENTREGUE`.
+    const extra = this.trackingV5
+      ? await this.trackingV5.enrich({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          ticketId: ticket.id,
+          orderId: ticket.orderId,
+          channel: ticket.channel,
+          step: journeyStepOf(retrato),
+          now,
+        })
+      : { emitV5Keys: false, v5: null };
+
+    return projectPublicTracking({ ...retrato, v5: extra.v5 }, now, {
+      emitV5Keys: extra.emitV5Keys,
+    });
   }
 
   /**
@@ -1531,5 +1723,24 @@ export class PublicStoreController {
 
   private releaseCapabilities() {
     return resolveReleaseCapabilitiesFrom((key) => this.config.get(key));
+  }
+
+  /**
+   * `accountId | null` a partir do `Authorization` opcional — sem guard, sem
+   * 401. Sem o resolvedor (controller montado a mao num spec), sem header ou
+   * com token ruim de qualquer especie, a resposta e `null`: visitante. Um
+   * erro do resolvedor tambem vira `null`, porque a conta e conveniencia e o
+   * pedido nao pode cair por causa dela.
+   */
+  private async optionalCustomerAccountId(
+    store: ResolvedStore,
+    authorization: string | undefined,
+  ): Promise<string | null> {
+    if (!this.customerSessions || !authorization) return null;
+    try {
+      return await this.customerSessions.resolveAccountId(store, authorization);
+    } catch {
+      return null;
+    }
   }
 }

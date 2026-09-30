@@ -350,6 +350,10 @@ export class ProductsService {
       sortOrder: dto.sortOrder ?? 0,
       isActive,
       isAvailable: isActive ? (dto.isAvailable ?? true) : false,
+      // Loja App v5: etiquetas normalizadas (sem vazio, sem repetida) e o
+      // compositor. Os dois nascem nos defaults da coluna quando ausentes.
+      tags: normalizeProductTags(dto.tags),
+      builderKind: dto.builderKind ?? 'NONE',
     };
 
     const product = await this.prisma.product.create({ data });
@@ -452,6 +456,8 @@ export class ProductsService {
     if (dto.isAvailable !== undefined) {
       data.isAvailable = dto.isActive === false ? false : dto.isAvailable;
     }
+    if (dto.tags !== undefined) data.tags = normalizeProductTags(dto.tags);
+    if (dto.builderKind !== undefined) data.builderKind = dto.builderKind;
 
     await this.prisma.product.update({
       where: { id },
@@ -982,4 +988,24 @@ export class ProductsService {
   private toJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
   }
+}
+
+/**
+ * ETIQUETAS DO CARD (Loja App v5): aparadas, sem vazias e sem repetidas — o
+ * DTO ja limitou quantidade e tamanho. Exportada porque a vitrine e o teste a
+ * reusam; `undefined` vira a lista vazia da coluna.
+ */
+export function normalizeProductTags(tags: readonly string[] | undefined) {
+  if (!tags) return [];
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const tag of tags) {
+    const trimmed = tag.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLocaleLowerCase('pt-BR');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(trimmed);
+  }
+  return normalized;
 }

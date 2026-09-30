@@ -25,6 +25,8 @@ describe('public menu gallery projection and cache', () => {
       productModifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       modifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       orderItem: { groupBy: jest.fn().mockResolvedValue([]) },
+      // Loja App v5: a janela do selo "novo" vem de BranchSettings.
+      branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
     } as never);
     const store = { tenantId: 't1', branchId: 'b1' } as never;
     const first = await service.build(store);

@@ -1,11 +1,16 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
   Min,
   MinLength,
 } from 'class-validator';
+import {
+  MODIFIER_PRICING_MODES,
+  type ModifierPricingMode,
+} from '../../orders/modifier-selection';
 
 export class CreateModifierGroupDto {
   @IsString()
@@ -36,4 +41,14 @@ export class CreateModifierGroupDto {
   @IsInt()
   @Min(0)
   sortOrder?: number;
+
+  /**
+   * COMO O GRUPO COBRA (Loja App v5, D6). `MAX_OF_SELECTED` cobra so a escolha
+   * mais cara e por isso exige `maxSelected >= 2` — com uma escolha so, "a
+   * mais cara" e a unica, e o modo nao diz nada. A regra cruzada mora no
+   * servico, que enxerga o estado final. Ver `MODIFIER_PRICING_MODES`.
+   */
+  @IsOptional()
+  @IsIn(MODIFIER_PRICING_MODES)
+  pricingMode?: ModifierPricingMode;
 }

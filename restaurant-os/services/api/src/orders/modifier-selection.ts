@@ -27,6 +27,20 @@ export type ModifierOptionRow = {
   isActive: boolean;
 };
 
+/**
+ * COMO O GRUPO COBRA (Loja App v5, D6).
+ *
+ * `ADDITIVE` e o de sempre: cada escolha soma o proprio preco vezes a
+ * quantidade. `MAX_OF_SELECTED` e a pizza meia a meia: dois sabores custam o
+ * preco do MAIS CARO, uma vez — o modelo que toda pizzaria pratica e que um
+ * grupo aditivo nao consegue expressar (somaria os dois sabores).
+ *
+ * String com CHECK no banco, nao enum do Prisma: valor novo em enum derruba o
+ * cliente N-1 no deploy em ondas. Linha sem a coluna (`undefined`) e ADDITIVE.
+ */
+export const MODIFIER_PRICING_MODES = ['ADDITIVE', 'MAX_OF_SELECTED'] as const;
+export type ModifierPricingMode = (typeof MODIFIER_PRICING_MODES)[number];
+
 export type ModifierGroupRow = {
   id: string;
   name: string;
@@ -34,6 +48,8 @@ export type ModifierGroupRow = {
   maxSelected: number;
   isRequired: boolean;
   isActive: boolean;
+  /** Ausente = `ADDITIVE`. Ver `MODIFIER_PRICING_MODES`. */
+  pricingMode?: string | null;
 };
 
 /** O que o cliente escolheu. `quantity` cobre "2× bacon". */
@@ -145,12 +161,53 @@ export function resolveModifiers(input: {
     }
   }
 
+  /*
+   * MAX_OF_SELECTED (D6): o grupo cobra SO a escolha mais cara, uma vez.
+   *
+   * O preco continua saindo das linhas — e o preco de UMA das linhas —, e a
+   * conta e escrita NO PROPRIO retrato dos complementos: a mais cara fica com o
+   * preco dela, as outras vao a zero ("incluso no preco do maior"). Assim
+   * `sum(priceCents × quantity)` continua sendo exatamente o `extraCents`, que
+   * e a invariante que o aceite usa para conferir o preco-base do produto
+   * (`basePriceOf` em `public-order-inbox.service.ts`) e o que a cozinha le no
+   * ticket. Um campo `chargedCents` separado quebraria essa conta em silencio.
+   *
+   * Quantidade > 1 num grupo assim e recusada: "2× Calabresa" numa meia a meia
+   * nao tem leitura possivel (a pizza tem um preco, e a escolha repetida ja
+   * conta como duas unidades para o minimo do grupo).
+   */
+  for (const group of activeGroups) {
+    if (!isMaxOfSelectedRow(group)) continue;
+    const inGroup = resolved.filter((modifier) =>
+      optionById.get(modifier.modifierId)?.modifierGroupId === group.id,
+    );
+    if (inGroup.length === 0) continue;
+    if (inGroup.some((modifier) => modifier.quantity !== 1)) {
+      return {
+        ok: false,
+        error: `${group.name}: cada opção conta uma vez neste grupo.`,
+      };
+    }
+    let priciest = inGroup[0];
+    for (const modifier of inGroup) {
+      if (modifier.priceCents > priciest.priceCents) priciest = modifier;
+    }
+    for (const modifier of inGroup) {
+      if (modifier !== priciest) modifier.priceCents = 0;
+    }
+  }
+
   const extraCents = resolved.reduce(
     (total, modifier) => total + modifier.priceCents * modifier.quantity,
     0,
   );
 
   return { ok: true, modifiers: resolved, extraCents };
+}
+
+/** Linha antiga sem a coluna, ou fora do vocabulario, cobra como sempre. */
+function isMaxOfSelectedRow(group: Pick<ModifierGroupRow, 'pricingMode'>) {
+  return group.pricingMode === 'MAX_OF_SELECTED';
 }
 
 /**

@@ -15,6 +15,16 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/**
+ * Quais modalidades exigem endereco na cotacao: so a ENTREGA. Retirada e
+ * mesa nao tem para onde ir, e obrigar CEP nelas pediria um dado que ninguem
+ * vai usar — a mensagem de erro falaria de geocodificacao para quem so quer
+ * validar um cupom no balcao ou na mesa.
+ */
+function cotaEndereco(dto: { fulfillment?: string }): boolean {
+  return dto.fulfillment !== 'PICKUP' && dto.fulfillment !== 'TABLE';
+}
+
 export class PublicQuotePinDto {
   @IsLatitude()
   latitude!: number;
@@ -79,10 +89,16 @@ export class PublicQuoteDto {
    * pode gastar geocoder nem consumir o teto agregado da filial — preview de
    * retirada nao custa dinheiro de terceiro e nao pode gastar a cota de quem
    * esta cotando entrega de verdade.
+   *
+   * `TABLE` (Loja App v5, D5) cota EXATAMENTE como `PICKUP`: sem geocoder, sem
+   * taxa, so o cupom. A mesa nao tem endereco para onde ir, e o token que sai
+   * daqui e o mesmo envelope de retirada que o `POST /orders` com
+   * `fulfillment: 'TABLE'` aceita — um so formato para as duas modalidades
+   * sem endereco, em vez de dois tokens que a primeira correcao faz divergir.
    */
   @IsOptional()
-  @IsIn(['PICKUP', 'DELIVERY'])
-  fulfillment?: 'PICKUP' | 'DELIVERY';
+  @IsIn(['PICKUP', 'DELIVERY', 'TABLE'])
+  fulfillment?: 'PICKUP' | 'DELIVERY' | 'TABLE';
 
   /**
    * 8 digitos. Com ou sem hifen: `normalizePostalCode` limpa.
@@ -92,12 +108,12 @@ export class PublicQuoteDto {
    * passaria pela validacao e falharia la dentro, com uma mensagem sobre
    * geocodificacao para um cliente que so esqueceu de digitar o CEP.
    */
-  @ValidateIf((dto: PublicQuoteDto) => dto.fulfillment !== 'PICKUP')
+  @ValidateIf((dto: PublicQuoteDto) => cotaEndereco(dto))
   @IsString()
   @MaxLength(16)
   postalCode!: string;
 
-  @ValidateIf((dto: PublicQuoteDto) => dto.fulfillment !== 'PICKUP')
+  @ValidateIf((dto: PublicQuoteDto) => cotaEndereco(dto))
   @IsString()
   @MaxLength(12)
   number!: string;

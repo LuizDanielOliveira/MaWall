@@ -24,7 +24,18 @@ export type PublicStorefrontScope = { tenantId: string; branchId: string };
  * com o adquirente antes que o chargeback chegue.
  */
 export type PublicStorefrontPressureKind =
-  'order_cap' | 'delivery_quote' | 'card_testing' | 'address_lookup';
+  | 'order_cap'
+  | 'delivery_quote'
+  | 'card_testing'
+  | 'address_lookup'
+  /**
+   * Loja App v5 (B2, S-02): o orcamento DIARIO de codigos de login do tenant
+   * (`CUSTOMER_OTP_DAILY_BUDGET`) acabou. A partir daqui nenhum cliente da rede
+   * consegue entrar na conta ate a janela reabrir — e a conta das mensagens e
+   * do restaurante. Ou o movimento e real e o teto esta baixo, ou alguem esta
+   * usando a loja para bombardear numeros com a marca dela.
+   */
+  | 'otp_budget';
 
 /**
  * Por que o endereco nao virou ponto (28/09/2026): `postal_code` e nenhuma base
@@ -292,6 +303,31 @@ export class PublicStorefrontSignalsService {
       kind: 'card_testing',
       refusals: observed.declines,
       windowMs: observed.windowMs,
+      activeUntilMs: Date.now() + resetInMs,
+      reason: null,
+    });
+  }
+
+  /**
+   * O orcamento diario de codigos de login do TENANT acabou (Loja App v5, S-02
+   * item 2). Dispara na PRIMEIRA recusa, como a cota de cotacao: a condicao e
+   * binaria e ninguem da loja escolheu isso. `resetInMs` vem da MESMA reserva
+   * que recusou, e vira o `activeUntilMs` com que o motor de varredura, em
+   * outro processo, fecha o alerta sozinho quando a janela reabrir.
+   */
+  customerOtpBudgetExhausted(
+    scope: PublicStorefrontScope,
+    observed: { budget: number; resetInMs: number },
+  ) {
+    const resetInMs =
+      Number.isFinite(observed.resetInMs) && observed.resetInMs > 0
+        ? Math.trunc(observed.resetInMs)
+        : 86_400_000;
+    this.emit({
+      scope,
+      kind: 'otp_budget',
+      refusals: observed.budget,
+      windowMs: 86_400_000,
       activeUntilMs: Date.now() + resetInMs,
       reason: null,
     });

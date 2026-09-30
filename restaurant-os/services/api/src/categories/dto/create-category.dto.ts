@@ -3,9 +3,14 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
+
+/** A nota da secao na vitrine (Loja App v5, §2.5): ate 160 caracteres. */
+export const CATEGORY_PUBLIC_NOTE_MAX = 160;
 
 export class CreateCategoryDto {
   @IsString()
@@ -29,4 +34,15 @@ export class CreateCategoryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /**
+   * A NOTA DA SECAO que a loja publica ("todas acompanham fritas"). `null`
+   * limpa; ausente nao mexe — a semantica de todo campo de texto opcional da
+   * familia de configuracao da filial.
+   */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(CATEGORY_PUBLIC_NOTE_MAX)
+  publicNote?: string | null;
 }

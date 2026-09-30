@@ -926,6 +926,8 @@ model Branch {
   storeCustomerOtps       StoreCustomerOtp[]
   storeOrderReviews       StoreOrderReview[]
   tableQrTokens           TableQrToken[]
+  /// A conta do cliente (da REDE) que escolheu esta filial como padrao.
+  storeCustomerPreferences StoreCustomerAccount[] @relation("StoreCustomerPreferredBranch")
 
   /// Portao do link publico. Default `false`: nenhuma loja fica exposta por
   /// acidente, e o resolvedor devolve 404 antes de tocar qualquer query de
@@ -1392,8 +1394,10 @@ model PublicOrderTicket {
   @@index([tenantId, branchId, expiresAt])
   /// A aba "agendados" e o job de promocao leem por esta chave.
   @@index([tenantId, branchId, scheduledFor])
-  /// "Meus pedidos" da conta logada (Loja App v5).
-  @@index([tenantId, storeCustomerAccountId, createdAt])
+  /// "Meus pedidos" da conta logada (Loja App v5). Nome curto a mao: o nome
+  /// gerado teria 63 caracteres — o teto do PostgreSQL — e uma coluna a mais
+  /// truncaria em silencio e criaria deriva no `migrate diff`.
+  @@index([tenantId, storeCustomerAccountId, createdAt], map: "PublicOrderTicket_tenantId_account_createdAt_idx")
   /// `firstOrderOnly` do cupom e o historico por telefone do visitante.
   /// Criado CONCURRENTLY na propria pasta (`..._indice_telefone_do_ticket`):
   /// a tabela e quente e um CREATE INDEX comum a travaria.
@@ -8653,8 +8657,12 @@ model StoreCustomerAccount {
 
   phoneE164            String    @db.VarChar(16)
   name                 String?   @db.VarChar(60)
-  /// A filial que o app abre por padrao para esta pessoa. Sem FK: e
-  /// preferencia, e uma filial despublicada so faz o app cair na primeira.
+  /// A filial que o app abre por padrao para esta pessoa. E preferencia, e
+  /// uma filial despublicada so faz o app cair na primeira — mas a FK
+  /// composta (tenantId, preferredBranchId) garante que a preferencia nunca
+  /// aponta para filial de OUTRA rede. Filial apagada: a preferencia vira
+  /// nulo (SET NULL so na coluna da filial, PostgreSQL 15+; o SQL da migration
+  /// nomeia a coluna para nao anular o tenantId junto).
   preferredBranchId    String?
   /// Versao do aviso de privacidade aceita no login (W9) e o instante, pelo
   /// relogio do SERVIDOR — o mesmo desenho do ticket publico.
@@ -8668,7 +8676,8 @@ model StoreCustomerAccount {
   lastLoginAt          DateTime?
   erasedAt             DateTime?
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  preferredBranch Branch? @relation("StoreCustomerPreferredBranch", fields: [tenantId, preferredBranchId], references: [tenantId, id], onDelete: SetNull, map: "StoreCustomerAccount_preferred_branch_fkey")
 
   sessions      StoreCustomerSession[]
   addresses     StoreCustomerAddress[]

@@ -5,8 +5,10 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateModifierDto {
@@ -32,4 +34,16 @@ export class CreateModifierDto {
   @IsInt()
   @Min(0)
   sortOrder?: number;
+
+  /**
+   * A FOTO DA OPCAO (Loja App v5, linha 50): o sabor da meia a meia com
+   * imagem. A ORIGEM e conferida no servico (`https` e o dominio do
+   * armazenamento da plataforma — regra de todo campo de imagem da loja);
+   * aqui so o tamanho. `null` limpa; ausente nao mexe.
+   */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string | null;
 }

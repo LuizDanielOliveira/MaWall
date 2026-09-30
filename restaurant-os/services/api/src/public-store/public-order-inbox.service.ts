@@ -17,6 +17,7 @@ import {
   Prisma,
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
+  TableSessionStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
@@ -50,6 +51,7 @@ import { RoutingProvider } from '../delivery/routing-provider';
 import { preparationStartsInFuture } from '../integrations/channel-order-materializer';
 import { CouponsService } from '../coupons/coupons.service';
 import { DirectOrderService } from '../orders/direct-order.service';
+import { OrdersService } from '../orders/orders.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import {
@@ -72,6 +74,11 @@ import {
   type JourneyStep,
 } from './public-order-tracking';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import {
+  PUBLIC_TABLE_CLOSED,
+  PUBLIC_TABLE_COUPON_REFUSED,
+  PUBLIC_TABLE_SESSION_CHANGED,
+} from './public-store-error-copy';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -220,6 +227,15 @@ export class PublicOrderInboxService
      * de producao o injeta de verdade.
      */
     @Optional() private readonly coupons?: CouponsService,
+    /*
+     * O PEDIDO NA MESA (Loja App v5, D5) — `createSentForSession`, o unico
+     * caminho por onde um ticket `DINE_IN` vira comida. ULTIMO e opcional pelo
+     * mesmo motivo dos tres acima: specs constroem este servico por posicao.
+     * O lado seguro de "opcional" e recusar o aceite do ticket de mesa num
+     * processo sem ele — nunca aceitar por outro caminho (`DirectOrderService`
+     * abriria uma conta NOVA para uma mesa que ja tem conta).
+     */
+    @Optional() private readonly orders?: OrdersService,
   ) {}
 
   /**
@@ -319,6 +335,12 @@ export class PublicOrderInboxService
         // Sem o canal, entrega e retirada chegam na fila com a mesma cara e o
         // operador só descobre a diferença depois de aceitar.
         channel: true,
+        // A MESA do pedido `DINE_IN` e o hash do QR usado (revisao da onda 1c,
+        // M3). Os dois saem daqui para virar `table: { label, qrActive }` em
+        // `comMesa` — o hash NUNCA chega na resposta, pelo mesmo motivo do
+        // `trackingTokenHash` acima.
+        tableId: true,
+        tableQrTokenHash: true,
         customerName: true,
         customerPhone: true,
         customerNote: true,
@@ -350,9 +372,97 @@ export class PublicOrderInboxService
     });
 
     return this.comLinkDeAcompanhamento(
-      this.marcarReincidencia(tickets),
+      this.marcarReincidencia(
+        await this.comMesa(user.tenantId, branchId, tickets),
+      ),
       linkDoCliente,
     );
+  }
+
+  /**
+   * DE QUAL MESA E O PEDIDO (revisao da onda 1c, M3).
+   *
+   * A defesa do pedido na mesa contra a FOTO do QR (S-06) tem dois pes: a mesa
+   * aberta — que so prova que ALGUEM esta la — e o operador olhando antes da
+   * cozinha. Um cartao que dizia "Pedido na mesa · Joao · R$ 64,90" sem dizer
+   * se era a Mesa 3 (onde o Joao esta) ou a Mesa 12 (onde esta uma familia)
+   * deixava o segundo pe cego: nao havia o que conferir antes de aceitar.
+   *
+   * Cada ticket ganha `table: { tableId, label, qrActive } | null`:
+   *
+   *   - `label` e o MESMO rotulo que a loja mostrou ao cliente;
+   *   - `qrActive` diz se o QR com que o pedido foi feito AINDA vale. Rotacionar
+   *     o QR e o "kill switch" do dono quando a foto dele esta circulando; um
+   *     `false` aqui e o sinal de "confirme com a mesa antes de aceitar";
+   *   - `null` para retirada/entrega.
+   *
+   * O HASH DO QR NAO SAI. Ele entra no `select` so para esta conferencia e e
+   * removido do objeto aqui — publica-lo seria entregar a identidade da
+   * credencial impressa sem que ela sirva para nada na tela.
+   *
+   * Duas leituras por PAGINA (nao por ticket), so quando ha pedido de mesa na
+   * pagina, com `tenantId` e `branchId` literais (gate de isolamento).
+   */
+  private async comMesa<
+    T extends { tableId: string | null; tableQrTokenHash: string | null },
+  >(tenantId: string, branchId: string, tickets: readonly T[]) {
+    const tableIds = [
+      ...new Set(
+        tickets
+          .map((ticket) => ticket.tableId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const hashes = [
+      ...new Set(
+        tickets
+          .map((ticket) => ticket.tableQrTokenHash)
+          .filter((hash): hash is string => Boolean(hash)),
+      ),
+    ];
+    const [mesas, qrsAtivos] = tableIds.length
+      ? await Promise.all([
+          this.prisma.restaurantTable.findMany({
+            where: { tenantId, branchId, id: { in: tableIds } },
+            select: { id: true, code: true, name: true },
+          }),
+          hashes.length
+            ? this.prisma.tableQrToken.findMany({
+                where: {
+                  tenantId,
+                  branchId,
+                  tokenHash: { in: hashes },
+                  active: true,
+                },
+                select: { tokenHash: true },
+              })
+            : Promise.resolve([] as Array<{ tokenHash: string }>),
+        ])
+      : [[], [] as Array<{ tokenHash: string }>];
+
+    const rotuloPorMesa = new Map(
+      mesas.map((mesa) => [
+        mesa.id,
+        // O MESMO rotulo da loja publica (`resolveTable`) e da tela do QR.
+        mesa.name?.trim() || `Mesa ${mesa.code}`,
+      ]),
+    );
+    const ativos = new Set(qrsAtivos.map((qr) => qr.tokenHash));
+
+    return tickets.map(({ tableQrTokenHash, ...resto }) => {
+      const label = resto.tableId ? rotuloPorMesa.get(resto.tableId) : undefined;
+      return {
+        ...resto,
+        table:
+          resto.tableId && label !== undefined
+            ? {
+                tableId: resto.tableId,
+                label,
+                qrActive: tableQrTokenHash ? ativos.has(tableQrTokenHash) : false,
+              }
+            : null,
+      };
+    });
   }
 
   /**
@@ -767,6 +877,30 @@ export class PublicOrderInboxService
     if (!settings?.publicOrderAutoAccept) return false;
 
     /*
+     * A MESA NUNCA E ACEITA SOZINHA (Loja App v5, D5/S-06 (2)). O pedido pelo
+     * QR e o unico do link em que a comida vai para uma MESA fisica sem que
+     * ninguem da casa tenha visto o cliente; o operador olhar antes de a
+     * cozinha comecar e a segunda prova de presenca, depois da sessao aberta.
+     * Decidido AQUI, e nao so em `PublicOrderService.create`: a liberacao
+     * pos-pagamento e a varredura de reparo chamam este metodo sem passar por
+     * la. Cai para a fila humana, como o teto e o reincidente.
+     */
+    const alvo = await this.prisma.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: { channel: true },
+    });
+    if (alvo?.channel === OrderChannel.DINE_IN) {
+      this.logger.log(
+        JSON.stringify({
+          event: 'public_order_auto_accept_table_skipped',
+          ticketRef: ticketId,
+          consequencia: 'pedido na mesa aguarda aceite humano, por regra',
+        }),
+      );
+      return false;
+    }
+
+    /*
      * TETO PROPRIO DO CAMINHO AUTOMATICO, mais baixo que o da fila humana.
      *
      * Sem ele o unico freio agregado era o mesmo do caminho humano — e o dano
@@ -788,6 +922,10 @@ export class PublicOrderInboxService
           branchId,
           status: PublicOrderTicketStatus.ACCEPTED,
           reviewedBy: AUTOR_AUTOMATICO,
+          // A mesa fica FORA da contagem (S-06 (2)): ela nunca passa pelo
+          // automatico, e um ticket de mesa aceito com este autor por algum
+          // caminho futuro nao pode consumir a vaga de um pedido de retirada.
+          channel: { not: OrderChannel.DINE_IN },
           updatedAt: { gte: new Date(Date.now() - 3_600_000) },
         },
       });
@@ -1123,6 +1261,13 @@ export class PublicOrderInboxService
         // comanda e baixaria estoque com um dia de antecedencia.
         scheduledFor: true,
         channel: true,
+        // A MESA do ticket `DINE_IN` (Loja App v5, D5): o aceite procura a
+        // sessao ABERTA dela e pendura o pedido na conta da mesa.
+        tableId: true,
+        // QUANDO o pedido nasceu: a sessao aberta que recebe o pedido de mesa
+        // tem de ser ANTERIOR a ele (revisao da onda 1c, M2) — uma sessao
+        // aberta depois e de outro atendimento. Ver `aceitarNaMesa`.
+        createdAt: true,
         customerName: true,
         customerPhone: true,
         customerNote: true,
@@ -1329,6 +1474,19 @@ export class PublicOrderInboxService
 
     const lines = ticket.itemsSnapshot as unknown as SnapshotLine[];
     await this.assertPricesUnchanged(user.tenantId, branchId, lines);
+
+    /*
+     * O PEDIDO NA MESA SEGUE OUTRO CAMINHO A PARTIR DAQUI (Loja App v5, D5).
+     *
+     * Tudo acima vale para ele igual — status, retencao, turno aberto, prazo,
+     * preco do cardapio. O que muda e ONDE o pedido nasce: na conta da mesa
+     * ABERTA, pelo `OrdersService`, e nao numa conta nova pelo
+     * `DirectOrderService`. Nao ha corrida, promessa de rota nem janela de
+     * retirada: quem esta na mesa recebe na mesa.
+     */
+    if (ticket.channel === OrderChannel.DINE_IN) {
+      return this.aceitarNaMesa(user, branchId, ticket, lines, onlineRail);
+    }
 
     /*
      * Entrega precisa de destino. Um ticket de entrega sem coordenada so existe
@@ -2519,6 +2677,234 @@ export class PublicOrderInboxService
         })),
       });
     }
+  }
+
+  /**
+   * O ACEITE DO PEDIDO NA MESA (Loja App v5, D5) — o pedido do link entra na
+   * CONTA DA MESA ABERTA, e nao numa conta nova.
+   *
+   * `OrdersService.createSentForSession` e o unico caminho: ele cria o pedido
+   * ja ENVIADO (comanda, linhas na conta da sessao, estoque) numa transacao e
+   * chama o `extend` na ultima fase dela, onde este metodo REIVINDICA o ticket
+   * com o mesmo CAS do aceite de retirada/entrega — `status: PENDING_REVIEW`,
+   * `releasedToStoreAt` presente e prazo vivo no `where`. Quem perde o CAS
+   * reverte comanda, conta e estoque junto, como no outro caminho.
+   *
+   * A SESSAO E PROCURADA NA HORA DO ACEITE, e nao gravada no ticket (o schema
+   * nao tem a coluna). O ticket carrega a MESA e o instante do pedido, e o
+   * aceite so pendura o pedido numa sessao aberta ANTES dele:
+   *
+   *   - nenhuma sessao aberta → 409 `PUBLIC_TABLE_CLOSED`; o operador abre a
+   *     mesa e aceita de novo (a mesma regra que barrou o cliente, S-06);
+   *   - sessao aberta DEPOIS do pedido → 409 `PUBLIC_TABLE_SESSION_CHANGED`
+   *     (revisao da onda 1c, M2). A mesa foi fechada e reaberta entre o pedido
+   *     e o aceite — o TTL do ticket e de horas —, e quem esta sentado agora
+   *     nao e quem pediu. Sem esta recusa, os itens e o nome do casal que ja
+   *     foi embora caiam na conta da familia que sentou depois, e a regra "o
+   *     garcom abriu a mesa = prova de presenca" provava a presenca de OUTRA
+   *     pessoa. Nao ha desfecho honesto alem de o operador recusar o ticket.
+   *
+   * A comparacao e entre dois `DEFAULT now()` do mesmo Postgres
+   * (`TableSession.openedAt` e `PublicOrderTicket.createdAt`), e a ordem e
+   * estrita por construcao: a admissao so grava o ticket depois de ler a
+   * sessao aberta, e a sessao seguinte so nasce depois de a anterior fechar.
+   *
+   * NAO HA CUPOM AQUI (revisao da onda 1c, M4). O desconto do link iria para
+   * `Bill.discountCents` da conta COMPARTILHADA, e o desconto manual do garcom
+   * (`BillsService.applyDiscount`) SUBSTITUI esse valor em vez de somar — o
+   * cliente pagaria mais do que confirmou, e a divisao da conta nao seria
+   * reproporcionada. A admissao ja recusa; um ticket assim (dado antigo) e
+   * recusado aqui com `PUBLIC_TABLE_COUPON_REFUSED`.
+   *
+   * NAO HA COBRANCA ONLINE AQUI. A admissao ja recusa Pix/cartao online com
+   * `TABLE`; se um ticket assim existir (dado antigo, requisicao montada a
+   * mao), o aceite recusa em vez de migrar uma cobranca para uma conta
+   * compartilhada — frente de dinheiro que esta onda nao abre.
+   */
+  private async aceitarNaMesa(
+    user: JwtPayload,
+    branchId: string,
+    ticket: {
+      id: string;
+      tableId: string | null;
+      createdAt: Date;
+      customerName: string;
+      customerPhone: string;
+      customerNote: string | null;
+      totalCents: number;
+      discountCents: number;
+      couponId: string | null;
+    },
+    lines: SnapshotLine[],
+    onlineRail: PaymentChargeRail | null,
+  ) {
+    if (!this.orders) {
+      throw new ServiceUnavailableException(
+        'O aceite de pedido na mesa nao esta disponivel neste processo; o ' +
+          'pedido segue na fila',
+      );
+    }
+    if (onlineRail) {
+      throw new ConflictException(
+        'Pedido na mesa com pagamento online nao pode ser aceito por este ' +
+          'caminho; recuse e peca ao cliente para pedir de novo pagando na mesa',
+      );
+    }
+    if (ticket.couponId || ticket.discountCents > 0) {
+      throw new ConflictException({
+        code: PUBLIC_TABLE_COUPON_REFUSED,
+        message:
+          'Pedido na mesa com cupom nao pode ser aceito: o desconto iria para a ' +
+          'conta da mesa inteira. Recuse e peca ao cliente para pedir de novo sem o cupom.',
+      });
+    }
+    if (!ticket.tableId) {
+      throw new ConflictException(
+        'Este pedido de mesa nao tem mesa registrada e nao pode ser aceito',
+      );
+    }
+
+    // A sessao ABERTA da mesa, agora. `orderBy` por seguranca: a unicidade de
+    // uma sessao aberta por mesa e regra do salao, nao CHECK do banco.
+    const sessao = await this.prisma.tableSession.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        tableId: ticket.tableId,
+        status: TableSessionStatus.OPEN,
+      },
+      select: { id: true, openedAt: true },
+      orderBy: { openedAt: 'desc' },
+    });
+    if (!sessao) {
+      throw new ConflictException({
+        code: PUBLIC_TABLE_CLOSED,
+        message:
+          'A mesa deste pedido nao esta aberta. Abra a mesa no salao e aceite de novo.',
+      });
+    }
+    // A mesa foi fechada e reaberta DEPOIS do pedido: a sessao aberta e de
+    // outro atendimento. Ver o cabecalho deste metodo.
+    if (sessao.openedAt.getTime() > ticket.createdAt.getTime()) {
+      throw new ConflictException({
+        code: PUBLIC_TABLE_SESSION_CHANGED,
+        message:
+          'A mesa foi fechada e reaberta depois deste pedido: quem esta sentado ' +
+          'agora nao e quem pediu. Recuse o pedido.',
+      });
+    }
+
+    const resultado = await this.orders.createSentForSession(
+      user,
+      {
+        tableSessionId: sessao.id,
+        origin: OrderOrigin.PUBLIC_LINK,
+        customerName: ticket.customerName,
+        customerPhone: ticket.customerPhone,
+        fulfillmentNote: ticket.customerNote ?? undefined,
+        // O desconto CONGELADO no ticket, pelo mesmo motivo do outro caminho.
+        discountCents: ticket.discountCents,
+        items: lines.map((line) => ({
+          productId: line.productId,
+          quantity: line.quantity,
+          // A observacao do cliente ja passou por `sanitizeText` na entrada;
+          // aqui ela vai para `OrderItem.notes`, que a comanda imprime.
+          notes: line.note,
+          modifiers: (line.modifiers ?? []).map((modifier) => ({
+            modifierId: modifier.modifierId,
+            quantity: modifier.quantity,
+          })),
+        })),
+      },
+      async (tx, order) => {
+        const claimed = await tx.publicOrderTicket.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            id: ticket.id,
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releasedToStoreAt: { not: null },
+            expiresAt: { gt: new Date() },
+          },
+          data: {
+            status: PublicOrderTicketStatus.ACCEPTED,
+            orderId: order.orderId,
+            reviewedBy: user.sub,
+            reviewedAt: new Date(),
+          },
+        });
+        if (claimed.count === 0) {
+          const current = await tx.publicOrderTicket.findFirst({
+            where: { tenantId: user.tenantId, branchId, id: ticket.id },
+            select: { status: true },
+          });
+          throw new ConflictException(
+            current?.status === PublicOrderTicketStatus.PENDING_REVIEW
+              ? 'Este pedido expirou'
+              : 'Este pedido ja foi revisado',
+          );
+        }
+
+        // A conta da mesa recebe EXATAMENTE o total que o cliente confirmou,
+        // ou o aceite nao acontece — mesma regra do outro caminho.
+        if (order.totalCents !== ticket.totalCents) {
+          throw new ConflictException({
+            message:
+              'O total do pedido interno nao bate com o total que o cliente confirmou',
+            confirmadoCents: ticket.totalCents,
+            calculadoCents: order.totalCents,
+          });
+        }
+
+        await this.debitarCupom(tx, user.tenantId, branchId, ticket);
+
+        await this.audit.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: user.sub,
+          action: 'public_order.accepted',
+          entity: 'PublicOrderTicket',
+          entityId: ticket.id,
+          metadata: {
+            orderId: order.orderId,
+            totalCents: ticket.totalCents,
+            tableId: ticket.tableId,
+            tableSessionId: order.tableSessionId,
+          },
+        });
+        await this.events.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'PublicOrderTicket',
+          aggregateId: ticket.id,
+          eventType: 'public_order.accepted',
+          payload: {
+            ticketId: ticket.id,
+            orderId: order.orderId,
+            status: PublicOrderTicketStatus.ACCEPTED,
+            tableSessionId: order.tableSessionId,
+          },
+          metadata: { source: 'PublicOrderInboxService.aceitarNaMesa' },
+          createdBy: user.sub,
+        });
+      },
+    );
+
+    const orderId = resultado.created.orderId;
+    const publicarAceite = () => {
+      this.signals.ticketAccepted();
+      this.realtime.emitToBranch(
+        user.tenantId,
+        branchId,
+        'public_order.accepted',
+        { ticketId: ticket.id, orderId, deliveryCreated: false },
+      );
+    };
+    if (!this.prisma.deferAfterCommitIfActive(publicarAceite)) publicarAceite();
+
+    // `deliveryCreated: false` e o normal da mesa, como na retirada: nao ha
+    // corrida a criar.
+    return { ticketId: ticket.id, orderId, deliveryCreated: false };
   }
 
   private requireBranch(user: JwtPayload) {

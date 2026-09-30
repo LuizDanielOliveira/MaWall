@@ -3,9 +3,12 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
+import { CATEGORY_PUBLIC_NOTE_MAX } from './create-category.dto';
 
 export class UpdateCategoryDto {
   @IsOptional()
@@ -26,4 +29,11 @@ export class UpdateCategoryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /** Ver `CreateCategoryDto.publicNote`. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(CATEGORY_PUBLIC_NOTE_MAX)
+  publicNote?: string | null;
 }

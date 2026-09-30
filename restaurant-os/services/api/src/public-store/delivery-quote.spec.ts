@@ -702,6 +702,50 @@ describe('cotacao gasta geocoder pago', () => {
     expect(quotes.quotePickup).toHaveBeenCalledWith(store, {
       couponCode: undefined,
       subtotalCents: undefined,
+      // Loja App v5 (B2): o Bearer opcional da conta, ausente aqui → visitante.
+      accountId: null,
+    });
+  });
+
+  it('a cotacao NA MESA sai SEM cupom mesmo com PUBLIC_COUPON ligada (onda 1c, M4)', async () => {
+    /*
+     * O pedido de mesa recusa cupom (o desconto iria para a conta
+     * compartilhada da mesa). Sem `subtotalCents`, `quotePickup` nem consulta
+     * cupom nem promocao automatica — o envelope nasce sem `couponId` e um
+     * codigo digitado volta como `applied: false`.
+     */
+    const { controller, quotes } = buildController(true, {
+      PUBLIC_COUPON: 'true',
+    });
+
+    await controller.quote(store, {
+      fulfillment: 'TABLE',
+      couponCode: 'BEMVINDO15',
+      subtotalCents: 10_000,
+    } as never);
+
+    expect(quotes.quotePickup).toHaveBeenCalledWith(store, {
+      couponCode: 'BEMVINDO15',
+      subtotalCents: undefined,
+      accountId: null,
+    });
+  });
+
+  it('a cotacao de RETIRADA continua cotando o cupom com PUBLIC_COUPON ligada (controle do caso acima)', async () => {
+    const { controller, quotes } = buildController(true, {
+      PUBLIC_COUPON: 'true',
+    });
+
+    await controller.quote(store, {
+      fulfillment: 'PICKUP',
+      couponCode: 'BEMVINDO15',
+      subtotalCents: 10_000,
+    } as never);
+
+    expect(quotes.quotePickup).toHaveBeenCalledWith(store, {
+      couponCode: 'BEMVINDO15',
+      subtotalCents: 10_000,
+      accountId: null,
     });
   });
 

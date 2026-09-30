@@ -29,6 +29,12 @@ function rascunho(patch: Partial<CouponDraft> = {}): CouponDraft {
     maxRedemptionsPerPhone: 1,
     appliesToPickup: true,
     appliesToDelivery: true,
+    // Loja App v5: os defaults das colunas novas.
+    isPublic: false,
+    isWelcome: false,
+    firstOrderOnly: false,
+    headline: null,
+    description: null,
     ...patch,
   };
 }
@@ -196,5 +202,67 @@ describe('o rotulo da linha', () => {
     expect(
       couponLifecycle({ startsAt: null, endsAt: AGORA, active: true }, AGORA),
     ).toBe('EXPIRED');
+  });
+});
+
+
+/**
+ * O CUPOM PUBLICO E O DE BOAS-VINDAS (Loja App v5, §2.7): uma promocao
+ * ANUNCIADA na loja precisa do que um anuncio precisa — titulo, teto, fim e
+ * cota —, e a faixa de boas-vindas so faz sentido publica e de primeiro pedido.
+ */
+describe('o cupom publico e o de boas-vindas', () => {
+  const publico = (patch: Partial<CouponDraft> = {}) =>
+    rascunho({
+      isPublic: true,
+      headline: '10% no primeiro pedido',
+      maxRedemptions: 100,
+      endsAt: new Date('2026-12-31T00:00:00.000Z'),
+      maxRedemptionsPerPhone: 1,
+      ...patch,
+    });
+
+  it('aceita o publico completo e o de boas-vindas completo', () => {
+    expect(refuseCouponDraft(publico())).toBeNull();
+    expect(
+      refuseCouponDraft(publico({ isWelcome: true, firstOrderOnly: true })),
+    ).toBeNull();
+  });
+
+  it('publico exige titulo, teto global, data de fim e cota por telefone', () => {
+    expect(refuseCouponDraft(publico({ headline: '  ' }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_HEADLINE,
+    );
+    expect(refuseCouponDraft(publico({ maxRedemptions: 0 }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_CAP,
+    );
+    expect(refuseCouponDraft(publico({ endsAt: null }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_END,
+    );
+    expect(refuseCouponDraft(publico({ maxRedemptionsPerPhone: 0 }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_PHONE_CAP,
+    );
+  });
+
+  it('boas-vindas exige publico e primeiro pedido', () => {
+    expect(
+      refuseCouponDraft(rascunho({ isWelcome: true, firstOrderOnly: true }))?.reason,
+    ).toBe(COUPON_DRAFT_REFUSAL.WELCOME_REQUIRES_PUBLIC);
+    expect(refuseCouponDraft(publico({ isWelcome: true }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.WELCOME_REQUIRES_FIRST_ORDER,
+    );
+  });
+
+  it('titulo e descricao respeitam as colunas', () => {
+    expect(refuseCouponDraft(publico({ headline: 'x'.repeat(49) }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.HEADLINE_TOO_LONG,
+    );
+    expect(refuseCouponDraft(publico({ description: 'x'.repeat(121) }))?.reason).toBe(
+      COUPON_DRAFT_REFUSAL.DESCRIPTION_TOO_LONG,
+    );
+  });
+
+  it('o cupom nao-publico continua livre das exigencias do anuncio', () => {
+    expect(refuseCouponDraft(rascunho({ maxRedemptions: 0, endsAt: null }))).toBeNull();
   });
 });

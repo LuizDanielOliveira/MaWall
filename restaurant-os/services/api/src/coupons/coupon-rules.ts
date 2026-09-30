@@ -89,6 +89,18 @@ export const COUPON_REFUSAL = {
   MALFORMED: 'MALFORMED',
   /** A conta deu zero: cupom de frete gratis numa retirada, por exemplo. */
   NOTHING_TO_DISCOUNT: 'NOTHING_TO_DISCOUNT',
+  /**
+   * Cupom PRESO A UMA CONTA (recompensa do clube, Loja App v5 / S-13) usado
+   * sem a sessao daquela conta — ou com a de outra. A resposta e a mesma de
+   * "nao existe": confirmar que o codigo e de alguem ja e informacao.
+   */
+  ACCOUNT_MISMATCH: 'ACCOUNT_MISMATCH',
+  /**
+   * `firstOrderOnly` e quem pede ja pediu antes (por conta, por telefone ou
+   * pelo mesmo IP nas ultimas 24 h — S-05). Recusado ANTES de o ticket
+   * existir; o aceite continua sendo so a rede contra a corrida.
+   */
+  NOT_FIRST_ORDER: 'NOT_FIRST_ORDER',
 } as const;
 
 export type CouponRefusal =

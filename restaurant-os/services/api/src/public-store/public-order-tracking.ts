@@ -141,7 +141,12 @@ export type PromisedWindow = { from: string; to: string };
 export type PublicPaymentStatus =
   'PENDING' | 'PAID' | 'REFUND_PENDING' | 'EXPIRED' | 'REFUNDED';
 
-/** O corpo inteiro do `GET /t/:token`. Treze campos, nem um a mais. */
+/**
+ * O corpo historico do `GET /t/:token`. Treze campos, nem um a mais — e desde
+ * a Loja App v5 (29/09/2026) um bloco OPCIONAL de onze chaves
+ * (`PublicTrackingV5Keys`) que so e anexado quando o interruptor D30 esta
+ * ligado; com ele desligado, o corpo continua sendo exatamente estes treze.
+ */
 export type PublicTrackingView = {
   journeyStep: JourneyStep;
   /** Modalidade publica fechada; nunca exponha o enum interno inteiro. */
@@ -261,6 +266,87 @@ export type PublicTrackingView = {
 };
 
 /**
+ * AS ONZE CHAVES DA LOJA APP V5 (29/09/2026, plano 09-plan-v1 §3.2 / D14 /
+ * D30). Todas OPCIONAIS no contrato do cliente (`allowedKeys` tolerante em
+ * `apps/menu/src/public-response-schemas.ts`): ausente = a API e velha ou a
+ * emissao ainda esta desligada, e a tela continua mostrando o que mostrava.
+ *
+ * O QUE ATRAVESSA, E O QUE FICA:
+ *
+ *   - marcos (`acceptedAt`, `readyAt`, `dispatchedAt`, `deliveredAt`): horas,
+ *     sem nome de quem fez;
+ *   - `items`: nome, quantidade e preco unitario — NUNCA a observacao do item
+ *     ("deixe com a vizinha Maria", codigo do portao) — S-04 (5);
+ *   - `courier`: primeiro nome e tipo de veiculo — NUNCA placa, telefone,
+ *     documento ou foto — S-04 (3). So chega aqui quando o DONO ligou
+ *     `publicTrackingShowsCourier` E o TRABALHADOR consentiu no portal dele
+ *     (`Courier.shareWithCustomersConsentVersion`); quem monta o retrato e que
+ *     decide isso, e a projecao publica o que recebeu;
+ *   - `courierPosition`: so no degrau `SAIU_PARA_ENTREGA`, so quando ESTE
+ *     pedido e a proxima parada da corrida (a corrida tem varias, e a posicao
+ *     na parada de outro cliente entregaria o endereco dele), so quando a
+ *     leitura e FRESCA (ate 120 s) e arredondada a 4 casas — S-04 (2);
+ *   - `mapImageUrl`: imagem estatica com LOJA + ENTREGADOR, nunca o destino
+ *     (`tracking-map.ts`); a casa do cliente e desenhada pela tela a partir
+ *     da coordenada que so o aparelho que pediu tem — S-04 (1)/(4);
+ *   - `review`: a nota que o proprio cliente deu, para a tela nao pedir duas
+ *     vezes;
+ *   - `serviceMode`/`tableLabel`: pedido na mesa (1c) — a etiqueta da mesa,
+ *     nunca o id.
+ *
+ *   E NAO EXISTE `destination`: quem tem o link passaria a saber onde mora
+ *   quem pediu. A prova negativa mora em `public-order-tracking.spec.ts`.
+ */
+export type PublicTrackingV5Keys = {
+  acceptedAt: string | null;
+  readyAt: string | null;
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+  items: Array<{ name: string; quantity: number; unitCents: number }> | null;
+  courier: { firstName: string; vehicle: string } | null;
+  courierPosition: { latitude: number; longitude: number; at: string } | null;
+  mapImageUrl: string | null;
+  review: { rating: number } | null;
+  serviceMode: 'TABLE' | null;
+  tableLabel: string | null;
+};
+
+/** Frescor maximo da posicao do entregador publicada ao cliente (S-04). */
+export const COURIER_POSITION_FRESH_MS = 120_000;
+
+/**
+ * O retrato ADICIONAL da Loja App v5, montado por quem le o banco
+ * (`TrackingV5EnrichmentService`) e entregue a projecao ja filtrado pelas
+ * configuracoes da filial e pelo consentimento do entregador. Tudo opcional e
+ * tudo `null`-avel: a projecao nunca inventa um dado que o retrato nao trouxe.
+ */
+export type TrackingV5Snapshot = {
+  /** Linhas do `itemsSnapshot`, SEM `note`. `null` = filial nao mostra itens. */
+  items?: Array<{ name: string; quantity: number; unitCents: number }> | null;
+  /** Ultimo item pronto na praca (`OrderItem.readyAt` maximo). */
+  readyAt?: Date | null;
+  /** Conclusao da retirada/mesa, quando nao ha corrida que diga a hora. */
+  concludedAt?: Date | null;
+  /**
+   * Os marcos da corrida lidos pelo enriquecimento. So valem quando o retrato
+   * base (`delivery`) nao os trouxe — o controller historico nao os seleciona.
+   */
+  dispatchedAt?: Date | null;
+  deliveredAt?: Date | null;
+  /** `null` = dono desligou, entregador nao consentiu ou nao ha entregador. */
+  courier?: { firstName: string; vehicle: string } | null;
+  /** Ultima posicao conhecida do entregador, CRUA (a projecao filtra). */
+  courierPosition?: { latitude: number; longitude: number; at: Date } | null;
+  /** ESTE pedido e a proxima parada da corrida? Falso por padrao. */
+  isCurrentStop?: boolean;
+  /** URL ja construida por `tracking-map.ts`; `null` = mapa desligado/teto. */
+  mapImageUrl?: string | null;
+  review?: { rating: number } | null;
+  /** So preenchido quando o ticket nasceu de uma mesa (o enriquecimento le `tableId`). */
+  table?: { label: string } | null;
+};
+
+/**
  * O retrato que o controller lê do banco. Cada peça é opcional porque cada uma
  * pode legitimamente não existir: ticket não aceito não tem `Order`; retirada
  * não tem corrida; e entrega aceita sem coordenada confirmada TAMBÉM não tem
@@ -293,6 +379,11 @@ export type TrackingSnapshot = {
      * agora" — a verdade de todo pedido que existia antes de D2.
      */
     scheduledFor?: Date | null;
+    /**
+     * A mesa, quando o pedido nasceu do QR (1c). Opcional pelo mesmo motivo
+     * dos irmaos: retratos antigos nao a carregam, e ausente = nao e mesa.
+     */
+    tableId?: string | null;
   };
   order: {
     status: OrderStatus;
@@ -332,6 +423,9 @@ export type TrackingSnapshot = {
     deliveryCodeVerifiedAt?: Date | null;
     /** Quando a loja liberou sem o codigo. Gasto tambem, pelo mesmo motivo. */
     deliveryCodeWaivedAt?: Date | null;
+    /** Os dois marcos da corrida (v5). Opcionais: retrato antigo nao os traz. */
+    dispatchedAt?: Date | null;
+    deliveredAt?: Date | null;
   } | null;
   /** Faixa de preparo da filial, usada quando não há promessa congelada. */
   prepMinutes: { min: number; max: number } | null;
@@ -362,22 +456,77 @@ export type TrackingSnapshot = {
     status: RefundIntentStatus;
     outcome: RefundIntentOutcome | null;
   } | null;
+  /** O retrato da Loja App v5. Ausente = comportamento historico. */
+  v5?: TrackingV5Snapshot | null;
 };
 
 /** Teto de gravação do motivo (`public-order-inbox.service.ts`), repetido aqui. */
 export const REJECT_REASON_MAX = 280;
 
+/**
+ * Como a projecao decide o que emitir. `emitV5Keys` e o interruptor de D30;
+ * quem o liga e `emitsTrackingV5Keys`, nunca a projecao (que nao le relogio
+ * nem ambiente).
+ */
+export type ProjectPublicTrackingOptions = {
+  emitV5Keys?: boolean;
+};
+
+/**
+ * A REGRA D30 — quando a API pode comecar a emitir as onze chaves novas.
+ *
+ * O PROBLEMA QUE ELA FECHA. A tela de acompanhamento do storefront valida a
+ * resposta contra `allowedKeys` e recarrega a cada 25 s. Quem estava com a
+ * aba aberta ANTES do deploy da loja nova roda o bundle antigo, cuja lista nao
+ * conhece `items`, `courier`, `mapImageUrl`...: uma chave nova ali falha a
+ * validacao, tres falhas seguidas viram `trackError`, e a tela morre na mao de
+ * quem esta esperando comida. Um marcador na requisicao resolveria, mas
+ * tocaria `api.track`, que esta congelado (plano §9).
+ *
+ * A REGRA. A API so emite as chaves novas quando `now >= TRACKING_V5_KEYS_EMIT_AFTER`
+ * (ISO-8601, env/setting operada pelo dono), e esse instante e fixado em
+ * >= 24 h DEPOIS do ultimo deploy da loja que alargou `allowedKeys` (onda 0
+ * registrou o carimbo; a onda 5 repete a conta no evidence). Em 24 h toda aba
+ * aberta antes do deploy segura um ticket terminal ou expirado (TTL de 6 h) —
+ * nao ha mais bundle antigo consultando pedido vivo.
+ *
+ * FAIL-CLOSED: variavel ausente, vazia ou com data invalida = NAO emite. A
+ * consequencia de errar para o lado do "nao" e a tela antiga continuar
+ * funcionando; a de errar para o "sim" e a tela antiga quebrar.
+ *
+ * PURA, como o resto do arquivo: recebe o texto e o relogio, e por isso o
+ * teste prova os tres ramos sem tocar `process.env` nem `Date.now()`.
+ */
+export function emitsTrackingV5Keys(
+  emitAfterIso: string | null | undefined,
+  now: Date,
+): boolean {
+  if (typeof emitAfterIso !== 'string' || emitAfterIso.trim() === '') {
+    return false;
+  }
+  const emitAfter = Date.parse(emitAfterIso.trim());
+  if (!Number.isFinite(emitAfter)) return false;
+  return now.getTime() >= emitAfter;
+}
+
 export function projectPublicTracking(
   snapshot: TrackingSnapshot,
   serverNow: Date = new Date(),
-): PublicTrackingView {
+  options: ProjectPublicTrackingOptions = {},
+): PublicTrackingView | (PublicTrackingView & PublicTrackingV5Keys) {
   const step = journeyStepOf(snapshot);
 
   // A ORDEM DAS CHAVES É PARTE DO CONTRATO: a prova do storefront compara
   // `Object.keys(body)` com a lista inteira, e é assim que uma chave nova
   // acrescentada "só para a tela" derruba o teste em vez de estrear em
   // produção.
-  return {
+  //
+  // AS CHAVES DA V5 ENTRAM SO COM O INTERRUPTOR (D30, ver `emitsTrackingV5Keys`)
+  // e SEMPRE DEPOIS das treze historicas, para que o corpo antigo continue
+  // byte-identico quando o interruptor esta desligado — inclusive os campos de
+  // pagamento (`paymentStatus`, `awaitingPayment`, `paymentAction`), que o
+  // trilho congelado (`payment-rail-freeze.spec.ts`) exige intactos.
+  const base: PublicTrackingView = {
     journeyStep: step,
     fulfillment:
       snapshot.ticket.channel === OrderChannel.DELIVERY ? 'DELIVERY' : 'PICKUP',
@@ -467,6 +616,106 @@ export function projectPublicTracking(
         ? snapshot.delivery.deliveryCode
         : null,
   };
+
+  if (!options.emitV5Keys) return base;
+  return { ...base, ...projectV5Keys(snapshot, step, serverNow) };
+}
+
+/**
+ * As onze chaves da v5, na ordem do contrato. Cada `null` abaixo e uma decisao
+ * escrita, nao um `undefined` que sobrou: a tela precisa distinguir "a API nao
+ * sabe" de "a API sabe que nao ha".
+ */
+function projectV5Keys(
+  snapshot: TrackingSnapshot,
+  step: JourneyStep,
+  serverNow: Date,
+): PublicTrackingV5Keys {
+  const v5 = snapshot.v5 ?? {};
+  const naRua = step === 'SAIU_PARA_ENTREGA';
+  // Mesa pelo ticket (retrato novo) ou pelo enriquecimento (que so preenche
+  // `table` quando leu um `tableId`): as duas fontes dizem a mesma coisa.
+  const mesa = Boolean(snapshot.ticket.tableId) || Boolean(v5.table);
+
+  return {
+    // O aceite e o `reviewedAt` de um ticket ACEITO — no recusado a mesma
+    // coluna e a hora da recusa, e publica-la como "aceito as" mentiria.
+    acceptedAt:
+      snapshot.ticket.status === PublicOrderTicketStatus.ACCEPTED
+        ? (snapshot.ticket.reviewedAt?.toISOString() ?? null)
+        : null,
+    readyAt: v5.readyAt?.toISOString() ?? null,
+    dispatchedAt:
+      (snapshot.delivery?.dispatchedAt ?? v5.dispatchedAt)?.toISOString() ??
+      null,
+    // So no desfecho ENTREGUE: uma hora de entrega num pedido em preparo
+    // seria o carimbo de uma corrida anterior aparecendo por baixo.
+    deliveredAt:
+      step === 'ENTREGUE'
+        ? (
+            snapshot.delivery?.deliveredAt ??
+            v5.deliveredAt ??
+            v5.concludedAt ??
+            null
+          )?.toISOString() ?? null
+        : null,
+    // Copiado campo a campo, e nao espalhado: um `note` que chegasse no
+    // retrato por engano morreria aqui, no ultimo lugar antes da fronteira.
+    items:
+      v5.items?.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        unitCents: item.unitCents,
+      })) ?? null,
+    // O entregador so importa enquanto esta na rua; antes disso ele nem foi
+    // escolhido, e depois a corrida acabou.
+    courier:
+      naRua && v5.courier
+        ? { firstName: v5.courier.firstName, vehicle: v5.courier.vehicle }
+        : null,
+    courierPosition: publicCourierPosition(v5, naRua, serverNow),
+    mapImageUrl: naRua ? (v5.mapImageUrl ?? null) : null,
+    review: v5.review ? { rating: v5.review.rating } : null,
+    serviceMode: mesa ? 'TABLE' : null,
+    tableLabel: mesa ? (v5.table?.label ?? null) : null,
+  };
+}
+
+/**
+ * A POSICAO DO ENTREGADOR, com as tres travas de S-04 (2):
+ *
+ *   1. so enquanto ESTE pedido esta na rua — no `ENTREGUE` o campo some no
+ *      mesmo instante, porque a partir dali a posicao e a do proximo cliente;
+ *   2. so quando este pedido e a PROXIMA parada da corrida (`isCurrentStop`):
+ *      uma corrida tem varias paradas, e o cliente A vendo a moto parada na
+ *      casa do cliente B recebe o endereco de B com carimbo de hora;
+ *   3. so quando a leitura e FRESCA (ate `COURIER_POSITION_FRESH_MS`): uma
+ *      posicao de vinte minutos atras e o lugar onde o entregador ESTEVE, que
+ *      nao ajuda quem espera e ainda desenha um trajeto.
+ *
+ * E arredondada a 4 casas (~11 m): precisao de rua, nao de porta.
+ */
+function publicCourierPosition(
+  v5: TrackingV5Snapshot,
+  naRua: boolean,
+  serverNow: Date,
+): PublicTrackingV5Keys['courierPosition'] {
+  const posicao = v5.courierPosition;
+  if (!naRua || !posicao || v5.isCurrentStop !== true) return null;
+  if (!Number.isFinite(posicao.latitude) || !Number.isFinite(posicao.longitude)) {
+    return null;
+  }
+  const idade = serverNow.getTime() - posicao.at.getTime();
+  if (idade < 0 || idade > COURIER_POSITION_FRESH_MS) return null;
+  return {
+    latitude: arredonda4(posicao.latitude),
+    longitude: arredonda4(posicao.longitude),
+    at: posicao.at.toISOString(),
+  };
+}
+
+function arredonda4(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
 }
 
 /**

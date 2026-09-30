@@ -1,14 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
-import { describeRule } from '../orders/modifier-selection';
+import {
+  describeRule,
+  MODIFIER_PRICING_MODES,
+  type ModifierPricingMode,
+} from '../orders/modifier-selection';
 import type { ResolvedStore } from './public-store-resolver.service';
+import { isNewProduct } from './storefront-vitrine';
 
 export type PublicModifierOption = {
   id: string;
   name: string;
   priceCents: number;
   available: boolean;
+  /**
+   * A foto da opcao (Loja App v5, linha 50 do canvas): o sabor da meia a meia
+   * com imagem. `null` cai no gradiente com iniciais — nunca emoji como dado
+   * (D22). Sempre presente na projecao, para a tela nao virar `undefined`.
+   */
+  imageUrl: string | null;
 };
 
 export type PublicModifierGroup = {
@@ -20,6 +31,13 @@ export type PublicModifierGroup = {
   required: boolean;
   /** A regra em português, vinda do MESMO lugar que a valida. */
   rule: string;
+  /**
+   * COMO O GRUPO COBRA (D6). `ADDITIVE` soma cada escolha; `MAX_OF_SELECTED`
+   * cobra so a mais cara — a pizza meia a meia, em que dois sabores custam o
+   * preco do maior. Viaja para a tela recalcular a sacola do MESMO jeito que
+   * `resolveModifiers` precifica o envio.
+   */
+  pricingMode: ModifierPricingMode;
   options: PublicModifierOption[];
 };
 
@@ -64,6 +82,24 @@ export type PublicMenuItem = {
    */
   popularity: number | null;
   /**
+   * Etiquetas curtas do card (Loja App v5, linha 34): "vegano", "picante".
+   * Vem do cadastro (`Product.tags`, ate 3 de 18 caracteres); a lista vazia
+   * e o normal.
+   */
+  tags: string[];
+  /**
+   * O selo "novo": `createdAt` dentro de `publicNewBadgeDays` da filial. E
+   * DERIVADO aqui, e nao coluna — o dia em que deixa de ser novo nao precisa
+   * de ninguem para desmarcar.
+   */
+  isNew: boolean;
+  /**
+   * Que compositor a tela abre (D6): `NONE` e o configurador comum;
+   * `HALF_AND_HALF` e a meia a meia, com o grupo de sabores em
+   * `MAX_OF_SELECTED`. String, e nao enum: vocabulario fechado no CHECK.
+   */
+  builderKind: string;
+  /**
    * Grupos de complemento. Vazio para produto simples — é o que a tela usa
    * para decidir entre adicionar direto do card e abrir o configurador.
    */
@@ -81,6 +117,11 @@ export type PublicMenuCategory = {
    * a seção está onde está e deixa a vitrine dar outro cartão a ela.
    */
   featured: boolean;
+  /**
+   * A NOTA DA SECAO (Loja App v5, linha 30): "todas acompanham fritas". Texto
+   * do dono, ate 160 caracteres, `null` quando nao ha o que dizer.
+   */
+  note: string | null;
   items: PublicMenuItem[];
 };
 
@@ -174,6 +215,14 @@ export function requiredUnitsOf(
 }
 
 /**
+ * O grupo cobra so a escolha mais cara? Linha antiga sem a coluna (ou com um
+ * valor fora do vocabulario) e `ADDITIVE`, o comportamento de sempre.
+ */
+export function isMaxOfSelected(group: { pricingMode?: string }): boolean {
+  return group.pricingMode === 'MAX_OF_SELECTED';
+}
+
+/**
  * O "a partir de" do card: preço-base mais o mínimo obrigatório mais barato.
  *
  * TRÊS DECISÕES QUE MUDAM O NÚMERO:
@@ -192,6 +241,11 @@ export function requiredUnitsOf(
  * Grupo obrigatório com TODAS as opções esgotadas contribui zero — não há
  * escolha válida para precificar. Esse produto já sai com `available: false`
  * pela mesma razão, então o número nunca chega a ser oferecido.
+ *
+ * 4. (Loja App v5, D6) Em `MAX_OF_SELECTED` o mínimo NÃO multiplica: "escolha
+ *    2 sabores" cobra UM sabor — o mais caro dos escolhidos —, então o piso é
+ *    `base + o sabor mais barato`, uma vez. Espelho exato de
+ *    `resolveModifiers`, que cobra o máximo e não a soma nesse modo.
  */
 export function priceFromCentsOf(
   basePriceCents: number,
@@ -212,7 +266,7 @@ export function priceFromCentsOf(
     }
     if (cheapest === null) continue;
 
-    floorCents += units * cheapest;
+    floorCents += isMaxOfSelected(group) ? cheapest : units * cheapest;
   }
 
   return floorCents;
@@ -269,6 +323,7 @@ export class PublicMenuService {
      * resolvida.
      */
     const soldRecently = this.soldRecently(store);
+    const now = new Date();
 
     /*
      * CATEGORIAS E PRODUTOS PARTEM JUNTOS; VINCULOS E GRUPOS TAMBEM.
@@ -285,7 +340,13 @@ export class PublicMenuService {
         branchId: store.branchId,
         isActive: true,
       },
-      select: { id: true, name: true, sortOrder: true, isFeatured: true },
+      select: {
+        id: true,
+        name: true,
+        sortOrder: true,
+        isFeatured: true,
+        publicNote: true,
+      },
       /*
        * DESTAQUE PRIMEIRO, e só depois a curadoria de ordem.
        *
@@ -325,6 +386,14 @@ export class PublicMenuService {
          * nenhuma pergunta que o cliente tenha.
          */
         preparationTimeMinutes: true,
+        /*
+         * OS TRES DA LOJA APP v5: etiquetas, compositor e a data de criacao
+         * (de onde o selo "novo" e derivado). `costCents` e `kitchenStationId`
+         * continuam FORA — a projecao e allow-list, e nada disto os traz.
+         */
+        tags: true,
+        builderKind: true,
+        createdAt: true,
       },
       /**
        * ORDEM DA VITRINE — curadoria primeiro, alfabeto só como desempate.
@@ -392,8 +461,20 @@ export class PublicMenuService {
         maxSelected: true,
         isRequired: true,
         sortOrder: true,
+        pricingMode: true,
       },
       orderBy: { sortOrder: 'asc' },
+    });
+    /*
+     * A JANELA DO SELO "NOVO" (Loja App v5) vem de `BranchSettings` e parte
+     * junto de vinculos e grupos, sem ser aguardada aqui: e uma coluna so, e
+     * ela e lida bem mais abaixo, na hora de montar os itens. Disparada DEPOIS
+     * das quatro consultas de catalogo para nao mudar a ordem de largada que
+     * `public-menu.parallel.spec.ts` fixa (PERF-013).
+     */
+    const settingsQuery = this.prisma.branchSettings.findFirst({
+      where: { tenantId: store.tenantId, branchId: store.branchId },
+      select: { publicNewBadgeDays: true },
     });
     const [links, groups] = await Promise.all([linksQuery, groupsQuery]);
     const groupById = new Map(groups.map((group) => [group.id, group]));
@@ -412,10 +493,19 @@ export class PublicMenuService {
             priceCents: true,
             isActive: true,
             sortOrder: true,
+            imageUrl: true,
           },
           orderBy: { sortOrder: 'asc' },
         })
       : [];
+
+    /*
+     * A janela do selo "novo" ja partiu la em cima; aqui ela e uma promessa
+     * quase sempre resolvida. Aguardada SO agora para nao atrasar a largada de
+     * vinculos e grupos, que dependem apenas do catalogo (PERF-013).
+     */
+    const settings = await settingsQuery;
+    const newBadgeDays = settings?.publicNewBadgeDays ?? 14;
 
     const optionsByGroup = new Map<string, typeof options>();
     for (const option of options) {
@@ -441,6 +531,13 @@ export class PublicMenuService {
           maxSelected: group.maxSelected,
           isRequired: group.isRequired,
         }),
+        // Linha antiga sem a coluna, ou fora do vocabulario, e ADDITIVE — o
+        // comportamento de sempre. O banco ja recusa o resto pelo CHECK.
+        pricingMode: (MODIFIER_PRICING_MODES as readonly string[]).includes(
+          group.pricingMode,
+        )
+          ? (group.pricingMode as ModifierPricingMode)
+          : 'ADDITIVE',
         options: (optionsByGroup.get(group.id) ?? []).map((option) => ({
           id: option.id,
           name: option.name,
@@ -448,6 +545,7 @@ export class PublicMenuService {
           // Opção esgotada aparece DESABILITADA, não some: o cliente precisa
           // entender o cardápio, e um item que desaparece parece erro do site.
           available: option.isActive,
+          imageUrl: option.imageUrl ?? null,
         })),
       });
       groupsByProduct.set(link.productId, bucket);
@@ -490,6 +588,9 @@ export class PublicMenuService {
         // Preenchido logo abaixo, quando a apuração da filial chega e já se sabe
         // quais produtos a vitrine mostra.
         popularity: null,
+        tags: product.tags ?? [],
+        isNew: isNewProduct(product.createdAt ?? now, now, newBadgeDays),
+        builderKind: product.builderKind ?? 'NONE',
         modifierGroups: productGroups,
       });
       byCategory.set(bucketId, bucket);
@@ -515,6 +616,7 @@ export class PublicMenuService {
         id: category.id,
         name: category.name,
         featured: category.isFeatured,
+        note: category.publicNote ?? null,
         items: byCategory.get(category.id) ?? [],
       }))
       .filter((category) => category.items.length > 0);
@@ -529,6 +631,8 @@ export class PublicMenuService {
         // Sem categoria criada, "Outros" soaria como sobra. Com categorias, o
         // nome distingue sem desvalorizar o item.
         name: payload.length > 0 ? 'Outros' : 'Cardápio',
+        // Sem nota: a seção é sintética, ninguém escreveu nada sobre ela.
+        note: null,
         // Nunca destacada: é a seção do que ficou SEM curadoria. Uma coleção é
         // uma escolha do restaurante, e esta é a ausência de escolha.
         featured: false,

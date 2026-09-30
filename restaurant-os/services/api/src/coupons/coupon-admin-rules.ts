@@ -38,7 +38,22 @@ export type CouponDraft = {
   maxRedemptionsPerPhone: number;
   appliesToPickup: boolean;
   appliesToDelivery: boolean;
+  /*
+   * OS CINCO DA LOJA APP v5 (§2.7). `isPublic` poe o cupom na lista anonima da
+   * loja e por isso exige o que uma promocao ANUNCIADA precisa ter: titulo,
+   * teto global, data de fim e cota por telefone. `isWelcome` e o cupom da
+   * faixa de boas-vindas (um ativo por filial — indice parcial no banco) e so
+   * faz sentido publico E de primeiro pedido.
+   */
+  isPublic: boolean;
+  isWelcome: boolean;
+  firstOrderOnly: boolean;
+  headline: string | null;
+  description: string | null;
 };
+
+export const COUPON_HEADLINE_MAX = 48;
+export const COUPON_DESCRIPTION_MAX = 120;
 
 /**
  * Motivos FECHADOS, e aqui — ao contrario de `COUPON_REFUSAL` — eles ATRAVESSAM
@@ -61,6 +76,14 @@ export const COUPON_DRAFT_REFUSAL = {
   MIN_SUBTOTAL_OUT_OF_RANGE: 'MIN_SUBTOTAL_OUT_OF_RANGE',
   WINDOW_INVERTED: 'WINDOW_INVERTED',
   NO_FULFILLMENT: 'NO_FULFILLMENT',
+  PUBLIC_REQUIRES_HEADLINE: 'PUBLIC_REQUIRES_HEADLINE',
+  PUBLIC_REQUIRES_CAP: 'PUBLIC_REQUIRES_CAP',
+  PUBLIC_REQUIRES_END: 'PUBLIC_REQUIRES_END',
+  PUBLIC_REQUIRES_PHONE_CAP: 'PUBLIC_REQUIRES_PHONE_CAP',
+  WELCOME_REQUIRES_PUBLIC: 'WELCOME_REQUIRES_PUBLIC',
+  WELCOME_REQUIRES_FIRST_ORDER: 'WELCOME_REQUIRES_FIRST_ORDER',
+  HEADLINE_TOO_LONG: 'HEADLINE_TOO_LONG',
+  DESCRIPTION_TOO_LONG: 'DESCRIPTION_TOO_LONG',
 } as const;
 
 export type CouponDraftRefusal =
@@ -223,6 +246,90 @@ export function refuseCouponDraft(
       message:
         'Escolha ao menos uma modalidade: o cupom precisa valer na retirada ' +
         'ou na entrega.',
+    };
+  }
+
+  return refusePublicCouponDraft(draft);
+}
+
+/**
+ * AS REGRAS DO CUPOM PUBLICO E DO DE BOAS-VINDAS (Loja App v5, §2.7).
+ *
+ * Um cupom PUBLICO e uma promocao ANUNCIADA na loja para qualquer visitante, e
+ * por isso precisa do que um anuncio precisa: um titulo legivel, um teto
+ * global (senao o custo e ilimitado por construcao), uma data de fim (uma
+ * promocao "para sempre" na lista publica e um desconto permanente disfarcado)
+ * e uma cota por telefone de ao menos 1 (sem ela a lista publica ensina a
+ * repetir). O de BOAS-VINDAS herda tudo isso e exige `firstOrderOnly` — a
+ * faixa "10% no primeiro pedido" nao pode valer para o cliente de sempre.
+ *
+ * Os tamanhos de `headline`/`description` espelham as colunas VarChar(48/120);
+ * o DTO ja recusa antes, e esta copia existe para o estado FINAL da edicao.
+ */
+function refusePublicCouponDraft(draft: CouponDraft): CouponDraftProblem | null {
+  const headline = draft.headline?.trim() ?? '';
+  if (headline.length > COUPON_HEADLINE_MAX) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.HEADLINE_TOO_LONG,
+      message: `O titulo do cupom cabe em ${COUPON_HEADLINE_MAX} caracteres.`,
+    };
+  }
+  if ((draft.description?.trim().length ?? 0) > COUPON_DESCRIPTION_MAX) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.DESCRIPTION_TOO_LONG,
+      message: `A descricao do cupom cabe em ${COUPON_DESCRIPTION_MAX} caracteres.`,
+    };
+  }
+
+  if (draft.isWelcome && !draft.isPublic) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.WELCOME_REQUIRES_PUBLIC,
+      message:
+        'O cupom de boas-vindas aparece na loja para todo visitante: marque-o ' +
+        'como publico.',
+    };
+  }
+  if (draft.isWelcome && !draft.firstOrderOnly) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.WELCOME_REQUIRES_FIRST_ORDER,
+      message:
+        'O cupom de boas-vindas vale so no primeiro pedido: ligue ' +
+        '"somente no primeiro pedido".',
+    };
+  }
+
+  if (!draft.isPublic) return null;
+
+  if (headline.length === 0) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_HEADLINE,
+      message:
+        'Um cupom publico precisa de um titulo: e o que o cliente le na ' +
+        'lista de cupons da loja.',
+    };
+  }
+  if (draft.maxRedemptions <= 0) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_CAP,
+      message:
+        'Um cupom anunciado na loja precisa de um teto de usos: sem ele o ' +
+        'custo da promocao e ilimitado.',
+    };
+  }
+  if (!draft.endsAt) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_END,
+      message:
+        'Um cupom anunciado na loja precisa de data de fim: promocao publica ' +
+        'para sempre e desconto permanente.',
+    };
+  }
+  if (draft.maxRedemptionsPerPhone < 1) {
+    return {
+      reason: COUPON_DRAFT_REFUSAL.PUBLIC_REQUIRES_PHONE_CAP,
+      message:
+        'Um cupom anunciado na loja precisa de cota por telefone (ao menos 1): ' +
+        'a lista publica ensinaria a repetir.',
     };
   }
 

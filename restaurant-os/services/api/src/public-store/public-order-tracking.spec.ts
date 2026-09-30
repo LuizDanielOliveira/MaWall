@@ -6,6 +6,8 @@ import {
   RefundIntentStatus,
 } from '@prisma/client';
 import {
+  COURIER_POSITION_FRESH_MS,
+  emitsTrackingV5Keys,
   journeyStepOf,
   projectPublicTracking,
   publicPaymentStatus,
@@ -35,6 +37,7 @@ type Overrides = {
   prepMinutes?: TrackingSnapshot['prepMinutes'];
   charge?: TrackingSnapshot['charge'];
   refundIntent?: TrackingSnapshot['refundIntent'];
+  v5?: TrackingSnapshot['v5'];
 };
 
 function snapshot(overrides: Overrides = {}): TrackingSnapshot {
@@ -59,7 +62,24 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
         : overrides.prepMinutes,
     charge: overrides.charge ?? null,
     refundIntent: overrides.refundIntent ?? null,
+    ...(overrides.v5 !== undefined ? { v5: overrides.v5 } : {}),
   };
+}
+
+/**
+ * Todas as chaves de um corpo, em qualquer profundidade. E assim que a prova
+ * negativa pega um `plate` escondido dentro de `courier`, e nao so no topo.
+ */
+function chavesProfundas(value: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) chavesProfundas(item, out);
+  } else if (value && typeof value === 'object') {
+    for (const [key, nested] of Object.entries(value)) {
+      out.add(key);
+      chavesProfundas(nested, out);
+    }
+  }
+  return out;
 }
 
 describe('jornada publica do pedido', () => {
@@ -124,7 +144,369 @@ describe('jornada publica do pedido', () => {
         expect(Object.keys(projectPublicTracking(estado, SERVIDOR))).toEqual(
           esperado,
         );
+        // Interruptor D30 DESLIGADO explicitamente: o mesmo corpo de treze.
+        expect(
+          Object.keys(
+            projectPublicTracking(estado, SERVIDOR, { emitV5Keys: false }),
+          ),
+        ).toEqual(esperado);
       }
+    });
+
+    /**
+     * AS ONZE CHAVES DA LOJA APP V5 (29/09/2026, plano §3.2 / D14 / D30).
+     *
+     * A lista de baixo e a de cima somadas sao o contrato inteiro do
+     * `GET /t/:token` com o interruptor ligado. Escrita a mao pelo mesmo
+     * motivo da lista historica: comparar com uma constante do modulo deixaria
+     * o teste carimbar qualquer chave somada aos dois lugares.
+     */
+    describe('as onze chaves da Loja App v5 (D30)', () => {
+      const HISTORICAS = [
+        'journeyStep',
+        'fulfillment',
+        'promisedWindow',
+        'totalCents',
+        'placedAt',
+        'serverNow',
+        'rejectReason',
+        'paymentStatus',
+        'awaitingPayment',
+        'paymentAction',
+        'displayCode',
+        'scheduledFor',
+        'deliveryCode',
+      ];
+      const V5 = [
+        'acceptedAt',
+        'readyAt',
+        'dispatchedAt',
+        'deliveredAt',
+        'items',
+        'courier',
+        'courierPosition',
+        'mapImageUrl',
+        'review',
+        'serviceMode',
+        'tableLabel',
+      ];
+      const LIGADO = { emitV5Keys: true } as const;
+      const POSICAO_FRESCA = new Date(SERVIDOR.getTime() - 30_000);
+
+      const naRua = (v5: NonNullable<TrackingSnapshot['v5']>) =>
+        snapshot({
+          order: { status: OrderStatus.READY },
+          delivery: {
+            status: DeliveryStatus.DISPATCHED,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+            dispatchedAt: new Date('2026-08-11T18:30:00.000Z'),
+          },
+          v5,
+        });
+
+      /** O retrato mais completo que o enriquecimento pode montar. */
+      const retratoCheio: NonNullable<TrackingSnapshot['v5']> = {
+        items: [{ name: 'X-Burger', quantity: 2, unitCents: 2_540 }],
+        readyAt: new Date('2026-08-11T18:25:00.000Z'),
+        courier: { firstName: 'Carlos', vehicle: 'MOTO' },
+        courierPosition: {
+          latitude: -23.55052012,
+          longitude: -46.63330899,
+          at: POSICAO_FRESCA,
+        },
+        isCurrentStop: true,
+        mapImageUrl: 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/x',
+        review: { rating: 5 },
+        table: null,
+      };
+
+      it('com o interruptor ligado, as onze chaves entram DEPOIS das treze, em todo estado', () => {
+        const estados: TrackingSnapshot[] = [
+          snapshot({
+            ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW },
+            order: null,
+          }),
+          snapshot(),
+          naRua(retratoCheio),
+          snapshot({
+            ticket: {
+              status: PublicOrderTicketStatus.REJECTED,
+              rejectReason: 'Sem estoque',
+            },
+            order: null,
+          }),
+        ];
+        for (const estado of estados) {
+          expect(
+            Object.keys(projectPublicTracking(estado, SERVIDOR, LIGADO)),
+          ).toEqual([...HISTORICAS, ...V5]);
+        }
+      });
+
+      it('os campos de pagamento saem byte-identicos com e sem o interruptor', () => {
+        const estado = snapshot({
+          ticket: {
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releasedToStoreAt: null,
+          },
+          order: null,
+          charge: {
+            status: 'PENDING' as never,
+            paidAt: null,
+            qrText: '000201...',
+            qrImageUrl: null,
+            expiresAt: new Date(SERVIDOR.getTime() + 600_000),
+          },
+        });
+        const sem = projectPublicTracking(estado, SERVIDOR);
+        const com = projectPublicTracking(estado, SERVIDOR, LIGADO);
+        for (const chave of HISTORICAS) {
+          expect((com as Record<string, unknown>)[chave]).toEqual(
+            (sem as Record<string, unknown>)[chave],
+          );
+        }
+      });
+
+      it('publica o retrato cheio na rua: itens sem note, entregador sem placa, posicao arredondada', () => {
+        const corpo = projectPublicTracking(naRua(retratoCheio), SERVIDOR, LIGADO);
+        expect(corpo).toMatchObject({
+          acceptedAt: ACEITE.toISOString(),
+          readyAt: '2026-08-11T18:25:00.000Z',
+          dispatchedAt: '2026-08-11T18:30:00.000Z',
+          // Na rua ainda nao chegou: a hora da entrega so no ENTREGUE.
+          deliveredAt: null,
+          items: [{ name: 'X-Burger', quantity: 2, unitCents: 2_540 }],
+          courier: { firstName: 'Carlos', vehicle: 'MOTO' },
+          courierPosition: {
+            latitude: -23.5505,
+            longitude: -46.6333,
+            at: POSICAO_FRESCA.toISOString(),
+          },
+          mapImageUrl: retratoCheio.mapImageUrl,
+          review: { rating: 5 },
+          serviceMode: null,
+          tableLabel: null,
+        });
+      });
+
+      it('NUNCA publica placa, telefone, documento, destino ou observacao — em nenhuma profundidade', () => {
+        // Um retrato "envenenado": o enriquecimento (ou um select a mais no
+        // controller) trouxe campos que a projecao tem de matar na copia.
+        const envenenado = naRua({
+          ...retratoCheio,
+          items: [
+            {
+              name: 'X-Burger',
+              quantity: 1,
+              unitCents: 2_540,
+              note: 'deixar com a vizinha Maria, portao 1234',
+            } as never,
+          ],
+          courier: {
+            firstName: 'Carlos',
+            vehicle: 'MOTO',
+            plate: 'ABC1D23',
+            phone: '11999990000',
+            document: '123.456.789-00',
+            photoUrl: 'https://x/y.jpg',
+          } as never,
+          destination: { latitude: -23.5, longitude: -46.6 },
+        } as never);
+        const chaves = chavesProfundas(
+          projectPublicTracking(envenenado, SERVIDOR, LIGADO),
+        );
+        for (const proibida of [
+          'plate',
+          'phone',
+          'document',
+          'photoUrl',
+          'destination',
+          'note',
+          'customerName',
+          'customerPhone',
+          'addressStreet',
+        ]) {
+          expect(chaves.has(proibida)).toBe(false);
+        }
+      });
+
+      describe('a posicao do entregador', () => {
+        it('some quando ESTE pedido nao e a proxima parada da corrida', () => {
+          expect(
+            projectPublicTracking(
+              naRua({ ...retratoCheio, isCurrentStop: false }),
+              SERVIDOR,
+              LIGADO,
+            ).courierPosition,
+          ).toBeNull();
+          // Sem a resposta, o padrao e NAO publicar.
+          const semResposta = { ...retratoCheio };
+          delete semResposta.isCurrentStop;
+          expect(
+            projectPublicTracking(naRua(semResposta), SERVIDOR, LIGADO)
+              .courierPosition,
+          ).toBeNull();
+        });
+
+        it('some quando a leitura e velha (> 120 s)', () => {
+          const velha = new Date(
+            SERVIDOR.getTime() - COURIER_POSITION_FRESH_MS - 1,
+          );
+          expect(
+            projectPublicTracking(
+              naRua({
+                ...retratoCheio,
+                courierPosition: { latitude: -23.5, longitude: -46.6, at: velha },
+              }),
+              SERVIDOR,
+              LIGADO,
+            ).courierPosition,
+          ).toBeNull();
+          // No limite exato ainda vale.
+          const noLimite = new Date(
+            SERVIDOR.getTime() - COURIER_POSITION_FRESH_MS,
+          );
+          expect(
+            projectPublicTracking(
+              naRua({
+                ...retratoCheio,
+                courierPosition: { latitude: -23.5, longitude: -46.6, at: noLimite },
+              }),
+              SERVIDOR,
+              LIGADO,
+            ).courierPosition,
+          ).not.toBeNull();
+        });
+
+        it('some fora de SAIU_PARA_ENTREGA — inclusive no ENTREGUE, junto com o entregador e o mapa', () => {
+          const entregue = snapshot({
+            order: { status: OrderStatus.DELIVERED },
+            delivery: {
+              status: DeliveryStatus.DELIVERED,
+              promisedAt: null,
+              promisedDeadlineAt: null,
+              dispatchedAt: new Date('2026-08-11T18:30:00.000Z'),
+              deliveredAt: new Date('2026-08-11T18:50:00.000Z'),
+            },
+            v5: retratoCheio,
+          });
+          const corpo = projectPublicTracking(entregue, SERVIDOR, LIGADO);
+          expect(corpo).toMatchObject({
+            journeyStep: 'ENTREGUE',
+            courierPosition: null,
+            courier: null,
+            mapImageUrl: null,
+            deliveredAt: '2026-08-11T18:50:00.000Z',
+          });
+          // E em preparo, antes da rua, tambem nao.
+          const preparo = snapshot({
+            order: { status: OrderStatus.IN_PREPARATION },
+            v5: retratoCheio,
+          });
+          expect(projectPublicTracking(preparo, SERVIDOR, LIGADO)).toMatchObject({
+            journeyStep: 'EM_PREPARO',
+            courierPosition: null,
+            courier: null,
+            mapImageUrl: null,
+          });
+        });
+      });
+
+      it('retrato ausente = onze nulos honestos (a API nao sabe), nunca undefined', () => {
+        const corpo = projectPublicTracking(snapshot(), SERVIDOR, LIGADO);
+        for (const chave of V5) {
+          if (chave === 'acceptedAt') continue;
+          expect((corpo as Record<string, unknown>)[chave]).toBeNull();
+        }
+        // O aceite sai do proprio ticket, sem retrato nenhum.
+        expect((corpo as Record<string, unknown>).acceptedAt).toBe(
+          ACEITE.toISOString(),
+        );
+      });
+
+      it('recusado nao ganha acceptedAt: reviewedAt ali e a hora da recusa', () => {
+        const corpo = projectPublicTracking(
+          snapshot({
+            ticket: {
+              status: PublicOrderTicketStatus.REJECTED,
+              rejectReason: 'Fechado',
+            },
+            order: null,
+          }),
+          SERVIDOR,
+          LIGADO,
+        );
+        expect((corpo as Record<string, unknown>).acceptedAt).toBeNull();
+      });
+
+      it('mesa: serviceMode TABLE e a etiqueta, nunca o id', () => {
+        const corpo = projectPublicTracking(
+          snapshot({
+            ticket: { tableId: 'mesa-uuid-interno' },
+            v5: { table: { label: 'Mesa 12' } },
+          }),
+          SERVIDOR,
+          LIGADO,
+        );
+        expect(corpo).toMatchObject({ serviceMode: 'TABLE', tableLabel: 'Mesa 12' });
+        expect(JSON.stringify(corpo)).not.toContain('mesa-uuid-interno');
+        // O enriquecimento so preenche `table` quando leu um `tableId`, entao
+        // o retrato sozinho tambem basta para dizer "mesa".
+        expect(
+          projectPublicTracking(
+            snapshot({ v5: { table: { label: 'Mesa 12' } } }),
+            SERVIDOR,
+            LIGADO,
+          ),
+        ).toMatchObject({ serviceMode: 'TABLE', tableLabel: 'Mesa 12' });
+        // Retirada de balcao: nem modo nem etiqueta.
+        expect(projectPublicTracking(snapshot(), SERVIDOR, LIGADO)).toMatchObject(
+          { serviceMode: null, tableLabel: null },
+        );
+      });
+
+      it('retirada concluida: deliveredAt vem do retrato quando nao ha corrida', () => {
+        const corpo = projectPublicTracking(
+          snapshot({
+            ticket: { channel: OrderChannel.TAKEAWAY },
+            order: { status: OrderStatus.DELIVERED },
+            v5: { concludedAt: new Date('2026-08-11T18:40:00.000Z') },
+          }),
+          SERVIDOR,
+          LIGADO,
+        );
+        expect(corpo).toMatchObject({
+          journeyStep: 'ENTREGUE',
+          deliveredAt: '2026-08-11T18:40:00.000Z',
+        });
+      });
+    });
+
+    /**
+     * O INTERRUPTOR D30 — a data a partir da qual a API pode emitir. Tres
+     * ramos e todos fail-closed: errar para o "nao" mantem a tela antiga viva.
+     */
+    describe('emitsTrackingV5Keys (D30)', () => {
+      const agora = new Date('2026-10-02T12:00:00.000Z');
+
+      it('sem variavel, vazia ou invalida: NAO emite', () => {
+        expect(emitsTrackingV5Keys(undefined, agora)).toBe(false);
+        expect(emitsTrackingV5Keys(null, agora)).toBe(false);
+        expect(emitsTrackingV5Keys('', agora)).toBe(false);
+        expect(emitsTrackingV5Keys('   ', agora)).toBe(false);
+        expect(emitsTrackingV5Keys('amanha', agora)).toBe(false);
+      });
+
+      it('antes do instante: NAO emite; a partir dele: emite', () => {
+        expect(emitsTrackingV5Keys('2026-10-02T12:00:01.000Z', agora)).toBe(
+          false,
+        );
+        expect(emitsTrackingV5Keys('2026-10-02T12:00:00.000Z', agora)).toBe(
+          true,
+        );
+        expect(emitsTrackingV5Keys(' 2026-10-01T00:00:00Z ', agora)).toBe(true);
+      });
     });
 
     /**

@@ -129,6 +129,48 @@ const GLOBAL_SWEEP_ALLOWLIST = [
       "apenas as chaves de escopo e a contagem, e reconsulta o provedor uma " +
       "filial por vez, com escopo explícito.",
   },
+  // ── Onda 1b / B3 — clube de pontos e avaliacoes (29/09/2026) ──────────────
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "PublicOrderTicket",
+    operation: "groupBy",
+    reason:
+      "A descoberta da varredura de GANHO do clube (`sweepEarn`, job loyalty.reconcile): " +
+      "QUAIS (tenant, filial) tem ticket ACEITO vinculado a conta e revisado na ultima " +
+      "semana. Le so as chaves de escopo e a contagem; o trabalho (ler tickets, pedidos, " +
+      "corridas e creditar) roda uma filial por vez com tenantId + branchId literais. " +
+      "E a rede que garante o credito enquanto o gancho da transicao terminal nao esta ligado.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "RefundIntent",
+    operation: "groupBy",
+    reason:
+      "A descoberta da varredura de REVERSAO (`sweepReverse`): QUAIS (tenant, filial) tem " +
+      "estorno de ticket do link concluido (SUCCEEDED/REFUNDED) nos ultimos 30 dias. " +
+      "SO LEITURA da tabela do trilho de pagamento congelado — nada em payments/** e " +
+      "tocado; le so as chaves de escopo e a contagem, e reverte uma filial por vez.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyProgram",
+    operation: "findMany",
+    reason:
+      "A descoberta da varredura de EXPIRACAO por inatividade (`sweepExpire`): QUAIS " +
+      "tenants tem clube ligado com pointsExpireMonths > 0. O programa e do tenant (sem " +
+      "branchId); a consulta le SO o tenantId, e cada tenant e processado em seguida " +
+      "com escopo explicito e em lotes de 200 contas.",
+  },
+  {
+    file: "services/api/src/public-store/reviews/store-order-review.service.ts",
+    model: "StoreOrderReview",
+    operation: "groupBy",
+    reason:
+      "A descoberta do executor de retencao `redactExpiredComments` (job " +
+      "store-order-review.redact, diario): QUAIS (tenant, filial) tem comentario livre com " +
+      "mais de 365 dias ainda nao redigido. Le so as chaves de escopo e a contagem; a " +
+      "redacao (comment -> null, commentRedactedAt) roda uma filial por vez.",
+  },
 ];
 
 /**
@@ -178,7 +220,341 @@ const GLOBAL_SWEEP_ALLOWLIST = [
  *
  * @type {Array<{ file: string, model: string, operation: string, identityKeys: string[], reason: string }>}
  */
-const TENANT_WIDE_ALLOWLIST = [];
+const TENANT_WIDE_ALLOWLIST = [
+  // ── Onda 1b / B1 — Loja App v5 (29/09/2026) ───────────────────────────────
+  {
+    file: "services/api/src/public-store/public-branches.service.ts",
+    model: "BranchStorefrontSlug",
+    operation: "findMany",
+    identityKeys: ["status"],
+    reason:
+      "A folha 'Escolha a filial' (D13) lista as filiais IRMAS da rede que publicam a " +
+      "loja: a lista existe para ATRAVESSAR filiais, e um branchId aqui devolveria uma " +
+      "filial so. A consulta le apenas os slugs ATIVOS do tenant (status), e o resultado " +
+      "e cacheado por tenant por 25 s.",
+  },
+  {
+    file: "services/api/src/public-store/public-branches.service.ts",
+    model: "Branch",
+    operation: "findMany",
+    identityKeys: ["id", "publicOrderingEnabled"],
+    reason:
+      "A segunda metade da folha de filiais irmas (D13/S-15): as filiais dos slugs " +
+      "ativos, e SO as que publicam (publicOrderingEnabled), presas pelos ids que a " +
+      "consulta anterior devolveu. Coordenada so sai onde publicShowDistance e true, " +
+      "decidido linha a linha no servico.",
+  },
+  {
+    file: "services/api/src/public-store/public-store-vitrine.service.ts",
+    model: "LoyaltyProgram",
+    operation: "findFirst",
+    identityKeys: ["enabled"],
+    reason:
+      "O clube de pontos e da REDE (D7): um programa por tenant, sem branchId por " +
+      "desenho. O cabecalho da loja publica nome, pontos por real e niveis SO do " +
+      "programa LIGADO (enabled), e so quando a capacidade de login do cliente esta " +
+      "resolvida — sem ela o payload devolve null.",
+  },
+  // ── Onda 1b / B3 — clube de pontos (`loyalty/loyalty.service.ts`), 29/09/2026 ──
+  // O clube e do TENANT (D7): conta, programa, recompensa e razao sao da rede e
+  // nao de uma filial. Cada entrada nomeia a coluna que prende a consulta a UMA
+  // conta/UM programa/UMA recompensa; ticket, pedido, corrida, estorno e cupom
+  // continuam com tenantId E branchId pela regra 1.
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyProgram",
+    operation: "findFirst",
+    identityKeys: ["enabled"],
+    reason:
+      "Um programa por tenant, sem branchId por desenho. O caminho publico le SO o " +
+      "programa LIGADO (enabled: true); o lado do dono le o ligado e, se nao houver, " +
+      "o desligado (enabled: false) em duas consultas — `enabled` e a unica coluna " +
+      "alem de tenantId que um singleton tem para se identificar.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyProgram",
+    operation: "create",
+    identityKeys: ["enabled"],
+    reason:
+      "A primeira gravacao do programa da rede pelo dono (PUT /v1/storefront/loyalty, " +
+      "tenant.manage): nasce com `enabled` explicito e o `tenantId` do JWT; o unico " +
+      "(tenantId) do banco impede a segunda linha.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyProgram",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason:
+      "A edicao do programa da rede pelo dono, presa pelo id lido na consulta " +
+      "anterior (tenantId + id): nunca um update por tenant inteiro.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyReward",
+    operation: "findFirst",
+    identityKeys: ["id"],
+    reason:
+      "UMA recompensa da rede, pelo id que o cliente pediu no resgate ou que o dono " +
+      "esta editando; recompensa e tenant-wide porque o produto pode ser de qualquer " +
+      "filial da rede.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyReward",
+    operation: "findMany",
+    identityKeys: ["active"],
+    reason:
+      "O catalogo de recompensas da rede: o cliente ve as ATIVAS (active: true, para a " +
+      "proxima recompensa do resumo); o dono ve ativas e inativas em duas consultas " +
+      "identificadas por `active`. Nada pessoal: e catalogo.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyReward",
+    operation: "create",
+    identityKeys: ["productId"],
+    reason:
+      "Cadastro de recompensa pelo dono (tenant.manage): presa ao produto da rede que " +
+      "ela da (productId, conferido ativo antes) e ao tenantId do JWT.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyReward",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason: "Edicao de UMA recompensa da rede pelo dono, presa por tenantId + id.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyReward",
+    operation: "deleteMany",
+    identityKeys: ["id"],
+    reason: "Remocao de UMA recompensa da rede pelo dono, presa por tenantId + id.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "findFirst",
+    identityKeys: ["id"],
+    reason:
+      "A conta do cliente e da REDE (um telefone, varias filiais): lida pelo id que o " +
+      "ticket ou a sessao apontam, para conferir telefone, lapide e saldo antes de " +
+      "creditar, reverter, expirar ou resgatar.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "findMany",
+    identityKeys: ["id", "pointsBalance"],
+    reason:
+      "Duas varreduras da razao: as contas dos tickets entregues do lote (id in) e, " +
+      "na expiracao por inatividade, as contas do tenant COM saldo (pointsBalance > 0, " +
+      "sem lapide), em lotes de 200 — a expiracao e por natureza sobre o tenant inteiro.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason:
+      "O saldo: incremento no ganho, CAS `pointsBalance >= custo + imaturos` no resgate " +
+      "(count === 1 obrigatorio), CAS na reversao e na expiracao — sempre tenantId + id, " +
+      "sob trava consultiva por conta.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyLedgerEntry",
+    operation: "aggregate",
+    identityKeys: ["accountId"],
+    reason:
+      "As duas somas por CONTA que decidem o clube: o que ja ganhou nas ultimas 24 h " +
+      "(teto do dia) e o que ainda nao amadureceu (availableAt > agora); a conta e da " +
+      "rede, entao a soma atravessa filiais de proposito.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyLedgerEntry",
+    operation: "create",
+    identityKeys: ["accountId"],
+    reason:
+      "Todo lancamento nasce preso a UMA conta (accountId). EARN/REDEEM/REVERSE levam " +
+      "tambem o branchId do ticket/produto; EXPIRE e da conta inteira e nao tem filial " +
+      "(branchOptional) — e por isso a entrada existe.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyLedgerEntry",
+    operation: "findMany",
+    identityKeys: ["accountId", "ticketId"],
+    reason:
+      "As leituras por lote das varreduras: os EARN_ORDER/REVERSE dos tickets do lote " +
+      "(tenantId + branchId + ticketId in) — a entrada existe para que a mesma " +
+      "operacao continue exigindo a chave do ticket ou da conta.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "LoyaltyLedgerEntry",
+    operation: "groupBy",
+    identityKeys: ["accountId"],
+    reason:
+      "Na expiracao: o ultimo ganho de CADA conta do lote (accountId in, _max " +
+      "createdAt) numa consulta so, em vez de uma por conta.",
+  },
+  {
+    file: "services/api/src/public-store/loyalty/loyalty.service.ts",
+    model: "Product",
+    operation: "findFirst",
+    identityKeys: ["id"],
+    reason:
+      "O produto da recompensa e de UMA filial da rede e a recompensa nao sabe qual: a " +
+      "busca por tenantId + id descobre a filial e o preco que o cupom FIXED vai dar " +
+      "(e confere que esta ativo, no cadastro e no resgate).",
+  },
+  // --- Loja App v5, onda 1b / B2 — a conta do cliente (`customer/**`). ---
+  // Modelos `tenant`-class (conta, sessao, endereco) e a leitura dos tickets
+  // pelo vinculo da conta. Cada entrada nomeia a coluna que prende a consulta
+  // a UMA pessoa/sessao/conta. `StoreCustomerOtp` e por filial e segue a
+  // regra 1 em toda leitura e escrita, com UMA excecao declarada abaixo: o
+  // supersede da reemissao, que e por telefone na rede (revisao 1b, M4).
+  {
+    file: "services/api/src/public-store/customer/store-customer-otp.service.ts",
+    model: "StoreCustomerOtp",
+    operation: "updateMany",
+    identityKeys: ["phoneE164", "id"],
+    reason:
+      "O desafio e da PESSOA, nao da filial: a reemissao substitui todo desafio vivo do mesmo telefone na REDE (tenantId + phoneE164), senao N filiais publicando dariam N codigos vivos ao mesmo numero e multiplicariam por N as tentativas do atacante (revisao adversarial 1b, M4). A catraca de tentativas e o consumo continuam por tenantId + branchId + id — `id` esta na lista so para que essas duas escritas, no mesmo arquivo, sigam exigindo a chave do desafio.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer.guard.ts",
+    model: "StoreCustomerSession",
+    operation: "findFirst",
+    identityKeys: ["tokenHash"],
+    reason:
+      "A sessao do cliente e do TENANT (uma pessoa, varias filiais): o Bearer e procurado pelo SHA-256 do token dentro do tenant da loja; sem `tokenHash` a consulta leria a primeira sessao de qualquer cliente (S-07).",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer.guard.ts",
+    model: "StoreCustomerSession",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason:
+      "O carimbo de uso (`lastSeenAt`) da janela deslizante escreve UMA sessao, pelo id que a leitura acima acabou de devolver, e so se ainda nao revogada (S-07).",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "findFirst",
+    identityKeys: ["phoneE164","id"],
+    reason:
+      "Conta tenant-wide por definicao (D24): no login e encontrada pelo telefone normalizado; no perfil pelo id que a sessao vinculou. Nunca sem uma das duas chaves.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "create",
+    identityKeys: ["phoneE164"],
+    reason:
+      "A conta nasce no `verify` do codigo, com o telefone provado como identidade e o consentimento carimbado pelo servidor (S-11); o `@@unique([tenantId, phoneE164])` e a segunda rede.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason:
+      "Carimbo de login, consentimento e perfil (nome, filial preferida) escrevem UMA conta pelo id vinculado pela sessao; `erasedAt: null` protege a lapide de ser reescrita.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "findMany",
+    identityKeys: ["lastLoginAt"],
+    reason:
+      "O relogio da anonimizacao por inatividade (executor `anonymizeInactiveAccounts`, retencao store-customer-account): a varredura e por definicao de todas as contas do tenant sem login ha 730 d — `lastLoginAt` e a coluna que a prende ao prazo, e `erasedAt: null` exclui as lapides.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "deleteMany",
+    identityKeys: ["accountId"],
+    reason:
+      "Reativacao apos 180 d sem login (S-08): os enderecos da CONTA que volta sao apagados antes de a sessao nascer, porque o numero pode ter trocado de dono.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerSession",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason:
+      "Rotacao no `verify` (S-07) e `logout`: a sessao apresentada pelo aparelho e revogada pelo id (e, na rotacao, so se for da mesma conta).",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerSession",
+    operation: "create",
+    identityKeys: ["accountId"],
+    reason:
+      "A sessao nova do `verify`: token opaco de 32 bytes, SHA-256 gravado, presa a conta que acabou de provar o telefone; validade absoluta de CUSTOMER_SESSION_DAYS.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "BranchStorefrontSlug",
+    operation: "findFirst",
+    identityKeys: ["slug","status"],
+    reason:
+      "A filial preferida viaja como SLUG publico (o id da filial nao circula na superficie anonima): slug ativo vira branchId dentro do tenant, e branchId vira slug para o perfil. O slug e unico global; `status` prende ao ativo.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-address.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "findMany",
+    identityKeys: ["accountId"],
+    reason:
+      "A agenda e da PESSOA (tenant-wide): lista os enderecos da conta vinculada pela sessao, no maximo 5, mascarados (S-08).",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-address.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "findFirst",
+    identityKeys: ["accountId"],
+    reason:
+      "O \"mostrar\" (S-08): UM endereco inteiro, sempre dentro da conta da sessao (`accountId` + `id`); id alheio nao encontra nada.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-address.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "count",
+    identityKeys: ["accountId"],
+    reason:
+      "O teto de 5 enderecos por conta e conferido dentro da transacao que grava, pela conta da sessao.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-address.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "create",
+    identityKeys: ["accountId"],
+    reason:
+      "Novo endereco copiado do token de cotacao verificado por HMAC (S-17), gravado na conta da sessao — nenhuma coordenada vem do cliente.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-address.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "deleteMany",
+    identityKeys: ["accountId"],
+    reason:
+      "Remocao dentro da conta da sessao (`accountId` + `id`): um id de outra conta nao apaga nada.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-orders.service.ts",
+    model: "PublicOrderTicket",
+    operation: "findMany",
+    identityKeys: ["storeCustomerAccountId"],
+    reason:
+      "\"Meus pedidos\" (S-09): os ultimos 20 tickets da CONTA na rede inteira, pelo vinculo gravado no envio sob Bearer valido — nunca por customerPhone. Tudo o que os completa (filial, slug, pedido, corrida, avaliacao) e lido por filial com branchId literal.",
+  },
+];
 
 /**
  * Uma entrada de tenant inteiro está bem formada? Sem `identityKeys` (ou com

@@ -1454,6 +1454,20 @@
       "constraint": "PaymentTerminal_tenantId_branchId_fkey"
     },
     {
+      "model": "StoreCustomerAccount",
+      "field": "preferredBranch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "preferredBranchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "StoreCustomerAccount_preferred_branch_fkey"
+    },
+    {
       "model": "StoreCustomerSession",
       "field": "account",
       "target": "StoreCustomerAccount",
@@ -1721,6 +1735,7 @@
     "StorefrontBanner_tenantId_branchId_fkey",
     "StorefrontStory_tenantId_branchId_fkey",
     "StoreCustomerAccount_tenantId_fkey",
+    "StoreCustomerAccount_preferred_branch_fkey",
     "StoreCustomerOtp_tenantId_branchId_fkey",
     "StoreCustomerSession_account_scope_fkey",
     "StoreCustomerAddress_account_scope_fkey",

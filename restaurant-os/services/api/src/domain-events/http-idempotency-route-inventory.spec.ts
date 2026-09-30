@@ -463,11 +463,55 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // nunca as linhas.
   // Com a conciliacao D+1 (28/09/2026, juncao com a main da Entregas V3):
   // 316 + 1 = 317 em `total`, 266 + 1 = 267 em `required`.
-  total: 317,
-  required: 267,
-  explicitSkip: 50,
+  // +10 (29/09/2026, Loja App v5 — onda 1b/B2, a conta do cliente): 3 skips
+  // `AUTH_PROTOCOL` (otp/request, otp/verify, logout), 3 escritas da conta em
+  // `domain` (`customer-account.update`, `customer-address.add`,
+  // `customer-address.remove`) e 4 rotas LGPD da conta em `http`
+  // (`storefront-accounts`). Os quatro numeros abaixo sao UM para B1/B2/B3 na
+  // mesma arvore: quem roda por ultimo re-mede e cola.
+  total: 342,
+  // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
+  // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
+  // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
+  // `PATCH /v1/storefront/banners/:id`, `DELETE /v1/storefront/banners/:id`,
+  // `PUT /v1/storefront/banners/order` (namespace `storefront-banners`), os
+  // quatro gemeos de `/v1/storefront/stories` (`storefront-stories`) e
+  // `PUT /v1/storefront/config/free-delivery` (`storefront-admin`). O recibo
+  // importa pelo mesmo motivo do cupom acima: o duplo clique do dono nao pode
+  // virar dois banners iguais no carrossel, e o helper do frete gratis escreve
+  // um `Coupon` — dinheiro com efeito adiado. OS NUMEROS E O SHA ABAIXO NAO
+  // FORAM REPINADOS POR ESTE AGENTE: a onda 1b tem tres agentes acrescentando
+  // rotas no MESMO working tree (B2: auth/otp e `/me`; B3: clube, avaliacoes,
+  // consentimento do entregador), e o sha256 muda com cada uma. Quem fecha a
+  // onda repina uma vez, com a suite inteira: 317 + 9 (B1) + B2 + B3 em
+  // `total`, 267 + 9 (B1) + ... em `required`.
+  // B3 (29/09/2026, Loja App v5): +7 em `total` e `required`, 0 em
+  // `explicitSkip` — tres REQUIRED `execution: 'domain'` pelo kernel publico
+  // (`POST .../t/:trackingToken/review` = `public-order.review`,
+  // `POST .../me/loyalty/redeem/:rewardId` = `loyalty.redeem`,
+  // `POST /public/v1/run/:token/share-consent` = `courier-run.share-consent`)
+  // e quatro REQUIRED `execution: 'http'` atras de
+  // `@RequireTransactionalMutations('loyalty-admin')` (`PUT /v1/storefront/loyalty`,
+  // `POST/PATCH/DELETE /v1/storefront/loyalty/rewards[/:id]`). Os GETs de
+  // avaliacao e do clube nao sao inseguros. Mesma convencao da B1: o sha e os
+  // numeros sao repinados UMA vez por quem fecha a onda.
+  // +1 em `total` e `required` (30/09/2026, Loja App v5 — onda 1c, mesa por
+  // QR): `POST /v1/storefront/tables/:tableId/qr`, `execution: 'http'` atras
+  // de `@RequireTransactionalMutations('storefront-tables')`. Emitir QR
+  // ROTACIONA o anterior: um duplo clique sem recibo invalidaria a folha que o
+  // dono acabou de imprimir. `GET /v1/storefront/tables/qr` nao e inseguro.
+  // Medido com a suite inteira: 341 + 1 = 342 em `total`, 288 + 1 = 289 em
+  // `required`; sha repinado abaixo.
+  // CORRIGIDO na revisao da onda 1c (M1, 30/09/2026): a mesma rota sai de
+  // `required` e entra em `explicitSkip` como `ONE_TIME_SECRET` — o recibo
+  // `http` gravava a resposta inteira, com o token do QR em claro, em
+  // `IdempotencyKey.response` (medido na integracao: `expiresAt` 9999). O
+  // duplo clique agora e resolvido pela trava da mesa no servico. `total`
+  // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
+  required: 288,
+  explicitSkip: 54,
   legacy: 0,
-  sha256: '8b332648ab512f8e753e8dd0be999ca029d6801b800b8ecef2744e3f92da1624',
+  sha256: '753681a1fc61aa5690a469093bdac5ea366638edebbfd91878bd2fd19e5a0c75',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -563,8 +607,22 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /public/v1/run/:token/position': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
+  // Loja App v5 / B2 — o protocolo de login do cliente da loja, `AUTH_PROTOCOL`
+  // como TODA mutacao de credencial deste projeto: o pedido do codigo emite um
+  // desafio por chamada (um recibo devolveria um challengeId ja substituido
+  // pela reemissao) e fala com captcha e provedor fora de transacao; a
+  // verificacao consome o codigo por CAS e emite o token opaco (a repeticao ja
+  // e recusada pelo protocolo); o logout revoga a propria sessao e a segunda
+  // chamada encontra-a revogada. A protecao contra repeticao sao os tetos por
+  // telefone/IP, nao o recibo.
+  'POST /public/v1/s/:storeSlug/auth/logout': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/otp/request': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/otp/verify': 'AUTH_PROTOCOL',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
   'POST /simulator/what-if': 'READ_ONLY_POST',
+  // Loja App v5 (onda 1c, M1): a emissao do QR da mesa devolve o token em
+  // claro uma vez; o recibo comum o guardaria no journal (S-24).
+  'POST /v1/storefront/tables/:tableId/qr': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
   'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',
@@ -667,6 +725,23 @@ const CRITICAL_COMMAND_ROUTES = {
     'courier-run.incident-ack',
   'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
+  // Loja App v5 / B3 (29/09/2026), pela MESMA abertura do kernel publico das
+  // irmas acima (sem `user`; o controller abre com o tenant da loja ou da
+  // corrida): a avaliacao do pedido (uso unico por ticket, agregado da nota
+  // na mesma transacao), o resgate do clube (CAS de saldo + trava por conta
+  // — o replay devolve o MESMO cupom em vez de debitar de novo) e o
+  // consentimento do entregador (duas colunas da propria ficha).
+  'POST /public/v1/s/:storeSlug/t/:trackingToken/review': 'public-order.review',
+  'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId': 'loyalty.redeem',
+  // Loja App v5 / B2 — as tres escritas da conta do cliente abrem o kernel no
+  // controller (`runCriticalPublicCommand`, `domain`) porque a rota e publica
+  // sem `user` e o interceptor `http` exige identidade autenticada. Cada uma
+  // e so banco: o kernel envolve a escrita inteira e o `Idempotency-Key` do
+  // cliente e a chave.
+  'PUT /public/v1/s/:storeSlug/me': 'customer-account.update',
+  'PUT /public/v1/s/:storeSlug/me/addresses': 'customer-address.add',
+  'DELETE /public/v1/s/:storeSlug/me/addresses/:id': 'customer-address.remove',
+  'POST /public/v1/run/:token/share-consent': 'courier-run.share-consent',
   'POST /stock-movements/adjustment': 'stock.adjustment',
   'POST /stock-movements/manual-in': 'stock.manual-in',
   'POST /stock-movements/manual-out': 'stock.manual-out',

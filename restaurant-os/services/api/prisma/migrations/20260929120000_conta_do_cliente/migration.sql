@@ -77,6 +77,18 @@ ALTER TABLE "StoreCustomerAccount"
   ON DELETE CASCADE ON UPDATE CASCADE NOT VALID;
 ALTER TABLE "StoreCustomerAccount"
   VALIDATE CONSTRAINT "StoreCustomerAccount_tenantId_fkey";
+-- A filial preferida e PREFERENCIA, mas a FK composta impede que ela aponte
+-- para filial de OUTRA rede (um modelo da rede guardando o id de uma filial
+-- sem amarra era o furo). SET NULL nomeando a coluna (PostgreSQL 15+; a casa
+-- roda 16 local/CI e 18 em producao): o SET NULL simples anularia TAMBEM o
+-- "tenantId", que e NOT NULL, e apagar uma filial falharia. O Prisma modela
+-- a acao como SetNull e nao le a lista de colunas, entao nao ha deriva.
+ALTER TABLE "StoreCustomerAccount"
+  ADD CONSTRAINT "StoreCustomerAccount_preferred_branch_fkey"
+  FOREIGN KEY ("tenantId", "preferredBranchId") REFERENCES "Branch"("tenantId", "id")
+  ON DELETE SET NULL ("preferredBranchId") ON UPDATE CASCADE NOT VALID;
+ALTER TABLE "StoreCustomerAccount"
+  VALIDATE CONSTRAINT "StoreCustomerAccount_preferred_branch_fkey";
 
 CREATE TABLE "StoreCustomerOtp" (
     "id" TEXT NOT NULL,
@@ -204,7 +216,9 @@ ALTER TABLE "Coupon" VALIDATE CONSTRAINT "Coupon_account_scope_fkey";
 -- O pedido feito logado: o vinculo de "Meus pedidos" e do credito de pontos.
 -- Nulo em todo pedido de visitante, que continua sendo o caminho de sempre.
 ALTER TABLE "PublicOrderTicket" ADD COLUMN "storeCustomerAccountId" TEXT;
-CREATE INDEX "PublicOrderTicket_tenantId_storeCustomerAccountId_createdAt_idx"
+-- Nome curto a mao (map: no schema): o nome gerado teria 63 caracteres, o
+-- teto do PostgreSQL, e uma coluna a mais truncaria em silencio.
+CREATE INDEX "PublicOrderTicket_tenantId_account_createdAt_idx"
   ON "PublicOrderTicket"("tenantId", "storeCustomerAccountId", "createdAt");
 ALTER TABLE "PublicOrderTicket"
   ADD CONSTRAINT "PublicOrderTicket_account_scope_fkey"

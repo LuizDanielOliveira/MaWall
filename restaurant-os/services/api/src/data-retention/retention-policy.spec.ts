@@ -1107,14 +1107,15 @@ describe('retention policy', () => {
    * pendencia — fica vermelha aqui, e nao no inventario seis meses depois.
    */
   const EXECUTORES_PENDENTES: ReadonlyMap<string, string> = new Map([
-    [
-      'StoreCustomerAccount',
-      'Wave 1b / B2 — store-customer-account.service.ts#anonymizeInactiveAccounts (job store-customer.anonymize, diario): 730 d sem lastLoginAt -> lapide no telefone, name/marketingOptInAt nulos, enderecos apagados, sessoes revogadas, EXPIRE do saldo, erasedAt; spec store-customer-account.service.spec.ts',
-    ],
-    [
-      'StoreOrderReview',
-      'Wave 1b / B3 — store-order-review.service.ts#redactExpiredComments (job store-order-review.redact, diario): comment -> null e commentRedactedAt carimbado aos 365 d de createdAt; spec store-order-review.service.spec.ts',
-    ],
+    // `StoreCustomerAccount` SAIU daqui em 29/09/2026 (Wave 1b / B2): o executor
+    // `anonymizeInactiveAccounts` existe em
+    // `public-store/customer/store-customer-account.service.ts` e o caso abaixo
+    // passa a exigi-lo no disco.
+    // `StoreOrderReview` SAIU daqui em 29/09/2026 (Wave 1b / B3): o executor
+    // `redactExpiredComments` existe em
+    // `public-store/reviews/store-order-review.service.ts` (job
+    // `store-order-review.redact`, diario) e o caso abaixo passa a exigi-lo no
+    // disco; a prova e `store-order-review.service.spec.ts`.
   ]);
 
   it('as disposicoes da conta do cliente que o motor nao executa NOMEIAM o executor', () => {
@@ -1176,10 +1177,12 @@ describe('retention policy', () => {
     }
   });
 
-  it.todo(
-    'B2 (store-customer-account.service.spec.ts): anonymizeInactiveAccounts anonimiza a conta parada ha 730 d por lastLoginAt — lapide, nome/enderecos fora, sessoes revogadas, EXPIRE do saldo, erasedAt — e nao toca a conta ativa',
-  );
-  it.todo(
-    'B3 (store-order-review.service.spec.ts): redactExpiredComments redige o comment aos 365 d e carimba commentRedactedAt, inclusive na avaliacao do ticket com dinheiro que a cascata nunca alcanca',
-  );
+  // O caso da B2 (`anonymizeInactiveAccounts` anonimiza a conta parada ha
+  // 730 d por `lastLoginAt` — lapide, nome/enderecos fora, sessoes revogadas,
+  // EXPIRE do saldo, `erasedAt` — e nao toca a conta ativa) vive em
+  // `public-store/customer/store-customer-account.service.spec.ts` e na
+  // integracao `store-customer.integration.spec.ts`.
+  // O caso da B3 (`redactExpiredComments` redige aos 365 d, carimba
+  // `commentRedactedAt`, nao toca a recente nem o agregado) vive em
+  // `public-store/reviews/store-order-review.service.spec.ts`.
 });

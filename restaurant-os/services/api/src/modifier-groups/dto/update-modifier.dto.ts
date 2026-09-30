@@ -5,8 +5,10 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateModifierDto {
@@ -33,4 +35,11 @@ export class UpdateModifierDto {
   @IsInt()
   @Min(0)
   sortOrder?: number;
+
+  /** Ver `CreateModifierDto.imageUrl`. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string | null;
 }

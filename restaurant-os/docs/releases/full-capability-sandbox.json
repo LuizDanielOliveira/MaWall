@@ -23,7 +23,7 @@
     "PUBLIC_COUPON": "true",
     "PUBLIC_ADDRESS_MAP": "true",
     "COURIER_LINK": "true",
-    "PUBLIC_CUSTOMER_LOGIN": "true",
+    "PUBLIC_CUSTOMER_LOGIN": "false",
     "PUBLIC_TABLE": "true"
   },
   "adapters": {

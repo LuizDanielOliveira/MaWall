@@ -5,11 +5,13 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
+import { normalizeImageUrlInput } from '../public-store/storefront-image-url';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
 import { CreateModifierDto } from './dto/create-modifier.dto';
@@ -28,6 +30,15 @@ export class ModifierGroupsService {
     // que servico que nao sobe.
     @Optional()
     private readonly channelAvailability?: ChannelAvailabilityService,
+    /*
+     * A CONFIGURACAO, por ultimo e opcional (Loja App v5): so para ler
+     * `MEDIA_PUBLIC_BASE_URL`, a origem que toda imagem da loja precisa ter.
+     * Sem ela injetada (spec construido por posicao) nenhuma foto de opcao pode
+     * ser gravada — que e exatamente o comportamento da instalacao sem
+     * armazenamento de imagens ativo.
+     */
+    @Optional()
+    private readonly config?: ConfigService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -109,6 +120,7 @@ export class ModifierGroupsService {
       dto.minSelected,
       dto.maxSelected,
       dto.isRequired ?? false,
+      dto.pricingMode ?? 'ADDITIVE',
     );
     await this.ensureUniqueGroupName(user.tenantId, branchId, name);
 
@@ -123,6 +135,7 @@ export class ModifierGroupsService {
         isRequired: dto.isRequired ?? false,
         isActive: dto.isActive ?? true,
         sortOrder: dto.sortOrder ?? 0,
+        pricingMode: dto.pricingMode ?? 'ADDITIVE',
       },
     });
 
@@ -148,8 +161,9 @@ export class ModifierGroupsService {
     const minSelected = dto.minSelected ?? current.minSelected;
     const maxSelected = dto.maxSelected ?? current.maxSelected;
     const isRequired = dto.isRequired ?? current.isRequired;
+    const pricingMode = dto.pricingMode ?? current.pricingMode ?? 'ADDITIVE';
 
-    this.validateSelectionRules(minSelected, maxSelected, isRequired);
+    this.validateSelectionRules(minSelected, maxSelected, isRequired, pricingMode);
 
     if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
       await this.ensureUniqueGroupName(user.tenantId, branchId, name, id);
@@ -165,6 +179,7 @@ export class ModifierGroupsService {
     if (dto.isRequired !== undefined) data.isRequired = dto.isRequired;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
+    if (dto.pricingMode !== undefined) data.pricingMode = dto.pricingMode;
 
     await this.prisma.modifierGroup.update({
       where: { id },
@@ -208,6 +223,14 @@ export class ModifierGroupsService {
         priceCents: dto.priceCents ?? 0,
         isActive: dto.isActive ?? true,
         sortOrder: dto.sortOrder ?? 0,
+        // Loja App v5: a foto da opcao passa pela regra de origem de toda
+        // imagem da loja (https + dominio do armazenamento da plataforma).
+        imageUrl:
+          normalizeImageUrlInput(
+            dto.imageUrl,
+            'A foto da opcao',
+            this.config?.get<string>('MEDIA_PUBLIC_BASE_URL'),
+          ) ?? null,
       },
     });
 
@@ -264,6 +287,13 @@ export class ModifierGroupsService {
     if (dto.priceCents !== undefined) data.priceCents = dto.priceCents;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
+    if (dto.imageUrl !== undefined) {
+      data.imageUrl = normalizeImageUrlInput(
+        dto.imageUrl,
+        'A foto da opcao',
+        this.config?.get<string>('MEDIA_PUBLIC_BASE_URL'),
+      );
+    }
 
     const modifier = await this.prisma.modifier.update({
       where: { id: modifierId },
@@ -368,6 +398,7 @@ export class ModifierGroupsService {
     minSelected: number,
     maxSelected: number,
     isRequired: boolean,
+    pricingMode: string = 'ADDITIVE',
   ) {
     if (maxSelected < minSelected) {
       throw new BadRequestException(
@@ -378,6 +409,14 @@ export class ModifierGroupsService {
     if (isRequired && minSelected < 1) {
       throw new BadRequestException(
         'Grupo obrigatório precisa exigir ao menos uma escolha',
+      );
+    }
+
+    // Loja App v5 (D6): "cobrar so a mais cara" so tem leitura com DUAS ou
+    // mais escolhas — com uma, a mais cara e a unica, e o modo nao diz nada.
+    if (pricingMode === 'MAX_OF_SELECTED' && maxSelected < 2) {
+      throw new BadRequestException(
+        'Cobrar só a opção mais cara exige que o grupo aceite ao menos 2 escolhas (meia a meia)',
       );
     }
   }

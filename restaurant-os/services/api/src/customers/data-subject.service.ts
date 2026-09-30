@@ -4,7 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BillStatus, OrderStatus, TableSessionStatus } from '@prisma/client';
+import {
+  BillStatus,
+  OrderStatus,
+  type Prisma,
+  TableSessionStatus,
+} from '@prisma/client';
+import { createHash } from 'node:crypto';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import {
@@ -12,6 +18,10 @@ import {
   RETENTION_RESOURCES,
 } from '../data-retention/retention-policy';
 import { PrismaService } from '../database/prisma.service';
+import {
+  maskPhoneE164,
+  normalizeBrazilianMobile,
+} from '../public-store/customer/store-customer-phone';
 import { RealtimeService } from '../realtime/realtime.service';
 import { EraseCustomerDto } from './dto/erase-customer.dto';
 
@@ -398,7 +408,7 @@ export class DataSubjectService {
       });
     }
 
-    const holds = await this.activePersonalHolds(user.tenantId, branchId);
+    const holds = await this.activePersonalHolds(user.tenantId, { branchId });
     if (holds.length > 0) {
       /*
        * A RECUSA E AUDITADA, e nao so devolvida.
@@ -647,6 +657,450 @@ export class DataSubjectService {
     };
   }
 
+  /*
+   * ======================================================================
+   * A CONTA DO CLIENTE DA LOJA (Loja App v5, B2 — plano §2.10/§3.3, S-11).
+   *
+   * `StoreCustomerAccount` e TENANT-WIDE (uma pessoa, um telefone, varias
+   * filiais), entao as quatro rotas abaixo nao tem `branchId`: o `tenantId`
+   * vem do JWT e e o unico escopo (S-29). Este arquivo e o unico fora de
+   * `public-store/**` autorizado a tocar as tabelas da conta, e a rotina de
+   * anonimizacao (`anonymizeStoreCustomerAccount`, no fim do arquivo) e a
+   * MESMA que o relogio de inatividade chama — uma escrita para as duas saidas.
+   * ======================================================================
+   */
+
+  /**
+   * Busca EXATA por E.164 (S-11, item 4). Sem prefixo, sem LIKE: a rota
+   * existe para atender o titular que ligou, e nao para listar clientes. Todo
+   * acerto e auditado; a metadata nao carrega o telefone.
+   */
+  async searchStoreCustomerAccounts(user: JwtPayload, search: string) {
+    const phoneE164 = normalizeBrazilianMobile(search);
+    if (!phoneE164) {
+      throw new BadRequestException({
+        code: 'CUSTOMER_ACCOUNT_SEARCH_INVALID',
+        message:
+          'Informe o telefone celular completo, com DDD (busca exata, sem prefixo).',
+      });
+    }
+    const account = await this.prisma.storeCustomerAccount.findFirst({
+      where: { tenantId: user.tenantId, phoneE164 },
+      select: {
+        id: true,
+        phoneE164: true,
+        name: true,
+        createdAt: true,
+        lastLoginAt: true,
+        erasedAt: true,
+      },
+    });
+    if (!account) return { accounts: [] };
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId: user.branchId ?? null,
+      userId: user.sub,
+      action: 'customer.account.searched',
+      entity: 'StoreCustomerAccount',
+      entityId: account.id,
+      metadata: {
+        policyVersion: RETENTION_POLICY_VERSION,
+        route: 'GET /v1/storefront/accounts',
+      },
+    });
+
+    return {
+      accounts: [
+        {
+          id: account.id,
+          phoneMasked: maskPhoneE164(account.phoneE164),
+          name: account.name,
+          since: account.createdAt.toISOString(),
+          lastLoginAt: account.lastLoginAt?.toISOString() ?? null,
+          erased: account.erasedAt !== null,
+        },
+      ],
+    };
+  }
+
+  /**
+   * Acesso e portabilidade (art. 18, II e V) da conta da loja, em JSON.
+   *
+   * Aqui o telefone sai INTEIRO: e o documento do proprio titular. Os pedidos
+   * vem pelo VINCULO da conta (`storeCustomerAccountId`), nunca pelo telefone
+   * (S-09) — o que foi pedido com o numero e sem entrar na conta nao e da
+   * conta, e o relatorio diz isso.
+   */
+  async exportStoreCustomerAccountPersonalData(user: JwtPayload, id: string) {
+    const account = await this.getStoreCustomerAccount(user.tenantId, id);
+    const [addresses, sessions, tickets, ledger, reviews, coupons] =
+      await Promise.all([
+        this.prisma.storeCustomerAddress.findMany({
+          where: { tenantId: user.tenantId, accountId: id },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            label: true,
+            postalCode: true,
+            street: true,
+            number: true,
+            complement: true,
+            district: true,
+            city: true,
+            state: true,
+            reference: true,
+            latitude: true,
+            longitude: true,
+            precision: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.storeCustomerSession.findMany({
+          where: { tenantId: user.tenantId, accountId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          // Nunca o hash: nao e dado do titular, e um segredo do sistema.
+          select: {
+            id: true,
+            createdAt: true,
+            lastSeenAt: true,
+            expiresAt: true,
+            revokedAt: true,
+          },
+        }),
+        this.prisma.publicOrderTicket.findMany({
+          where: { tenantId: user.tenantId, storeCustomerAccountId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 500,
+          select: {
+            id: true,
+            branchId: true,
+            status: true,
+            channel: true,
+            createdAt: true,
+            totalCents: true,
+            customerName: true,
+            customerPhone: true,
+            addressStreet: true,
+            addressNumber: true,
+            addressComplement: true,
+            addressDistrict: true,
+            addressCity: true,
+            addressState: true,
+            addressPostalCode: true,
+            addressReference: true,
+            latitude: true,
+            longitude: true,
+            privacyNoticeVersion: true,
+            privacyConsentAt: true,
+          },
+        }),
+        this.prisma.loyaltyLedgerEntry.findMany({
+          where: { tenantId: user.tenantId, accountId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 1_000,
+          select: {
+            id: true,
+            branchId: true,
+            deltaPoints: true,
+            kind: true,
+            availableAt: true,
+            ticketId: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.storeOrderReview.findMany({
+          where: { tenantId: user.tenantId, accountId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 500,
+          select: {
+            id: true,
+            branchId: true,
+            ticketId: true,
+            rating: true,
+            tags: true,
+            comment: true,
+            commentRedactedAt: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.coupon.findMany({
+          where: { tenantId: user.tenantId, storeCustomerAccountId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          select: {
+            id: true,
+            code: true,
+            active: true,
+            createdAt: true,
+            endsAt: true,
+          },
+        }),
+      ]);
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId: user.branchId ?? null,
+      userId: user.sub,
+      action: 'customer.personal_data.exported',
+      entity: 'StoreCustomerAccount',
+      entityId: account.id,
+      metadata: {
+        policyVersion: RETENTION_POLICY_VERSION,
+        addresses: addresses.length,
+        sessions: sessions.length,
+        tickets: tickets.length,
+        ledgerEntries: ledger.length,
+        reviews: reviews.length,
+        coupons: coupons.length,
+      },
+    });
+
+    return {
+      generatedAt: new Date().toISOString(),
+      policyVersion: RETENTION_POLICY_VERSION,
+      subject: 'StoreCustomerAccount',
+      account: {
+        id: account.id,
+        phone: account.phoneE164,
+        name: account.name,
+        preferredBranchId: account.preferredBranchId,
+        privacyNoticeVersion: account.privacyNoticeVersion,
+        privacyConsentAt: account.privacyConsentAt,
+        marketingOptInAt: account.marketingOptInAt,
+        pointsBalance: account.pointsBalance,
+        createdAt: account.createdAt,
+        lastLoginAt: account.lastLoginAt,
+        erasedAt: account.erasedAt,
+      },
+      addresses,
+      sessions,
+      orders: {
+        basis:
+          'Pedidos ligados a esta conta pelo vinculo gravado no envio sob sessao valida. Pedidos feitos com o mesmo telefone SEM entrar na conta nao pertencem a ela e nao aparecem aqui.',
+        tickets,
+      },
+      loyalty: { pointsBalance: account.pointsBalance, ledger },
+      reviews,
+      coupons,
+    };
+  }
+
+  /**
+   * ELIMINACAO (art. 18, VI) da conta da loja.
+   *
+   * A conta NUNCA e apagada (ticket, cupom e razao a prendem por RESTRICT): ela
+   * vira LAPIDE pela mesma rotina do relogio de inatividade
+   * (`anonymizeStoreCustomerAccount`): telefone → `#` + 15 hex, nome e opt-in
+   * nulos, enderecos apagados, sessoes revogadas, vinculo dos tickets
+   * desfeito, comentarios de avaliacao redigidos, saldo zerado por `ADJUST`.
+   *
+   * E, como no `Customer`, reusa a redacao por TELEFONE de `Order` — tenant
+   * inteiro, porque a conta e da rede. Os tickets do link continuam ate o
+   * relogio de 180 dias (obrigacao fiscal do que tem cobranca), e o relatorio
+   * diz quantos sobraram.
+   */
+  async eraseStoreCustomerAccount(
+    user: JwtPayload,
+    id: string,
+    dto: { confirmation: string; reason: string },
+  ) {
+    const account = await this.getStoreCustomerAccount(user.tenantId, id);
+    if (account.erasedAt !== null) {
+      throw new ConflictException({
+        code: 'CUSTOMER_ACCOUNT_ALREADY_ERASED',
+        message: 'Esta conta ja foi eliminada.',
+      });
+    }
+
+    const typed = dto.confirmation.replace(/\D+/g, '');
+    const phoneDigits = account.phoneE164.replace(/\D+/g, '');
+    if (
+      normalizeBrazilianMobile(dto.confirmation) !== account.phoneE164 &&
+      !(typed.length === 4 && phoneDigits.endsWith(typed))
+    ) {
+      throw new BadRequestException({
+        code: 'CUSTOMER_ERASURE_CONFIRMATION_MISMATCH',
+        message:
+          'A confirmacao precisa repetir o telefone da conta (ou os 4 ultimos digitos).',
+      });
+    }
+
+    /*
+     * A RETENCAO LEGAL E LIDA NA REDE INTEIRA (revisao adversarial 1b, M2),
+     * porque a escrita abaixo e da rede inteira: a conta e do tenant, e a
+     * redacao de `Order` por telefone e o desvinculo dos tickets atravessam
+     * todas as filiais. Um hold pessoal preso a filial B (processo sobre os
+     * pedidos de setembro) tem de barrar o encarregado logado na filial A —
+     * e o super-admin sem filial — senao os pedidos de B perdem nome,
+     * telefone e endereco na mesma transacao que o juiz mandou preservar.
+     * O cadastro de balcao (`erase`) continua lendo por filial porque a
+     * eliminacao dele E por filial.
+     */
+    const holds = await this.activePersonalHolds(user.tenantId, 'tenant-wide');
+    if (holds.length > 0) {
+      await this.auditLogService.create({
+        tenantId: user.tenantId,
+        branchId: user.branchId ?? null,
+        userId: user.sub,
+        action: 'customer.erasure.blocked_by_legal_hold',
+        entity: 'StoreCustomerAccount',
+        entityId: account.id,
+        metadata: {
+          policyVersion: RETENTION_POLICY_VERSION,
+          reason: dto.reason.trim(),
+          holdIds: holds.map((hold) => hold.id),
+        },
+      });
+      throw new ConflictException({
+        code: 'CUSTOMER_ERASURE_BLOCKED_BY_LEGAL_HOLD',
+        message:
+          'Existe uma retencao legal ativa. A eliminacao so pode ocorrer depois que ela for liberada.',
+        holds: holds.map((hold) => ({
+          id: hold.id,
+          reason: hold.reason,
+          legalReference: hold.legalReference,
+          expiresAt: hold.expiresAt,
+        })),
+      });
+    }
+
+    const phones = storeCustomerPhoneVariants(account.phoneE164);
+    const ordersInFlight = await this.prisma.order.count({
+      where: {
+        tenantId: user.tenantId,
+        customerPhone: { in: phones },
+        status: { in: ORDERS_IN_FLIGHT },
+      },
+    });
+    if (ordersInFlight > 0) {
+      throw new ConflictException({
+        code: 'CUSTOMER_ERASURE_ORDER_IN_FLIGHT',
+        message:
+          'Existe pedido em andamento com este telefone. Conclua ou cancele o pedido antes de eliminar a conta.',
+        orders: ordersInFlight,
+      });
+    }
+
+    const remainingTickets = await this.prisma.publicOrderTicket.count({
+      where: { tenantId: user.tenantId, customerPhone: { in: phones } },
+    });
+
+    const now = new Date();
+    const result = await this.prisma.$transaction(async (tx) => {
+      const anonymized = await anonymizeStoreCustomerAccount(tx, {
+        tenantId: user.tenantId,
+        accountId: account.id,
+        now,
+        ledgerKind: 'ADJUST',
+      });
+      if (anonymized.skipped) {
+        throw new ConflictException({
+          code: 'CUSTOMER_ERASURE_LOST_RACE',
+          message: 'A conta mudou durante a eliminacao. Tente novamente.',
+        });
+      }
+      const orders = await tx.order.updateMany({
+        where: { tenantId: user.tenantId, customerPhone: { in: phones } },
+        data: {
+          customerName: ERASED_SUBJECT_NAME,
+          customerPhone: null,
+          fulfillmentNote: null,
+        },
+      });
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId: user.branchId ?? null,
+        userId: user.sub,
+        action: 'customer.erased',
+        entity: 'StoreCustomerAccount',
+        entityId: account.id,
+        metadata: {
+          policyVersion: RETENTION_POLICY_VERSION,
+          reason: dto.reason.trim(),
+          revokedSessions: anonymized.revokedSessions,
+          deletedAddresses: anonymized.deletedAddresses,
+          unlinkedTickets: anonymized.unlinkedTickets,
+          redactedReviewComments: anonymized.redactedReviews,
+          pointsZeroed: anonymized.pointsZeroed,
+          redactedOrdersByPhone: orders.count,
+          remainingTicketsByPhone: remainingTickets,
+        },
+      });
+      return { ...anonymized, redactedOrders: orders.count };
+    });
+
+    return {
+      accountId: account.id,
+      erasedAt: now.toISOString(),
+      policyVersion: RETENTION_POLICY_VERSION,
+      deletedRows: { StoreCustomerAddress: result.deletedAddresses },
+      redactedRows: {
+        StoreCustomerAccount: 1,
+        StoreCustomerSession: result.revokedSessions,
+        PublicOrderTicket: result.unlinkedTickets,
+        StoreOrderReview: result.redactedReviews,
+        Order: result.redactedOrders,
+      },
+      loyalty: { pointsZeroed: result.pointsZeroed },
+      remainders:
+        remainingTickets > 0
+          ? [
+              {
+                resource: 'PublicOrderTicket',
+                count: remainingTickets,
+                basis: 'RETENTION_CLOCK' as const,
+                clearsAt: null,
+                explanation:
+                  'Pedidos do link com este telefone seguem ate o prazo de guarda (public-order-ticket, 180 dias); o vinculo com a conta foi desfeito agora.',
+              },
+            ]
+          : [],
+    };
+  }
+
+  /** "Encerrar sessoes" (S-07): todo Bearer vivo da conta morre agora. Auditado. */
+  async revokeStoreCustomerAccountSessions(user: JwtPayload, id: string) {
+    const account = await this.getStoreCustomerAccount(user.tenantId, id);
+    const now = new Date();
+    const revoked = await this.prisma.storeCustomerSession.updateMany({
+      where: { tenantId: user.tenantId, accountId: account.id, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId: user.branchId ?? null,
+      userId: user.sub,
+      action: 'customer.account.sessions_revoked',
+      entity: 'StoreCustomerAccount',
+      entityId: account.id,
+      metadata: { revoked: revoked.count },
+    });
+    return { accountId: account.id, revoked: revoked.count, at: now.toISOString() };
+  }
+
+  private async getStoreCustomerAccount(tenantId: string, id: string) {
+    const account = await this.prisma.storeCustomerAccount.findFirst({
+      where: { tenantId, id },
+      select: {
+        id: true,
+        phoneE164: true,
+        name: true,
+        preferredBranchId: true,
+        privacyNoticeVersion: true,
+        privacyConsentAt: true,
+        marketingOptInAt: true,
+        pointsBalance: true,
+        createdAt: true,
+        lastLoginAt: true,
+        erasedAt: true,
+      },
+    });
+    if (!account) throw new NotFoundException('Conta nao encontrada.');
+    return account;
+  }
+
   /**
    * O QUE SOBRA, e por que — a parte do relatorio que nao pode ser omitida.
    *
@@ -803,7 +1257,19 @@ export class DataSubjectService {
     return { deliveries, tickets };
   }
 
-  private async activePersonalHolds(tenantId: string, branchId: string) {
+  /**
+   * Os holds pessoais que bloqueiam uma eliminacao. O ALCANCE acompanha a
+   * escrita que ele protege: `{ branchId }` (string ou `null`) le os holds do
+   * tenant inteiro mais os DAQUELA filial — para a eliminacao por filial do
+   * cadastro de balcao; `'tenant-wide'` le os de qualquer filial — para a
+   * conta da loja, cuja eliminacao redige a rede inteira. O objeto (e nao a
+   * string crua) existe para que um id de filial nunca seja confundido com o
+   * modo.
+   */
+  private async activePersonalHolds(
+    tenantId: string,
+    scope: { branchId: string | null } | 'tenant-wide',
+  ) {
     const now = new Date();
     return this.prisma.dataRetentionHold.findMany({
       where: {
@@ -812,7 +1278,9 @@ export class DataSubjectService {
         startsAt: { lte: now },
         AND: [
           { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-          { OR: [{ branchId: null }, { branchId }] },
+          ...(scope === 'tenant-wide'
+            ? []
+            : [{ OR: [{ branchId: null }, { branchId: scope.branchId }] }]),
           /*
            * Um hold sobre `AUDIT` nao bloqueia a eliminacao de um cadastro: ele
            * preserva a TRILHA, que esta eliminacao nao toca. Filtrar pela
@@ -886,4 +1354,148 @@ function latestDeadline(
   );
   const deadline = new Date(newest.getTime() + days * 24 * 60 * 60 * 1_000);
   return (deadline > now ? deadline : now).toISOString();
+}
+
+/**
+ * As grafias do telefone da CONTA como os pedidos as guardam: E.164 cru,
+ * so digitos com o 55, e so digitos sem o 55 (o storefront grava o que o
+ * cliente digitou, sanitizado). Irma de `phoneVariants`, que parte do
+ * telefone do `Customer` de balcao.
+ */
+export function storeCustomerPhoneVariants(phoneE164: string): string[] {
+  const digits = phoneE164.replace(/\D+/g, '');
+  const national =
+    digits.length === 13 && digits.startsWith('55') ? digits.slice(2) : null;
+  return [
+    ...new Set([phoneE164, digits, ...(national ? [national] : [])]),
+  ];
+}
+
+export type StoreCustomerAnonymizationResult = {
+  /** A conta ja era lapide (ou nao existe): nada foi escrito. */
+  skipped: boolean;
+  revokedSessions: number;
+  deletedAddresses: number;
+  unlinkedTickets: number;
+  redactedReviews: number;
+  pointsZeroed: number;
+};
+
+/**
+ * A ANONIMIZACAO DA CONTA DA LOJA — uma rotina para as duas saidas.
+ *
+ * Chamada pelo relogio de inatividade (`StoreCustomerAccountService.anonymizeInactiveAccounts`,
+ * 730 d sem login, saldo sai por `EXPIRE`) e pela eliminacao a pedido do
+ * titular (`eraseStoreCustomerAccount`, saldo sai por `ADJUST`). Roda DENTRO da
+ * transacao de quem chama, e o primeiro passo e um CAS em `erasedAt: null`:
+ * dois relogios em processos diferentes, ou o relogio e o encarregado no
+ * mesmo minuto, produzem UMA anonimizacao — o segundo devolve `skipped`.
+ *
+ * A LAPIDE: `phoneE164` vira `'#' + 15 hex de md5(id)` — a unica forma fora
+ * do E.164 que o CHECK do banco aceita, e so com `erasedAt` preenchido. Um
+ * marcador constante colidiria no segundo cliente (`@@unique([tenantId,
+ * phoneE164])`); a conta nunca e apagada porque ticket, cupom e razao a
+ * prendem por RESTRICT, e o `accountId` sobrevive como id-lapide na razao
+ * (COMMERCIAL_LEDGER).
+ *
+ * Toda escrita leva `tenantId` literal. Este arquivo e, com `public-store/**`,
+ * o unico autorizado a tocar estas tabelas.
+ */
+export async function anonymizeStoreCustomerAccount(
+  tx: Prisma.TransactionClient,
+  input: {
+    tenantId: string;
+    accountId: string;
+    now: Date;
+    /** `EXPIRE` no relogio de inatividade; `ADJUST` a pedido do titular. */
+    ledgerKind: 'EXPIRE' | 'ADJUST';
+  },
+): Promise<StoreCustomerAnonymizationResult> {
+  const nada: StoreCustomerAnonymizationResult = {
+    skipped: true,
+    revokedSessions: 0,
+    deletedAddresses: 0,
+    unlinkedTickets: 0,
+    redactedReviews: 0,
+    pointsZeroed: 0,
+  };
+  const account = await tx.storeCustomerAccount.findFirst({
+    where: { tenantId: input.tenantId, id: input.accountId },
+    select: { pointsBalance: true, erasedAt: true },
+  });
+  if (!account || account.erasedAt !== null) return nada;
+
+  const tombstone = `#${createHash('md5')
+    .update(input.accountId)
+    .digest('hex')
+    .slice(0, 15)}`;
+  const claimed = await tx.storeCustomerAccount.updateMany({
+    where: { tenantId: input.tenantId, id: input.accountId, erasedAt: null },
+    data: {
+      phoneE164: tombstone,
+      name: null,
+      marketingOptInAt: null,
+      preferredBranchId: null,
+      pointsBalance: 0,
+      erasedAt: input.now,
+    },
+  });
+  if (claimed.count !== 1) return nada;
+
+  const sessions = await tx.storeCustomerSession.updateMany({
+    where: {
+      tenantId: input.tenantId,
+      accountId: input.accountId,
+      revokedAt: null,
+    },
+    data: { revokedAt: input.now },
+  });
+  const addresses = await tx.storeCustomerAddress.deleteMany({
+    where: { tenantId: input.tenantId, accountId: input.accountId },
+  });
+  // O vinculo sai; o ticket fica ate o prazo de guarda dele (obrigacao fiscal
+  // do que tem cobranca), sem apontar para ninguem.
+  const tickets = await tx.publicOrderTicket.updateMany({
+    where: {
+      tenantId: input.tenantId,
+      storeCustomerAccountId: input.accountId,
+    },
+    data: { storeCustomerAccountId: null },
+  });
+  // So o comentario livre e pessoal; nota e tags ficam para a media da loja
+  // (que e materializada em BranchSettings e nao depende da linha).
+  const reviews = await tx.storeOrderReview.updateMany({
+    where: {
+      tenantId: input.tenantId,
+      accountId: input.accountId,
+      comment: { not: null },
+    },
+    data: { comment: null, commentRedactedAt: input.now },
+  });
+  let pointsZeroed = 0;
+  if (account.pointsBalance > 0) {
+    // `deltaPoints <> 0` e o sinal por tipo sao CHECKs do banco: EXPIRE e
+    // ADJUST negativos aqui, nunca uma linha zerada.
+    await tx.loyaltyLedgerEntry.create({
+      data: {
+        tenantId: input.tenantId,
+        accountId: input.accountId,
+        branchId: null,
+        deltaPoints: -account.pointsBalance,
+        kind: input.ledgerKind,
+        availableAt: input.now,
+      },
+      select: { id: true },
+    });
+    pointsZeroed = account.pointsBalance;
+  }
+
+  return {
+    skipped: false,
+    revokedSessions: sessions.count,
+    deletedAddresses: addresses.count,
+    unlinkedTickets: tickets.count,
+    redactedReviews: reviews.count,
+    pointsZeroed,
+  };
 }

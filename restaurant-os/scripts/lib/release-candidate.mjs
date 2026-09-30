@@ -288,7 +288,12 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   PUBLIC_COUPON: "true",
   PUBLIC_ADDRESS_MAP: "true",
   COURIER_LINK: "true",
-  PUBLIC_CUSTOMER_LOGIN: "true",
+  // "false" ate a B2 entregar o adaptador de mensageria: o login do cliente
+  // exige captcha + canal whatsapp|sms + credencial do cofre, e
+  // FULL_CAPABILITY_REQUIRED_ADAPTERS nao tem "messaging" — com "true" o
+  // release:verify do perfil full pararia em
+  // PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_REQUIRED antes de provar o resto.
+  PUBLIC_CUSTOMER_LOGIN: "false",
   PUBLIC_TABLE: "true",
 });
 

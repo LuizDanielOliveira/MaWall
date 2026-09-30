@@ -201,3 +201,71 @@ describe('describeRule', () => {
     ).toBe('Escolha 2');
   });
 });
+
+/**
+ * MAX_OF_SELECTED (Loja App v5, D6): a pizza meia a meia cobra so o sabor mais
+ * caro, uma vez — e o retrato dos complementos continua somando exatamente o
+ * `extraCents`, que e a invariante que o aceite confere (`basePriceOf`).
+ */
+describe('resolveModifiers em MAX_OF_SELECTED', () => {
+  const SABORES = {
+    id: 'g-sabor',
+    name: 'Sabores',
+    minSelected: 2,
+    maxSelected: 2,
+    isRequired: true,
+    isActive: true,
+    pricingMode: 'MAX_OF_SELECTED',
+  };
+  const SABOR_OPTIONS = [
+    { id: 'o-marg', modifierGroupId: 'g-sabor', name: 'Marguerita', priceCents: 3_000, isActive: true },
+    { id: 'o-cala', modifierGroupId: 'g-sabor', name: 'Calabresa', priceCents: 3_500, isActive: true },
+    { id: 'o-camarao', modifierGroupId: 'g-sabor', name: 'Camarao', priceCents: 6_000, isActive: true },
+  ];
+  const resolveMeia = (selections: Array<{ modifierId: string; quantity: number }>) =>
+    resolveModifiers({ productName: 'Pizza', groups: [SABORES], options: SABOR_OPTIONS, selections });
+
+  it('cobra o mais caro dos escolhidos, e zera os demais no retrato', () => {
+    const result = resolveMeia([
+      { modifierId: 'o-marg', quantity: 1 },
+      { modifierId: 'o-camarao', quantity: 1 },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.extraCents).toBe(6_000);
+    expect(result.modifiers.map((m) => [m.name, m.priceCents])).toEqual([
+      ['Marguerita', 0],
+      ['Camarao', 6_000],
+    ]);
+    // A invariante do aceite: soma(price × qty) === extraCents.
+    expect(result.modifiers.reduce((t, m) => t + m.priceCents * m.quantity, 0)).toBe(6_000);
+  });
+
+  it('o mesmo sabor duas vezes e uma pizza inteira: cobra o sabor uma vez', () => {
+    const result = resolveMeia([
+      { modifierId: 'o-cala', quantity: 1 },
+      { modifierId: 'o-cala', quantity: 1 },
+    ]);
+    expect(result).toMatchObject({ ok: true, extraCents: 3_500 });
+  });
+
+  it('quantidade > 1 nao tem leitura no grupo de sabores', () => {
+    expect(resolveMeia([{ modifierId: 'o-cala', quantity: 2 }])).toEqual({
+      ok: false,
+      error: 'Sabores: cada opção conta uma vez neste grupo.',
+    });
+  });
+
+  it('o grupo ADDITIVE continua somando — linha antiga sem pricingMode inclusive', () => {
+    const result = resolveModifiers({
+      productName: 'Pizza',
+      groups: [{ ...SABORES, pricingMode: undefined }],
+      options: SABOR_OPTIONS,
+      selections: [
+        { modifierId: 'o-marg', quantity: 1 },
+        { modifierId: 'o-camarao', quantity: 1 },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, extraCents: 9_000 });
+  });
+});

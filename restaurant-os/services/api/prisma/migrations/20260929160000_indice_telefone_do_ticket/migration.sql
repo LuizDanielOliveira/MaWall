@@ -22,3 +22,9 @@ SET statement_timeout = '15min';
 CREATE INDEX CONCURRENTLY
   "PublicOrderTicket_tenantId_branchId_customerPhone_status_idx"
   ON "PublicOrderTicket"("tenantId", "branchId", "customerPhone", "status");
+
+-- Sem transacao nao existe SET LOCAL: os dois SET acima ficam na SESSAO do
+-- `migrate deploy`, e uma pasta seguinte no mesmo run que nao fizer o proprio
+-- SET LOCAL herdaria 15 min/5 s. RESET devolve os padroes do servidor.
+RESET statement_timeout;
+RESET lock_timeout;

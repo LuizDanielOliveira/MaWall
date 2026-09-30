@@ -97,6 +97,8 @@ function prismaComLatencia() {
       ]),
     },
     orderItem: { groupBy: jest.fn().mockResolvedValue([]) },
+    // Loja App v5: a janela do selo "novo" parte junto de categorias e produtos.
+    branchSettings: { findFirst: findMany('branchSettings', []) },
   };
   const disparoDe = (model: string) => {
     const disparo = disparos.find((entry) => entry.model === model);

@@ -12,6 +12,10 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import {
+  COUPON_DESCRIPTION_MAX,
+  COUPON_HEADLINE_MAX,
+} from '../coupon-admin-rules';
 
 /**
  * A edicao da promocao. Ausente e "nao mexe", como em toda a familia de
@@ -97,4 +101,29 @@ export class UpdateCouponDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   appliesToDelivery?: boolean;
+
+  /* Os cinco da Loja App v5 — ver `CreateCouponDto`. Ausente = nao mexe. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isPublic?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isWelcome?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  firstOrderOnly?: boolean;
+
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(COUPON_HEADLINE_MAX)
+  headline?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(COUPON_DESCRIPTION_MAX)
+  description?: string | null;
 }

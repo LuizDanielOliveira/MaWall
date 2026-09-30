@@ -20,6 +20,7 @@ import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
+import { OrdersService } from './orders/orders.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
 import { CourierLinkPublicController } from './delivery/courier-link-public.controller';
@@ -166,6 +167,19 @@ describe('o grafo de injecao monta', () => {
     const inbox = modulo.get(PublicOrderInboxService, { strict: false });
     expect((inbox as unknown as { coupons?: unknown }).coupons).toBeInstanceOf(
       CouponsService,
+    );
+    /*
+     * E O ACEITE DO PEDIDO NA MESA RECEBEU O `OrdersService` (Loja App v5, 1c).
+     *
+     * `orders` e o ULTIMO `@Optional()` do inbox, pelo mesmo motivo; sem ele o
+     * aceite de todo ticket `DINE_IN` responde 503 ("nao esta disponivel neste
+     * processo") — fail-closed certo, mas em producao seria toda mesa do QR
+     * parada na fila sem que nenhum spec unitario acusasse. `OrdersModule`
+     * exporta o servico e `PublicStoreModule` o importa; esta linha e o que
+     * impede que um refactor dos imports desligue a mesa em silencio.
+     */
+    expect((inbox as unknown as { orders?: unknown }).orders).toBeInstanceOf(
+      OrdersService,
     );
 
     /*

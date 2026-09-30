@@ -1,9 +1,12 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -13,6 +16,16 @@ import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
+import {
+  CHECKOUT_VARIANTS,
+  HOME_VARIANTS,
+  MAX_UPSELL_PRODUCTS,
+  PRODUCT_VARIANTS,
+  SCHEDULE_SLOT_MINUTES,
+  type CheckoutVariant,
+  type HomeVariant,
+  type ProductVariant,
+} from '../storefront-vitrine';
 
 export class UpdateStorefrontDto {
   /*
@@ -400,4 +413,190 @@ export class UpdateStorefrontDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   defensiveMode?: boolean;
+
+  /*
+   * ======================================================================
+   * LOJA APP v5 (plano §2.1, §2.2, §2.6, §2.9–§2.12) — a aba "Loja publica".
+   * ======================================================================
+   *
+   * A MESMA GRAMATICA do resto da classe: booleano com `@ValidateIf(!==
+   * undefined)` (nunca `@IsOptional`, que engoliria `null` numa coluna NOT
+   * NULL), texto anulavel com `@IsOptional + @ValidateIf(!== null)`, faixa no
+   * DTO e regra CRUZADA no servico (mesa exige QR ativo, distancia exige
+   * coordenada, categoria em destaque precisa ser ativa da filial).
+   *
+   * As faixas espelham os CHECKs da migration `20260929100000_loja_app_v5_vitrine`
+   * — o banco recusa sozinho, mas com um texto de driver que nao serve ao dono.
+   *
+   * Todo campo daqui e lido pelo contrato web→DTO (`apps/web`), que extrai os
+   * NOMES desta classe: renomear um campo e quebrar o painel em CI, e nao um 400
+   * que o dono ve.
+   */
+
+  /** §2.1 — o nome da REDE (Tenant), `null` volta ao nome da filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(48)
+  networkName?: string | null;
+
+  /** §2.1 — o rotulo curto da filial no seletor ("Centro", "Barra"). */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(24)
+  branchLabel?: string | null;
+
+  /** §2.1 — a frase pequena acima do nome; `null` esconde. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(48)
+  tagline?: string | null;
+
+  /** §2.1 — o telefone de contato abre o WhatsApp (`wa.me`) em vez de ligar. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  contactWhatsApp?: boolean;
+
+  /* §2.2 — as tres variantes do canvas aprovado (D2, D3, D4). */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(HOME_VARIANTS)
+  homeVariant?: HomeVariant;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(PRODUCT_VARIANTS)
+  productVariant?: ProductVariant;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(CHECKOUT_VARIANTS)
+  checkoutVariant?: CheckoutVariant;
+
+  /**
+   * §2.2 — a categoria em destaque (escreve `Category.isFeatured`, coluna que
+   * existia sem tela). Uma so: o servico limpa a anterior. `null` tira todas.
+   */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsUUID()
+  featuredCategoryId?: string | null;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  showRating?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1_000)
+  ratingMinReviews?: number;
+
+  /** §2.2 — ligar exige a coordenada da filial (regra no servico, D12). */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  showDistance?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  showBranchSwitcher?: boolean;
+
+  /** §2.2 — `0` desliga o selo "novo". */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(90)
+  newBadgeDays?: number;
+
+  /** §2.2 — ate 6 produtos ATIVOS da filial (o servico confere a posse). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_UPSELL_PRODUCTS)
+  @IsUUID(undefined, { each: true })
+  upsellProductIds?: string[];
+
+  /** §2.6 — pedido na mesa pelo QR; ligar exige um QR ativo (servico). */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsTable?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(120)
+  deliveryExtraMinutes?: number;
+
+  /* §2.6 — a janela de agendamento; substitui as constantes do servico. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  scheduleEnabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(10)
+  @Max(240)
+  scheduleMinLeadMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(14)
+  scheduleMaxDays?: number;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(SCHEDULE_SLOT_MINUTES)
+  scheduleSlotMinutes?: (typeof SCHEDULE_SLOT_MINUTES)[number];
+
+  /** `0` = sem teto por slot. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(500)
+  scheduleSlotCapacity?: number;
+
+  /* §2.9 — avaliacoes. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  reviewsEnabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  reviewWindowDays?: number;
+
+  /* §2.10 — conta e login (efetivo so com `PUBLIC_CUSTOMER_LOGIN`). */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  customerLoginEnabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  otpHourlyCap?: number;
+
+  /* §2.11 — acompanhamento. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  trackingShowsItems?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  trackingShowsCourier?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  trackingShowsMap?: boolean;
+
+  /** `0` = mapa desligado por orcamento. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  trackingMapMonthlyCap?: number;
+
+  /** §2.12 — informativo: liga o chip "Debito" da porta. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acceptsDebitOnDelivery?: boolean;
 }

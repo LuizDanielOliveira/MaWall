@@ -19,6 +19,7 @@ import {
   PauseStorefrontDto,
   ReplaceOpeningHoursDto,
 } from './dto/opening-hours.dto';
+import { FreeDeliveryDto } from './dto/free-delivery.dto';
 import { UpdateStorefrontDto } from './dto/update-storefront.dto';
 import { StorefrontAdminService } from './storefront-admin.service';
 
@@ -58,6 +59,18 @@ export class StorefrontAdminController {
   @Put()
   update(@CurrentUser() user: JwtPayload, @Body() dto: UpdateStorefrontDto) {
     return this.storefront.update(user, dto);
+  }
+
+  /**
+   * "FRETE GRATIS ACIMA DE X" (Loja App v5, D11): um numero liga/ajusta, `null`
+   * desliga. Rota propria porque escreve um `Coupon`, e nao `BranchSettings`
+   * — misturar no `PUT` da configuracao faria um salvamento de aviso passar
+   * pela tabela de promocoes. Mesma permissao e mesma idempotencia da tela.
+   */
+  @RequirePermissions('branch.manage')
+  @Put('free-delivery')
+  setFreeDelivery(@CurrentUser() user: JwtPayload, @Body() dto: FreeDeliveryDto) {
+    return this.storefront.setFreeDelivery(user, dto.minSubtotalCents);
   }
 
   /*

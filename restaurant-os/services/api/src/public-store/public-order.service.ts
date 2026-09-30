@@ -17,6 +17,7 @@ import {
   PublicOrderOnlinePixMode,
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
+  TableSessionStatus,
 } from '@prisma/client';
 import {
   createHash,
@@ -54,6 +55,7 @@ import {
 import {
   PUBLIC_PAYMENT_METHOD_UNAVAILABLE,
   addressMapUnavailable,
+  couponNotForTable,
   couponUnavailable,
   fulfillmentUnavailable,
   orderAboveMaximum,
@@ -62,7 +64,13 @@ import {
   paymentMethodUnavailable,
   scheduleRefused,
   storeClosed,
+  tableClosed,
+  tableNotFound,
 } from './public-store-error-copy';
+import {
+  TABLE_TOKEN_SHAPE,
+  hashTableToken,
+} from './public-branches.service';
 import { readStoreOpenInput } from './branch-opening-hours.service';
 import { composeAddressLine } from './brazilian-address';
 import {
@@ -84,6 +92,7 @@ import {
   sanitizeText,
 } from './sanitize';
 import { publicStoreTokenKeyring } from './public-store-token-keyring';
+import { publicScheduleOf } from './storefront-vitrine';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 /** Tempo mínimo de preenchimento aceito. Ver `elapsedMs` no DTO. */
@@ -112,12 +121,47 @@ const TICKET_TTL_HOURS = 6;
  * equipe, e `assertPricesUnchanged` recusaria no aceite — o cliente
  * descobriria no dia, sem tempo de resolver.
  *
- * Sao constantes e nao colunas de propria filial de proposito: nao existe
- * coluna para isso no schema, e afrouxar uma coluna sem tela que a escreva e a
- * mesma patologia que este plano denuncia em `publicOrderAutoAccept`.
+ * ERAM CONSTANTES ATE A LOJA APP v5 (29/09/2026), e o comentario que estava
+ * aqui dizia por que: "nao existe coluna para isso no schema, e afrouxar uma
+ * coluna sem tela que a escreva e a mesma patologia que este plano denuncia em
+ * `publicOrderAutoAccept`". As colunas agora existem (`publicSchedule*`, com
+ * CHECK 10..240 e 1..14) E a tela que as escreve existe (aba Loja publica); os
+ * dois numeros abaixo virarem os DEFAULTS do schema, lidos por
+ * `publicScheduleOf`, que e a mesma funcao que publica a janela no
+ * `GET /s/:slug` — a tela e o envio leem a mesma regra.
+ *
+ * Uma filial pode DESLIGAR o agendamento (`publicScheduleEnabled`), e o slot
+ * (`publicScheduleSlotMinutes`) e a capacidade por slot
+ * (`publicScheduleSlotCapacity`) entram na admissao — ver `admitirEEscrever`.
  */
 const SCHEDULE_MIN_LEAD_MIN = 30;
 const SCHEDULE_MAX_LEAD_DAYS = 7;
+
+/**
+ * Quantos pedidos AGENDADOS ainda abertos o mesmo IP pode ter numa filial
+ * (S-16). Um agendamento ocupa uma vaga do slot dias antes de existir comida,
+ * e sem este teto um laco barato enche a agenda de sabado na quinta. Tres e o
+ * que uma familia pedindo para o almoco, a janta e o domingo precisa.
+ */
+const MAX_OPEN_SCHEDULED_PER_IP = 3;
+
+/**
+ * Um `PENDING_REVIEW` conta como vaga ocupada do slot por este tempo (S-16):
+ * depois disso ele e um pedido que a loja nao olhou, e nao pode segurar a vaga
+ * de quem vai pedir de verdade. Aceito conta sempre.
+ */
+const SCHEDULED_PENDING_HOLD_MS = 15 * 60_000;
+
+/**
+ * O PEDIDO AGENDADO EXIGE CAPTCHA ESTRITO (S-16): provedor fora do ar recusa,
+ * em vez de deixar passar como no pedido para agora. Exportada para o
+ * controller e o servico dizerem a mesma coisa — a regra e uma so.
+ */
+export function scheduledOrderRequiresStrictCaptcha(
+  dto: Pick<CreatePublicOrderDto, 'scheduledFor'>,
+): boolean {
+  return typeof dto.scheduledFor === 'string' && dto.scheduledFor.length > 0;
+}
 
 /**
  * Quanto o ticket agendado sobrevive DEPOIS da janela prometida.
@@ -450,6 +494,15 @@ export class PublicOrderService {
     delete stable.elapsedMs;
     delete stable.captchaToken;
     delete stable.card;
+    /*
+     * `tableToken` SAI PELO MESMO MOTIVO DO CAPTCHA (Loja App v5, S-06 (6)):
+     * e credencial de presenca, nao identidade do pedido. O QR relido depois de
+     * uma queda de conexao traz o MESMO token — mas o dono pode rotacionar o QR
+     * entre a primeira tentativa e a retentativa, e ai o mesmo `clientRequestId`
+     * chegaria com token novo e colidiria na idempotencia como "outro pedido".
+     * E ele nunca pode ir para o journal em claro: o ticket guarda so o hash.
+     */
+    delete stable.tableToken;
     return stable;
   }
 
@@ -666,6 +719,14 @@ export class PublicOrderService {
     store: ResolvedStore,
     dto: CreatePublicOrderDto,
     sourceIp: string,
+    /**
+     * A CONTA DO CLIENTE por tras do Bearer OPCIONAL do `POST /orders` (Loja
+     * App v5, S-09): `null` e visitante, que e o caminho da maioria. Vira
+     * `PublicOrderTicket.storeCustomerAccountId` — o UNICO vinculo entre conta
+     * e pedido, e o que alimenta "Meus pedidos". Nunca decide nada de
+     * pagamento nem de admissao.
+     */
+    storeCustomerAccountId: string | null = null,
   ): Promise<PublicOrderAccepted> {
     const release = resolveReleaseCapabilitiesFrom((key) =>
       this.config.get(key),
@@ -675,6 +736,34 @@ export class PublicOrderService {
     }
     if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
       throw fulfillmentUnavailable('DELIVERY');
+    }
+    /*
+     * NA MESA (Loja App v5, D5): atras de `PUBLIC_TABLE` (safeDefault false) —
+     * a mesma parede das outras duas modalidades, com o mesmo codigo, para a
+     * tela ramificar por um so caminho. A chave da FILIAL
+     * (`publicOrderAcceptsTable`) e conferida junto com as irmas, mais abaixo.
+     */
+    const wantsTable = dto.fulfillment === 'TABLE';
+    if (wantsTable && !release.PUBLIC_TABLE) {
+      throw fulfillmentUnavailable('TABLE');
+    }
+    /*
+     * NA MESA O PAGAMENTO E PRESENCIAL. O plano (§4.2) relabela as tres
+     * intencoes "na porta" como "na mesa"; Pix e cartao ONLINE ficam fora
+     * porque o aceite do pedido de mesa entra na CONTA DA MESA, e migrar uma
+     * cobranca online para uma conta compartilhada e uma frente de dinheiro
+     * que esta onda nao abre (e o trilho de pagamento esta congelado). Recusar
+     * ANTES de qualquer escrita e antes do bloco congelado: um pedido que nao
+     * pode ser pago nao deixa rastro.
+     */
+    if (
+      wantsTable &&
+      (dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE ||
+        dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE)
+    ) {
+      throw new BadRequestException(
+        'Na mesa o pagamento é feito com o garçom. Escolha pagar na mesa e envie de novo — nada foi cobrado.',
+      );
     }
     if (
       dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
@@ -749,6 +838,15 @@ export class PublicOrderService {
         // A filial exige o dinheiro ANTES de o pedido chegar na mesa dela. Ver
         // `retidoAtePagar` mais abaixo, e o comentario da coluna no schema.
         publicOrderPaymentFirst: true,
+        // A janela de agendamento da filial (Loja App v5): substitui as
+        // constantes que viviam aqui. Ver `resolveSchedule` e `admitirEEscrever`.
+        publicScheduleEnabled: true,
+        publicScheduleMinLeadMinutes: true,
+        publicScheduleMaxDays: true,
+        publicScheduleSlotMinutes: true,
+        publicScheduleSlotCapacity: true,
+        // Pedido NA MESA pelo QR (Loja App v5, D5): a chave da filial.
+        publicOrderAcceptsTable: true,
       },
     });
     if (!settings) {
@@ -760,13 +858,36 @@ export class PublicOrderService {
     // silêncio, e o cliente descobria esperando em casa por comida que ficou no
     // balcão.
     const wantsDelivery = dto.fulfillment === 'DELIVERY';
-    const modeEnabled = wantsDelivery
-      ? settings.publicOrderAcceptsDelivery
-      : settings.publicOrderAcceptsPickup;
+    const modeEnabled = wantsTable
+      ? settings.publicOrderAcceptsTable
+      : wantsDelivery
+        ? settings.publicOrderAcceptsDelivery
+        : settings.publicOrderAcceptsPickup;
 
     if (!modeEnabled) {
-      throw fulfillmentUnavailable(wantsDelivery ? 'DELIVERY' : 'PICKUP');
+      throw fulfillmentUnavailable(dto.fulfillment);
     }
+
+    /*
+     * A MESA DO QR (D5/S-06) — resolvida ANTES de qualquer escrita e antes do
+     * cardapio, como a cotacao logo abaixo: um pedido que nao tem mesa nao
+     * deixa rastro. Duas recusas com desfechos diferentes na tela:
+     *
+     *   404 uniforme (`PUBLIC_TABLE_NOT_FOUND`) para token ausente, mal
+     *   formado, rotacionado, inexistente ou de OUTRA filial — o hash e
+     *   procurado DENTRO da loja do slug, e o `POST` nao pode ser um oraculo
+     *   melhor que o `GET /table/:token`.
+     *
+     *   409 `PUBLIC_TABLE_CLOSED` quando a mesa existe mas ninguem a abriu: a
+     *   prova de presenca e o garcom abrindo o atendimento. Uma foto do QR,
+     *   tirada no restaurante ou achada na internet, nao pede comida para uma
+     *   mesa vazia.
+     *
+     * O que fica no ticket e `tableId` + o HASH do token — nunca o token.
+     */
+    const mesa = wantsTable
+      ? await this.resolveTableAdmission(store, dto.tableToken)
+      : null;
 
     // A cotacao e conferida ANTES de qualquer escrita e antes do cardapio: um
     // pedido que nao tem para onde ir nao deve deixar rastro nem custar uma
@@ -795,6 +916,25 @@ export class PublicOrderService {
     const pickupQuote = wantsDelivery
       ? null
       : this.optionalCouponQuote(store, dto);
+    /*
+     * CUPOM NAO VALE NA MESA (revisao da onda 1c, M4) — e a recusa vem aqui,
+     * antes do cardapio e de qualquer escrita, e antes ate da parede
+     * `PUBLIC_COUPON` logo abaixo, para a frase ser a da mesa.
+     *
+     * O aceite do pedido de mesa pendura o desconto em `Bill.discountCents` da
+     * conta COMPARTILHADA da sessao. So que o desconto manual do garcom
+     * (`BillsService.applyDiscount`) GRAVA um valor absoluto nesse campo em vez
+     * de somar: o cupom sumia no primeiro "10% de cortesia", e o cliente
+     * pagava mais do que o total que confirmou no link — com a redencao do
+     * cupom ja debitada. O cupom tambem entrava no teto percentual do desconto
+     * manual e nao reproporcionava uma conta ja dividida. Ate existir desconto
+     * POR PEDIDO na conta da mesa (decisao de produto em aberto), a mesa pede
+     * sem cupom. A cotacao `TABLE` ja sai sem cupom; este `throw` pega o bundle
+     * velho ou o envelope de retirada reaproveitado.
+     */
+    if (wantsTable && pickupQuote?.couponId) {
+      throw couponNotForTable();
+    }
 
     /*
      * A LOJA ABRE POR HORARIO, e nao mais por turno do PDV (C1).
@@ -849,7 +989,23 @@ export class PublicOrderService {
      * agenda le "a loja nao esta aberta no horario escolhido" em vez de "a loja
      * esta fechada no momento", que falava do relogio errado.
      */
-    const scheduledFor = this.resolveSchedule(dto, horario, agora);
+    /*
+     * A MESA NAO AGENDA (D26). Um atendimento de mesa e um evento vivo: alguem
+     * esta sentado agora. A tela esconde a secao "Quando" em `TABLE`; um corpo
+     * que chega com `scheduledFor` e bundle velho ou requisicao montada a mao,
+     * e a resposta e 400 com o codigo de agendamento que a tela ja entende.
+     */
+    if (wantsTable && dto.scheduledFor) {
+      throw scheduleRefused(
+        'Pedido na mesa é para agora. Remova o horário e envie de novo — nada foi cobrado.',
+      );
+    }
+    const scheduledFor = this.resolveSchedule(
+      dto,
+      horario,
+      agora,
+      publicScheduleOf(settings),
+    );
     const agendadoParaJanelaFutura =
       scheduledFor !== null && horario.windows.length > 0;
     if (!abertura.open && !agendadoParaJanelaFutura) {
@@ -900,6 +1056,10 @@ export class PublicOrderService {
           maxSelected: group.maxSelected,
           isRequired: group.required,
           isActive: true,
+          // Como o grupo cobra (D6): a meia a meia cobra so o sabor mais
+          // caro. Vem do MESMO cardapio que a tela leu, entao o preco que ela
+          // mostrou e o que o servidor calcula.
+          pricingMode: group.pricingMode,
         })),
         options: product.modifierGroups.flatMap((group) =>
           group.options.map((option) => ({
@@ -985,6 +1145,10 @@ export class PublicOrderService {
     if (couponToken?.couponId && !release.PUBLIC_COUPON) {
       throw couponUnavailable();
     }
+    // O hash do IP nasce AQUI (e nao so na hora de gravar) porque o cupom de
+    // primeiro pedido precisa dele: e a segunda amarra da identidade sem login
+    // (S-05). Mesmo sal, mesma funcao — um valor so para as duas leituras.
+    const sourceIpHash = this.hashIp(sourceIp, store.branchId);
     const coupon = couponToken?.couponId
       ? await this.coupons.resolveForOrder(store, {
           couponId: couponToken.couponId,
@@ -992,6 +1156,13 @@ export class PublicOrderService {
           subtotalCents,
           deliveryFeeCents,
           customerPhone,
+          // A conta do Bearer OPCIONAL do `POST /orders` (S-13): com ela o
+          // cupom preso a conta (recompensa do clube) e aceito; visitante ou
+          // token ruim chegam aqui como `null`, e o cupom preso a conta e
+          // recusado — o fail-closed certo para uma recompensa que so o dono
+          // da conta pode gastar.
+          accountId: storeCustomerAccountId,
+          sourceIpHash,
         })
       : null;
     const discountCents = coupon?.discountCents ?? 0;
@@ -1235,7 +1406,6 @@ export class PublicOrderService {
         )
       : new Date(agora.getTime() + TICKET_TTL_HOURS * 3_600_000);
 
-    const sourceIpHash = this.hashIp(sourceIp, store.branchId);
     const requestFingerprint = PublicOrderService.requestFingerprint(dto);
 
     try {
@@ -1249,7 +1419,18 @@ export class PublicOrderService {
         clientRequestId: dto.clientRequestId,
         trackingTokenHash: hash,
         requestFingerprint,
-        channel: wantsDelivery ? OrderChannel.DELIVERY : OrderChannel.TAKEAWAY,
+        // `DINE_IN` e o valor que o enum ja tinha: o pedido de mesa do link e
+        // um pedido de salao com origem `PUBLIC_LINK`, e o aceite o pendura na
+        // sessao ABERTA da mesa (ver `PublicOrderInboxService.aceitarNaMesa`).
+        channel: wantsTable
+          ? OrderChannel.DINE_IN
+          : wantsDelivery
+            ? OrderChannel.DELIVERY
+            : OrderChannel.TAKEAWAY,
+        // A mesa e o HASH do token lido — os dois juntos ou nenhum, como o
+        // CHECK da tabela exige. O token em claro nao e gravado em lugar nenhum.
+        tableId: mesa?.tableId ?? null,
+        tableQrTokenHash: mesa?.tokenHash ?? null,
         customerName,
         customerPhone,
         customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
@@ -1285,6 +1466,9 @@ export class PublicOrderService {
         // conceitos brigarem na primeira mudanca de TTL.
         scheduledFor,
         sourceIpHash,
+        // O vinculo com a conta do cliente (Loja App v5): so quando o pedido
+        // veio sob um Bearer valido; `null` para o visitante. Ver `create()`.
+        storeCustomerAccountId,
         /*
          * O ACEITE DO AVISO DE PRIVACIDADE (LGPD-05, 02/09/2026).
          *
@@ -1412,7 +1596,15 @@ export class PublicOrderService {
           this.inbox
             .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
             .then(() => undefined);
-        scheduleAfterCommit(autoAccept);
+        /*
+         * A MESA NAO PASSA PELO AUTOMATICO (D5/S-06 (2)), como o agendado: o
+         * automatico e a forma mais rapida de o sistema produzir comida, e na
+         * mesa o unico olho entre o QR fotografado e a cozinha e o operador.
+         * `aceitarAutomaticamente` recusa `DINE_IN` de novo por conta propria
+         * (a liberacao pos-pagamento passa por la sem passar por aqui); esta
+         * linha so poupa a chamada.
+         */
+        if (!wantsTable) scheduleAfterCommit(autoAccept);
       }
 
       /*
@@ -1725,6 +1917,13 @@ export class PublicOrderService {
     settings: {
       publicOrderHourlyCap: number;
       publicOrderHourlyValueCapCents: number;
+      /*
+       * A CAPACIDADE DO SLOT AGENDADO (Loja App v5, S-16). Opcionais para os
+       * specs que constroem a linha de settings a mao continuarem validos:
+       * ausentes, a capacidade e "sem teto" e o slot e o default do schema.
+       */
+      publicScheduleSlotMinutes?: number | null;
+      publicScheduleSlotCapacity?: number | null;
     },
     totalCents: number,
     data: Prisma.PublicOrderTicketUncheckedCreateInput,
@@ -1848,6 +2047,80 @@ export class PublicOrderService {
           this.signals.orderRefusedByCap(store, 'value_cap');
           throw new PublicOrderCapacityExceededException(
             await this.segundosAteAJanelaAbrir(store, desde),
+          );
+        }
+      }
+
+      /*
+       * O PEDIDO AGENDADO OCUPA UMA VAGA (Loja App v5, S-16) — e a vaga e
+       * conferida AQUI, dentro da mesma transacao e do mesmo lock consultivo
+       * dos tetos por hora, pelo motivo que o cabecalho deste metodo ja pagou:
+       * duas admissoes simultaneas lendo a mesma contagem passariam as duas.
+       *
+       * Duas travas, cada uma contra um ataque diferente:
+       *
+       *  1. CAPACIDADE DO SLOT (`publicScheduleSlotCapacity`, 0 = sem teto):
+       *     quantos pedidos a cozinha aceita produzir para a MESMA janela de
+       *     `publicScheduleSlotMinutes`. Conta ACEITO sempre e PENDING_REVIEW
+       *     so nos primeiros 15 min — depois disso ele e um pedido que a loja
+       *     nao olhou e nao pode segurar a vaga de quem vai pedir de verdade.
+       *     409 porque e conflito de ESTADO da agenda, nao dado invalido; a
+       *     tela manda escolher outro horario.
+       *
+       *  2. TETO POR IP (`MAX_OPEN_SCHEDULED_PER_IP`): agendamento e a unica
+       *     forma de um anonimo ocupar a agenda de DIAS a frente sem que
+       *     ninguem note hoje. O teto por hora nao enxerga isso — os pedidos
+       *     cabem na hora, e o dano e no sabado.
+       */
+      if (agendadoNoCommit) {
+        const slotMinutes = settings.publicScheduleSlotMinutes ?? 30;
+        const slotMs = Math.max(1, slotMinutes) * 60_000;
+        const slotStart = new Date(
+          Math.floor(agendadoNoCommit.getTime() / slotMs) * slotMs,
+        );
+        const slotEnd = new Date(slotStart.getTime() + slotMs);
+        const capacity = settings.publicScheduleSlotCapacity ?? 0;
+
+        if (capacity > 0) {
+          const ocupadas = await tx.publicOrderTicket.count({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              scheduledFor: { gte: slotStart, lt: slotEnd },
+              OR: [
+                { status: PublicOrderTicketStatus.ACCEPTED },
+                {
+                  status: PublicOrderTicketStatus.PENDING_REVIEW,
+                  createdAt: {
+                    gte: new Date(commitNow.getTime() - SCHEDULED_PENDING_HOLD_MS),
+                  },
+                },
+              ],
+            },
+          });
+          if (ocupadas >= capacity) {
+            this.signals.orderRefusedByCap(store, 'hourly_cap');
+            throw scheduleRefused(
+              'Este horário já está lotado. Escolha outro horário para o agendamento.',
+              true,
+            );
+          }
+        }
+
+        const abertosDoIp = await tx.publicOrderTicket.count({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            sourceIpHash: data.sourceIpHash,
+            scheduledFor: { not: null },
+            status: { in: ocupandoFila },
+          },
+        });
+        if (abertosDoIp >= MAX_OPEN_SCHEDULED_PER_IP) {
+          this.signals.orderRefusedByCap(store, 'hourly_cap');
+          throw scheduleRefused(
+            'Há agendamentos demais em aberto a partir desta conexão. Aguarde a loja confirmar os anteriores.',
+            true,
           );
         }
       }
@@ -2503,8 +2776,32 @@ export class PublicOrderService {
     dto: CreatePublicOrderDto,
     horario: StoreOpenInput,
     agora: Date,
+    /*
+     * A JANELA DA FILIAL (Loja App v5), lida por `publicScheduleOf` — a mesma
+     * funcao que a publica no `GET /s/:slug`. Default = os dois numeros que
+     * eram constantes aqui (30 min, 7 dias), entao filial sem linha de
+     * settings recusa exatamente o que recusava.
+     */
+    schedule: {
+      enabled: boolean;
+      minLeadMinutes: number;
+      maxDays: number;
+    } = {
+      enabled: true,
+      minLeadMinutes: SCHEDULE_MIN_LEAD_MIN,
+      maxDays: SCHEDULE_MAX_LEAD_DAYS,
+    },
   ): Date | null {
     if (!dto.scheduledFor) return null;
+
+    // A filial DESLIGOU o agendamento: a tela nem mostra a secao "Quando", e
+    // um corpo que chega com a data e um bundle velho ou alguem montando a
+    // requisicao a mao. A frase manda pedir para agora.
+    if (!schedule.enabled) {
+      throw scheduleRefused(
+        'Esta loja não aceita agendamento. Peça para agora.',
+      );
+    }
 
     const alvo = new Date(dto.scheduledFor);
     if (!Number.isFinite(alvo.getTime())) {
@@ -2514,14 +2811,14 @@ export class PublicOrderService {
     }
 
     const emMinutos = (alvo.getTime() - agora.getTime()) / 60_000;
-    if (emMinutos < SCHEDULE_MIN_LEAD_MIN) {
+    if (emMinutos < schedule.minLeadMinutes) {
       throw scheduleRefused(
-        `Agende com pelo menos ${SCHEDULE_MIN_LEAD_MIN} min de antecedência`,
+        `Agende com pelo menos ${schedule.minLeadMinutes} min de antecedência`,
       );
     }
-    if (emMinutos > SCHEDULE_MAX_LEAD_DAYS * 24 * 60) {
+    if (emMinutos > schedule.maxDays * 24 * 60) {
       throw scheduleRefused(
-        `Agende no máximo ${SCHEDULE_MAX_LEAD_DAYS} dias à frente`,
+        `Agende no máximo ${schedule.maxDays} dias à frente`,
       );
     }
     if (!scheduleAcceptsAt(horario, alvo)) {
@@ -2549,6 +2846,63 @@ export class PublicOrderService {
    * de proposito: responder "voce foi barrado" ensina o autor do robo qual
    * campo forjar. Ver o comentario do `website` no DTO.
    */
+  /**
+   * A MESA POR TRAS DO TOKEN DO QR (Loja App v5, D5/S-06) — `{ tableId,
+   * tokenHash }`, ou uma das duas recusas.
+   *
+   * Tres consultas, cada uma com `tenantId` E `branchId` literais: o token e
+   * procurado DENTRO da loja do slug, entao um QR da filial da esquina (ou de
+   * outro restaurante) e "mesa nao encontrada" aqui, e nao a mesa dele. O
+   * mesmo leitor do `GET /table/:token` (`PublicBranchesService.resolveTable`)
+   * usa as mesmas chaves; as duas leituras divergirem seria a tela dizer "Mesa
+   * 12, aberta" e o pedido responder 404.
+   *
+   * 404 UNIFORME para tudo que nao e uma mesa desta loja com QR ativo; 409 so
+   * quando a mesa existe e ninguem a abriu. A ordem importa: dizer "fechada"
+   * para um token inexistente confirmaria que o token nao existe.
+   */
+  private async resolveTableAdmission(
+    store: ResolvedStore,
+    rawToken: string | undefined,
+  ): Promise<{ tableId: string; tokenHash: string }> {
+    const token = String(rawToken ?? '').trim();
+    if (!TABLE_TOKEN_SHAPE.test(token)) throw tableNotFound();
+    const tokenHash = hashTableToken(token);
+
+    const qr = await this.prisma.tableQrToken.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        tokenHash,
+        active: true,
+      },
+      select: { tableId: true },
+    });
+    if (!qr) throw tableNotFound();
+
+    const table = await this.prisma.restaurantTable.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        id: qr.tableId,
+      },
+      select: { id: true },
+    });
+    if (!table) throw tableNotFound();
+
+    const abertas = await this.prisma.tableSession.count({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        tableId: table.id,
+        status: TableSessionStatus.OPEN,
+      },
+    });
+    if (abertas === 0) throw tableClosed();
+
+    return { tableId: table.id, tokenHash };
+  }
+
   private looksAutomated(dto: CreatePublicOrderDto) {
     if (typeof dto.website === 'string' && dto.website.length > 0) return true;
     if (typeof dto.elapsedMs !== 'number') return true;

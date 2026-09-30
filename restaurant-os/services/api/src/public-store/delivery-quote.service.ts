@@ -195,6 +195,13 @@ export type QuoteRequest = {
    * e o efeito e o correto — nenhum cupom com piso de subtotal se aplica.
    */
   subtotalCents?: number;
+  /**
+   * A CONTA DO CLIENTE por tras do Bearer OPCIONAL de `POST /quote` (Loja App
+   * v5, S-13) — `null`/ausente e visitante. Quem consome e `resolveForQuote`
+   * (B1): um cupom preso a OUTRA conta responde `applied: false`, uniforme.
+   * A cotacao em si (taxa, distancia, coordenada) nao depende dele.
+   */
+  accountId?: string | null;
 };
 
 /** Os insumos que mudam a TAXA. Complemento e referencia nao estao aqui. */
@@ -376,6 +383,10 @@ export class DeliveryQuoteService {
             fulfillment: 'DELIVERY',
             subtotalCents,
             deliveryFeeCents: feeCents,
+            // O Bearer opcional da conta (S-13): sem ele o cupom preso a
+            // conta e recusado na cotacao, e a tela nao promete um desconto
+            // que o envio vai negar.
+            accountId: request.accountId ?? null,
           })
         : null;
     const discountCents = coupon?.discountCents ?? 0;
@@ -459,7 +470,12 @@ export class DeliveryQuoteService {
    */
   async quotePickup(
     store: ResolvedStore,
-    request: { couponCode?: string | null; subtotalCents?: number },
+    request: {
+      couponCode?: string | null;
+      subtotalCents?: number;
+      /** Ver `QuoteRequest.accountId` — o Bearer opcional da conta (S-13). */
+      accountId?: string | null;
+    },
   ): Promise<PublicDeliveryQuote> {
     const subtotalCents = Math.max(0, Math.trunc(request.subtotalCents ?? 0));
     // `subtotalCents` ausente e a autoridade explicita para NAO consultar
@@ -473,6 +489,9 @@ export class DeliveryQuoteService {
             fulfillment: 'PICKUP',
             subtotalCents,
             deliveryFeeCents: 0,
+            // Mesma regra da entrega: a conta do Bearer opcional decide se um
+            // cupom preso a conta pode ser cotado (S-13).
+            accountId: request.accountId ?? null,
           })
         : null;
     const discountCents = coupon?.discountCents ?? 0;

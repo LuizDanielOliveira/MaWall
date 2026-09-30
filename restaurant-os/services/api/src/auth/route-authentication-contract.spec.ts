@@ -123,6 +123,16 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /public/v1/s/:storeSlug/session',
   'GET /public/v1/s/:storeSlug/status',
   'GET /public/v1/s/:storeSlug/t/:trackingToken',
+  // Loja App v5 (onda 1b/B1, `public-catalog.controller.ts`) — tres LEITURAS
+  // anonimas atras do mesmo `PublicStoreGuard`. As filiais irmas da rede que
+  // publicam (cacheadas por tenant, coordenada so onde a filial ligou a
+  // distancia), os cupons que o dono marcou como PUBLICOS (projecao fechada:
+  // nunca id, teto, contador ou cota por telefone — a cotacao continua sendo a
+  // unica resposta sobre um codigo digitado) e o rotulo da mesa de um token
+  // opaco impresso no QR, com 404 uniforme e `no-store`.
+  'GET /public/v1/s/:storeSlug/branches',
+  'GET /public/v1/s/:storeSlug/coupons',
+  'GET /public/v1/s/:storeSlug/table/:tableToken',
   // Telemetria anônima da loja — a rota por onde um erro no celular do cliente
   // finalmente sai do console dele. Ela NÃO lê nem grava dado de domínio e não
   // devolve corpo (204): o que entra é vocabulário fechado e campos presos por
@@ -150,6 +160,21 @@ const EXPECTED_PUBLIC_ROUTES = [
   // loja e válido por 30 minutos — é ele, e não o corpo da requisição, que
   // informa o preço da entrega ao POST de pedido.
   'POST /public/v1/s/:storeSlug/quote',
+  // AVALIACAO DO PEDIDO pelo link (Loja App v5 / B3, 29/09/2026). Mesma
+  // autoridade do cancelamento: a posse do token de acompanhamento (SHA-256
+  // no banco, tenantId+branchId no where, 404 uniforme). So em pedido
+  // ENTREGUE e dentro da janela da filial (409 fora); uso unico por pedido
+  // por indice unico — o segundo envio devolve o primeiro; 404 quando a
+  // filial nao liga avaliacoes; teto por IP + teto por hora por filial (503).
+  // Devolve nota, etiquetas e pontos do clube; nunca nome, telefone ou id.
+  'POST /public/v1/s/:storeSlug/t/:trackingToken/review',
+  // RESGATE DO CLUBE (Loja App v5 / B3). Anonima no sentido do JWT de STAFF,
+  // mas exige o Bearer opaco do CLIENTE (`StoreCustomerGuard`, sessao no
+  // tenant da loja) por cima do `PublicStoreGuard`. Uso unico por resgate:
+  // Idempotency-Key obrigatoria + CAS de saldo com trava consultiva por
+  // conta (dois resgates simultaneos produzem UM cupom), teto por IP e por
+  // conta. Devolve o codigo do cupom preso a conta e a validade.
+  'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId',
   // Medida de campo do navegador (RUM): LCP, INP e CLS do celular do cliente e
   // do aparelho do garçom. NÃO é escopada por loja de propósito — metade do que
   // ela mede é o painel, que não tem slug; por isso não fica sob o
@@ -266,6 +291,15 @@ const EXPECTED_PUBLIC_ROUTES = [
    */
   'GET /public/v1/run/:token/runs',
   'GET /public/v1/run/:token/runs/:runId/receipt',
+  // CONSENTIMENTO DO ENTREGADOR para aparecer ao cliente (Loja App v5 / B3,
+  // D14). Mesma porta do portal: `ReleaseCapabilityGuard` (COURIER_LINK) +
+  // `CourierLinkGuard` (token opaco no caminho, hash em tempo constante,
+  // tenant/filial/entregador vindos da credencial). Escreve duas colunas da
+  // PROPRIA ficha (versao do aviso + instante) com Idempotency-Key; o GET le
+  // o estado atual. Vive em `couriers/` porque e ato da pessoa sobre os
+  // proprios dados, nao operacao de entrega.
+  'GET /public/v1/run/:token/share-consent',
+  'POST /public/v1/run/:token/share-consent',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o
@@ -274,6 +308,27 @@ const EXPECTED_PUBLIC_ROUTES = [
   // isca contra robô e teto por IP, e o handoff é o provisionamento assistido —
   // a conta só vira utilizável quando o titular consome o token de convite.
   'POST /public/v1/signup',
+  // A CONTA DO CLIENTE DA LOJA (Loja App v5, onda 1b/B2, plano §3.2 e D8).
+  // Nao sao rotas sem guarda: `ReleaseCapabilityGuard` (PUBLIC_CUSTOMER_LOGIN,
+  // nasce desligada e so resolve `true` com captcha ativo + canal de mensagem
+  // real + credencial no cofre; desligada → 404 identico a rota inexistente),
+  // `PublicStoreGuard` (slug, tenant vinculado) e `StoreCustomerGuard` (o
+  // setting da filial, mesmo 404; e, nas rotas `me*`/logout, o token opaco de
+  // sessao do cliente — 32 bytes aleatorios, SHA-256 no banco, validade
+  // absoluta + janela deslizante, revogavel; token de outra loja, revogado ou
+  // vencido → 401 uniforme). O pedido do codigo responde 202 uniforme e so
+  // envia com captcha aprovado, dentro dos tetos por IP/telefone/filial/
+  // tenant; a verificacao consome o codigo por CAS e responde 400 uniforme.
+  // Nenhuma delas le `customerPhone` como chave (S-09).
+  'POST /public/v1/s/:storeSlug/auth/otp/request',
+  'POST /public/v1/s/:storeSlug/auth/otp/verify',
+  'POST /public/v1/s/:storeSlug/auth/logout',
+  'GET /public/v1/s/:storeSlug/me',
+  'GET /public/v1/s/:storeSlug/me/addresses/:id',
+  'GET /public/v1/s/:storeSlug/me/orders',
+  'PUT /public/v1/s/:storeSlug/me',
+  'PUT /public/v1/s/:storeSlug/me/addresses',
+  'DELETE /public/v1/s/:storeSlug/me/addresses/:id',
 ] as const;
 
 describe('contrato de autenticação das rotas', () => {

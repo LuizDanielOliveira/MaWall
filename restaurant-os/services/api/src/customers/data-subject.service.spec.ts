@@ -42,6 +42,21 @@ const USUARIO = {
   branchId: 'filial-1',
 } as never;
 
+/** A conta da loja (Loja App v5) — tenant-wide, sem filial. */
+const CONTA_DA_LOJA = {
+  id: 'conta-1',
+  phoneE164: '+5598988770142',
+  name: null,
+  preferredBranchId: null,
+  privacyNoticeVersion: '2026-09-29',
+  privacyConsentAt: new Date('2026-09-29T12:00:00.000Z'),
+  marketingOptInAt: null,
+  pointsBalance: 0,
+  createdAt: new Date('2026-09-29T12:00:00.000Z'),
+  lastLoginAt: new Date('2026-09-29T12:00:00.000Z'),
+  erasedAt: null,
+};
+
 type Chamada = { model: string; op: string; args: unknown };
 
 function montar(
@@ -70,6 +85,8 @@ function montar(
       deliveries?: number;
       tickets?: number;
     };
+    /** A conta da LOJA (Loja App v5) que `eraseStoreCustomerAccount` encontra. */
+    storeAccount?: Record<string, unknown> | null;
   } = {},
 ) {
   const chamadas: Chamada[] = [];
@@ -206,6 +223,12 @@ function montar(
         return Promise.resolve(overrides.holds ?? []);
       },
     },
+    storeCustomerAccount: {
+      findFirst: (args: unknown) => {
+        registrar('storeCustomerAccount', 'findFirst', args);
+        return Promise.resolve(overrides.storeAccount ?? null);
+      },
+    },
   };
 
   const prisma = {
@@ -320,6 +343,64 @@ describe('direitos do titular sobre o cadastro de cliente', () => {
     expect(auditoria.map((linha) => linha.action)).toEqual([
       'customer.erasure.blocked_by_legal_hold',
     ]);
+  });
+
+  /*
+   * A CONTA DA LOJA E DA REDE, e a eliminacao dela redige `Order` de TODAS as
+   * filiais (revisao adversarial 1b, M2). Um hold pessoal preso a filial B
+   * tem de barrar o encarregado logado em A — a leitura dos holds e da rede
+   * inteira, SEM o `OR` de filial que o cadastro de balcao usa.
+   */
+  it('a eliminacao da CONTA DA LOJA le a retencao legal da rede inteira: hold de OUTRA filial bloqueia com 409 e audita', async () => {
+    const { service, chamadas, auditoria } = montar({
+      holds: [
+        {
+          id: 'hold-filial-b',
+          reason: 'Processo trabalhista sobre pedidos de setembro',
+          legalReference: 'Oficio 77',
+          expiresAt: null,
+        },
+      ],
+      storeAccount: CONTA_DA_LOJA,
+    });
+
+    await expect(
+      service.eraseStoreCustomerAccount(USUARIO, CONTA_DA_LOJA.id, {
+        confirmation: '0142',
+        reason: 'Titular pediu pelo WhatsApp em 29/09/2026.',
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'CUSTOMER_ERASURE_BLOCKED_BY_LEGAL_HOLD' },
+    });
+
+    const consulta = chamadas.find((c) => c.model === 'dataRetentionHold');
+    expect(consulta).toBeDefined();
+    const where = JSON.stringify(consulta?.args);
+    // Nem `branchId: null` nem `branchId: 'filial-1'`: qualquer filial conta.
+    expect(where).not.toContain('branchId');
+    expect(where).toContain('"tenantId":"tenant-1"');
+    expect(where).toContain('PERSONAL_REGISTRY');
+    // Nada foi redigido, e a recusa deixou rastro.
+    expect(chamadas.some((c) => c.op === 'updateMany')).toBe(false);
+    expect(auditoria.map((linha) => linha.action)).toEqual([
+      'customer.erasure.blocked_by_legal_hold',
+    ]);
+    expect(auditoria[0]).toMatchObject({
+      entity: 'StoreCustomerAccount',
+      entityId: CONTA_DA_LOJA.id,
+    });
+  });
+
+  it('o cadastro de balcao continua lendo a retencao POR FILIAL (a eliminacao dele e por filial)', async () => {
+    const { service, chamadas } = montar();
+
+    await service.erase(USUARIO, TITULAR.id, PEDIDO);
+
+    const consulta = chamadas.find((c) => c.model === 'dataRetentionHold');
+    const where = JSON.stringify(consulta?.args);
+    expect(where).toContain('{"branchId":null}');
+    expect(where).toContain('{"branchId":"filial-1"}');
   });
 
   it('nao deixa um hold de auditoria congelar o direito do titular', async () => {

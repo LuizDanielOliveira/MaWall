@@ -218,13 +218,15 @@ function renderTicket(
 
   for (const item of data.items) {
     builder.bold(true);
-    for (const line of wrapText(`${item.quantity}x ${item.name}`)) {
+    for (const line of wrapText(
+      `${item.quantity}x ${printableText(item.name)}`,
+    )) {
       builder.line(line);
     }
     builder.bold(false);
     for (const modifier of item.modifiers) {
       for (const line of wrapText(
-        `  + ${modifier.group}: ${modifier.name}`,
+        `  + ${printableText(modifier.group)}: ${printableText(modifier.name)}`,
         THERMAL_COLUMNS,
       )) {
         builder.line(line);
@@ -234,7 +236,14 @@ function renderTicket(
       // Nota MULTILINHA ('Nome\n+ opcao\n- Sem x\nObs.: y'): cada linha do
       // cliente vira linha no papel. Achatar tudo numa so escondia o "sem
       // cebola" no meio do nome do complemento.
-      const [first, ...others] = item.notes.split(/\r?\n/);
+      //
+      // `printableText` ANTES de partir em linhas (S-26): a observacao e texto
+      // de quem pediu — do garcom no PDV, do cliente no link — e o encoder
+      // repassa qualquer byte < 0x80 como esta. Sem este filtro, um ESC ou GS
+      // dentro de "sem cebola" viraria corte de papel ou gaveta aberta. O `\n`
+      // sobrevive porque e a quebra de linha que este bloco preserva de
+      // proposito.
+      const [first, ...others] = printableText(item.notes).split(/\r?\n/);
       for (const line of wrapText(`  Obs: ${first}`)) builder.line(line);
       for (const extra of others) {
         for (const line of wrapText(`  ${extra}`)) builder.line(line);
@@ -323,8 +332,13 @@ function renderTicketChannel(
   if (channel.displayId) {
     builder.row(`${providerLabel(channel.provider)} #`, channel.displayId);
   }
+  // Texto de quem pediu (nome, endereco, observacoes) passa por
+  // `printableText` antes do papel (S-26): o encoder nao filtra bytes de
+  // controle, e este bloco imprime o que o cliente digitou no app do parceiro.
   if (channel.customerName) {
-    for (const line of wrapText(`Cliente: ${channel.customerName}`)) {
+    for (const line of wrapText(
+      `Cliente: ${printableText(channel.customerName)}`,
+    )) {
       builder.line(line);
     }
   }
@@ -346,7 +360,10 @@ function renderTicketChannel(
   }
 
   if (channel.address) {
-    const { line, complement, neighborhood, reference } = channel.address;
+    const line = printableText(channel.address.line);
+    const complement = printableText(channel.address.complement);
+    const neighborhood = printableText(channel.address.neighborhood);
+    const reference = printableText(channel.address.reference);
     if (line) for (const row of wrapText(`End.: ${line}`)) builder.line(row);
     if (complement) {
       for (const row of wrapText(`Compl.: ${complement}`)) builder.line(row);
@@ -409,7 +426,7 @@ function renderTicketChannel(
 
   if (channel.deliveryObservations) {
     builder.hr().bold(true).line('OBS. DA ENTREGA:');
-    for (const line of wrapText(channel.deliveryObservations)) {
+    for (const line of wrapText(printableText(channel.deliveryObservations))) {
       builder.line(line);
     }
     builder.bold(false);
@@ -417,7 +434,7 @@ function renderTicketChannel(
   // Observacao do PEDIDO (extraInfo): e a que a COZINHA precisa ler no papel.
   if (channel.orderObservations) {
     builder.hr().bold(true).line('OBS. DO PEDIDO:');
-    for (const line of wrapText(channel.orderObservations)) {
+    for (const line of wrapText(printableText(channel.orderObservations))) {
       builder.line(line);
     }
     builder.bold(false);
@@ -504,15 +521,41 @@ function amount(cents: number | null | undefined, branch: DocumentBranchInfo) {
     : '--';
 }
 
-function reportText(builder: EscPosBuilder, text: string) {
-  // Notes and reversal reasons are user text, never printer control commands.
-  const safe = [...text]
+/**
+ * TEXTO DE GENTE VIRA TEXTO, NUNCA COMANDO DE IMPRESSORA (S-26).
+ *
+ * `encodeCp860` repassa todo byte abaixo de 0x80 como esta — e ESC (0x1B) e GS
+ * (0x1D) sao exatamente os prefixos de "cortar papel", "abrir gaveta" e
+ * "trocar fonte". Uma observacao de item, um nome de cliente ou um endereco
+ * digitado no app do parceiro chegam aqui como texto livre, e ate esta funcao
+ * existir so os relatorios (`reportText`) os filtravam: a comanda de cozinha
+ * imprimia a nota do item crua. Todo texto que nao nasce neste arquivo passa
+ * por aqui antes de `wrapText`/`builder.line`.
+ *
+ * C0 inteiro menos o `\n` (quebra de linha que a comanda preserva de
+ * proposito), mais DEL (0x7F) e C1 (0x80-0x9F, que o CP860 remapearia para
+ * acentos de forma imprevisivel). O `\r` cai fora junto: `split(/\r?\n/)`
+ * continua funcionando porque o `\n` sobrevive.
+ *
+ * A limpeza da ENTRADA (`public-store/sanitize.ts`) continua sendo a primeira
+ * barreira; esta e a rede embaixo, para o dia em que um caminho novo gravar
+ * `OrderItem.notes` sem passar por ela.
+ */
+export function printableText(text: string | null | undefined): string {
+  if (!text) return '';
+  return [...text]
     .map((char) => {
       const code = char.codePointAt(0) ?? 0;
-      return (code < 32 && code !== 10) || code === 127 ? ' ' : char;
+      const controle =
+        (code < 32 && code !== 10) || (code >= 127 && code <= 159);
+      return controle ? ' ' : char;
     })
     .join('');
-  for (const line of wrapText(safe)) builder.line(line);
+}
+
+function reportText(builder: EscPosBuilder, text: string) {
+  // Notes and reversal reasons are user text, never printer control commands.
+  for (const line of wrapText(printableText(text))) builder.line(line);
 }
 
 function reportSection(builder: EscPosBuilder, title: string) {

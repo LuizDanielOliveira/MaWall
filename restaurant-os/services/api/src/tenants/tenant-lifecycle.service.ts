@@ -1085,9 +1085,25 @@ export class TenantLifecycleService {
     rows.StoreOrderReview = (
       await tx.storeOrderReview.deleteMany({ where: { tenantId } })
     ).count;
+    /*
+     * A SESSAO SAI ANTES DA CONTA SER REDIGIDA, na mesma transacao. Ela nao
+     * esta no plano (so o SHA-256 do bearer, nenhum dado pessoal), por isso
+     * nao entra em `rows` — mas um bearer vivo apontando para uma conta com
+     * lapide continuaria autenticando "Meus pedidos" de uma loja que fechou.
+     * Apagar, e nao so revogar: depois do encerramento nao ha investigacao de
+     * acesso indevido que precise da cadeia de rotacao.
+     */
+    await tx.storeCustomerSession.deleteMany({ where: { tenantId } });
+    /*
+     * `erasedAt: null` no filtro: a conta ja anonimizada (a pedido do titular
+     * ou por inatividade) guarda o instante ORIGINAL da anonimizacao — e a
+     * prova de quando o dado saiu. O SQL do telefone logo abaixo ja se protege
+     * com `NOT LIKE '#%'`; sem este filtro o updateMany re-carimbaria o que o
+     * SQL preserva.
+     */
     rows.StoreCustomerAccount = (
       await tx.storeCustomerAccount.updateMany({
-        where: { tenantId },
+        where: { tenantId, erasedAt: null },
         data: { name: null, marketingOptInAt: null, erasedAt: now },
       })
     ).count;
