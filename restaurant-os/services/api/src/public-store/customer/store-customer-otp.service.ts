@@ -160,7 +160,11 @@ export class StoreCustomerOtpService {
      * `unavailable` recebem o mesmo 202 sem envio.
      */
     const verdict: CaptchaVerdict = this.captcha
-      ? await this.captcha.verify(input.captchaToken, input.ip)
+      ? await this.captcha.verify(
+          input.captchaToken,
+          input.ip,
+          'customer-login',
+        )
       : 'skipped';
     if (verdict !== 'passed') {
       return this.decoy(

@@ -1660,6 +1660,7 @@ function executionConfig(config: ConfigService): ConfigService {
     PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
     PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'test-only',
     PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'test-only',
+    PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'loja.example.com',
     CUSTOMER_OTP_CHANNEL: 'sms',
     MESSAGING_PROVIDER_SECRET_REF: 'sealed:v1:test-only',
     MESSAGING_TWILIO_ACCOUNT_SID: `AC${'a'.repeat(32)}`,

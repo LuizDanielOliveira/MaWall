@@ -6,6 +6,7 @@ import {
   customerLoginPrerequisitesMet,
   releaseCapabilityIssues,
   resolveReleaseCapabilities,
+  resolveReleaseCapabilitiesFrom,
   servesAnonymousRoutes,
 } from './release-capabilities';
 
@@ -107,6 +108,7 @@ describe('release capabilities', () => {
       PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
       PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-do-siteverify',
       PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'chave-publica-do-widget',
+      PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'loja.example.com',
     };
     const canalReal = {
       CUSTOMER_OTP_CHANNEL: 'whatsapp',
@@ -155,6 +157,11 @@ describe('release capabilities', () => {
       // parede de certificacao, e decisao do dono com as tres chaves).
       const completo = { ...pedido, ...captchaAtivo, ...canalReal };
       expect(customerLoginPrerequisitesMet(completo)).toBe(true);
+      expect(
+        resolveReleaseCapabilitiesFrom(
+          (key) => completo[key as keyof typeof completo],
+        ),
+      ).toEqual(resolveReleaseCapabilities(completo));
       expect(resolveReleaseCapabilities(completo)).toMatchObject({
         PUBLIC_CUSTOMER_LOGIN: true,
       });
@@ -258,16 +265,35 @@ describe('release capabilities', () => {
       const valores = ['', '   ', 'turnstile', 'recaptcha', 'hcaptcha', 'x'];
       for (const provider of [undefined, ...valores]) {
         for (const secret of [undefined, '', 'segredo-do-siteverify']) {
-          for (const siteKey of [undefined, '', 'chave-publica']) {
-            const env = {
-              PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: provider,
-              PUBLIC_CHECKOUT_CAPTCHA_SECRET: secret,
-              PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: siteKey,
-            };
-            const esperado =
-              resolveCaptchaSetup((key) => env[key as keyof typeof env])
-                .status === 'on';
-            expect(captchaActiveFor(env)).toBe(esperado);
+          for (const siteKey of [
+            undefined,
+            '',
+            'chave-publica',
+            'public.key',
+            'a'.repeat(201),
+          ]) {
+            for (const hostnames of [
+              undefined,
+              '',
+              'loja.example.com',
+              'localhost, LOJA.example.com',
+              '*.example.com',
+              'https://loja.example.com',
+              'loja.example.com:443',
+              'a'.repeat(64) + '.com',
+              Array(101).fill('loja.example.com').join(','),
+            ]) {
+              const env = {
+                PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: provider,
+                PUBLIC_CHECKOUT_CAPTCHA_SECRET: secret,
+                PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: siteKey,
+                PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: hostnames,
+              };
+              const esperado =
+                resolveCaptchaSetup((key) => env[key as keyof typeof env])
+                  .status === 'on';
+              expect(captchaActiveFor(env)).toBe(esperado);
+            }
           }
         }
       }

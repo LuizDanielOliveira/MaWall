@@ -1289,6 +1289,7 @@ describe('production deploy preflight', () => {
           PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
           PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-do-siteverify',
           PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'chave-publica-do-widget',
+          PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'loja.example.com',
         },
         'api',
       ).issues,

@@ -258,6 +258,7 @@ export const envSchema = z
       .optional(),
     PUBLIC_CHECKOUT_CAPTCHA_SECRET: z.string().min(8).optional(),
     PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: z.string().min(8).optional(),
+    PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: z.string().min(1).max(25_399).optional(),
     PUBLIC_CHECKOUT_CAPTCHA_TIMEOUT_MS: z.coerce
       .number()
       .int()

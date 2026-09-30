@@ -359,8 +359,8 @@ export const PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE =
 
 /**
  * "CAPTCHA ATIVO" com as MESMAS regras de `antifraud/captcha.config.ts`
- * (`resolveCaptchaSetup`): as tres envs presentes e nao vazias, e o provedor
- * um dos dois conhecidos. Meio configurado e provedor desconhecido NAO sao
+ * (`resolveCaptchaSetup`): as tres envs presentes e nao vazias, o provedor
+ * conhecido e os hosts exatos obrigatorios no Turnstile. Meio configurado NAO e
  * "ativo" — la sao `misconfigured` e recusam o boot; aqui sao `false`.
  *
  * ESTE ARQUIVO NAO IMPORTA NADA, DE PROPOSITO: o ensaio de release
@@ -375,6 +375,7 @@ const CAPTCHA_ENV_KEYS = {
   provider: 'PUBLIC_CHECKOUT_CAPTCHA_PROVIDER',
   secret: 'PUBLIC_CHECKOUT_CAPTCHA_SECRET',
   siteKey: 'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
+  hostnames: 'PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES',
 } as const;
 const CAPTCHA_PROVIDERS = new Set(['turnstile', 'recaptcha']);
 
@@ -384,10 +385,25 @@ export function captchaActiveFor(values: Record<string, unknown>): boolean {
     return typeof value === 'string' ? value.trim() : '';
   };
   const provider = read(CAPTCHA_ENV_KEYS.provider);
+  const hosts = read(CAPTCHA_ENV_KEYS.hostnames)
+    .split(',')
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean);
+  const validHosts =
+    (provider !== 'turnstile' || hosts.length > 0) &&
+    hosts.length <= 100 &&
+    hosts.every(
+      (host) =>
+        host.length <= 253 &&
+        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(
+          host,
+        ),
+    );
   return (
     CAPTCHA_PROVIDERS.has(provider) &&
+    validHosts &&
     read(CAPTCHA_ENV_KEYS.secret) !== '' &&
-    read(CAPTCHA_ENV_KEYS.siteKey) !== ''
+    /^[A-Za-z0-9_-]{1,200}$/.test(read(CAPTCHA_ENV_KEYS.siteKey))
   );
 }
 
@@ -672,6 +688,7 @@ export function resolveReleaseCapabilitiesFrom(
     'PUBLIC_CHECKOUT_CAPTCHA_PROVIDER',
     'PUBLIC_CHECKOUT_CAPTCHA_SECRET',
     'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
+    'PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES',
     'CUSTOMER_OTP_CHANNEL',
     'MESSAGING_PROVIDER_SECRET_REF',
     'MESSAGING_TWILIO_ACCOUNT_SID',
