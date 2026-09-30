@@ -1,0 +1,35 @@
+{
+  "status": "PASS_VALIDATED_BY_PUBLICATION_RECORDER",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "capturedAt": "2026-09-30T20:23:20.310Z",
+  "probes": [
+    {
+      "name": "api-health",
+      "status": 200,
+      "health": "ok",
+      "service": "restaurant-os-api"
+    },
+    {
+      "name": "admin-version",
+      "status": 200,
+      "service": "restaurant-os-web",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "builtAt": "2026-09-30T20:19:57.664Z"
+    },
+    {
+      "name": "storefront-version",
+      "status": 200,
+      "service": "restaurant-os-menu",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "builtAt": "2026-09-30T20:19:15.209Z"
+    },
+    {
+      "name": "custom-storefront-version",
+      "status": 200,
+      "service": "restaurant-os-menu",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "builtAt": "2026-09-30T20:19:15.209Z"
+    }
+  ],
+  "mutations": 0
+}

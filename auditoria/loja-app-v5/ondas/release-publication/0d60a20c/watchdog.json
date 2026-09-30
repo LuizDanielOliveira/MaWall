@@ -1,0 +1,48 @@
+{
+  "status": "PASS_CURRENT_RELEASE_PROBES_OBSERVED",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "generatedAt": "2026-09-30T20:31:04.745Z",
+  "retaggedAt": "2026-09-30T20:23:35.342Z",
+  "observations": [
+    {
+      "key": "release:production:first-seen",
+      "passed": true,
+      "releaseSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "firstSeenAt": "2026-09-30T20:25:39.351Z",
+      "currentRoster": true
+    },
+    {
+      "key": "check:production:api-version",
+      "passed": true,
+      "phase": "healthy",
+      "releaseSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "expectedSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "lastObservedAt": "2026-09-30T20:25:39.351Z"
+    },
+    {
+      "key": "check:production:api-fleet",
+      "passed": true,
+      "phase": "healthy",
+      "releaseSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "expectedSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "lastObservedAt": "2026-09-30T20:25:39.351Z"
+    },
+    {
+      "key": "check:production:admin-version",
+      "passed": true,
+      "phase": "healthy",
+      "releaseSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "expectedSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "lastObservedAt": "2026-09-30T20:30:45.523Z"
+    },
+    {
+      "key": "check:production:menu-version",
+      "passed": true,
+      "phase": "healthy",
+      "releaseSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "expectedSha": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "lastObservedAt": "2026-09-30T20:30:45.523Z"
+    }
+  ],
+  "mutations": 0
+}

@@ -1,0 +1,180 @@
+{
+  "status": "PASS",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "startedAt": "2026-09-30T20:16:44.380Z",
+  "finishedAt": "2026-09-30T20:17:15.095Z",
+  "repositorySchema": {
+    "migrationDirectoryCount": 286,
+    "migrationHead": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+    "schemaFingerprint": "sha256:ae23213599f94068"
+  },
+  "requiredTableMigration": {
+    "name": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+    "checksum": "f2a62c1e734911910b231b58b7bea2bbbfc8406537fd3b019c4c0c6cb2c22373",
+    "strictConfirmed": true
+  },
+  "databaseTotalMigrationCount": null,
+  "services": [
+    {
+      "name": "intelligent-charm",
+      "deploymentId": "a2b0560b-b1f8-4395-9ed3-62840d4f073c",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-09-30T20:00:51.212Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "timestamp": "2026-09-30T20:00:51.917Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-09-30T20:00:52.537Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-worker",
+      "deploymentId": "ac64454f-b674-41a3-a888-c8cd7e1b454e",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-09-30T20:05:43.614Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "timestamp": "2026-09-30T20:05:44.046Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-09-30T20:05:44.697Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-worker-outbound",
+      "deploymentId": "8a575e22-0f1b-444a-9855-baa659fe3753",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-09-30T20:04:20.836Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "timestamp": "2026-09-30T20:04:21.866Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-09-30T20:04:22.843Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-worker-analytics",
+      "deploymentId": "a421793d-9751-4a02-b02f-c43c28c6c1d7",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-09-30T20:01:22.613Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "timestamp": "2026-09-30T20:01:23.591Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-09-30T20:01:24.198Z"
+        }
+      ]
+    },
+    {
+      "name": "restaurant-os-kafka-consumer",
+      "deploymentId": "822cf265-1c8e-4609-a8b4-0f419b9018b3",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "logs": [
+        {
+          "kind": "config",
+          "ready": true,
+          "timestamp": "2026-09-30T20:07:59.690Z"
+        },
+        {
+          "kind": "schema2",
+          "ready": true,
+          "timestamp": "2026-09-30T20:08:01.618Z"
+        },
+        {
+          "kind": "schema3",
+          "ready": true,
+          "timestamp": "2026-09-30T20:08:03.818Z"
+        }
+      ]
+    }
+  ],
+  "fleet": {
+    "capturedAt": "2026-09-30T20:17:02.926Z",
+    "members": [
+      {
+        "component": "api",
+        "role": "api",
+        "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+        "migrationHead": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "schemaFingerprint": "sha256:ae23213599f94068",
+        "startedAt": "2026-09-30T20:00:54.225Z",
+        "seenAt": "2026-09-30T20:16:54.537Z"
+      },
+      {
+        "component": "kafka-consumer",
+        "role": "kafka",
+        "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+        "migrationHead": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "schemaFingerprint": "sha256:ae23213599f94068",
+        "startedAt": "2026-09-30T20:08:07.909Z",
+        "seenAt": "2026-09-30T20:16:38.408Z"
+      },
+      {
+        "component": "worker-analytics",
+        "role": "analytics",
+        "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+        "migrationHead": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "schemaFingerprint": "sha256:ae23213599f94068",
+        "startedAt": "2026-09-30T20:01:25.800Z",
+        "seenAt": "2026-09-30T20:16:56.093Z"
+      },
+      {
+        "component": "worker-critical",
+        "role": "critical",
+        "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+        "migrationHead": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "schemaFingerprint": "sha256:ae23213599f94068",
+        "startedAt": "2026-09-30T20:05:46.354Z",
+        "seenAt": "2026-09-30T20:16:46.639Z"
+      },
+      {
+        "component": "worker-outbound",
+        "role": "outbound",
+        "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+        "migrationHead": "20260930100000_contexto_duravel_do_pedido_na_mesa",
+        "schemaFingerprint": "sha256:ae23213599f94068",
+        "startedAt": "2026-09-30T20:04:24.848Z",
+        "seenAt": "2026-09-30T20:16:55.159Z"
+      }
+    ]
+  },
+  "mutations": 0
+}

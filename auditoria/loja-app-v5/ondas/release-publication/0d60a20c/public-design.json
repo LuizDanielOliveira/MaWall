@@ -1,0 +1,38 @@
+{
+  "status": "PASS_PUBLIC_READ",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "capturedAt": "2026-09-30T20:23:19.492Z",
+  "requests": [
+    {
+      "endpoint": "store",
+      "status": 200,
+      "slug": "design",
+      "tenantRefOpaqueShape": true,
+      "captchaConfigured": false,
+      "tableAvailable": false,
+      "privateKeysPresent": []
+    },
+    {
+      "endpoint": "menu",
+      "status": 200,
+      "privateKeysPresent": []
+    },
+    {
+      "endpoint": "status",
+      "status": 200,
+      "privateKeysPresent": []
+    },
+    {
+      "endpoint": "coupons",
+      "status": 200,
+      "privateKeysPresent": []
+    },
+    {
+      "endpoint": "custom-version",
+      "status": 200,
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "privateKeysPresent": []
+    }
+  ],
+  "mutations": 0
+}

@@ -1,0 +1,142 @@
+{
+  "status": "WORKSPACE_PACKAGE_READY_REPOSITORY_UNCHANGED",
+  "generatedAt": "2026-09-30T20:39:09.911Z",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "testedCandidate": "6ed5a6f84db184ff1bff6c9c0775bbbb0b89a7cd",
+  "evidenceCommit": "71779e3aa8c8fbbc54a23deb130d749d9bef7bbb",
+  "pr": "https://github.com/LuizDanielOliveira/MaWall/pull/399",
+  "mergedAt": "2026-09-30T19:53:33Z",
+  "docs": [
+    "auditoria/loja-app-v5/CONTINUAR-LOJA-APP-V5.md",
+    "auditoria/loja-app-v5/ondas/wave5-release-readiness-plan.md",
+    "auditoria/loja-app-v5/ondas/wave5-deploy-compatibility.md",
+    "auditoria/loja-app-v5/ondas/wave5-dod-matrix.md",
+    "auditoria/loja-app-v5/ondas/wave5-backend-final-handoff.md"
+  ],
+  "files": [
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/merge.json",
+      "bytes": 320,
+      "sha256": "c79b6cfe8f5c008d8137b3f1f66ff60b2e7ae3bbbc0d206ab28843b0896f47ca"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/source-identity.json",
+      "bytes": 487,
+      "sha256": "53201d11f36ac4361fa152c0076024206117e8d1f8d49bf309bb715cde1e0c43"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/deployments.json",
+      "bytes": 2442,
+      "sha256": "35d05971fefb5fb9762a2b8a01c5ee807b5c704736102e889e5c6b273bb041a7"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/schema-fleet.json",
+      "bytes": 5468,
+      "sha256": "406122c88fdbef1333e294d2c43dad96ccdd928cee6ab8631518fdd7f35efdb8"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/public-health.json",
+      "bytes": 961,
+      "sha256": "28eeb34a4b8927e2ca41d03b70d37813009d473fc89c6c9f9407d74742704582"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/public-design.json",
+      "bytes": 836,
+      "sha256": "d2e12c0539c04ea9804b86953907f69ef08fc17cb7341b4d5605f8e6d4229557"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/frontend-autodeploy.json",
+      "bytes": 1457,
+      "sha256": "c64f28da19c59da9bb38cc2bb0977b334082c3be7cf7e3e6ce21b354eddc9910"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/watchdog.json",
+      "bytes": 1616,
+      "sha256": "0ccabe9909cb551be6f41533ee90a8fabf414ac50685a263dbd624113eba1cc7"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/public-storefront-smoke.json",
+      "bytes": 3440,
+      "sha256": "163df484bdc917cf9a8e101ad51a1184ff83bcba912e340706106d01ebb6fe18"
+    },
+    {
+      "path": "auditoria/loja-app-v5/ondas/release-publication/0d60a20c/publication.json",
+      "bytes": 957,
+      "sha256": "60514684e3043f9b307c79bb59359f45319c1c7735872403f03e2aaf824dafaa"
+    }
+  ],
+  "sourceHashes": [
+    {
+      "source": "wave5-publication.json",
+      "bytes": 892,
+      "sha256": "06643ad3cf85c6e187cf5862a67b0c189b17657712ac1e69cc597b376231cee7"
+    },
+    {
+      "source": "wave5-pr399-merged.json",
+      "bytes": 237,
+      "sha256": "ba38d9327a6c0398d324ad49ce4a32bf985e43870e9ba19fd6ff26d1b1b43f72"
+    },
+    {
+      "source": "wave5-release-source-proof.json",
+      "bytes": 20945,
+      "sha256": "9066aa85baf8f9391f02d7ab463630c810ed639e5ddb35835145d29907e2196f"
+    },
+    {
+      "source": "wave5-deployments-readonly.json",
+      "bytes": 17472,
+      "sha256": "af372b57317ddedbf67d0d592b85344ad4a6b4cc6f51cf3393ba9ba66256f8bf"
+    },
+    {
+      "source": "wave5-schema-postdeploy-readonly.json",
+      "bytes": 9553,
+      "sha256": "19993b0ea1bb55119bc5463b00b01664beb5f82c83c74ecdd77003119add43c2"
+    },
+    {
+      "source": "wave5-watchdog-state-readonly.json",
+      "bytes": 3186,
+      "sha256": "d188049577a19466eb50adc43649ca384be87c3f6653d73158aae962a1b81596"
+    },
+    {
+      "source": "production-readonly-probes.json",
+      "bytes": 3010,
+      "sha256": "d03f6e742b786f49b8535ce5770e92177ef028844be5177561d32bc38683cae8"
+    },
+    {
+      "source": "auditoria/loja-app-v5/ondas/wave5-public-design-readonly.json",
+      "bytes": 5777,
+      "sha256": "15de1f99685e6b9a77036741a1da802e37616c84984474755f0aded94d5e98b3"
+    },
+    {
+      "source": "wave5-frontend-autodeploy-baseline.json",
+      "bytes": 2118,
+      "sha256": "178b47bc478e2d6e460c78b95e4c526014d95fa45ea834bca3377388a67a56be"
+    },
+    {
+      "source": "wave5-frontend-rollout-pause-frontends-2026-09-30T19-53-08-988Z.json",
+      "bytes": 4832,
+      "sha256": "333f05dc04d8a2f763d5be6d7765f8481b4feeec687271fd6429abcd5c98b388"
+    },
+    {
+      "source": "wave5-frontend-rollout-restore-frontends-2026-09-30T20-17-47-665Z.json",
+      "bytes": 4712,
+      "sha256": "e3b1da208c4b6a87c51955ce557f42dfa8a2f3ca82e9c74f7f82a07ebd4940bf"
+    },
+    {
+      "source": "wave5-public-storefront-production-smoke.json",
+      "bytes": 65129,
+      "sha256": "811f8050cbcb8df486f8ebce7417faf6a68ba029bfaa5c6de8509a9b7a79a4b4"
+    }
+  ],
+  "repositoryMutations": 0,
+  "productionCalls": 0,
+  "rootReviewAndCopyRequired": true,
+  "sourceAmendments": [
+    {
+      "source": "wave5-public-storefront-production-smoke.json",
+      "previousBytes": 63963,
+      "previousSha256": "16d672513df9a36e3ea4b4726b8eaf278089e6e66e629372353d9eac219ac45c",
+      "reason": "Agent added visual review and cleanup metadata before final freeze. All ten closed receipt projections were recomputed and remained byte-identical.",
+      "checkedAt": "2026-09-30T20:40:37.902Z"
+    }
+  ]
+}

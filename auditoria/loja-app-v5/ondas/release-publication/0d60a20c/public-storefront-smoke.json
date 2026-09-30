@@ -1,0 +1,158 @@
+{
+  "status": "PASS",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "capturedAt": "2026-09-30T20:38:23.118Z",
+  "environment": "production",
+  "surface": "public-storefront",
+  "sessionMode": "anonymous",
+  "url": "https://pedir.mawall.com.br/pedir/design",
+  "usedFixtures": false,
+  "checks": [
+    {
+      "id": "seven-target-success",
+      "passed": true
+    },
+    {
+      "id": "served-runtime",
+      "passed": true
+    },
+    {
+      "id": "direct-public-document",
+      "passed": true
+    },
+    {
+      "id": "render-390",
+      "passed": true
+    },
+    {
+      "id": "no-overflow-390",
+      "passed": true
+    },
+    {
+      "id": "anonymous-390",
+      "passed": true
+    },
+    {
+      "id": "product-open-390",
+      "passed": true
+    },
+    {
+      "id": "product-close-focus-390",
+      "passed": true
+    },
+    {
+      "id": "no-cart-checkout-390",
+      "passed": true
+    },
+    {
+      "id": "natural-get-390",
+      "passed": true
+    },
+    {
+      "id": "readonly-business-390",
+      "passed": true
+    },
+    {
+      "id": "console-runtime-390",
+      "passed": true
+    },
+    {
+      "id": "csp-direct-delivered-390",
+      "passed": true
+    },
+    {
+      "id": "csp-browser-rewrite-attributed-390",
+      "passed": true
+    },
+    {
+      "id": "network-first-party-390",
+      "passed": true
+    },
+    {
+      "id": "render-1280",
+      "passed": true
+    },
+    {
+      "id": "no-overflow-1280",
+      "passed": true
+    },
+    {
+      "id": "anonymous-1280",
+      "passed": true
+    },
+    {
+      "id": "product-open-1280",
+      "passed": true
+    },
+    {
+      "id": "product-close-focus-1280",
+      "passed": true
+    },
+    {
+      "id": "no-cart-checkout-1280",
+      "passed": true
+    },
+    {
+      "id": "natural-get-1280",
+      "passed": true
+    },
+    {
+      "id": "readonly-business-1280",
+      "passed": true
+    },
+    {
+      "id": "console-runtime-1280",
+      "passed": true
+    },
+    {
+      "id": "csp-direct-delivered-1280",
+      "passed": true
+    },
+    {
+      "id": "csp-browser-rewrite-attributed-1280",
+      "passed": true
+    },
+    {
+      "id": "network-first-party-1280",
+      "passed": true
+    }
+  ],
+  "mutations": 0,
+  "browserEnvironment": [
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "actorClass": "local-antivirus-http-filter",
+      "warningCount": 2,
+      "deliveredDirectCspValid": true,
+      "browserPolicyModified": true,
+      "mutationBeforePageScripts": true,
+      "deviceProfilePresent": true,
+      "deviceProfileAcceptedFormat": true,
+      "globalConsoleClean": false,
+      "paymentCertification": false
+    },
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "actorClass": "local-antivirus-http-filter",
+      "warningCount": 2,
+      "deliveredDirectCspValid": true,
+      "browserPolicyModified": true,
+      "mutationBeforePageScripts": true,
+      "deviceProfilePresent": true,
+      "deviceProfileAcceptedFormat": true,
+      "globalConsoleClean": false,
+      "paymentCertification": false
+    }
+  ],
+  "limits": [
+    "Navigation and first-party business requests only; no real order, payment or OTP certified.",
+    "Automatic third-party SDK/security telemetry is not a business mutation.",
+    "Direct HTTP policy is valid; local antivirus modifies browser delivery. Security warnings are retained, not claimed absent."
+  ]
+}

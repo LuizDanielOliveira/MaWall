@@ -1,0 +1,42 @@
+{
+  "status": "ORIGINAL_AUTODEPLOY_RESTORED",
+  "runtimeCommit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+  "baselineCapturedAt": "2026-09-30T19:53:17.232Z",
+  "pause": {
+    "startedAt": "2026-09-30T19:53:08.988Z",
+    "finishedAt": "2026-09-30T19:53:26.045Z"
+  },
+  "restore": {
+    "startedAt": "2026-09-30T20:17:47.665Z",
+    "finishedAt": "2026-09-30T20:18:12.563Z"
+  },
+  "services": [
+    {
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "serviceIdSource": "verified-autodeploy-restore",
+      "originalEnabled": true,
+      "pausedEnabled": false,
+      "restoredEnabled": true,
+      "deploymentId": "f7cb8822-568f-4af0-b261-673646658624",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "observedStatusAtRestore": "BUILDING",
+      "finalStatus": "SUCCESS",
+      "finalSuccessObservedAt": "2026-09-30T20:22:50.730Z"
+    },
+    {
+      "service": "MaWall",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "serviceIdSource": "verified-autodeploy-restore",
+      "originalEnabled": true,
+      "pausedEnabled": false,
+      "restoredEnabled": true,
+      "deploymentId": "69c6a16e-fe8f-4c03-890c-4068ef7804fd",
+      "commit": "0d60a20c9147c9fb24380073a712cc6f950fbd70",
+      "observedStatusAtRestore": "BUILDING",
+      "finalStatus": "SUCCESS",
+      "finalSuccessObservedAt": "2026-09-30T20:22:55.920Z"
+    }
+  ],
+  "deploymentWritesPerformedByRoot": true
+}
