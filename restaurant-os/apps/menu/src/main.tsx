@@ -39,6 +39,7 @@ import "./checkout-experience.css";
 import "./shop-app.css";
 import "./shop-catalog.css";
 import "./shop-account.css";
+import "./shop-order.css";
 import "./error-boundary.css";
 // Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
 import "./shop-accessibility.css";

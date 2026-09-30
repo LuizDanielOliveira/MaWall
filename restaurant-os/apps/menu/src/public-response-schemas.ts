@@ -335,6 +335,13 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
   id: "public.store.response.v1",
   parse(value: unknown): Store {
     const store = record(value, "store");
+    if (store.captcha !== undefined && store.captcha !== null) {
+      const captcha = record(store.captcha, "store.captcha");
+      exactKeys(captcha, ["provider", "siteKey"], "store.captcha");
+      if (captcha.provider !== "turnstile" && captcha.provider !== "recaptcha") throw new TypeError("store.captcha.provider");
+      string(captcha.siteKey, "store.captcha.siteKey");
+      if (!/^[A-Za-z0-9_-]{1,200}$/.test(captcha.siteKey as string)) throw new TypeError("store.captcha.siteKey");
+    }
     string(store.name, "store.name");
     string(store.slug, "store.slug");
     string(store.currency, "store.currency");
@@ -1028,7 +1035,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           timestamp(tracked[marco], `trackedOrder.${marco}`);
         }
       }
-      if (tracked.items !== undefined) {
+      if (tracked.items !== undefined && tracked.items !== null) {
         array(tracked.items, "trackedOrder.items").forEach((raw, index) => {
           const label = `trackedOrder.items[${index}]`;
           const item = record(raw, label);

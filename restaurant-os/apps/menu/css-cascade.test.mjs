@@ -73,6 +73,11 @@ const LAYER_OF = {
   "shop-app.css": "screens",
   "shop-catalog.css": "screens",
   "shop-account.css": "screens",
+  "shop-order.css": "screens",
+  "shop-checkout-v5.css": "screens",
+  "shop-coupons.css": "screens",
+  "shop-orders.css": "screens",
+  "shop-table.css": "screens",
   "shop-accessibility.css": "a11y",
 };
 
@@ -180,7 +185,16 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
-    assert.ok(imports.includes(sheet), `${sheet} nao e importada por main.tsx`);
+    const lazyOwner = { "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen" }[sheet];
+    if (lazyOwner) {
+      // This screen is loaded on demand. The token layer order is already fixed
+      // by main; requiring its CSS in the entry would charge every visitor.
+      const checkout = readFileSync(join(SRC, `screens/${lazyOwner}.tsx`), "utf8");
+      const lazy = readFileSync(join(SRC, "state/lazy-screens.ts"), "utf8");
+      assert.match(checkout, new RegExp(`import ["']\\.\\./${sheet.replaceAll(".", "\\.")}["'];`));
+      assert.match(lazy, new RegExp(`export const ${lazyOwner} = recoverableLazy\\([\\s\\S]{0,80}import\\("\\.\\./screens/${lazyOwner}"\\)`));
+      assert.equal(imports.includes(sheet), false, `${sheet} belongs to its lazy screen`);
+    } else assert.ok(imports.includes(sheet), `${sheet} nao e importada por main.tsx`);
   }
 });
 
@@ -242,6 +256,11 @@ const IMPORTANT_BUDGET = {
   "shop-app.css": 0,
   "shop-catalog.css": 0,
   "shop-account.css": 0,
+  "shop-order.css": 0,
+  "shop-checkout-v5.css": 0,
+  "shop-coupons.css": 0,
+  "shop-orders.css": 0,
+  "shop-table.css": 0,
   "shop-accessibility.css": 5,
 };
 
@@ -365,7 +384,7 @@ test("a escala tem cinco degraus e mede 32/24/18/16/15 em 390px", () => {
   }
 });
 
-test("todo papel de texto respeita o piso de 14px em 320px, e os papeis apontam para degraus", () => {
+test("texto respeita piso de 14px; papeis usam escala ou displays exatos do canvas de pedido", () => {
   const tokens = textTokens();
   const steps = new Set([
     "--store-text-display",
@@ -373,6 +392,14 @@ test("todo papel de texto respeita o piso de 14px em 320px, e os papeis apontam 
     "--store-text-item",
     "--store-text-body",
     "--store-text-support",
+  ]);
+  // Excecoes visuais nomeadas do canvas v5, sem alterar a escala de leitura.
+  // Valor exato impede que qualquer papel novo escape pelo nome desta lista.
+  const orderDisplays = new Map([
+    ["--store-text-order-amount", "3.125rem"],
+    ["--store-text-order-eta", "clamp(3rem, 20vw, 4.875rem)"],
+    ["--store-text-order-heading", "1.9375rem"],
+    ["--store-text-order-header", "1.3125rem"],
   ]);
   for (const [token, value] of tokens) {
     if (!token.startsWith("--store-text-")) continue;
@@ -384,6 +411,7 @@ test("todo papel de texto respeita o piso de 14px em 320px, e os papeis apontam 
       );
     }
     if (steps.has(token)) continue;
+    if (orderDisplays.has(token)) { assert.equal(value, orderDisplays.get(token), `${token}: display do canvas mudou`); continue; }
     // Papel (hero, section, price, label...) e um NOME para um degrau, nunca
     // um sexto tamanho. A unica excecao e a etiqueta, que E o piso.
     const isStep = /^var\(--store-text-[a-z-]+\)$/.test(value);

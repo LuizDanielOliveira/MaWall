@@ -857,11 +857,12 @@ test('nome com </script> nao consegue fechar a ficha e abrir um script', () => {
  */
 
 const CSP_DO_BUILD =
-  "default-src 'self'; script-src 'self' https://sdk.mercadopago.com; base-uri 'none'";
+  "default-src 'self'; script-src 'self' https://sdk.mercadopago.com https://challenges.cloudflare.com; base-uri 'none'";
 const PAGINA = `<html><head><meta http-equiv="Content-Security-Policy" content="${CSP_DO_BUILD}"></head><body></body></html>`;
 
 test('o nonce autoriza a tag do provedor, e so ela', () => {
   const html = withDeviceProfile(PAGINA, 'NONCE-DE-TESTE');
+  assert.match(html, /https:\/\/www\.mercadopago\.com https:\/\/challenges\.cloudflare\.com;/u);
   assert.match(
     html,
     /script-src 'nonce-NONCE-DE-TESTE' 'self' https:\/\/sdk\.mercadopago\.com https:\/\/www\.mercadopago\.com/u,
@@ -914,7 +915,7 @@ test('CONTRATO: o script-src que o servidor procura e o que o build escreve', ()
    */
   const vite = readFileSync(new URL('./vite.config.ts', import.meta.url), 'utf8');
   assert.ok(
-    vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN}`"),
+    vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com`"),
     'vite.config.ts mudou a forma do script-src; ajuste BUILT_SCRIPT_SRC em serve.mjs',
   );
   assert.ok(

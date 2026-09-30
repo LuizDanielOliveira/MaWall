@@ -1051,7 +1051,7 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   assert.ok(vite.includes(`const CARD_FIELDS_ORIGIN = '${CARD_FIELDS_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_ASSETS_ORIGIN = '${CARD_ASSETS_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_DEVICE_ORIGIN = '${CARD_DEVICE_ORIGIN}'`));
-  assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN}`"));
+  assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com`"));
 
   /*
    * SAO QUATRO ORIGENS, E ELAS NAO SE DIVIDEM COMO A DOCUMENTACAO SUGERE.
@@ -1080,7 +1080,7 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   );
   assert.ok(
     vite.includes(
-      "`frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS, CARD_DEVICE_ORIGIN].join(' ')}`",
+      "`frame-src ${[CARD_SDK_ORIGIN, ...CARD_FRAME_ORIGINS, CARD_DEVICE_ORIGIN].join(' ')} https://challenges.cloudflare.com`",
     ),
     'frame-src precisa das origens dos campos: o `src` do iframe sai de quem ' +
       'respondeu ao preflight, e nunca e o CDN',
@@ -1162,7 +1162,7 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
    */
   assert.ok(
     hermetico.includes(
-      '`frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS, MENU_CARD_DEVICE_ORIGIN].join(" ")}`',
+      '`frame-src ${[MENU_CARD_SDK_ORIGIN, ...MENU_CARD_FRAME_ORIGINS, MENU_CARD_DEVICE_ORIGIN].join(" ")} https://challenges.cloudflare.com`',
     ),
     'o frame-src do espelho hermetico precisa listar as origens na MESMA ordem do vite.config.ts',
   );

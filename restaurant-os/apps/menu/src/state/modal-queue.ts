@@ -1,5 +1,5 @@
 /** One dialog at a time. Repeated requests keep the original FIFO position. */
-export type ShopModal = "branches" | "welcome" | "product" | "bag" | "info";
+export type ShopModal = "branches" | "welcome" | "product" | "bag" | "info" | "cart-address";
 export function enqueueModal(queue: readonly ShopModal[], id: ShopModal): ShopModal[] {
   // The branch selection is an explicit gesture and dismisses a pending welcome.
   const next = id === "branches" ? queue.filter((item) => item !== "welcome") : [...queue];

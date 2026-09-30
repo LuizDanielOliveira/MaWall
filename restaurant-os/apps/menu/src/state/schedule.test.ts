@@ -51,6 +51,41 @@ const SP = 'America/Sao_Paulo';
 /** Fuso COM horario de verao — o Brasil nao tem desde 2019. */
 const NY = 'America/New_York';
 
+test('v5 configured lead and horizon apply to picker and fresh final preflight', () => {
+  const serverNow = '2026-09-30T12:00:00.000Z';
+  const now = Date.parse(serverNow);
+  const settings = { enabled: true, minLeadMinutes: 10, maxDays: 14, slotMinutes: 30 };
+  assert.equal(submittedScheduleProblem('2026-09-30T12:10:00.000Z', serverNow, settings), null);
+  assert.equal(submittedScheduleProblem('2026-09-30T12:09:59.000Z', serverNow, settings), 'tooSoon');
+  assert.equal(submittedScheduleProblem('2026-10-14T12:00:00.000Z', serverNow, settings), null);
+  assert.equal(submittedScheduleProblem('2026-10-14T12:00:01.000Z', serverNow, settings), 'tooFar');
+  assert.deepEqual(scheduleBounds(now, SP, settings), { min: '2026-09-30T09:10', max: '2026-10-14T09:00' });
+  assert.equal(suggestedSchedule(now, SP, settings), '2026-09-30T09:30');
+  assert.equal(suggestedScheduleFromOpening(now, SP, '2026-10-10T12:00:00.000Z', settings), '2026-10-10T09:00');
+  assert.equal(scheduleProblemMessage('tooSoon', settings), t.schedule.tooSoon(10));
+  assert.equal(scheduleProblemMessage('tooFar', settings), t.schedule.tooFar(14));
+  const tightened = { ...settings, minLeadMinutes: 120, maxDays: 1 };
+  assert.equal(submittedScheduleProblem('2026-09-30T12:30:00.000Z', serverNow, tightened), 'tooSoon');
+  assert.equal(submittedScheduleProblem('2026-10-02T12:00:00.000Z', serverNow, tightened), 'tooFar');
+});
+
+test('turning scheduling off blocks scheduled orders but preserves immediate orders', () => {
+  const settings = { enabled: false, minLeadMinutes: 30, maxDays: 7, slotMinutes: 30 };
+  assert.equal(submittedScheduleProblem(null, '2026-09-30T12:00:00.000Z', settings), null);
+  assert.equal(submittedScheduleProblem('2026-09-30T13:00:00.000Z', '2026-09-30T12:00:00.000Z', settings), 'disabled');
+  assert.equal(scheduleProblemMessage('disabled'), t.schedule.disabled);
+});
+
+test('picker minimum rounds seconds upward instead of offering an already refused minute', () => {
+  const now = Date.parse('2026-09-30T12:00:42.000Z');
+  const settings = { enabled: true, minLeadMinutes: 10, maxDays: 1 };
+  const bounds = scheduleBounds(now, SP, settings);
+  assert.equal(bounds.min, '2026-09-30T09:11');
+  assert.equal(scheduleProblem(resolveSchedule(bounds.min, SP), now, settings), null);
+  assert.equal(scheduleProblem({ iso: 'invalid', atMs: NaN }, now, settings), 'invalid');
+  assert.equal(scheduleProblem(resolveSchedule(bounds.min, SP), NaN, settings), 'invalid');
+});
+
 test('a hora de parede vira instante pelo relogio da LOJA', () => {
   const escolha = resolveSchedule('2026-08-29T20:00', SP);
   // ISO com fuso, como o DTO publico exige — e nao "20:00" solto.

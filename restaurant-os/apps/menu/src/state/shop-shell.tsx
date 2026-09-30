@@ -3,13 +3,14 @@ import type { Fulfillment, MenuCategory, MenuItem, Quote, Store } from "../api";
 import type { ConfiguratorDraft } from "../components/ProductConfigurator";
 import type { CartLine, useCart } from "./cart";
 import type { CouponTotals } from "./coupon";
-import type { CustomerMemory } from "./customer";
+import type { CustomerMemory, SavedAddress } from "./customer";
 import type { ShopModal } from "./modal-queue";
 import type { PastOrder } from "./order-history";
 import type { ConfirmedOrderTransaction } from "./public-order-transaction";
 import type { StoreAvailabilityObservation } from "./store-availability";
 import type { Route } from "./steps";
 import type { ToastKind } from "./toasts";
+import type { TableContextRef } from "./table-order";
 
 /** Session transport is filled by S5; null never authorizes account-only actions. */
 export type ShopAccount = {
@@ -26,8 +27,9 @@ export type ShopShell = {
   canScheduleWhenClosed: boolean;
   fulfillment: Fulfillment;
   changeFulfillment: (next: Fulfillment) => void;
-  /** Not a fulfillment yet: S1 resolves the QR, but cannot send TABLE through the frozen rail. */
-  table: { token: string | null; label: string | null; sessionOpen: boolean; state: "none" | "loading" | "resolved" | "unavailable" };
+  /** TABLE is explicit service context; guest Fulfillment remains PICKUP | DELIVERY. */
+  table: { selected:boolean; token: string | null; contextRef:TableContextRef|null; label: string | null; sessionOpen: boolean; state: "none" | "loading" | "resolved" | "unavailable" };
+  selectTable:()=>void;
   retryTable: () => void;
   cart: ReturnType<typeof useCart>;
   addConfigured: (item: MenuItem, draft: ConfiguratorDraft, editingIndex?: number) => boolean;
@@ -51,6 +53,11 @@ export type ShopShell = {
   upsell: MenuItem[];
   customer: CustomerMemory;
   updateCustomer: (next: { name: string; phone: string }) => void;
+  updateDeviceProfile: (patch: Partial<CustomerMemory>) => void;
+  forgetDeviceProfile: () => void;
+  useSavedAddress: (address: SavedAddress) => void;
+  notificationsEnabled: boolean;
+  setNotificationsEnabled: (enabled: boolean) => void;
   account: ShopAccount | null;
   setAccount: (account: ShopAccount | null) => void;
   route: Route;

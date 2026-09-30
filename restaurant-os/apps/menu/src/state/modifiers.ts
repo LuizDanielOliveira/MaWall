@@ -42,12 +42,19 @@ export function groupStates(
     );
     const min = group.required ? Math.max(1, group.minSelected) : group.minSelected;
     const max = group.maxSelected;
+    // The server refuses repeated quantities in MAX groups: one option is one
+    // half. Counting two units must never make an invalid half look complete.
+    const validMaxQuantities = group.pricingMode !== 'MAX_OF_SELECTED' ||
+      group.options.every((option) => {
+        const quantity = selection[option.id] ?? 0;
+        return quantity === 0 || quantity === 1;
+      });
     return {
       group,
       chosen,
       min,
       max,
-      satisfied: chosen >= min && (max <= 0 || chosen <= max),
+      satisfied: validMaxQuantities && chosen >= min && (max <= 0 || chosen <= max),
       full: max > 0 && chosen >= max,
     };
   });
@@ -78,6 +85,14 @@ export function requiredProgress(states: GroupState[]): {
 export function extraCents(item: MenuItem, selection: Selection): number {
   const values: number[] = [];
   for (const group of item.modifierGroups) {
+    if (group.pricingMode === 'MAX_OF_SELECTED') {
+      // Match resolveModifiers: the highest selected surcharge is applied once,
+      // all other selected options cost zero. Quantity validation is above;
+      // previewing an old invalid draft never multiplies a half's surcharge.
+      const selected = group.options.filter((option) => (selection[option.id] ?? 0) > 0);
+      if (selected.length) values.push(Math.max(...selected.map((option) => option.priceCents)));
+      continue;
+    }
     for (const option of group.options) {
       values.push(
         checkedMultiplyCents(option.priceCents, selection[option.id] ?? 0),

@@ -38,6 +38,12 @@ test("os seis contratos publicos aceitam as projecoes atuais do backend", () => 
     onlinePayment: { pix: "offered", requiredAboveCents: 20_000 },
   };
   assert.equal(storeResponseV1.parse(store), store);
+  for (const captcha of [null, {provider: 'turnstile',siteKey:'test-public-key'}]) {
+    const withCaptcha={...store,captcha}; assert.equal(storeResponseV1.parse(withCaptcha),withCaptcha);
+  }
+  for (const captcha of [{provider:'unknown',siteKey:'key'}, {provider:'turnstile',siteKey:'https://evil.test'}, {provider:'turnstile',siteKey:'key',secret:'must-not-be-public'}]) {
+    assert.throws(()=>storeResponseV1.parse({...store,captcha}));
+  }
 
   const menu = {
     etag: "content-etag",
@@ -540,6 +546,9 @@ test("acompanhamento v5: as onze chaves novas sao aceitas, validadas, e as proib
   // O CONTRAPESO: se qualquer destas chaves sair de `allowedKeys`, esta
   // linha quebra — antes de a producao quebrar.
   assert.equal(trackedOrderResponseV1.parse(v5), v5);
+  // O servidor emite null quando a filial oculta itens; recovery permanece válido.
+  const hiddenItems = { ...v5, items: null };
+  assert.equal(trackedOrderResponseV1.parse(hiddenItems), hiddenItems);
   // Uma a uma tambem (o servidor pode emitir so parte, D30).
   for (const [chave, valor] of Object.entries(v5)) {
     if (chave in base) continue;

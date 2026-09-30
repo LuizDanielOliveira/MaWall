@@ -113,6 +113,22 @@ test('o fundo suave da marca continua legivel com o texto forte por cima', () =>
   }
 });
 
+test('white cover identity remains readable across the full gradient and a white cover photo', () => {
+  const start = [42, 18, 11]; // --store-hero-a, the canvas dark brown.
+  for (const accent of ACCENTS) {
+    const palette = deriveAccent(accent.hex)!;
+    for (const tokens of [palette.light, palette.dark]) {
+      const end = [1, 3, 5].map(index => Number.parseInt(tokens.heroEnd.slice(index, index + 2), 16));
+      for (let part = 0; part <= 100; part += 1) {
+        const color = '#' + start.map((channel, index) => Math.round(channel + (end[index] - channel) * part / 100).toString(16).padStart(2, '0')).join('');
+        assert.ok(contrast('#ffffff', color) >= 4.5, `${accent.hex} gradient at ${part}% is not readable`);
+      }
+    }
+  }
+  // Black scrim .56 over the brightest possible photo yields RGB112.
+  assert.ok(contrast('#ffffff', '#707070') >= 4.5);
+});
+
 test('hex invalido ou ausente nao pinta meia paleta', () => {
   // Cor de filial vem de campo de texto. Um valor sujo tem de cair inteiro no
   // padrao do CSS: pintar tres tokens e deixar dois no terracota e pior que

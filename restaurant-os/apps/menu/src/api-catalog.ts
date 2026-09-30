@@ -3,6 +3,7 @@ import {
   branchesResponseV1,
   type StoreBranchSummary,
 } from "./public-response-schemas.ts";
+import { publicCouponsSchema, type PublicCoupon } from './state/public-coupons.ts';
 
 /**
  * AS ROTAS NOVAS DO CATALOGO (Loja App v5, onda 0 — 29/09/2026).
@@ -30,8 +31,15 @@ import {
  */
 
 export type { StoreBranchSummary };
+export type { PublicCoupon };
 
 export const apiCatalog = {
+  /** Anonymous, cacheable catalog; no customer session or code validation. */
+  coupons: (slug: string, options?: { signal?: AbortSignal }) =>
+    publicRequest<{ coupons: PublicCoupon[] }>(
+      `/s/${encodeURIComponent(slug)}/coupons`, undefined,
+      { ...PUBLIC_READ, ...options, schema: publicCouponsSchema },
+    ),
   /**
    * As filiais irmas de `slug` (D13): mesma rede, pedido online ligado, slug
    * ativo. O servidor devolve so o que a pilula precisa — e coordenadas so

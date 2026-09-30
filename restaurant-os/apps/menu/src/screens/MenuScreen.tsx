@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,7 +14,8 @@ import { CategoryNav } from "../components/CategoryNav";
 import { Icon } from "../components/Icon";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
-import { MobileOrderBar, OrderPanel } from "../components/OrderPanel";
+import { MobileOrderBar } from "../components/BagBar";
+import { OrderPanel } from "../state/lazy-screens";
 import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
@@ -114,6 +116,8 @@ export function MenuScreen({
   orderOpen,
   fulfillment,
   onFulfillmentChange,
+  table,
+  onTable,
   onPick,
   onQuickAdd,
   onCheckout,
@@ -142,6 +146,8 @@ export function MenuScreen({
   skeletonVisible: boolean;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
+  table?:{available:boolean;selected:boolean;label?:string|null};
+  onTable?:()=>void;
   cart: {
     lines: CartLine[];
     count: number;
@@ -465,7 +471,8 @@ export function MenuScreen({
               available={store.fulfillment}
               disabled={!canOrder}
               onChange={onFulfillmentChange}
-              note={fulfillment === "PICKUP" ? store.addressLabel ?? ta.home.pickup : ta.home.delivery}
+              table={table} onTable={onTable}
+              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? store.addressLabel ?? ta.home.pickup : ta.home.delivery}
             />
           </div>
         )}
@@ -734,7 +741,7 @@ export function MenuScreen({
         )}
       </main>
 
-      <aside className="shop-layout__aside">
+      {wide ? <aside className="shop-layout__aside">
         <div className="shop-aside__panel">
           <h2 className="shop-aside__title">
             {t.cart.title}
@@ -745,7 +752,7 @@ export function MenuScreen({
               <span className="shop-aside__badge">{cart.count}</span>
             ) : null}
           </h2>
-          <OrderPanel
+          <Suspense fallback={<p role="status">{t.a11y.loading}</p>}><OrderPanel
             lines={cart.lines}
             currency={store.currency}
             locale={store.locale}
@@ -761,9 +768,9 @@ export function MenuScreen({
             fillers={fillers}
             onAddFiller={onQuickAdd}
             fulfillment={fulfillment}
-          />
+          /></Suspense>
         </div>
-      </aside>
+      </aside> : null}
 
       {/*
         A BARRA SOME QUANDO A GAVETA ABRE.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   api,
   newClientRequestId,
@@ -9,6 +9,7 @@ import {
   type OnlineCharge,
   type PaymentStatus,
   type Store,
+  type TrackedOrder,
 } from "../api";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
@@ -35,6 +36,9 @@ import {
 import { copyText } from "../state/copy-text";
 import { scheduledView } from "../state/schedule";
 import { startSerialPolling } from "../state/serial-poll";
+import { sharedOrderRead } from "../state/shared-order-read";
+import type { OrderViewModel } from "../state/order-view";
+import { to } from "../strings-order";
 import { showToast } from "../state/toasts";
 import { money } from "../format";
 import { t } from "../strings";
@@ -309,6 +313,10 @@ export function DoneScreen({
   onOrderSettled,
   onNewOrder,
   onViewMenu,
+  renderView,
+  onRate,
+  onBackFromRate,
+  onReviewed,
 }: {
   slug: string;
   store: Store;
@@ -374,8 +382,16 @@ export function DoneScreen({
   onNewOrder: () => void;
   /** O circulo de voltar do ck-head (Tela 03): so navega ao cardapio. */
   onViewMenu: () => void;
+  renderView?: (view: OrderViewModel) => ReactNode;
+  onRate?: () => void;
+  onBackFromRate?: () => void;
+  onReviewed?: () => void;
 }) {
   const [step, setStep] = useState<JourneyStep | null>(initialStep);
+  const [tracked, setTracked] = useState<TrackedOrder | null>(null);
+  const [checking, setChecking] = useState(false);
+  const refreshQuery = useRef<(() => Promise<void>) | null>(null);
+  const [pixCopied, setPixCopied] = useState(false);
   const [totalCents, setTotalCents] = useState<number | null>(
     initialTotalCents,
   );
@@ -453,6 +469,7 @@ export function DoneScreen({
   } | null>(chargeDaSessao);
   /** Segundos que faltam para o codigo vencer. Conta de verdade, e para em 0. */
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  useEffect(() => { setPixCopied(false); }, [charge?.qrCodeText]);
 
   /** `gone` = o servidor não conhece mais este token; `stale` = rede. */
   const [trackError, setTrackError] = useState<"gone" | "stale" | null>(null);
@@ -491,16 +508,13 @@ export function DoneScreen({
     // estorno em andamento, que e o motivo de a tela continuar viva depois de
     // um desfecho ruim: parar ali deixaria "pagamento confirmado" ao lado de
     // um pedido cancelado, e o cliente ligando para perguntar do dinheiro.
-    if (
-      !online ||
-      !visible ||
-      stopsTracking(step, paymentStatus) ||
-      trackError
-    ) return;
+    // The query exists even at a terminal step for an explicit receipt read.
+    // Only the established stopsTracking rule decides recurring polling.
     let cancelled = false;
     let controller: AbortController | null = null;
 
-    const ask = async () => {
+    const read = sharedOrderRead(async () => {
+      setChecking(true);
       controller?.abort();
       controller = new AbortController();
       await api
@@ -508,6 +522,8 @@ export function DoneScreen({
         .then((result) => {
           if (cancelled) return;
           failures.current = 0;
+          setTrackError(null);
+          setTracked(result);
           const next = stepFromTracked(result);
           // O schema exige o degrau da allowlist antes de entregar a resposta.
           if (next) setStep((current) => advanceJourney(current, next));
@@ -583,12 +599,12 @@ export function DoneScreen({
           );
         })
         .catch((caught: unknown) => {
-          if (cancelled) return;
+          if (cancelled) throw caught;
           if (
             caught instanceof ShopError &&
             caught.code === "request_aborted"
           ) {
-            return;
+            throw caught;
           }
           // 404 é o mesmo 404 uniforme de qualquer token desconhecido, e
           // insistir nele não muda nada: para na primeira, sem gastar mais três
@@ -597,12 +613,19 @@ export function DoneScreen({
           if (caught instanceof ShopError && caught.status === 404) {
             onOrderSettled(token);
             setTrackError("gone");
-            return;
+            throw caught;
           }
           failures.current += 1;
           if (failures.current >= MAX_TRACK_FAILURES) setTrackError("stale");
-        });
-    };
+          throw caught;
+        })
+        .finally(() => { if (!cancelled) setChecking(false); });
+    });
+    // Polling preserves its established error classification/backoff, while a
+    // manual gesture receives the rejection of its own shared request.
+    const ask = async () => { await read().catch(() => undefined); };
+    const manualRead = read;
+    refreshQuery.current = manualRead;
 
     // Consulta IMEDIATA quando a tela ainda não sabe de nada — é o caso de quem
     // abriu o link: esperar um ciclo olhando "carregando" seria a tela fingindo que
@@ -611,14 +634,17 @@ export function DoneScreen({
     // requisição por nada.
     // Sempre imediata: alem do estado, traz serverNow para relogio e Pix. As
     // proximas so nascem 25 s DEPOIS de a anterior assentar.
-    const stopPolling = startSerialPolling(
-      ask,
-      () => Math.min(120_000, TRACK_INTERVAL_MS * 2 ** failures.current),
-    );
+    const stopPolling = !online || !visible || stopsTracking(step, paymentStatus) || trackError
+      ? () => undefined
+      : startSerialPolling(
+          ask,
+          () => Math.min(120_000, TRACK_INTERVAL_MS * 2 ** failures.current),
+        );
     return () => {
       cancelled = true;
       stopPolling();
       controller?.abort();
+      if (refreshQuery.current === manualRead) refreshQuery.current = null;
     };
   }, [
     slug,
@@ -916,6 +942,291 @@ export function DoneScreen({
     }
   };
 
+  const refresh = async () => {
+    if (!online || !refreshQuery.current) throw new ShopError(0, "network_failure");
+    await refreshQuery.current();
+  };
+  const paymentContent = (awaitingOnlinePayment || paymentStatus !== null ? (
+          // O BLOCO DO PAGAMENTO AGRUPADO (B-09): titulo, instrucao, codigo,
+          // botao, QR e relogio num cartao proprio — antes cada pedaco
+          // flutuava solto na coluna e o codigo parecia prosa.
+          //
+          // PAGO veste o bloco inteiro de verde e troca o codigo pelo selo
+          // (`is-paid`): o cliente que acabou de pagar precisa VER que
+          // terminou, e nao ler uma linha de texto entre um QR e um relogio.
+          <div
+            className={
+              paymentStatus === 'PAID' ? 'shop-pix is-paid' : 'shop-pix'
+            }
+            role="note"
+          >
+            {/*
+              O SELO DE CONFIRMADO, desenhado e nao escrito: um anel que
+              cresce e um "certo" que se desenha da esquerda para a direita.
+              Aparece SO com o pagamento confirmado — em qualquer trilho
+              online (Pix imediato, Pix de pedido agendado, cartao), porque a
+              pergunta que ele responde e a mesma nos tres: "deu certo?".
+              Quem pediu `prefers-reduced-motion` recebe o selo pronto, sem
+              o traco correndo (a folha cuida disso).
+            */}
+            {paymentStatus === 'PAID' ? <PaidSeal /> : null}
+            <strong>
+              {onlineMethod === "CARD"
+                ? t.track.payCardTitle
+                : onlineMethod === "PIX"
+                  ? t.track.payTitle
+                  : t.track.payUnknownTitle}
+            </strong>
+            {/*
+              A ARVORE DE FRASES saiu daqui para `paymentNoteFor` — cartao e
+              Pix, os desfechos e o estorno em andamento. O que sobra no JSX e
+              a unica bifurcacao visual que existe: uma frase, ou o bloco do
+              copia-e-cola.
+
+              O `paymentNote === null` so acontece com cobranca em maos (a
+              propria funcao devolve frase quando nao ha `charge`); o `: null`
+              final e para o compilador, que nao tem como saber disso.
+            */}
+            {paymentNote !== null ? (
+              <div>{paymentNote}</div>
+            ) : charge ? (
+              <>
+                <div>{t.track.payHowTo}</div>
+                {/* O COPIA-E-COLA primeiro, e a imagem depois: quem está no
+                    celular não consegue fotografar a própria tela, e é ele a
+                    maioria de quem abre o link. */}
+                <code className="shop-pix__code">{charge.qrCodeText}</code>
+                <div>
+                  <button
+                    type="button"
+                    className="shop-btn shop-btn--primary"
+                    onClick={async () => {
+                      setCopyError(null);
+                      const ok = await copyText(charge.qrCodeText);
+                      if (ok) showToast("ok", t.track.payCopied);
+                      else setCopyError("pix");
+                    }}
+                  >
+                    <Icon name="copy" />
+                    {t.track.payCopy}
+                  </button>
+                </div>
+                {copyError === "pix" ? (
+                  <p className="shop-field__error" role="alert">
+                    {t.track.payCopyFailed}
+                  </p>
+                ) : null}
+                {charge.qrCodeImageUrl ? (
+                  <img
+                    className="shop-pix__qr"
+                    src={charge.qrCodeImageUrl}
+                    alt={t.track.payQrAlt}
+                    width={256}
+                    height={256}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : null}
+                {secondsLeft !== null ? (
+                  // O relogio com papel proprio (B-09/D10): aviso em warning,
+                  // numero tabular — os digitos trocam sem a linha tremer.
+                  <div className="shop-pix__clock">
+                    <Icon name="clock" />
+                    <span>
+                      {t.track.payExpiresIn(formatCountdown(secondsLeft))}
+                    </span>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null);
+  const challengeContent = (cardChallenge ? (
+          <div className="shop-note is-action" role="alert">
+            <strong>{t.track.challengeTitle}</strong>
+            <p>{t.track.challengeBody}</p>
+            <button
+              type="button"
+              className="shop-btn"
+              onClick={() => {
+                /*
+                 * O ENDERECO NAO VIAJA NO LINK — so uma chave opaca.
+                 *
+                 * Ate 01/09/2026 o `url` do emissor ia no proprio fragmento, e
+                 * `3ds.html` o abria depois de conferir apenas o esquema. Isso
+                 * tornava a pagina uma moldura para qualquer site: bastava
+                 * mandar a alguem `.../3ds.html#u=https://site-do-atacante` e a
+                 * vitima via um dominio da loja, com cadeado, sob o titulo
+                 * "Confirmacao do seu banco".
+                 *
+                 * Agora o destino e gravado num registro de uso unico no
+                 * armazenamento DESTE navegador e o link leva so a chave. Um
+                 * link montado por terceiro chega la sem registro e e recusado
+                 * — ninguem escreve no `localStorage` do dominio da loja no
+                 * aparelho de outra pessoa.
+                 *
+                 * A chave continua no FRAGMENTO, e nao na query, pelo motivo de
+                 * sempre: fragmento nao viaja no pedido HTTP, entao nao entra
+                 * em log de servidor nem em `Referer`.
+                 */
+                const chave = Array.from(
+                  crypto.getRandomValues(new Uint8Array(16)),
+                  (byte) => byte.toString(16).padStart(2, '0'),
+                ).join('');
+                try {
+                  localStorage.setItem(
+                    `mawall.3ds.${chave}`,
+                    JSON.stringify({
+                      u: cardChallenge.url,
+                      c: cardChallenge.creq ?? null,
+                      // DEZ MINUTOS. O desafio do emissor e uma acao com prazo
+                      // e o `creq` e de uso unico: um registro que sobrevivesse
+                      // a sessao so serviria para reabrir, amanha, um desafio
+                      // que o banco ja consumiu.
+                      exp: Date.now() + 10 * 60_000,
+                    }),
+                  );
+                } catch {
+                  // Armazenamento bloqueado (aba anonima, ajuste do
+                  // navegador). A aba abre e recusa com a frase certa, que e
+                  // melhor que um botao que nao faz nada.
+                }
+                // A confirmacao vive em /pedir/:slug/p/:token; o documento
+                // estatico do desafio vive na raiz, independentemente da rota.
+                window.open(`/3ds.html#k=${chave}`, '_blank');
+              }}
+            >
+              {t.track.challengeAction}
+            </button>
+          </div>
+        ) : null);
+  const cancelDialog = (cancelOpen ? (
+          <Sheet
+            title={t.track.cancelConfirmTitle}
+            onClose={() => {
+              if (!cancelBusy) setCancelOpen(false);
+            }}
+            footer={
+              <div className="shop-done2__actions">
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--primary"
+                  disabled={cancelBusy || cancelError === "conflict"}
+                  onClick={() => void confirmCancel()}
+                >
+                  {cancelBusy ? t.track.cancelling : t.track.cancelConfirm}
+                </button>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--ghost"
+                  disabled={cancelBusy}
+                  onClick={() => setCancelOpen(false)}
+                >
+                  {t.track.cancelKeep}
+                </button>
+              </div>
+            }
+          >
+            <p>{t.track.cancelConfirmBody}</p>
+            {/* Quem já mandou (ou está mandando) dinheiro decide OUTRA coisa:
+                a frase do estorno entra antes da decisão, não depois. */}
+            {hasOnlinePayment ? <p>{t.track.cancelRefundNote}</p> : null}
+            {cancelError ? (
+              <div role="alert">
+                <p className="shop-field__error">
+                  {cancelError === "conflict"
+                    ? t.track.cancelConflict
+                    : t.track.cancelFailed}
+                </p>
+                {cancelError === "conflict" ? (
+                  <StoreContact store={store} />
+                ) : null}
+              </div>
+            ) : null}
+          </Sheet>
+        ) : null);
+  const shareActions = (<>
+          <button
+            type="button"
+            className="shop-btn shop-btn--ghost"
+             onClick={async () => {
+              // O link E o comprovante, e agora ele carrega o TOKEN: copiar a
+              // barra de enderecos antes desta frente entregava `/pedir/:slug`
+              // — quem colasse abria o cardapio, nao o pedido.
+               setCopyError(null);
+               const ok = await copyText(window.location.href);
+               // Sucesso vira toast (B-02): confirma e sai da frente, sem o
+               // botao trocar de nome embaixo do dedo.
+               if (ok) showToast("ok", t.track.linkCopied);
+               else setCopyError("link");
+            }}
+          >
+            <Icon name="copy" />
+            {t.track.copyLink}
+          </button>
+          {typeof navigator.share === "function" ? (
+            <button
+              type="button"
+              className="shop-btn shop-btn--ghost"
+              onClick={async () => {
+                setCopyError(null);
+                try {
+                  await navigator.share({
+                    title: t.track.shareTitle,
+                    url: window.location.href,
+                  });
+                } catch (caught) {
+                  if (!(caught instanceof DOMException && caught.name === "AbortError")) {
+                    // Falha TRANSITORIA sem instrucao longa: o toast de falha
+                    // (B-02) diz a saida — copiar o link, que esta ao lado.
+                    showToast("bad", t.track.shareFailed);
+                  }
+                }
+              }}
+            >
+              <Icon name="share" />
+              {t.track.shareLink}
+            </button>
+          ) : null}
+
+  </>);
+  const pixCode = charge && paymentNote === null ? (
+    <div className="shop-pix">
+      {charge.qrCodeImageUrl ? <img className="shop-pix__qr" src={charge.qrCodeImageUrl}
+        alt={t.track.payQrAlt} width={256} height={256} decoding="async" referrerPolicy="no-referrer"
+        aria-hidden={secondsLeft === 0 ? true : undefined} /> : null}
+      <code className="shop-pix__code">{charge.qrCodeText}</code>
+      <button type="button" className="shop-btn shop-btn--primary" disabled={secondsLeft === 0}
+        onClick={async () => {
+          setCopyError(null);
+          const ok = await copyText(charge.qrCodeText);
+          if (ok) { setPixCopied(true); showToast("ok", t.track.payCopied); }
+          else setCopyError("pix");
+        }}><Icon name="copy" />{pixCopied ? to.pix.copied : to.pix.copy}</button>
+      {copyError === "pix" ? <p className="shop-field__error" role="alert">{t.track.payCopyFailed}</p> : null}
+    </div>
+  ) : null;
+
+  if (renderView) return <>
+    {renderView({ slug, token, store, tracked, step, fulfillment: trackedFulfillment, totalCents,
+      displayCode, placedAt: placedAt === null ? null : new Date(placedAt).toISOString(), scheduledAt,
+      paymentStatus, onlineMethod, awaitingPayment, secondsLeft, online, checking, trackError, updatedAt,
+      serverNowMs, title: copy.title, body: copy.body, financialNote: paymentNote,
+      pixCode, paymentContent, challengeContent, cancelDialog,
+      shareActions: <div className="shop-done2__actions shop-order__share">{shareActions}
+        {copyError === "link" ? <p className="shop-field__error" role="alert">{t.track.copyFailed}</p> : null}
+        <p className="shop-done2__save">{t.track.saveLink}</p>
+      </div>,
+      canCancel: canCancel(step), newOrderBlocked, refresh, onHome: onViewMenu, onNewOrder,
+      onOpenCancel: () => { setCancelError(null); setCancelOpen(true); },
+      onRate: onRate ?? onViewMenu, onBackFromRate: onBackFromRate ?? onViewMenu,
+      onReviewed: () => { void refresh().catch(() => undefined); onReviewed?.(); },
+    })}
+    <p className="shop-sr" aria-live="polite" aria-atomic="true">{journeyAnnouncement}</p>
+    <p className="shop-sr" aria-live="polite" aria-atomic="true">{pixAnnouncement}</p>
+    <ToastHost />
+  </>;
+
   return (
     <main
       className={online ? "shop" : "shop is-offline"}
@@ -1086,101 +1397,7 @@ export function DoneScreen({
           "devolvendo" existe porque quem pagou e foi recusado precisa saber
           que o dinheiro está voltando antes de ligar para a loja.
         */}
-        {awaitingOnlinePayment || paymentStatus !== null ? (
-          // O BLOCO DO PAGAMENTO AGRUPADO (B-09): titulo, instrucao, codigo,
-          // botao, QR e relogio num cartao proprio — antes cada pedaco
-          // flutuava solto na coluna e o codigo parecia prosa.
-          //
-          // PAGO veste o bloco inteiro de verde e troca o codigo pelo selo
-          // (`is-paid`): o cliente que acabou de pagar precisa VER que
-          // terminou, e nao ler uma linha de texto entre um QR e um relogio.
-          <div
-            className={
-              paymentStatus === 'PAID' ? 'shop-pix is-paid' : 'shop-pix'
-            }
-            role="note"
-          >
-            {/*
-              O SELO DE CONFIRMADO, desenhado e nao escrito: um anel que
-              cresce e um "certo" que se desenha da esquerda para a direita.
-              Aparece SO com o pagamento confirmado — em qualquer trilho
-              online (Pix imediato, Pix de pedido agendado, cartao), porque a
-              pergunta que ele responde e a mesma nos tres: "deu certo?".
-              Quem pediu `prefers-reduced-motion` recebe o selo pronto, sem
-              o traco correndo (a folha cuida disso).
-            */}
-            {paymentStatus === 'PAID' ? <PaidSeal /> : null}
-            <strong>
-              {onlineMethod === "CARD"
-                ? t.track.payCardTitle
-                : onlineMethod === "PIX"
-                  ? t.track.payTitle
-                  : t.track.payUnknownTitle}
-            </strong>
-            {/*
-              A ARVORE DE FRASES saiu daqui para `paymentNoteFor` — cartao e
-              Pix, os desfechos e o estorno em andamento. O que sobra no JSX e
-              a unica bifurcacao visual que existe: uma frase, ou o bloco do
-              copia-e-cola.
-
-              O `paymentNote === null` so acontece com cobranca em maos (a
-              propria funcao devolve frase quando nao ha `charge`); o `: null`
-              final e para o compilador, que nao tem como saber disso.
-            */}
-            {paymentNote !== null ? (
-              <div>{paymentNote}</div>
-            ) : charge ? (
-              <>
-                <div>{t.track.payHowTo}</div>
-                {/* O COPIA-E-COLA primeiro, e a imagem depois: quem está no
-                    celular não consegue fotografar a própria tela, e é ele a
-                    maioria de quem abre o link. */}
-                <code className="shop-pix__code">{charge.qrCodeText}</code>
-                <div>
-                  <button
-                    type="button"
-                    className="shop-btn shop-btn--primary"
-                    onClick={async () => {
-                      setCopyError(null);
-                      const ok = await copyText(charge.qrCodeText);
-                      if (ok) showToast("ok", t.track.payCopied);
-                      else setCopyError("pix");
-                    }}
-                  >
-                    <Icon name="copy" />
-                    {t.track.payCopy}
-                  </button>
-                </div>
-                {copyError === "pix" ? (
-                  <p className="shop-field__error" role="alert">
-                    {t.track.payCopyFailed}
-                  </p>
-                ) : null}
-                {charge.qrCodeImageUrl ? (
-                  <img
-                    className="shop-pix__qr"
-                    src={charge.qrCodeImageUrl}
-                    alt={t.track.payQrAlt}
-                    width={256}
-                    height={256}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : null}
-                {secondsLeft !== null ? (
-                  // O relogio com papel proprio (B-09/D10): aviso em warning,
-                  // numero tabular — os digitos trocam sem a linha tremer.
-                  <div className="shop-pix__clock">
-                    <Icon name="clock" />
-                    <span>
-                      {t.track.payExpiresIn(formatCountdown(secondsLeft))}
-                    </span>
-                  </div>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        ) : null}
+        {paymentContent}
 
         {/*
           O DESAFIO DO BANCO — o unico bloco desta tela que pede uma acao com
@@ -1198,65 +1415,7 @@ export function DoneScreen({
           `3ds.html`, um documento nosso com politica propria — ver
           `public/3ds.js`.
         */}
-        {cardChallenge ? (
-          <div className="shop-note is-action" role="alert">
-            <strong>{t.track.challengeTitle}</strong>
-            <p>{t.track.challengeBody}</p>
-            <button
-              type="button"
-              className="shop-btn"
-              onClick={() => {
-                /*
-                 * O ENDERECO NAO VIAJA NO LINK — so uma chave opaca.
-                 *
-                 * Ate 01/09/2026 o `url` do emissor ia no proprio fragmento, e
-                 * `3ds.html` o abria depois de conferir apenas o esquema. Isso
-                 * tornava a pagina uma moldura para qualquer site: bastava
-                 * mandar a alguem `.../3ds.html#u=https://site-do-atacante` e a
-                 * vitima via um dominio da loja, com cadeado, sob o titulo
-                 * "Confirmacao do seu banco".
-                 *
-                 * Agora o destino e gravado num registro de uso unico no
-                 * armazenamento DESTE navegador e o link leva so a chave. Um
-                 * link montado por terceiro chega la sem registro e e recusado
-                 * — ninguem escreve no `localStorage` do dominio da loja no
-                 * aparelho de outra pessoa.
-                 *
-                 * A chave continua no FRAGMENTO, e nao na query, pelo motivo de
-                 * sempre: fragmento nao viaja no pedido HTTP, entao nao entra
-                 * em log de servidor nem em `Referer`.
-                 */
-                const chave = Array.from(
-                  crypto.getRandomValues(new Uint8Array(16)),
-                  (byte) => byte.toString(16).padStart(2, '0'),
-                ).join('');
-                try {
-                  localStorage.setItem(
-                    `mawall.3ds.${chave}`,
-                    JSON.stringify({
-                      u: cardChallenge.url,
-                      c: cardChallenge.creq ?? null,
-                      // DEZ MINUTOS. O desafio do emissor e uma acao com prazo
-                      // e o `creq` e de uso unico: um registro que sobrevivesse
-                      // a sessao so serviria para reabrir, amanha, um desafio
-                      // que o banco ja consumiu.
-                      exp: Date.now() + 10 * 60_000,
-                    }),
-                  );
-                } catch {
-                  // Armazenamento bloqueado (aba anonima, ajuste do
-                  // navegador). A aba abre e recusa com a frase certa, que e
-                  // melhor que um botao que nao faz nada.
-                }
-                // A confirmacao vive em /pedir/:slug/p/:token; o documento
-                // estatico do desafio vive na raiz, independentemente da rota.
-                window.open(`/3ds.html#k=${chave}`, '_blank');
-              }}
-            >
-              {t.track.challengeAction}
-            </button>
-          </div>
-        ) : null}
+        {challengeContent}
 
         {steps ? (
           /* A trilha veste a anatomia de BLOCO da Tela 03 ("Onde esta seu
@@ -1524,48 +1683,7 @@ export function DoneScreen({
 
           {/* "Falar com a loja" e o cancelamento moram no rodape fixo (Tela
               03); a malha fica com as acoes de comprovante. */}
-          <button
-            type="button"
-            className="shop-btn shop-btn--ghost"
-             onClick={async () => {
-              // O link E o comprovante, e agora ele carrega o TOKEN: copiar a
-              // barra de enderecos antes desta frente entregava `/pedir/:slug`
-              // — quem colasse abria o cardapio, nao o pedido.
-               setCopyError(null);
-               const ok = await copyText(window.location.href);
-               // Sucesso vira toast (B-02): confirma e sai da frente, sem o
-               // botao trocar de nome embaixo do dedo.
-               if (ok) showToast("ok", t.track.linkCopied);
-               else setCopyError("link");
-            }}
-          >
-            <Icon name="copy" />
-            {t.track.copyLink}
-          </button>
-          {typeof navigator.share === "function" ? (
-            <button
-              type="button"
-              className="shop-btn shop-btn--ghost"
-              onClick={async () => {
-                setCopyError(null);
-                try {
-                  await navigator.share({
-                    title: t.track.shareTitle,
-                    url: window.location.href,
-                  });
-                } catch (caught) {
-                  if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-                    // Falha TRANSITORIA sem instrucao longa: o toast de falha
-                    // (B-02) diz a saida — copiar o link, que esta ao lado.
-                    showToast("bad", t.track.shareFailed);
-                  }
-                }
-              }}
-            >
-              <Icon name="share" />
-              {t.track.shareLink}
-            </button>
-          ) : null}
+          {shareActions}
           <button
             type="button"
             className={
@@ -1608,51 +1726,7 @@ export function DoneScreen({
           o caminho para a loja quando o 409 chega. O erro mora DENTRO da
           camada porque é aqui que o cliente está olhando quando ele acontece.
         */}
-        {cancelOpen ? (
-          <Sheet
-            title={t.track.cancelConfirmTitle}
-            onClose={() => {
-              if (!cancelBusy) setCancelOpen(false);
-            }}
-            footer={
-              <div className="shop-done2__actions">
-                <button
-                  type="button"
-                  className="shop-btn shop-btn--primary"
-                  disabled={cancelBusy || cancelError === "conflict"}
-                  onClick={() => void confirmCancel()}
-                >
-                  {cancelBusy ? t.track.cancelling : t.track.cancelConfirm}
-                </button>
-                <button
-                  type="button"
-                  className="shop-btn shop-btn--ghost"
-                  disabled={cancelBusy}
-                  onClick={() => setCancelOpen(false)}
-                >
-                  {t.track.cancelKeep}
-                </button>
-              </div>
-            }
-          >
-            <p>{t.track.cancelConfirmBody}</p>
-            {/* Quem já mandou (ou está mandando) dinheiro decide OUTRA coisa:
-                a frase do estorno entra antes da decisão, não depois. */}
-            {hasOnlinePayment ? <p>{t.track.cancelRefundNote}</p> : null}
-            {cancelError ? (
-              <div role="alert">
-                <p className="shop-field__error">
-                  {cancelError === "conflict"
-                    ? t.track.cancelConflict
-                    : t.track.cancelFailed}
-                </p>
-                {cancelError === "conflict" ? (
-                  <StoreContact store={store} />
-                ) : null}
-              </div>
-            ) : null}
-          </Sheet>
-        ) : null}
+        {cancelDialog}
       </div>
 
       {/*

@@ -23,6 +23,17 @@
  * produziria duas mensagens sobre o mesmo campo, e a nossa seria a errada.
  */
 export const tc = {
+  preview: {
+    title: "Seu cartão", generic: "Crédito", flip: "Virar a ilustração do cartão",
+    holder: "Nome no cartão", installments: "Parcelas", namePlaceholder: "NOME DO TITULAR",
+    hint: "Digite nos campos seguros do processador · toque no cartão para virar",
+    backHint: "Código de segurança digitado somente no campo seguro do processador.",
+    brand: (name: string) => (({ visa: "Visa", master: "Mastercard", amex: "American Express", elo: "Elo", hipercard: "Hipercard" } as Record<string, string>)[name] ?? name.toUpperCase()),
+    terms: (max: number) => max > 1 ? `Crédito · até ${max}x sem juros` : "Crédito · à vista",
+    confirm: "Confirmar dados do cartão", ready: "Cartão pronto para confirmar", change: "Alterar dados",
+    confirmInstallment: (count: number, value: string) => `${count}x de ${value}`,
+    confirmHint: "A cobrança acontece apenas ao confirmar o pedido.", back: "Voltar ao checkout",
+  },
   /*
    * A LINHA DE SEGURANÇA, e ela ficou MAIS verdadeira que a anterior.
    *

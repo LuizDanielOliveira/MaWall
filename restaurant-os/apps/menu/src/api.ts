@@ -5,6 +5,7 @@ import {
   type ApiErrorKind,
   type RuntimeSchema,
 } from "./http-contract.ts";
+import { sealCaptchaIntoBody } from "./state/turnstile.ts";
 import {
   cancelResponseV1,
   menuResponseV1,
@@ -118,6 +119,7 @@ export type MenuCategory = {
 };
 
 export type Store = {
+  captcha?: { provider: 'turnstile' | 'recaptcha'; siteKey: string } | null;
   name: string;
   slug: string;
   logoUrl: string | null;
@@ -750,7 +752,7 @@ export type TrackedOrder = {
   dispatchedAt?: string | null;
   deliveredAt?: string | null;
   /** Os itens, SEM observacao (`note`): nome, quantidade e unitario. */
-  items?: Array<{ name: string; quantity: number; unitCents: number }>;
+  items?: Array<{ name: string; quantity: number; unitCents: number }> | null;
   /** Primeiro nome e veiculo do entregador — nunca placa nem telefone (D14). */
   courier?: { firstName: string; vehicle: string | null } | null;
   /** Posicao ARREDONDADA e FRESCA do entregador, so na parada atual (D14). */
@@ -1499,13 +1501,14 @@ export const api = {
     snapshot: string,
     key: string,
     sealedCard?: SealedCard | null,
+    captchaToken?: string | null,
   ) =>
     request<PlaceOrderResult>(
       `/s/${encodeURIComponent(slug)}/orders`,
       {
         method: "POST",
         headers: { "Idempotency-Key": key },
-        body: sealCardIntoSnapshot(snapshot, sealedCard),
+        body: sealCaptchaIntoBody(sealCardIntoSnapshot(snapshot, sealedCard), captchaToken),
       },
       // Sem retry automático: quem decide reenviar um pedido é o cliente. Ver
       // o comentário de `request`.

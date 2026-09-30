@@ -6,7 +6,8 @@ import {
 } from "react";
 
 type PublicChunk =
-  "AddressStep" | "CheckoutScreen" | "DoneScreen" | "CardPaymentForm" | "OrdersScreen" | "BranchSwitcher" | "WelcomeCouponPopup";
+  "BagDrawer" | "OrderPanel" | "StoreInfoDrawer" | "TableCheckoutScreen" | "CaptchaDialog" |
+  "AddressStep" | "CheckoutScreen" | "DoneScreen" | "CardPaymentForm" | "OrdersScreen" | "CouponsScreen" | "AccountScreen" | "LoginScreen" | "ProductScreen" | "BuilderScreen" | "CartScreen" | "PixScreen" | "TrackingScreen" | "RateScreen" | "BranchSwitcher" | "WelcomeCouponPopup";
 
 type RecoveryEnvironment = {
   origin: () => string | null;

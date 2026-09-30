@@ -122,6 +122,12 @@
    * nunca usa este token. Era 0,75rem (12px) e nenhuma folha o consumia.
    */
   --store-text-label: 0.875rem;
+  /* Order screen display roles from the approved canvas; body keeps its floor. */
+  --store-text-order-amount: 3.125rem;
+  --store-text-order-eta: clamp(3rem, 20vw, 4.875rem);
+  --store-text-order-heading: 1.9375rem;
+  --store-text-order-header: 1.3125rem;
+  --store-glyph-order-seal: 6rem;
   /*
    * PREÇO é papel tipográfico próprio, e não "corpo em negrito": ele é a
    * segunda voz da marca depois do accent — sempre na display, sempre 700,
@@ -547,7 +553,7 @@
   --store-ink-surface: #1c1917; --store-ink-on: #f7f3ed;
   --store-tabbar-bg: #ffffff; --store-tabbar-border: rgba(28,25,23,.08);
   --store-promo-bg: #fbe7cc; --store-promo-ink: #6b3408;
-  --store-hero-solid: var(--store-brand-strong); --store-hero-a: var(--store-hero-solid); --store-hero-b: var(--store-brand); --store-hero-on: #ffffff;
+  --store-hero-solid: var(--store-brand-strong); --store-hero-a: #2a120b; --store-hero-b: #c63817; --store-hero-on: #ffffff;
   --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
   --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
   --shop-tabbar-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
@@ -558,7 +564,7 @@
   --store-ink-surface: #ece3d6; --store-ink-on: #1c1917;
   --store-tabbar-bg: #1c1917; --store-tabbar-border: rgba(255,255,255,.10);
   --store-promo-bg: #3a2410; --store-promo-ink: #fbd9a8;
-  --store-hero-solid: #301b15; --store-hero-a: var(--store-hero-solid); --store-hero-b: var(--store-brand-strong); --store-hero-on: #ffffff;
+  --store-hero-solid: #301b15; --store-hero-a: #2a120b; --store-hero-b: #c63817; --store-hero-on: #ffffff;
   --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
   --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
 }
@@ -566,7 +572,7 @@
   --store-ink-surface: #ece3d6; --store-ink-on: #1c1917;
   --store-tabbar-bg: #1c1917; --store-tabbar-border: rgba(255,255,255,.10);
   --store-promo-bg: #3a2410; --store-promo-ink: #fbd9a8;
-  --store-hero-solid: #301b15; --store-hero-a: var(--store-hero-solid); --store-hero-b: var(--store-brand-strong); --store-hero-on: #ffffff;
+  --store-hero-solid: #301b15; --store-hero-a: #2a120b; --store-hero-b: #c63817; --store-hero-on: #ffffff;
   --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
   --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
 } }

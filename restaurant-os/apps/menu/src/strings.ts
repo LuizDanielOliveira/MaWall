@@ -451,6 +451,7 @@ export const t = {
       `Agende com pelo menos ${minutos} min de antecedência.`,
     tooFar: (dias: number) => `Dá para agendar até ${dias} dias à frente.`,
     invalid: "Escolha o dia e a hora do pedido.",
+    disabled: "Esta filial não recebe pedidos agendados agora. Escolha para agora quando ela estiver aberta.",
     // A recusa do SERVIDOR (horário fora da agenda, piso ou teto por diferença
     // de relógio). O título é a frase dele; isto diz o gesto que resolve.
     refusedHint: "Escolha outro dia ou horário e envie de novo.",

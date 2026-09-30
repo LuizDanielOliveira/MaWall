@@ -144,3 +144,45 @@ test('resumo distingue duas linhas do mesmo produto', () => {
   );
   assert.equal(summarize(BURGER, {}), '');
 });
+
+const HALVES = { ...ADICIONAIS, id: 'halves', required: true, minSelected: 1,
+  pricingMode: 'MAX_OF_SELECTED', options: ADICIONAIS.options.map((option) => ({ ...option, available: true })) };
+const BUILDER: MenuItem = { ...BURGER, modifierGroups: [PONTO, HALVES] };
+
+test('MAX cobra somente a maior metade selecionada, em qualquer ordem', () => {
+  assert.equal(extraCents(BUILDER, { 'o-bacon': 1 }), 500);
+  assert.equal(extraCents(BUILDER, { 'o-bacon': 1, 'o-ovo': 1 }), 500);
+  assert.equal(extraCents(BUILDER, { 'o-ovo': 1, 'o-bacon': 1 }), 500);
+  assert.equal(extraCents(BUILDER, { 'o-bacon': 1, 'o-costela': 1 }), 900);
+  assert.equal(configuredUnitCents(BUILDER, { 'o-mal': 1, 'o-bacon': 1, 'o-costela': 1 }), 4100);
+});
+
+test('MAX repetido nao satisfaz, mesmo quando as unidades cabem no teto', () => {
+  for (const quantity of [2, 0.5, -1, Number.NaN]) {
+    const state = groupStates(BUILDER, { 'o-mal': 1, 'o-bacon': quantity }).find((state) => state.group.id === 'halves');
+    assert.equal(state?.satisfied, false);
+  }
+  assert.equal(allSatisfied(groupStates(BUILDER, { 'o-mal': 1, 'o-bacon': 1 })), true);
+  // The preview is not permission to submit the invalid repeated half.
+  assert.equal(extraCents(BUILDER, { 'o-bacon': 2 }), 500);
+});
+
+test('MAX respeita minimo publicado de duas metades, nao inventa minimo um', () => {
+  const two: MenuItem = { ...BUILDER, modifierGroups: [{ ...HALVES, minSelected: 2 }] };
+  assert.equal(allSatisfied(groupStates(two, { 'o-bacon': 1 })), false);
+  assert.equal(allSatisfied(groupStates(two, { 'o-bacon': 1, 'o-ovo': 1 })), true);
+});
+
+test('SUM legado e modo desconhecido mantem quantidade e soma; MAX soma a outros grupos', () => {
+  assert.equal(extraCents(BURGER, { 'o-bacon': 2 }), 1000);
+  const unknown: MenuItem = { ...BURGER, modifierGroups: [{ ...ADICIONAIS, pricingMode: 'future-mode' }] };
+  assert.equal(extraCents(unknown, { 'o-bacon': 1, 'o-ovo': 1 }), 800);
+  const combined: MenuItem = { ...BUILDER, modifierGroups: [HALVES, { ...PONTO, options: [{ ...PONTO.options[0], priceCents: 100 }] }] };
+  assert.equal(extraCents(combined, { 'o-mal': 1, 'o-bacon': 1, 'o-ovo': 1 }), 600);
+});
+
+test('MAX empatado cobra uma vez e permanece sob o mesmo teto monetario', () => {
+  const equal: MenuItem = { ...BURGER, modifierGroups: [{ ...HALVES, options: HALVES.options.map((option) => ({ ...option, priceCents: 500 })) }] };
+  assert.equal(extraCents(equal, { 'o-bacon': 1, 'o-ovo': 1 }), 500);
+  assert.throws(() => configuredUnitCents({ ...equal, priceCents: MAX_PUBLIC_ORDER_CENTS }, { 'o-bacon': 1 }));
+});
