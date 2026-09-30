@@ -90,6 +90,12 @@ e, com `javascript_tool` na aba do projeto, chamar
    COMPARANDO com o design, commitar por caminho (nunca `git add -A`), abrir PR.
 5. Depois, onda 4: `Workflow({ scriptPath: "...\\ondas\\wave4.workflow.js" })`.
 6. Depois, onda 5 (ainda sem roteiro — escrever a partir do plano §6 "Wave 5" e §8).
+7. **Cada merge na main termina com** (sem Actions, nada disso é automático):
+   prova local (§5) → `gh pr merge <n> --squash` → vigiar os 7 serviços na
+   Railway até SUCCESS no SHA novo (CLI oficial
+   `/c/Users/Luiz/AppData/Roaming/npm/railway deployment list -p e479532f-934b-48c4-a03b-e4fb52b685e2 -e production -s <svc> --json`)
+   → re-tag do vigia externo no mesmo SHA (receita na §9) → sondas de
+   `version.json` da loja e do painel e `GET /api/health`.
 
 Se a sessão for retomada no MEIO de um workflow, use `resumeFromRunId` (os
 agentes concluídos voltam do cache).
@@ -142,9 +148,10 @@ agentes concluídos voltam do cache).
 ## 6. O que foi mesclado e em que estado a produção ficou
 
 - PR [LuizDanielOliveira/MaWall#397](https://github.com/LuizDanielOliveira/MaWall/pull/397)
-  (branch `feat/loja-app-v5`, commits `350cb905` ondas 0+1a e `85036da2` ondas
-  1a-menores+1b+1c), squash na main. SHA da main após o merge e estado dos
-  deploys: ver §9.
+  (branch `feat/loja-app-v5`, commits `350cb905` ondas 0+1a, `85036da2` ondas
+  1a-menores+1b+1c e `b829f80f` dívida de lint paga), squash na main em
+  **`1ed8e8ad`**; produção inteira nesse SHA desde 30/09 09:09 UTC (§9). A
+  branch `feat/loja-app-v5` pode ser apagada; a próxima onda nasce da main.
 - **Nada muda para o cliente com este merge.** Login, mesa, avaliações e Clube
   nascem desligados (capacidade de release + configuração da filial com default
   `false`); o payload público só ganhou chaves OPCIONAIS que a loja atual
@@ -217,7 +224,39 @@ caminho do CLI oficial.
 **Produção antes do merge:** os 7 serviços (API, 4 workers, `storefront`,
 `MaWall`) em `df8bfda7`, todos SUCCESS.
 
-**Merge e deploy:** (ver o fim desta seção — preenchido depois do CI)
+**Prova local antes do merge** (sem Actions; árvore `b829f80f`): `gate:local --required`
+50/53 de primeira; o orçamento de lint da API estava estourado pela dívida nova
+das ondas 1b/1c (+~200) — pago sem `eslint-disable` e tetos apertados
+(240→238, 294→285, 161→155); o teste irmão do gate de isolamento cobrava a
+allowlist vazia da onda 0 — reescrito para o contrato de cada entrada; o lint
+de workflows TRAVA nesta máquina com o shellcheck do WinGet (sem ele passa
+em 0 s; nenhum workflow mudou). Depois: API 9.797/9.797, recovery 790/790,
+gate de navegador da loja `passed` nos dois perfis do CI.
+
+**Merge:** PR #397 mesclado por squash em **`1ed8e8ad`** (30/09 ~08:55 UTC).
+
+**Deploy vigiado até o estado terminal (30/09):** os 7 serviços em SUCCESS no
+`1ed8e8ad` às 09:09 UTC — `storefront` 08:58, `intelligent-charm` (API, com o
+pré-deploy que roda `db:migrate:deploy` das 7 migrations novas),
+`restaurant-os-worker`, `-worker-outbound`, `-worker-analytics`,
+`-kafka-consumer` e `MaWall` (painel). Sondas: `GET /api/health` → `ok`;
+`https://pedir.mawall.com.br/version.json` e
+`https://restaurant-os.up.railway.app/version.json` → `commit 1ed8e8ad…`.
+**Vigia re-marcado** em `1ed8e8ad` às 09:09:48 UTC (versão `26d4fee5`), raiz
+responde `404` (sondando). O deploy da loja que alargou os `allowedKeys` saiu
+às 08:58 UTC de 30/09; `TRACKING_V5_KEYS_EMIT_AFTER=2026-10-02T00:00:00Z` fica
+~39 h depois (D30 cumprida).
+
+**Vigia externo (worker Cloudflare `mawall-external-watchdog`) estava
+DESALINHADO desde 23/09** (tag `5d627692`): o re-tag automático é o workflow
+`watchdog-release-tag.yml`, que é do GitHub Actions — e o repo não roda
+Actions. Todo merge agora exige o re-tag MANUAL (README do vigia,
+"Re-sincronizacao manual"), depois que a frota convergir:
+`cd restaurant-os/services/external-watchdog && RELEASE_SHA=<sha> node ./scripts/emit-release-roster.mjs`
+e `pnpm exec wrangler deploy --tag <sha> --var "WATCHDOG_RELEASE_ROSTER:<linha impressa>"`
+(o `wrangler.jsonc` tem `keep_vars: true`, as vars do R2 ficam); prova =
+`curl https://mawall-external-watchdog.tisoudrop.workers.dev/` devolver `404`
+(503 = etiqueta inválida). O `wrangler` já está logado (tisoudrop@gmail.com).
 
 ## 10. Pendências técnicas conhecidas (não bloqueiam a onda 2)
 
