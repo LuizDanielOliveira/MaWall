@@ -10,6 +10,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
@@ -57,8 +58,12 @@ export class StorefrontAdminController {
 
   @RequirePermissions('branch.manage')
   @Put()
-  update(@CurrentUser() user: JwtPayload, @Body() dto: UpdateStorefrontDto) {
-    return this.storefront.update(user, dto);
+  update(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: UpdateStorefrontDto,
+    @CurrentPermissions() permissions: string[],
+  ) {
+    return this.storefront.update(user, dto, permissions);
   }
 
   /**

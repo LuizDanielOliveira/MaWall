@@ -62,7 +62,10 @@ function fake(count = 0, rows: Array<Record<string, unknown>> = []) {
   const prisma = {
     storeCustomerAddress: address,
     $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
-      fn({ storeCustomerAddress: address }),
+      fn({
+        storeCustomerAddress: address,
+        $queryRaw: jest.fn().mockResolvedValue([]),
+      }),
     ),
   } as unknown as PrismaService;
   const verifyQuoteToken = jest.fn().mockReturnValue(payload);

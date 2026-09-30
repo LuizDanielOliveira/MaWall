@@ -145,6 +145,10 @@ export class StoreCustomerAddressService {
     const label = input.dto.label.replace(/\s+/g, ' ').trim().slice(0, 24);
 
     await this.prisma.$transaction(async (tx) => {
+      // A cardinalidade e da conta, nao de uma linha de endereco. Serialize
+      // count + create inclusive quando a conta ainda nao tem endereco nenhum.
+      const lockKey = `store-customer-address:${input.store.tenantId}:${input.accountId}`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)) IS NULL AS "locked"`;
       const count = await tx.storeCustomerAddress.count({
         where: { tenantId: input.store.tenantId, accountId: input.accountId },
       });
