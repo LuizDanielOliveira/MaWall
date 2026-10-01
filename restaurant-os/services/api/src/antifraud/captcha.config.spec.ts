@@ -10,7 +10,7 @@ import { CAPTCHA_ENV, resolveCaptchaSetup } from './captcha.config';
  * env do segredo, o deploy sobe verde, o painel diz que o captcha está no ar e
  * o checkout continua aberto para robô. Ninguém descobre até o chargeback.
  */
-function read(values: Record<string, string | undefined>) {
+function read(values: Record<string, unknown>) {
   return (key: string) => values[key];
 }
 
@@ -22,6 +22,23 @@ const COMPLETO = {
 };
 
 describe('captcha do checkout publico: configuracao', () => {
+  it.each([
+    CAPTCHA_ENV.provider,
+    CAPTCHA_ENV.secret,
+    CAPTCHA_ENV.siteKey,
+    CAPTCHA_ENV.hostnames,
+  ])('recusa tipos nao textuais em %s sem coerção nem fallback off', (key) => {
+    for (const value of [true, 123, null, {}, ['loja.example.com']]) {
+      expect(resolveCaptchaSetup(read({ ...COMPLETO, [key]: value }))).toEqual({
+        status: 'misconfigured',
+        missing: [key],
+      });
+    }
+    expect(resolveCaptchaSetup(read({ [key]: 123 }))).toEqual({
+      status: 'misconfigured',
+      missing: [key],
+    });
+  });
   it.each([
     '',
     '*.example.com',
@@ -151,7 +168,7 @@ describe('captcha do checkout publico: configuracao', () => {
   });
 
   describe('tempo de espera pelo provedor', () => {
-    function timeout(raw: string | undefined) {
+    function timeout(raw: unknown) {
       const setup = resolveCaptchaSetup(
         read({ ...COMPLETO, [CAPTCHA_ENV.timeoutMs]: raw }),
       );
@@ -161,6 +178,14 @@ describe('captcha do checkout publico: configuracao', () => {
 
     it('ausente cai no padrao de tres segundos', () => {
       expect(timeout(undefined)).toBe(3_000);
+    });
+
+    it('aceita o numero normalizado pelo schema sem coagir outros tipos', () => {
+      expect(timeout(3_500)).toBe(3_500);
+      expect(timeout(1)).toBe(500);
+      expect(timeout(600_000)).toBe(10_000);
+      for (const invalid of [true, false, {}, [], Number.NaN, Infinity, -5])
+        expect(timeout(invalid)).toBe(3_000);
     });
 
     it('valor ilegivel cai no padrao em vez de derrubar o boot', () => {
@@ -180,7 +205,7 @@ describe('captcha do checkout publico: configuracao', () => {
   });
 
   describe('IP do cliente para o provedor', () => {
-    function sendIp(raw: string | undefined) {
+    function sendIp(raw: unknown) {
       const setup = resolveCaptchaSetup(
         read({ ...COMPLETO, [CAPTCHA_ENV.sendRemoteIp]: raw }),
       );
@@ -199,6 +224,12 @@ describe('captcha do checkout publico: configuracao', () => {
       expect(sendIp('true')).toBe(true);
       expect(sendIp('1')).toBe(false);
       expect(sendIp('yes')).toBe(false);
+    });
+
+    it('aceita boolean normalizado sem habilitar valores apenas truthy', () => {
+      expect(sendIp(true)).toBe(true);
+      for (const value of [false, 1, {}, [], 'false', 'TRUE'])
+        expect(sendIp(value)).toBe(false);
     });
   });
 });

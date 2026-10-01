@@ -227,6 +227,44 @@
   outline: 2px solid var(--ros-brand-action);
   outline-offset: 3px;
 }
+/* Controls have one focus contour; the global focus shadow must not stack. */
+.sfp.sfv-shell {
+  --sfv-control-focus: var(--ros-brand-action);
+  --sfv-control-error-focus: var(--ros-danger-strong);
+}
+.sfp.sfv-shell
+  :is(
+    input:not([type="checkbox"], [type="radio"]),
+    select,
+    textarea
+  ):focus-visible,
+.sfp.sfv-shell :is(.sfp__slug, .sfp__number):focus-within {
+  border-color: transparent;
+  outline: 2px solid var(--sfv-control-focus);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.sfp.sfv-shell :is(input, select, textarea)[aria-invalid="true"]:focus-visible,
+.sfp.sfv-shell
+  :is(.sfp__slug, .sfp__number):has([aria-invalid="true"]):focus-within {
+  outline-color: var(--sfv-control-error-focus);
+}
+.sfp.sfv-shell :is(.sfp__slug, .sfp__number) > input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.sfp.sfv-shell :is(.sfp__slug, .sfp__number) > input:focus,
+.sfp.sfv-shell :is(.sfp__slug, .sfp__number) > input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .sfp.sfv-shell {
+    --sfv-control-focus: Highlight;
+    --sfv-control-error-focus: Highlight;
+  }
+}
 .sfv-shell
   button:not(.sfp__nav-item):not(.sfp__btn):not(.sfp__method):not(
     [data-sfp-task-link]

@@ -107,8 +107,9 @@ function isProvider(value: string): value is CaptchaProvider {
   return value === 'turnstile' || value === 'recaptcha';
 }
 
-function trimmed(read: (key: string) => string | undefined, key: string) {
-  return (read(key) ?? '').trim();
+function trimmed(read: (key: string) => unknown, key: string) {
+  const value = read(key);
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 /**
@@ -118,8 +119,22 @@ function trimmed(read: (key: string) => string | undefined, key: string) {
  * token, e uma regra dessas não pode depender de integração para ser provada.
  */
 export function resolveCaptchaSetup(
-  read: (key: string) => string | undefined,
+  read: (key: string) => unknown,
 ): CaptchaSetup {
+  // Credentials and hostnames remain text-only. A malformed typed value must
+  // never turn an explicitly configured defense into the absent/off state.
+  const invalidText = [
+    CAPTCHA_ENV.provider,
+    CAPTCHA_ENV.secret,
+    CAPTCHA_ENV.siteKey,
+    CAPTCHA_ENV.hostnames,
+  ].filter((key) => {
+    const value = read(key);
+    return value !== undefined && typeof value !== 'string';
+  });
+  if (invalidText.length > 0)
+    return { status: 'misconfigured', missing: invalidText };
+
   const provider = trimmed(read, CAPTCHA_ENV.provider);
   const secret = trimmed(read, CAPTCHA_ENV.secret);
   const siteKey = trimmed(read, CAPTCHA_ENV.siteKey);
@@ -171,8 +186,12 @@ export function resolveCaptchaSetup(
       secret,
       siteKey,
       verifyUrl: CAPTCHA_VERIFY_URL[provider],
-      sendRemoteIp: trimmed(read, CAPTCHA_ENV.sendRemoteIp) === 'true',
-      timeoutMs: resolveTimeout(trimmed(read, CAPTCHA_ENV.timeoutMs)),
+      sendRemoteIp:
+        read(CAPTCHA_ENV.sendRemoteIp) === true ||
+        trimmed(read, CAPTCHA_ENV.sendRemoteIp) === 'true',
+      // validateEnv normalizes the timeout to a number before ConfigService
+      // reaches the Nest provider; raw process.env readers still supply text.
+      timeoutMs: resolveTimeout(read(CAPTCHA_ENV.timeoutMs)),
       allowedHostnames: [...new Set(allowedHostnames)],
     },
   };
@@ -183,8 +202,13 @@ export function resolveCaptchaSetup(
  * espera é uma imprecisão, não um buraco de segurança — diferente de errar a
  * chave, que é.
  */
-function resolveTimeout(raw: string): number {
-  const parsed = Number(raw);
+function resolveTimeout(raw: unknown): number {
+  const parsed =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string'
+        ? Number(raw.trim())
+        : Number.NaN;
   if (!Number.isFinite(parsed) || parsed <= 0) return TIMEOUT_DEFAULT_MS;
   return Math.min(TIMEOUT_MAX_MS, Math.max(TIMEOUT_MIN_MS, Math.trunc(parsed)));
 }

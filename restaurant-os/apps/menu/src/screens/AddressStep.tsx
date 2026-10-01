@@ -13,6 +13,7 @@ import { Icon } from "../components/Icon";
 import { PriceTicker } from "../components/PriceTicker";
 import { t } from "../strings";
 import { BlockedArrow } from "./CheckoutScreen";
+import "../shop-address.css";
 import { SavedAddressChoices } from '../components/SavedAddressChoices';
 import type { SavedAddress } from '../state/customer';
 

@@ -73,7 +73,7 @@ export class CaptchaService {
   private readonly config: CaptchaConfig | null;
 
   constructor(configService: ConfigService) {
-    const setup = resolveCaptchaSetup((key) => configService.get<string>(key));
+    const setup = resolveCaptchaSetup((key) => configService.get<unknown>(key));
 
     if (setup.status === 'misconfigured') {
       /*

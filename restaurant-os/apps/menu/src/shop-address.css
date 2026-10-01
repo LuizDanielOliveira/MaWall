@@ -1,0 +1,46 @@
+@layer screens {
+  /* Address owns its sheet layout even when opened directly from the home.
+   * Only the fields scroll: the action occupies a real, non-overlapping row. */
+  .shop-sheet__body:has(> .shop-address--sheet) {
+    padding: 0;
+    overflow: hidden;
+    gap: 0;
+  }
+  .shop-sheet__body > .shop-address--sheet {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .shop .shop-address--sheet {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+  }
+  .shop-address [hidden] { display: none; }
+  .shop-address--sheet .shop-address__body {
+    min-height: 0;
+    padding: .5rem 1rem 1rem;
+  }
+  .shop-sheet__body > .shop-address--sheet > .shop-address__body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 1rem;
+  }
+  .shop-address--sheet > .shop-bar {
+    position: static;
+    inset: auto;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: .75rem 1rem max(.75rem, env(safe-area-inset-bottom, 0px));
+    background: var(--store-surface);
+    backdrop-filter: none;
+    border-top: 1px solid var(--store-border);
+    border-radius: 0 0 var(--ros-radius-lg) var(--ros-radius-lg);
+    z-index: auto;
+  }
+  .shop-address--sheet > .shop-bar::before { display: none; }
+  .shop-address--sheet > .shop-bar .shop-bar__inner { padding: 0; }
+}
