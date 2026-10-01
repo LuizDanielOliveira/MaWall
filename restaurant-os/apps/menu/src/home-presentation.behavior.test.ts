@@ -100,6 +100,11 @@ test('closed home separates the real next opening from the heading and schedules
     assert.match(notice.querySelector('.shop-home-aviso__opening')!.textContent!, /11:00/);
     await click(notice.querySelector('button'));
     assert.equal(checkout, 1);
+    shell.store = { ...store, schedule: { enabled: false } } as typeof store;
+    await screen.render({});
+    assert.equal(screen.element.querySelector('.shop-home-aviso button'), null, 'published scheduling false overrides any stale shell CTA permission');
+    assert.doesNotMatch(screen.element.querySelector('.shop-home-aviso')!.textContent!, /agende|Agendar/);
+    assert.match(screen.element.querySelector('.shop-home-aviso__opening')!.textContent!, /11:00/);
     shell.canScheduleWhenClosed = false;
     await screen.render({});
     assert.equal(screen.element.querySelector('.shop-home-aviso button'), null);

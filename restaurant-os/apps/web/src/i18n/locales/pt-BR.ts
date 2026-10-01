@@ -4618,6 +4618,10 @@ const ptBR = {
       included: "Incluso",
     },
     productPanel: {
+      loading: "Carregando grupos e escolhas deste produto…",
+      loadFailed: "Não foi possível carregar os grupos. Reabra o produto para tentar novamente.",
+      inactive: "Pausado",
+      editorHint: "Marque os grupos deste produto. Use as setas para ordenar como aparecem para o cliente. Para meio a meio, vincule um grupo Metades com opções ativas e, se desejar, um grupo Tamanho.",
       updated: "Personalização atualizada.",
       title: "Personalização",
       noGroups: "Produto sem escolhas adicionais",

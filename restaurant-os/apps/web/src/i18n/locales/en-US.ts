@@ -4425,6 +4425,10 @@ const enUS: TranslationResource = {
       included: "Included",
     },
     productPanel: {
+      loading: "Loading groups and choices for this product…",
+      loadFailed: "Could not load groups. Reopen the product to try again.",
+      inactive: "Paused",
+      editorHint: "Select this product's groups. Use the arrows to order the choices shown to customers. For half-and-half, link a Halves group with active options and, optionally, a Size group.",
       updated: "Customization updated.",
       title: "Customization",
       noGroups: "Product without extra choices",

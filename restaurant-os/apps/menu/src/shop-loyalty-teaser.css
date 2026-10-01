@@ -1,0 +1,18 @@
+.shop-club-teaser{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);gap:1.1rem;overflow:hidden;margin:1.4rem 0;padding:1.25rem;border-radius:1.5rem;color:var(--club-text);background:linear-gradient(125deg,var(--club-from),var(--club-to));background-image:linear-gradient(125deg in srgb,var(--club-from),var(--club-to));box-shadow:0 8px 22px #102b2420}
+.shop-club-teaser__copy{position:relative;z-index:1;max-width:72%}
+.shop-club-teaser__eyebrow{display:flex;align-items:center;gap:.35rem;font-size:.6rem;font-weight:800;letter-spacing:.12em;line-height:1.5}
+.shop-club-teaser__eyebrow .shop-icon{width:.95rem;height:.95rem;color:var(--club-accent)}
+.shop-club-teaser h3{margin:.55rem 0 0;font-size:clamp(1.2rem,5.8vw,1.5rem);line-height:1.12;letter-spacing:-.035em;font-weight:800;text-wrap:balance}
+.shop-club-teaser__description{margin:.55rem 0 0;font-size:.75rem;line-height:1.45}
+.shop-club-teaser__rate{display:inline-flex;align-items:center;margin-top:.7rem;padding:.3rem .6rem;border:1px solid currentColor;border-radius:999px;font-size:.66rem;font-weight:700}
+.shop-club-teaser__art{position:absolute;z-index:0;right:-1.4rem;top:.75rem;width:43%;height:auto;aspect-ratio:1;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 15px #0005)}
+.shop-club-teaser__footer{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding-top:.9rem;border-top:1px solid #ffffff33}
+.shop-club-teaser__balance,.shop-club-teaser__invitation{font-size:.64rem;line-height:1.35}
+.shop-club-teaser__balance strong{display:block;margin-top:.15rem;font-size:.82rem}
+.shop-club-teaser__footer button{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;min-height:2.75rem;max-width:70%;padding:.65rem .75rem;border:0;border-radius:999px;background:var(--club-accent);color:var(--club-button-text);font-size:.7rem;font-weight:800;line-height:1.2;text-align:center}
+.shop-club-teaser__footer button .shop-icon{flex-shrink:0;width:.95rem;height:.95rem}
+.shop-club-teaser__footer button:focus-visible{outline:2px solid var(--club-text);outline-offset:3px}
+.shop-club-teaser[data-custom-art=true] .shop-club-teaser__copy{max-width:66%}
+.shop-club-teaser[data-custom-art=true] .shop-club-teaser__art{width:28%;right:1.25rem;top:1.25rem;filter:none;border-radius:.75rem}
+@media (min-width:500px){.shop-club-teaser__art{width:36%;right:.25rem;top:-.25rem}.shop-club-teaser__copy{max-width:66%}}
+@media (prefers-reduced-motion:no-preference){.shop-club-teaser__footer button{transition:transform 160ms}.shop-club-teaser__footer button:active{transform:scale(.97)}}

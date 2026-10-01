@@ -7,6 +7,10 @@ import { PublicBranchesService } from './public-branches.service';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { publicStoreTokenKeyring } from './public-store-token-keyring';
 import {
+  projectLoyaltyTeaser,
+  type LoyaltyTeaser,
+} from './storefront-loyalty-teaser';
+import {
   deriveFreeAboveCents,
   isLiveWindow,
   isPubliclyListable,
@@ -28,6 +32,7 @@ import {
  * na MESMA consulta que ja fazia; este tipo e o contrato entre os dois.
  */
 export type VitrineSettings = {
+  publicLoyaltyTeaser?: unknown;
   publicHomeVariant?: string | null;
   publicProductVariant?: string | null;
   publicCheckoutVariant?: string | null;
@@ -62,6 +67,7 @@ export type VitrineSettings = {
  * (S-22 — texto livre do gerente nao e publicacao).
  */
 export type VitrinePayload = {
+  loyaltyTeaser: LoyaltyTeaser;
   tenantRef: string;
   network: { name: string };
   branchLabel: string;
@@ -356,6 +362,10 @@ export class PublicStoreVitrineService {
             }
           : null,
       schedule: publicScheduleOf(settings ?? {}),
+      loyaltyTeaser: projectLoyaltyTeaser(
+        settings?.publicLoyaltyTeaser,
+        this.config.get<string>('MEDIA_PUBLIC_BASE_URL'),
+      ),
       delivery: {
         extraMinutes: settings?.publicDeliveryExtraMinutes ?? 15,
         freeAboveCents: release.PUBLIC_COUPON
@@ -400,6 +410,7 @@ export class PublicStoreVitrineService {
  * caso e o que faz a tela do cliente virar `undefined`.
  */
 export const VITRINE_OFF: VitrinePayload = {
+  loyaltyTeaser: projectLoyaltyTeaser(null),
   tenantRef: '',
   network: { name: '' },
   branchLabel: '',

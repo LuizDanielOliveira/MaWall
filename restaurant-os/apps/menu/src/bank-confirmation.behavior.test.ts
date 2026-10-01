@@ -25,6 +25,8 @@ test('approved animation advances once, supports pause for reading and clears it
     const screen=await mount(PaymentApproved,props);
     assert.equal(document.activeElement,screen.element.querySelector('#payment-approved-title'));
     assert.equal(screen.element.querySelectorAll('main').length,0,'overlay does not introduce a second page landmark');
+    assert.equal(screen.element.querySelector('.shop-payment-approved__confetti'), null, 'bank-style approval has no confetti');
+    assert.equal(screen.element.querySelector('.shop-payment-approved__seal path')?.getAttribute('pathLength'), '1');
     await act(async()=>{callback();});assert.equal(advances,1);
     await click(screen.element.querySelector('button'));assert.equal(advances,1);
     await screen.unmount();assert.equal(cleared,1);

@@ -1,0 +1,60 @@
+.mw-inspector .product-modifier-panel {
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.mw-inspector .product-modifier-panel > header strong {
+  font-size: 0.875rem;
+}
+
+.mw-inspector .product-modifier-panel > header span,
+.mw-inspector .product-modifier-summary small,
+.mw-inspector .product-modifier-summary > span,
+.mw-inspector .product-modifier-editor label small,
+.mw-inspector .product-modifier-message {
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.mw-inspector .product-modifier-panel > header button,
+.mw-inspector .product-modifier-save {
+  min-height: 36px;
+  font-size: 0.75rem;
+}
+
+.mw-inspector .product-modifier-summary strong,
+.mw-inspector .product-modifier-editor label strong {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mw-inspector .product-modifier-editor > div {
+  min-height: 54px;
+  padding: 8px;
+}
+
+.mw-inspector .product-modifier-editor label {
+  flex: 1;
+}
+
+.mw-inspector .product-modifier-editor label input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.mw-inspector .product-modifier-order {
+  flex: 0 0 auto;
+}
+
+.mw-inspector .product-modifier-order button {
+  width: 30px;
+  height: 30px;
+}
+
+.mw-inspector .product-modifier-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

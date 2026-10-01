@@ -30,6 +30,18 @@ test('TABLE persists in the original active journal and never stores the structu
   const reread=readOrderTransaction('branch',storage,1000100);assert.equal(reread?.id,id);assert.equal(await verifyOrderTransaction(reread!),true);
   assert.deepEqual([...storage.data.keys()],['shop:public-order:v3:branch']);
 });
+test('TABLE carries the displayed privacy notice without inventing affirmative consent',async()=>{
+  const transaction=await prepareTableOrder({...draft,privacyNoticeVersion:null,privacyNoticePresentedVersion:'2026-10-01'},ref,id);
+  const snapshot=tableSnapshotOf(transaction.snapshot,id)!;
+  assert.equal(snapshot.privacyNoticeVersion,null);
+  assert.equal(snapshot.privacyNoticePresentedVersion,'2026-10-01');
+  const sent=JSON.parse(tableBodyInFlight(transaction,'a'.repeat(43),ref));
+  assert.equal(sent.privacyNoticePresentedVersion,'2026-10-01');
+  assert.equal(sent.privacyNoticeVersion,null);
+  for(const value of [null,12,'yes','2026/10/01'])assert.throws(()=>tableSnapshotOf(JSON.stringify({...snapshot,privacyNoticePresentedVersion:value}),id));
+  const legacy=await prepareTableOrder({...draft,privacyNoticeVersion:'2026-09-29'},ref,id);
+  assert.equal(tableSnapshotOf(legacy.snapshot,id)?.privacyNoticeVersion,'2026-09-29');
+});
 test('QR is appended only in-flight and leaves canonical content/hash/identity unchanged',async()=>{
   const transaction=await prepareTableOrder(draft,ref,id);const token='a'.repeat(43);
   const sent=JSON.parse(tableBodyInFlight(transaction,token,ref)) as Record<string,unknown>;assert.equal(sent.tableToken,token);delete sent.tableToken;

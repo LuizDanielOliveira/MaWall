@@ -86,6 +86,25 @@ test("STEPS never submits early and records presentation of the notice without i
   } finally { await screen.unmount(); }
 });
 
+test("review omits when and its edit action when scheduling is disabled, preserving enabled scheduling", async () => {
+  for (const enabled of [false, true]) {
+    const changed: number[] = [];
+    const screen = await mount(CheckoutScreen, { ...base,
+      store: { ...base.store, schedule: { enabled, minLeadMinutes: 30, maxDays: 7, slotMinutes: 30 } },
+      checkoutStep: 2, onCheckoutStepChange: (step: number) => changed.push(step),
+      draft: { ...createCheckoutDraft(), intent: "PIX_ONLINE" }, onDraftChange: noop,
+    });
+    try {
+      const review = screen.element.querySelector('.shop-checkout-review')!;
+      const changeWhen = review.querySelector('[aria-label="Alterar quando"]');
+      assert.equal(Boolean(changeWhen), enabled);
+      assert.equal(review.querySelectorAll('.shop-checkout-review__row').length, enabled ? 3 : 2);
+      assert.match(review.textContent ?? '', /Pagamento/);
+      if (changeWhen) { await click(changeWhen); assert.deepEqual(changed, [0]); }
+    } finally { await screen.unmount(); }
+  }
+});
+
 test("required account gates step changes and synthetic submits before any card preparation or order command", async () => {
   let authRequests = 0, submitted = 0;
   gatedPreparations = 0;

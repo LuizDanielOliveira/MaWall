@@ -15,6 +15,7 @@ import type { KitchenStation, Product } from "../../lib/api";
 import type { IssueKind, ProductState } from "../../lib/menu-product-state";
 import { formatCurrency, formatDateTime } from "../../ui/formatters";
 import { ProductRecipePanel } from "./ProductRecipePanel";
+import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
 
 /** Quantas pendências cabem antes de a lista virar um relatório. */
 const MAX_ISSUES = 3;
@@ -31,7 +32,8 @@ const KIND_ORDER: Record<IssueKind, number> = {
  * O que ele NÃO é: um formulário. A versão anterior empilhava tudo numa coluna
  * estreita com metros de rolagem, e no fim ninguém editava ali nem lia dali.
  * Aqui ele responde uma pergunta — "posso vender isso, e se não, por quê" — e
- * manda para o editor quando a resposta exige mudar cadastro.
+ * manda para o editor quando a resposta exige mudar cadastro. As escolhas do
+ * cliente têm uma ação própria de vínculo, junto ao resumo de personalização.
  *
  * O teto de três pendências é deliberado. Um item recém-cadastrado tem seis, e
  * listar as seis transforma diagnóstico em lição de casa: as três primeiras já
@@ -71,7 +73,10 @@ export function ProductInspector({
 
   if (!product || !state) {
     return (
-      <aside className="mw-inspector is-empty" aria-label={t("menu.workspace.inspector.aria")}>
+      <aside
+        className="mw-inspector is-empty"
+        aria-label={t("menu.workspace.inspector.aria")}
+      >
         <p>{t("menu.workspace.inspector.empty")}</p>
       </aside>
     );
@@ -160,22 +165,30 @@ export function ProductInspector({
         </div>
       </dl>
 
-      <section className="mw-inspector__block">
-        <h4>{t("menu.workspace.inspector.modifiers")}</h4>
-        {groups.length === 0 ? (
-          <p className="mw-muted">
-            {t("menu.workspace.inspector.noModifiers")}
-          </p>
-        ) : (
-          <ul className="mw-chips">
-            {groups.map((link) => (
-              <li key={link.modifierGroup?.id ?? link.id}>
-                {link.modifierGroup?.name}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {token ? (
+        <ProductModifierGroupsPanel
+          token={token}
+          product={product}
+          canManage={canManage}
+        />
+      ) : (
+        <section className="mw-inspector__block">
+          <h4>{t("menu.workspace.inspector.modifiers")}</h4>
+          {groups.length === 0 ? (
+            <p className="mw-muted">
+              {t("menu.workspace.inspector.noModifiers")}
+            </p>
+          ) : (
+            <ul className="mw-chips">
+              {groups.map((link) => (
+                <li key={link.modifierGroup?.id ?? link.id}>
+                  {link.modifierGroup?.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* Tudo certo é UMA linha, não seis caixas verdes repetindo sucesso. */}
       {issues.length === 0 ? (
@@ -212,7 +225,10 @@ export function ProductInspector({
                 onClick={() => setChecksOpen((open) => !open)}
                 aria-expanded={checksOpen}
               >
-                <ChevronDown size={14} className={checksOpen ? "is-open" : ""} />
+                <ChevronDown
+                  size={14}
+                  className={checksOpen ? "is-open" : ""}
+                />
                 {t("menu.workspace.inspector.checksDone", {
                   count: state.checksPassed,
                 })}

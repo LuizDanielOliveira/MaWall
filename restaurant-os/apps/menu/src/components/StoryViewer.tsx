@@ -11,6 +11,8 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import "../shop-stories.css";
 
+const STORY_DURATION_MS = 6500;
+
 export function StoryViewer({
   stories,
   index,
@@ -28,11 +30,16 @@ export function StoryViewer({
   const [paused, setPaused] = useState(shell.reducedMotion);
   const [holding, setHolding] = useState(false);
   const progress = useRef<HTMLSpanElement>(null);
+  const frames = useRef<HTMLDivElement>(null);
   const elapsed = useRef(0);
   const gesture = useRef<
     (StoryGesture & { id: number; left: number; top: number }) | null
   >(null);
   const story = stories[index];
+  const resetPull = () => {
+    frames.current?.style.removeProperty('--story-pull-x');
+    frames.current?.style.removeProperty('--story-pull-y');
+  };
   const store = shell.store;
   const previousStory = useRef({ story, index });
   const [transition, setTransition] = useState<{
@@ -50,10 +57,10 @@ export function StoryViewer({
     }
   }, [story?.id, index, shell.reducedMotion]);
   useEffect(() => {
-    if (!transition) return;
+    if (!transition || !frames.current) return;
     // Cleanup also runs when a rapid swipe supersedes this transition.
-    const duration = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue("--store-dur-enter"));
-    const timer = window.setTimeout(() => setTransition(null), Number.isFinite(duration) ? duration : 300);
+    const duration = Number.parseFloat(window.getComputedStyle(frames.current!).getPropertyValue("--story-transition-duration"));
+    const timer = window.setTimeout(() => setTransition(null), Number.isFinite(duration) ? duration : 360);
     return () => window.clearTimeout(timer);
   }, [transition]);
   useEffect(() => {
@@ -65,6 +72,10 @@ export function StoryViewer({
       return;
     }
     elapsed.current = 0;
+    gesture.current = null;
+    setHolding(false);
+    resetPull();
+    if (progress.current) progress.current.style.transform = 'scaleX(0)';
     onSeen(story.id);
   }, [story?.id, onSeen, onClose]);
   useEffect(() => {
@@ -76,8 +87,8 @@ export function StoryViewer({
       last = now;
       if (!document.hidden) elapsed.current += delta;
       if (progress.current)
-        progress.current.style.transform = `scaleX(${Math.min(1, elapsed.current / 6500)})`;
-      if (elapsed.current >= 6500) {
+        progress.current.style.transform = `scaleX(${Math.min(1, elapsed.current / STORY_DURATION_MS)})`;
+      if (elapsed.current >= STORY_DURATION_MS) {
         onStep(1);
         return;
       }
@@ -136,7 +147,7 @@ export function StoryViewer({
             <span key={entry.id}>
               <span
                 ref={position === index ? progress : undefined}
-                style={{ transform: `scaleX(${position < index ? 1 : 0})` }}
+                style={{ transform: `scaleX(${position < index ? 1 : position === index ? Math.min(1, elapsed.current / STORY_DURATION_MS) : 0})` }}
               />
             </span>
           ))}
@@ -150,7 +161,7 @@ export function StoryViewer({
         >
           {paused ? <Icon name="play" /> : <span aria-hidden="true">Ⅱ</span>}
         </button>
-        <div className={`shop-story-viewer__frames${transition ? ` is-${transition.direction}` : ""}`} aria-hidden="true">
+        <div ref={frames} className={`shop-story-viewer__frames${transition ? ` is-${transition.direction}` : ""}${holding ? " is-holding" : ""}${!paused && !holding && !transition && !shell.reducedMotion ? " is-playing" : ""}`} aria-hidden="true">
           {transition ? <CampaignArt
             key={`outgoing:${transition.previous.id}`}
             className="shop-story-viewer__art is-leaving"
@@ -187,10 +198,21 @@ export function StoryViewer({
             event.currentTarget.setPointerCapture?.(event.pointerId);
             setHolding(true);
           }}
+          onPointerMove={(event) => {
+            const start = gesture.current;
+            if (!start || start.id !== event.pointerId || shell.reducedMotion) return;
+            const dx = event.clientX - start.left - start.x;
+            const dy = event.clientY - start.top - start.y;
+            // Follow the finger a little; navigation still happens only on release.
+            const horizontal = Math.abs(dx) > Math.abs(dy);
+            frames.current?.style.setProperty('--story-pull-x', `${horizontal ? Math.max(-56, Math.min(56, dx * .22)) : 0}px`);
+            frames.current?.style.setProperty('--story-pull-y', `${!horizontal ? Math.max(0, Math.min(72, dy * .3)) : 0}px`);
+          }}
           onPointerUp={(event) => {
             const start = gesture.current;
             gesture.current = null;
             setHolding(false);
+            resetPull();
             if (!start || start.id !== event.pointerId) return;
             const intent = storyGesture(
               start,
@@ -204,10 +226,12 @@ export function StoryViewer({
           onPointerCancel={() => {
             gesture.current = null;
             setHolding(false);
+            resetPull();
           }}
           onLostPointerCapture={() => {
             gesture.current = null;
             setHolding(false);
+            resetPull();
           }}
           onContextMenu={(event) => event.preventDefault()}
         >
@@ -236,7 +260,7 @@ export function StoryViewer({
             {tsr.paused}
           </span>
         )}
-        <section className={`shop-story-viewer__copy${transition ? " is-changing" : ""}`} aria-label={story.label}>
+        <section className={`shop-story-viewer__copy${transition ? " is-changing" : ""}`} aria-label={story.label} onFocusCapture={() => setPaused(true)}>
           <span className="shop-story-viewer__eyebrow">{story.label}</span>
           <h3>{product?.name ?? category?.name ?? story.label}</h3>
           {product?.description && (

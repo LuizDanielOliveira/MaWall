@@ -2,6 +2,11 @@ import { Client } from 'pg';
 
 export const ONDA3_REQUIRED_MIGRATIONS = [
   {
+    name: '20261001010000_loyalty_teaser_presentation',
+    checksum:
+      'f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e',
+  },
+  {
     name: '20261001005000_customer_persistent_identity',
     checksum:
       '60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80',
@@ -268,6 +273,7 @@ export const ONDA3_REQUIRED_ENUMS = [
 ] as const;
 
 export const ONDA3_REQUIRED_COLUMNS = [
+  ['BranchSettings', 'publicLoyaltyTeaser'],
   ['BranchSettings', 'publicRequireCustomerAccountBeforePayment'],
   ['BranchSettings', 'publicCustomerSavedCardsEnabled'],
   ['StoreCustomerAccount', 'privacyNoticePresentedVersion'],
@@ -798,6 +804,12 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     'StoreCustomerAccount',
     ['tenantId', 'id'],
     'c',
+  ),
+  checkConstraint(
+    'BranchSettings_loyalty_teaser_object_check',
+    'BranchSettings',
+    ['publicLoyaltyTeaser'],
+    ['jsonb_typeof', 'object'],
   ),
   foreignKey(
     'StoreCustomerSession_device_scope_fkey',

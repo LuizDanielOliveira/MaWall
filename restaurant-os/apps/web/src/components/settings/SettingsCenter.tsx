@@ -347,7 +347,7 @@ export function SettingsCenter({
   } as Record<string, string>)[active] ?? `settings.tabs.${active}`;
 
   return (
-    <div className="set-page">
+    <div className="set-page" data-settings-active={active}>
       <header className="set-head">
         <span className="cc-kicker">
           <Settings2 size={13} />
@@ -359,7 +359,7 @@ export function SettingsCenter({
       </header>
 
       <div className="set-shell">
-        <SettingsSectionNavigation title={t("settings.title")}
+        <SettingsSectionNavigation compact={active === "storefront"} title={t("settings.title")}
           sectionLabel={t(activeLabelKey)} changeLabel={t("settings.changeSection")}>
           {navButton(
             "personal-security",

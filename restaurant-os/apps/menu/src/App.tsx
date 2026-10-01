@@ -2058,8 +2058,9 @@ export function App() {
   const tablePolicy=paymentPolicy(store?.onlinePayment,store?.onDeliveryPayment,tableTotal);
   const tableMethods=tableIntentsFor(tablePolicy);
   const tableIntent=isTableIntent(checkoutDraft.intent)&&tableMethods.includes(checkoutDraft.intent)?checkoutDraft.intent:tableMethods[0]??null;
+  const tableContact={name:customer.name,phone:account?(account.phone?.replace(/^\+55/, '')??''):customer.phone};
   const tableCashError=store&&tableIntent==='CASH_ON_DELIVERY'?validateChange({needsChange:checkoutDraft.needsChange,tendered:checkoutDraft.tendered,totalCents:tableTotal,maxChangeCents:changeLimitFor(store,'PICKUP'),currency:store.currency,locale:store.locale}):null;
-  const tableBlock=submitBlock({availability:availability.state,hasStore:store!==null,itemCount:cart.count,minimumReached:minimum.reached,maximumBlocked:maximum.blocked,fulfillment:'PICKUP',storeFulfillment:{pickup:store?.capabilities.table===true&&store.fulfillment.table===true,delivery:false},addressReady:true,phoneValid:isValidPhone(customer.phone),nameValid:customer.name.trim().length>=2,changeError:tableCashError,privacyAccepted:tablePrivacy});
+  const tableBlock=submitBlock({availability:availability.state,hasStore:store!==null,itemCount:cart.count,minimumReached:minimum.reached,maximumBlocked:maximum.blocked,fulfillment:'PICKUP',storeFulfillment:{pickup:store?.capabilities.table===true&&store.fulfillment.table===true,delivery:false},addressReady:true,phoneValid:isValidPhone(tableContact.phone),nameValid:account!==null||tableContact.name.trim().length>=2,changeError:tableCashError,privacyAccepted:tablePrivacy});
   const submitTable=async()=>{
     setTableError(null);
     if(tableBlock||!tableIntent||!table.contextRef){setTableError(tableBlock?.title??ta.table.unavailable);return;}
@@ -2068,7 +2069,7 @@ export function App() {
     const parsed=tableIntent==='CASH_ON_DELIVERY'&&checkoutDraft.needsChange===true&&store?parseMoney(checkoutDraft.tendered,store,{minCents:0,maxCents:MAX_MONEY_INPUT_CENTS,allowNegative:false}):null;
     if(parsed&&!parsed.ok){setTableError(t.payment.changeInvalid);return;}
     setTransactionState('sending');
-    try{await submit({name:customer.name.trim(),phone:brazilPhoneDigits(customer.phone),note:checkoutDraft.note.trim(),trap:'',scheduledFor:null,privacyNoticeVersion:tablePrivacy?PRIVACY_NOTICE_VERSION:null,payment:{intent:tableIntent,tenderedCents:parsed?.ok?parsed.cents:null,note:tableIntent==='CARD_ON_DELIVERY'?(checkoutDraft.terminalCardKind==='DEBIT'?ta.table.debit:ta.table.credit):'',card:null}},{token,contextRef:table.contextRef});}
+    try{await submit({name:tableContact.name.trim()||(account?'Cliente da loja':''),phone:brazilPhoneDigits(tableContact.phone),note:checkoutDraft.note.trim(),trap:'',scheduledFor:null,privacyNoticeVersion:null,privacyNoticePresentedVersion:tablePrivacy?PRIVACY_NOTICE_VERSION:undefined,payment:{intent:tableIntent,tenderedCents:parsed?.ok?parsed.cents:null,note:tableIntent==='CARD_ON_DELIVERY'?(checkoutDraft.terminalCardKind==='DEBIT'?ta.table.debit:ta.table.credit):'',card:null}},{token,contextRef:table.contextRef});}
     catch(caught){
       const saved=transactionRef.current;
       if(saved&&isReplayOrderTransaction(saved)&&(saved.outcome.state==='unknown'||saved.outcome.attempts>0))setTransactionState('unknown');else setTransactionState('idle');
@@ -2755,7 +2756,7 @@ export function App() {
       ) : tableSelected&&store ? (
         <PublicErrorBoundary surface="public-table-checkout" resetKey={`table:${slug}`} contactPhone={store.contactPhone}>
           <Suspense fallback={<ScreenLoading/>}>
-            <TableCheckoutScreen store={store} table={table} contact={customer} rememberContact={rememberCustomer} lines={cart.lines} subtotalCents={cart.subtotalCents} quote={quote}
+            <TableCheckoutScreen store={store} table={table} contact={tableContact} accountContact={account!==null} rememberContact={rememberCustomer} lines={cart.lines} subtotalCents={cart.subtotalCents} quote={quote}
               policy={tablePolicy} paymentIntent={tableIntent} terminalCardKind={checkoutDraft.terminalCardKind} onTerminalCardKind={terminalCardKind=>setCheckoutDraft(previous=>({...previous,terminalCardKind}))}
               cash={{needsChange:checkoutDraft.needsChange,tendered:checkoutDraft.tendered,error:tableCashError}} note={checkoutDraft.note} privacyAccepted={tablePrivacy} online={online} busy={transactionState==='sending'||transactionState==='recovering'}
               canSubmit={tableBlock===null&&tableToken!==null&&table.contextRef!==null&&table.sessionOpen} blockedMessage={tableBlock?.title??null}

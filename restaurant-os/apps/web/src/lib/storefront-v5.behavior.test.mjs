@@ -66,8 +66,9 @@ async function panel({ save, permissions = ["branch.manage"], branching = false,
     pause: async (_token, minutes, reason, signal) => { const origin = auth.user.branchId; hoursCalls.push({ origin, minutes, signal }); if (hoursSave) await hoursSave(); const snapshot = { ...hoursByBranch.get(origin), pause: minutes ? { until: '2026-10-01T12:00:00Z', reason: reason ?? null } : null }; hoursByBranch.set(origin, snapshot); return snapshot; },
   } };
   const Empty = () => null;
+  const Workspace = ({ children }) => React.createElement('div', { className: 'workspace-test' }, children);
   const campaignWrites = [];
-  const adminStubs = { "../../lib/storefront-admin-api": { storefrontAdminApi: {loyalty:async()=>({enabled:false,rewards:[]}),coupons:async()=>({data:[]})} }, "./StorefrontCampaignsBlock":{StorefrontCampaignsBlock:Empty}, "./StorefrontLoyaltyBlock":{StorefrontLoyaltyBlock:Empty}, "./StorefrontReviewsBlock":{StorefrontReviewsBlock:Empty}, "./StorefrontTablesQrBlock":{StorefrontTablesQrBlock:Empty}, "./StorefrontAccountsBlock":{StorefrontAccountsBlock:Empty} };
+  const adminStubs = { "./StorefrontClubTeaserEditor": { StorefrontClubTeaserEditor: Empty }, "./StorefrontWorkspace": { StorefrontWorkspace: Workspace }, "../../lib/storefront-admin-api": { storefrontAdminApi: {loyalty:async()=>({enabled:false,rewards:[]}),coupons:async()=>({data:[]})} }, "./StorefrontCampaignsBlock":{StorefrontCampaignsBlock:Empty}, "./StorefrontLoyaltyBlock":{StorefrontLoyaltyBlock:Empty}, "./StorefrontReviewsBlock":{StorefrontReviewsBlock:Empty}, "./StorefrontTablesQrBlock":{StorefrontTablesQrBlock:Empty}, "./StorefrontAccountsBlock":{StorefrontAccountsBlock:Empty} };
   if (realCampaigns) {
     delete adminStubs["./StorefrontCampaignsBlock"];
     Object.assign(adminStubs["../../lib/storefront-admin-api"].storefrontAdminApi, { banners:async()=>[],stories:async()=>[],createBanner:async(_token,body)=>{campaignWrites.push({branch:auth.user.branchId,body});return{id:"new",...body};} });
@@ -122,19 +123,23 @@ test("same-branch permission fingerprint fences campaign drafts even without a s
 });
 async function blur(element) { await act(async () => element.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))); await flush(); }
 
-test("shell nav/checklist jumps and mobile preview expansion do not write config", async () => {
+test("topic selectors and checklist preserve all setup tasks and preview without writing config", async () => {
   const app = await panel(); const previous = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = () => {};
   try {
-    assert.equal(app.element.querySelectorAll('.sfp__nav button').length, 5);
-    await click(app.element.querySelector('[data-sfp-step="display"]'));
+    assert.equal(app.element.querySelector('.sfw__directory select').getAttribute('aria-label'), 'Assunto');
+    assert.equal(app.element.querySelectorAll('.sfw__directory select')[1].getAttribute('aria-label'), 'O que você quer ajustar?');
+    assert.equal(app.element.querySelector('.sfw__directory select').options.length, 5);
+    await input(app.element.querySelector('.sfw__directory select'), 'display');
     assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'vitrine');
-    await click(app.element.querySelector('[data-sfp-task-link="banners"]'));
+    await input(app.element.querySelectorAll('.sfw__directory select')[1], 'banners');
     assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpTask, 'banners');
-    await click(app.element.querySelector('[data-sfp-step="share"]'));
+    await input(app.element.querySelector('.sfw__directory select'), 'share');
     await click(app.element.querySelector('.sfv-checklist__items button'));
     assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'visao');
-    assert.equal(app.element.querySelector('[data-sfp-step="store"]').getAttribute('aria-current'), 'step');
-    const toggle = app.element.querySelector('.sfv__preview-toggle'); await click(toggle); assert.equal(app.element.querySelector('#sfv-preview-column').classList.contains('is-collapsed'), false);
+    assert.equal(app.element.querySelector('.sfw__directory select').value, 'store');
+    const toggle = app.element.querySelector('.sfw__preview-button'); await click(toggle); assert.equal(app.element.querySelector('.sfw-shell').dataset.sfwPreview, 'true');
+    await input(app.element.querySelectorAll('.sfw__directory select')[1], 'aparencia');
+    assert.equal(app.element.querySelector('.sfw-shell').dataset.sfwPreview, 'false');
     assert.equal(app.calls.length, 0);
   } finally { await app.unmount(); HTMLElement.prototype.scrollIntoView = previous; }
 });
@@ -158,15 +163,15 @@ test("switching setup steps preserves a campaign draft without publishing it", a
   const app = await panel({ realCampaigns: true });
   const previous = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = () => {};
   try {
-    await click(app.element.querySelector('[data-sfp-step="display"]'));
-    await click(app.element.querySelector('[data-sfp-task-link="banners"]'));
+    await input(app.element.querySelector('.sfw__directory select'), 'display');
+    await input(app.element.querySelectorAll('.sfw__directory select')[1], 'banners');
     const block = app.element.querySelector('.sfv__content > [data-sfp-task="banners"]');
     await click([...block.querySelectorAll('button')].find(e => e.textContent === 'storefrontV5.admin.add'));
     const title = [...block.querySelectorAll('label')].find(e => e.querySelector('span')?.textContent === 'storefrontV5.admin.title')?.querySelector('input');
     await input(title, 'Campanha em edição');
-    await click(app.element.querySelector('[data-sfp-step="service"]'));
-    await click(app.element.querySelector('[data-sfp-step="display"]'));
-    await click(app.element.querySelector('[data-sfp-task-link="banners"]'));
+    await input(app.element.querySelector('.sfw__directory select'), 'service');
+    await input(app.element.querySelector('.sfw__directory select'), 'display');
+    await input(app.element.querySelectorAll('.sfw__directory select')[1], 'banners');
     assert.equal(title.value, 'Campanha em edição');
     assert.equal(app.campaignWrites.length, 0);
   } finally { await app.unmount(); HTMLElement.prototype.scrollIntoView = previous; }

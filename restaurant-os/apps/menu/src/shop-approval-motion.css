@@ -1,0 +1,24 @@
+@layer screens {
+  /* A receipt gets one quiet check. This layer never changes payment state. */
+  .shop-payment-approved .shop-payment-approved__seal {
+    box-shadow: 0 0 0 .625rem color-mix(in srgb, var(--store-success) 16%, transparent);
+    animation: shop-approval-settle 380ms cubic-bezier(.22, .68, 0, 1) both;
+  }
+  .shop-payment-approved__seal path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    animation: shop-approval-check 460ms 160ms cubic-bezier(.3, 0, .2, 1) both;
+  }
+  @keyframes shop-approval-settle {
+    from { opacity: 0; transform: scale(.92); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes shop-approval-check {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shop-payment-approved .shop-payment-approved__seal,
+    .shop-payment-approved__seal path { animation: none; }
+  }
+}

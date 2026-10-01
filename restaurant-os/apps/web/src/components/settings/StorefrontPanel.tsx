@@ -2,7 +2,14 @@ import { operatorErrorMessage } from "../../lib/operator-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, ExternalLink, Link2, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Eye,
+  Link2,
+  TriangleAlert,
+} from "lucide-react";
 import {
   api,
   type StorefrontConfig,
@@ -26,6 +33,8 @@ import { StorefrontLoyaltyBlock } from "./StorefrontLoyaltyBlock";
 import { StorefrontReviewsBlock } from "./StorefrontReviewsBlock";
 import { StorefrontTablesQrBlock } from "./StorefrontTablesQrBlock";
 import { StorefrontAccountsBlock } from "./StorefrontAccountsBlock";
+import { StorefrontWorkspace } from "./StorefrontWorkspace";
+import { StorefrontClubTeaserEditor } from "./StorefrontClubTeaserEditor";
 import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import { useStorefrontCommand } from "./storefront-admin-command";
 import {
@@ -113,7 +122,6 @@ export function StorefrontPanel({
   const { t } = useTranslation();
   const { user } = useAuth();
   const transition = useStorefrontCommand(token);
-  const shellRef = useRef<HTMLDivElement>(null);
   const canManage = authorizedToManage && !transition.blocked;
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -213,21 +221,6 @@ export function StorefrontPanel({
     queryFn: ({ signal }) => api.storefront.config(token as string, signal),
     enabled: Boolean(token) && !transition.blocked,
   });
-  useEffect(() => {
-    const shell = shellRef.current;
-    const nav = shell?.querySelector<HTMLElement>(".sfp__nav");
-    if (!shell || !nav) return;
-    const measure = () =>
-      shell.style.setProperty(
-        "--ros-storefront-nav-h",
-        `${nav.getBoundingClientRect().height}px`,
-      );
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(nav);
-    return () => observer.disconnect();
-  }, [isLoading, data?.slug]);
 
   /**
    * O nome da filial e o que a loja publica mostra no cabecalho — e, sem logo,
@@ -540,18 +533,7 @@ export function StorefrontPanel({
             : "loaded";
   function jump(next: StorefrontTaskId) {
     setTask(next);
-    requestAnimationFrame(() =>
-      (
-        shellRef.current?.querySelector<HTMLElement>(
-          '.sfv__content > [data-sfp-task="' + next + '"]',
-        ) ??
-        shellRef.current?.querySelector<HTMLElement>(
-          '.sfv__content > [data-sfp-section="' +
-            storefrontTaskSection(next) +
-            '"]',
-        )
-      )?.scrollIntoView({ block: "nearest" }),
-    );
+    setPreviewExpanded(false);
   }
 
   async function copyLink(slug: string) {
@@ -567,89 +549,98 @@ export function StorefrontPanel({
 
   return (
     <div
-      className="sfp sfv-shell"
+      className="sfp sfv-shell sfw-shell"
       data-sfp-active={section}
       data-sfp-task={task}
-      ref={shellRef}
+      data-sfw-preview={previewExpanded}
     >
       <header className="sfp__head">
-        <h3>{t("settings.storefront.title")}</h3>
-        <p>{t("storefrontV5.setup.subtitle")}</p>
-      </header>
-
-      <nav className="sfp__nav" aria-label={t("settings.storefront.nav.label")}>
-        {STOREFRONT_SETUP_STEPS.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            className={
-              stepIndex === index ? "sfp__nav-item is-active" : "sfp__nav-item"
-            }
-            aria-current={stepIndex === index ? "step" : undefined}
-            data-sfp-step={item.id}
-            onClick={() => jump(item.tasks[0])}
-          >
-            <span className="sfv__step-number" aria-hidden="true">
-              {index + 1}
-            </span>
-            {t(`storefrontV5.setup.steps.${item.id}`)}
-          </button>
-        ))}
-      </nav>
-      <div className="sfv__setup-heading">
-        <div>
-          <h4>{t(`storefrontV5.setup.steps.${step.id}`)}</h4>
-          <p className="sfv__hint">
-            {t(`storefrontV5.setup.stepHints.${step.id}`)}
-          </p>
+        <div className="sfw__heading">
+          <h3>{t("settings.storefront.title")}</h3>
+          <small>{storeName} · Ajuste uma coisa por vez</small>
         </div>
-        <p className={`sfv__save-summary is-${saveStatus}`} role="status">
-          {t(`storefrontV5.setup.status.${saveStatus}`)}
-        </p>
-      </div>
-      <nav
-        className="sfv__tasks"
-        aria-label={t("storefrontV5.setup.tasksLabel")}
-      >
-        {step.tasks.map((item) => (
+        <div className="sfw__head-actions">
+          <p className={`sfv__save-summary is-${saveStatus}`} role="status">
+            {t(`storefrontV5.setup.status.${saveStatus}`)}
+          </p>
           <button
+            className="sfw__preview-button"
             type="button"
-            key={item}
-            data-sfp-task-link={item}
-            aria-current={task === item ? "true" : undefined}
-            className={task === item ? "is-active" : ""}
-            onClick={() => jump(item)}
+            aria-pressed={previewExpanded}
+            onClick={() => setPreviewExpanded(!previewExpanded)}
           >
-            {t(`storefrontV5.setup.tasks.${item}`)}
+            <Eye size={16} />
+            {previewExpanded ? "Voltar aos ajustes" : "Ver prévia"}
           </button>
-        ))}
-      </nav>
-      <p className="sfv__hint">{t("storefrontV5.setup.saveHint")}</p>
-
-      {failure ? (
-        <p className="sfp__failure" role="alert">
-          <TriangleAlert size={14} /> {failure}
-        </p>
-      ) : null}
-
-      <button
-        className="sfv__preview-toggle"
-        type="button"
-        aria-expanded={previewExpanded}
-        aria-controls="sfv-preview-column"
-        onClick={() => setPreviewExpanded(!previewExpanded)}
+        </div>
+      </header>
+      <nav
+        className="sfw__directory"
+        aria-label={t("settings.storefront.nav.label")}
       >
-        {t(
+        <label>
+          <span>Assunto</span>
+          <select
+            aria-label="Assunto"
+            value={step.id}
+            onChange={(event) => {
+              const next = STOREFRONT_SETUP_STEPS.find(
+                (item) => item.id === event.target.value,
+              );
+              if (next) jump(next.tasks[0]);
+            }}
+          >
+            {STOREFRONT_SETUP_STEPS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {t(`storefrontV5.setup.steps.${item.id}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>O que você quer ajustar?</span>
+          <select
+            aria-label="O que você quer ajustar?"
+            value={previewExpanded ? "preview" : task}
+            onChange={(event) => {
+              if (event.target.value === "preview") setPreviewExpanded(true);
+              else jump(event.target.value as StorefrontTaskId);
+            }}
+          >
+            {step.tasks.map((item) => (
+              <option key={item} value={item}>
+                {item === "clube-banner"
+                  ? "Banner do Clube"
+                  : t(`storefrontV5.setup.tasks.${item}`)}
+              </option>
+            ))}
+            <option value="preview">Prévia da sua loja</option>
+          </select>
+        </label>
+      </nav>
+      <StorefrontWorkspace
+        context={`${saveIdentity}:${task}:${previewExpanded}`}
+        title={
           previewExpanded
-            ? "storefrontV5.preview.hide"
-            : "storefrontV5.preview.show",
-        )}
-      </button>
-      <div className="sfv__layout">
+            ? "Prévia da sua loja"
+            : task === "clube-banner"
+              ? "Banner do Clube"
+              : t(`storefrontV5.setup.tasks.${task}`)
+        }
+      >
         {transition.blocked ? (
           <p role="status">{t("storefrontV5.admin.authTransition")}</p>
         ) : (
           <div className="sfv__content" key={saveIdentity}>
+            {failure ? (
+              <p
+                className="sfp__failure"
+                role="alert"
+                data-sfp-section={section}
+              >
+                <TriangleAlert size={14} /> {failure}
+              </p>
+            ) : null}
             <div data-sfp-section="publicacao">
               <StorefrontChecklist
                 data={data}
@@ -1331,13 +1322,16 @@ export function StorefrontPanel({
                 onPreview={onCampaignPreview}
               />
             </div>
-            <div data-sfp-section="clube">
+            <div data-sfp-section="clube" data-sfp-task="clube">
               <StorefrontLoyaltyBlock
                 token={token}
                 canManageNetwork={canManageNetwork}
                 canViewCatalog={canViewCatalog}
                 storageConfigured={data.imageStorageActive}
               />
+            </div>
+            <div data-sfp-section="clube" data-sfp-task="clube-banner">
+              <StorefrontClubTeaserEditor {...blockProps} />
             </div>
             <div data-sfp-section="avaliacoes">
               <StorefrontReviewsBlock {...blockProps} token={token} />
@@ -1360,18 +1354,36 @@ export function StorefrontPanel({
                 <StorefrontToggleField
                   {...blockProps}
                   field="customerLoginEnabled"
-                  disabled={blockProps.disabled || data.requireCustomerAccountBeforePayment === true}
-                  hint={data.requireCustomerAccountBeforePayment ? t("storefrontV5.setup.accountRequiredBeforeDisable") : undefined}
+                  disabled={
+                    blockProps.disabled ||
+                    data.requireCustomerAccountBeforePayment === true
+                  }
+                  hint={
+                    data.requireCustomerAccountBeforePayment
+                      ? t("storefrontV5.setup.accountRequiredBeforeDisable")
+                      : undefined
+                  }
                 />
                 <StorefrontToggleField
                   {...blockProps}
                   field="requireCustomerAccountBeforePayment"
-                  disabled={blockProps.disabled || typeof data.requireCustomerAccountBeforePayment !== "boolean" || !data.customerLoginEnabled && !data.requireCustomerAccountBeforePayment}
+                  disabled={
+                    blockProps.disabled ||
+                    typeof data.requireCustomerAccountBeforePayment !==
+                      "boolean" ||
+                    (!data.customerLoginEnabled &&
+                      !data.requireCustomerAccountBeforePayment)
+                  }
                 />
                 <StorefrontToggleField
                   {...blockProps}
                   field="customerSavedCardsEnabled"
-                  disabled={blockProps.disabled || typeof data.customerSavedCardsEnabled !== "boolean" || !data.customerLoginEnabled && !data.customerSavedCardsEnabled}
+                  disabled={
+                    blockProps.disabled ||
+                    typeof data.customerSavedCardsEnabled !== "boolean" ||
+                    (!data.customerLoginEnabled &&
+                      !data.customerSavedCardsEnabled)
+                  }
                 />
                 <p className="sfv__notice" role="status">
                   {t(
@@ -1469,73 +1481,36 @@ export function StorefrontPanel({
                 </ul>
               </section>
             ) : null}
+            <div data-sfp-section="preview">
+              <StorefrontPreview
+                data={{ ...view, ...mediaPreview }}
+                storeName={storeName}
+                publicLink={data.slug ? linkFor(data.slug) : null}
+                publicState={published.data}
+                campaignDraft={
+                  !transition.blocked &&
+                  campaignPreview.identity === saveIdentity
+                    ? campaignPreview
+                    : undefined
+                }
+                products={catalog.data}
+                draft={
+                  Object.keys(draft).length > 0 ||
+                  Object.keys(mediaPreview).length > 0 ||
+                  (!transition.blocked &&
+                    campaignPreview.identity === saveIdentity &&
+                    Boolean(campaignPreview.banner || campaignPreview.story))
+                }
+                accentColor={
+                  branchSettings?.accentColor ??
+                  published.data?.accentColor ??
+                  undefined
+                }
+              />
+            </div>
           </div>
         )}
-        <div
-          id="sfv-preview-column"
-          className={
-            previewExpanded
-              ? "sfv__preview-column"
-              : "sfv__preview-column is-collapsed"
-          }
-        >
-          <StorefrontPreview
-            data={{ ...view, ...mediaPreview }}
-            storeName={storeName}
-            publicLink={data.slug ? linkFor(data.slug) : null}
-            publicState={published.data}
-            campaignDraft={
-              !transition.blocked && campaignPreview.identity === saveIdentity
-                ? campaignPreview
-                : undefined
-            }
-            products={catalog.data}
-            draft={
-              Object.keys(draft).length > 0 ||
-              Object.keys(mediaPreview).length > 0 ||
-              (!transition.blocked &&
-                campaignPreview.identity === saveIdentity &&
-                Boolean(campaignPreview.banner || campaignPreview.story))
-            }
-            accentColor={
-              branchSettings?.accentColor ??
-              published.data?.accentColor ??
-              undefined
-            }
-          />
-        </div>
-      </div>
-      <nav
-        className="sfv__step-actions"
-        aria-label={t("storefrontV5.setup.stepActions")}
-      >
-        {stepIndex > 0 ? (
-          <button
-            type="button"
-            className="sfp__btn sfp__btn--ghost"
-            onClick={() => jump(STOREFRONT_SETUP_STEPS[stepIndex - 1].tasks[0])}
-          >
-            {t("storefrontV5.setup.previousStep", {
-              name: t(
-                `storefrontV5.setup.steps.${STOREFRONT_SETUP_STEPS[stepIndex - 1].id}`,
-              ),
-            })}
-          </button>
-        ) : null}
-        {stepIndex < STOREFRONT_SETUP_STEPS.length - 1 ? (
-          <button
-            type="button"
-            className="sfp__btn sfp__btn--primary"
-            onClick={() => jump(STOREFRONT_SETUP_STEPS[stepIndex + 1].tasks[0])}
-          >
-            {t("storefrontV5.setup.nextStep", {
-              name: t(
-                `storefrontV5.setup.steps.${STOREFRONT_SETUP_STEPS[stepIndex + 1].id}`,
-              ),
-            })}
-          </button>
-        ) : null}
-      </nav>
+      </StorefrontWorkspace>
     </div>
   );
 }

@@ -44,6 +44,7 @@ import {
 } from './store-account-gate';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { PosCoreGate } from '../commercial/pos-core.gate';
+import { DEFAULT_LOYALTY_TEASER } from './storefront-loyalty-teaser';
 
 jest.setTimeout(45_000);
 
@@ -323,6 +324,101 @@ describe('storefront publico', () => {
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
+  });
+
+  describe('apresentação do Clube por filial', () => {
+    ti(
+      'grava, recarrega e restaura a apresentação sem alterar a filial vizinha',
+      async () => {
+        const a = await seedStore(prisma, `club-${randomUUID()}`, 'Item');
+        const siblingId = randomUUID();
+        await prisma.branch.create({
+          data: {
+            id: siblingId,
+            tenantId: a.tenantId,
+            name: 'Vizinha',
+            slug: `vizinha-${randomUUID()}`,
+          },
+        });
+        await prisma.branchSettings.create({
+          data: { tenantId: a.tenantId, branchId: siblingId },
+        });
+        const preset = {
+          ...DEFAULT_LOYALTY_TEASER,
+          title: 'Recompensas da filial',
+          showRate: false,
+        };
+        await storefront.update(manager(a), { loyaltyTeaser: preset });
+        expect((await storefront.get(manager(a))).loyaltyTeaser).toEqual(
+          preset,
+        );
+        expect(
+          (
+            await storefront.get(
+              manager({ tenantId: a.tenantId, branchId: siblingId }),
+            )
+          ).loyaltyTeaser,
+        ).toEqual(DEFAULT_LOYALTY_TEASER);
+        await storefront.update(manager(a), { scheduleEnabled: false });
+        expect((await storefront.get(manager(a))).loyaltyTeaser).toEqual(
+          preset,
+        );
+        await storefront.update(manager(a), { loyaltyTeaser: null });
+        const row = await prisma.branchSettings.findFirst({
+          where: { tenantId: a.tenantId, branchId: a.branchId },
+          select: { publicLoyaltyTeaser: true },
+        });
+        expect(row?.publicLoyaltyTeaser).toBeNull();
+        expect((await storefront.get(manager(a))).loyaltyTeaser).toEqual(
+          DEFAULT_LOYALTY_TEASER,
+        );
+      },
+    );
+
+    ti(
+      'o FK composto impede escrever a apresentação em uma filial de outro restaurante',
+      async () => {
+        const a = await seedStore(prisma, `club-a-${randomUUID()}`, 'Item A');
+        const b = await seedStore(prisma, `club-b-${randomUUID()}`, 'Item B');
+        await tenantContext.runWithTenant(a.tenantId, async () => {
+          await expect(
+            storefront.update(
+              manager({ tenantId: a.tenantId, branchId: b.branchId }),
+              {
+                loyaltyTeaser: {
+                  ...DEFAULT_LOYALTY_TEASER,
+                  title: 'Não deve atravessar',
+                },
+              },
+            ),
+          ).rejects.toThrow();
+          expect((await storefront.get(manager(a))).loyaltyTeaser).toEqual(
+            DEFAULT_LOYALTY_TEASER,
+          );
+        });
+        await tenantContext.runWithTenant(b.tenantId, async () => {
+          expect((await storefront.get(manager(b))).loyaltyTeaser).toEqual(
+            DEFAULT_LOYALTY_TEASER,
+          );
+        });
+      },
+    );
+
+    ti(
+      'o banco aceita objeto/reset e recusa array na coluna de apresentação',
+      async () => {
+        const a = await seedStore(prisma, `club-json-${randomUUID()}`, 'Item');
+        await expect(
+          prisma.branchSettings.updateMany({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            data: { publicLoyaltyTeaser: [] },
+          }),
+        ).rejects.toThrow();
+        expect((await storefront.get(manager(a))).loyaltyTeaser).toEqual(
+          DEFAULT_LOYALTY_TEASER,
+        );
+      },
+    );
   });
 
   describe('isolamento entre restaurantes', () => {

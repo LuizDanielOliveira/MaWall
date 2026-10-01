@@ -5,13 +5,17 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsObject,
   IsString,
   IsUUID,
   Max,
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { LoyaltyTeaserDto } from './loyalty-teaser.dto';
 import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
@@ -28,6 +32,12 @@ import {
 } from '../storefront-vitrine';
 
 export class UpdateStorefrontDto {
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => LoyaltyTeaserDto)
+  loyaltyTeaser?: LoyaltyTeaserDto | null;
+
   /*
    * OS BOOLEANOS DA OPERACAO usam `@ValidateIf`, e nao `@IsOptional()`, pelo
    * mesmo motivo escrito nos blocos de `theme` e `acceptsVoucher` abaixo: o

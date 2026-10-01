@@ -37,7 +37,7 @@ export function parseResolvedTable(value: unknown): ResolvedTableContext {
   return row as ResolvedTableContext;
 }
 
-const SNAPSHOT_KEYS = new Set(['clientRequestId', 'fulfillment', 'orderProtocol', 'tableContextRef', 'customerContextRef', 'customerName', 'customerPhone', 'items', 'paymentIntent', 'note', 'cashTenderedCents', 'paymentIntentNote', 'website', 'elapsedMs', 'privacyNoticeVersion']);
+const SNAPSHOT_KEYS = new Set(['clientRequestId', 'fulfillment', 'orderProtocol', 'tableContextRef', 'customerContextRef', 'customerName', 'customerPhone', 'items', 'paymentIntent', 'note', 'cashTenderedCents', 'paymentIntentNote', 'website', 'elapsedMs', 'privacyNoticeVersion', 'privacyNoticePresentedVersion']);
 /** Marker inspection does not authorize; malformed v5 is never a legacy fallback. */
 export function tableSnapshotOf(snapshot: string, expectedId?: string): TableOrderSnapshot | null {
   const row = object(JSON.parse(snapshot));
@@ -54,7 +54,8 @@ export function tableSnapshotOf(snapshot: string, expectedId?: string): TableOrd
       row.paymentIntentNote !== undefined && (typeof row.paymentIntentNote !== 'string' || row.paymentIntentNote.length > 140) ||
       row.cashTenderedCents !== undefined && row.cashTenderedCents !== null && (typeof row.cashTenderedCents !== 'number' || !Number.isSafeInteger(row.cashTenderedCents) || row.cashTenderedCents < 1) ||
       row.website !== undefined && row.website !== '' ||
-      row.privacyNoticeVersion !== undefined && row.privacyNoticeVersion !== null && (typeof row.privacyNoticeVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.privacyNoticeVersion))) throw new TypeError('table:snapshot');
+      row.privacyNoticeVersion !== undefined && row.privacyNoticeVersion !== null && (typeof row.privacyNoticeVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.privacyNoticeVersion)) ||
+      row.privacyNoticePresentedVersion !== undefined && (typeof row.privacyNoticePresentedVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.privacyNoticePresentedVersion))) throw new TypeError('table:snapshot');
   return row as TableOrderSnapshot;
 }
 
@@ -75,6 +76,7 @@ export async function prepareTableOrder(draft: TableOrderDraft, ref: TableContex
     ...(draft.paymentIntentNote !== undefined ? { paymentIntentNote: draft.paymentIntentNote } : {}),
     ...(draft.website !== undefined ? { website: draft.website } : {}),
     ...(draft.privacyNoticeVersion !== undefined ? { privacyNoticeVersion: draft.privacyNoticeVersion } : {}),
+    ...(draft.privacyNoticePresentedVersion !== undefined ? { privacyNoticePresentedVersion: draft.privacyNoticePresentedVersion } : {}),
   }), { id, now });
   tableSnapshotOf(transaction.snapshot, id);
   return transaction;
