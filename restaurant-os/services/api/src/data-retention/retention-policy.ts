@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-30.v16';
+export const RETENTION_POLICY_VERSION = '2026-10-01.v17';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -1280,9 +1280,9 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
      * `SAFE_PREDICATE` so aceita SQL estatico simples.
      */
     extraPredicate:
-      'NOT EXISTS (SELECT 1 FROM "StoreCustomerAccount" a WHERE a."tenantId" = t."tenantId" AND a."id" = t."accountId" AND a."lastLoginAt" > now() - interval \'180 days\')',
+      'NOT EXISTS (SELECT 1 FROM "StoreCustomerAccount" a WHERE a."tenantId" = t."tenantId" AND a."id" = t."accountId" AND a."passwordHash" IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM "StoreCustomerAccount" a WHERE a."tenantId" = t."tenantId" AND a."id" = t."accountId" AND a."lastLoginAt" > now() - interval \'180 days\')',
     rationale:
-      'Endereco salvo pelo cliente logado, copiado de uma cotacao verificada: rua, numero, complemento, CEP, coordenada e ponto de referencia — a casa de uma pessoa. 180 dias de INATIVIDADE DA CONTA (o predicado le lastLoginAt da conta dona) e da ultima edicao: quem nao voltou em seis meses nao precisa que a loja lembre onde mora. PERSONAL_INTAKE e nao PERSONAL_REGISTRY pela mecanica de classesPurgaveis(): aqui o DELETE roda; la ele ficaria escrito e parado.',
+      'Endereco salvo pelo cliente logado, copiado de uma cotacao verificada. Contas com senha preservam enderecos ate eliminacao solicitada ou encerramento valido do tenant. Apenas contas legadas sem senha: 180 dias de inatividade da conta e da ultima edicao. PERSONAL_INTAKE pela mecanica de classesPurgaveis().',
   },
   {
     key: 'store-customer-auth-token',
@@ -1313,6 +1313,33 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Sessao da conta do cliente: so o SHA-256 do bearer e carimbos. Apagada 30 dias depois de VENCER (expiresAt, e nao createdAt: uma sessao viva nunca e alcancada). Trinta dias de sobrevida servem para a rotacao encadeada (rotatedFromId) ainda apontar para algo enquanto alguem investiga um acesso indevido.',
   },
   {
+    key: 'store-customer-branch-contact',
+    dataClass: 'PERSONAL_REGISTRY',
+    model: 'StoreCustomerBranchContact',
+    table: 'StoreCustomerBranchContact',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Explicit account-to-branch CRM link. The account erasure routine anonymizes all explicitly associated contacts; never joins by phone.',
+  },
+  {
+    key: 'store-customer-device-session',
+    dataClass: 'TECHNICAL_TRANSIENT',
+    model: 'StoreCustomerDeviceSession',
+    table: 'StoreCustomerDeviceSession',
+    timestampColumn: 'expiresAt',
+    retentionDays: 30,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    branchScoped: false,
+    rationale:
+      'Revocable persistent cookie credential hashes; AES-GCM rotation response is usable for only 30 seconds and cleared on logout/erasure. Delete expired device families after 30 days.',
+  },
+  {
     key: 'store-customer-account',
     dataClass: 'PERSONAL_REGISTRY',
     model: 'StoreCustomerAccount',
@@ -1323,8 +1350,9 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     partitionStrategy: 'NOT_APPLICABLE',
     containsPotentialPersonalData: true,
     branchScoped: false,
+    extraPredicate: '"passwordHash" IS NULL AND "recoveryEmail" IS NULL',
     rationale:
-      'A conta do cliente final da loja publica: telefone verificado e nome. ARCHIVE_ONLY pelo mesmo motivo mecanico do Customer (a classe do cadastro nao pode virar purgavel) e por um motivo proprio: a conta NUNCA pode ser apagada — PublicOrderTicket, Coupon e LoyaltyLedgerEntry apontam para ela com RESTRICT, porque pedido, cupom emitido e razao de pontos sao evidencia. A saida e a ANONIMIZACAO: 730 dias (24 meses) sem lastLoginAt — que, ao contrario do createdAt do Customer, mede ATIVIDADE — o servico de contas troca o telefone por lapide, apaga nome e enderecos, revoga sessoes e zera o saldo com um lancamento EXPIRE, gravando erasedAt. O mesmo acontece a pedido do titular e no encerramento da conta do restaurante (tenant-offboarding-plan.ts). O prazo esta declarado aqui para o dryRun contar as linhas paradas e para a data ser UMA, escrita, e nao um numero no servico.',
+      'Conta da rede com telefone e nome: persistente quando possui senha, ate eliminacao solicitada ou encerramento valido do tenant. O arquivo generico exclui contas com senha ou e-mail de recuperacao para nao copiar credenciais. Apenas legado OTP sem senha segue anonimizacao aos 730 dias sem login. A lapide preserva vinculos fiscais e razao de pontos; nunca ha DELETE da conta pelo relogio.',
   },
   {
     key: 'store-customer-payment-profile',
@@ -1337,6 +1365,7 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     partitionStrategy: 'NOT_APPLICABLE',
     containsPotentialPersonalData: true,
     branchScoped: false,
+    extraPredicate: '"providerRecoveryEmailRef" IS NULL',
     rationale:
       'Referencia PSP e consentimento, sem PAN/CVV. A anonimizacao da conta impede uso; o monitor diario elimina o customer no PSP antes da referencia local. Falha/revogacao do merchant conserva a referencia para retentativa, nunca declara purga externa concluida.',
   },
@@ -1714,7 +1743,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       module: 'public-store/customer/store-customer-account.service.ts',
       symbol: 'anonymizeInactiveAccounts',
     },
-    note: 'Art. 7 V (execucao de contrato) e IX (relacionamento). Nunca apagada (RESTRICT de ticket, cupom e razao): anonimizada aos 24 meses sem login, a pedido do titular e no encerramento da conta do restaurante — telefone vira lapide `#` + 15 hex (o CHECK do banco so aceita a lapide com erasedAt preenchido), nome sai, enderecos somem, sessoes sao revogadas, saldo zerado por EXPIRE. O executor da anonimizacao por inatividade e `anonymizeInactiveAccounts` (B2); o do encerramento da conta do restaurante ja existe (tenant-lifecycle.service.ts).',
+    note: 'Conta com senha persiste ate eliminacao solicitada ou encerramento valido do tenant; nao entra no arquivo generico de credenciais nem na anonimizacao por inatividade. Apenas legado sem senha segue o prazo de 730 dias. A anonimizacao preserva lapide e evidencia fiscal, revoga dispositivos e sessoes e apaga enderecos. O executor legado e anonymizeInactiveAccounts; encerramento usa tenant-lifecycle.service.ts.',
   },
   {
     model: 'StoreCustomerOtp',
@@ -1731,9 +1760,20 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     note: 'Credencial de uso unico: digest SHA-256 de 256 bits aleatorios, nunca o token; maximo dois dias. Nao integra exportacao nem logs.',
   },
   {
+    model: 'StoreCustomerBranchContact',
+    subject: 'CUSTOMER',
+    fields: ['accountId', 'customerId'],
+    retentionKey: 'store-customer-branch-contact',
+    executor: {
+      module: 'public-store/customer/store-customer-account.service.ts',
+      symbol: 'anonymizeInactiveAccounts',
+    },
+    note: 'Explicit identity association per branch; all associated CRM contacts are anonymized with the account. No telephone-based adoption.',
+  },
+  {
     model: 'StoreCustomerPaymentProfile',
     subject: 'CUSTOMER',
-    fields: ['accountId', 'providerCustomerId'],
+    fields: ['accountId', 'providerCustomerId', 'providerRecoveryEmailRef'],
     retentionKey: 'store-customer-payment-profile',
     executor: {
       module: 'public-store/customer/store-customer-wallet.service.ts',

@@ -2,6 +2,7 @@ import { PUBLIC_READ, publicRequest, ShopError } from './api.ts';
 import { ENDPOINT_TIMEOUT_MS } from './http-contract.ts';
 
 export type SavedCard = { id: string; brand: string; last4: string; expirationMonth: number; expirationYear: number; paymentMethodId: string; issuerId: string | null; securityCodeLength: number };
+/** Availability allows enrollment/payment; existing cards may remain removable when disabled. */
 export type Wallet = { available: boolean; reason?: 'DISABLED' | 'EMAIL_VERIFICATION_REQUIRED' | 'PROVIDER_UNAVAILABLE'; cards: SavedCard[] };
 export function parseWallet(value: unknown): Wallet {
   if (!value || typeof value !== 'object') throw new TypeError('wallet:object');
@@ -13,7 +14,6 @@ export function parseWallet(value: unknown): Wallet {
     if (!['id', 'brand', 'paymentMethodId'].every(key => typeof card[key as keyof SavedCard] === 'string' && String(card[key as keyof SavedCard]).length > 0 && String(card[key as keyof SavedCard]).length <= 128) || !/^\d{4}$/.test(card.last4) || !Number.isInteger(card.expirationMonth) || card.expirationMonth < 1 || card.expirationMonth > 12 || !Number.isInteger(card.expirationYear) || card.expirationYear < 2000 || card.expirationYear > 2200 || ![3, 4].includes(card.securityCodeLength) || (card.issuerId != null && typeof card.issuerId !== 'string')) throw new TypeError('wallet:card-fields');
     return { id: card.id, brand: card.brand, last4: card.last4, expirationMonth: card.expirationMonth, expirationYear: card.expirationYear, paymentMethodId: card.paymentMethodId, issuerId: card.issuerId ?? null, securityCodeLength: card.securityCodeLength };
   });
-  if (!row.available && cards.length) throw new TypeError('wallet:unavailable-cards');
   if (new Set(cards.map(card => card.id)).size !== cards.length) throw new TypeError('wallet:duplicate');
   return { available: row.available, ...(row.reason ? { reason: row.reason as Wallet['reason'] } : {}), cards };
 }

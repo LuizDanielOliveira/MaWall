@@ -9,6 +9,24 @@ const token = 'verified-session-proof-0001';
 const profile = { customerContextRef: 'account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2', name: 'Cliente', phoneMasked: '***1234', since: '2026-09-30T12:00:00Z', preferredBranchSlug: null, loyalty: null, addresses: [] };
 const store = { slug: 'design', tenantRef: 'network-a', capabilities: { customerLogin: true } };
 
+test('a reopened browser restores from scoped cookie without a stored access token or profile', async () => {
+  sessionStorage.clear(); const ref = 'a'.repeat(22); const csrf = 'c'.repeat(43); let rotations = 0;
+  window.document.cookie = `mw_customer_csrf_${ref}=${csrf}; Path=/`;
+  const state = harness({ refreshSession: async (_slug: string, proof: string) => { rotations++; assert.equal(proof, csrf); return { ...profile, token, persistent: true, csrfToken: csrf, sessionExpiresAt: new Date(Date.now() + 900_000).toISOString() }; }, me: async () => ({ ...profile, phone: '+5511987654321' }) });
+  const screen = await mount(state.Component, { value: { ...store, tenantRef: ref } });
+  try { assert.equal(rotations, 1); assert.equal(state.get().account.token, token); assert.equal(state.get().account.phone, '+5511987654321'); assert.equal(sessionStorage.length, 0); }
+  finally { await screen.unmount(); window.document.cookie = `mw_customer_csrf_${ref}=; Max-Age=0; Path=/`; }
+});
+
+test('key rotation restores only from public verification scopes and logout revokes cookie authority', async () => {
+  sessionStorage.clear(); const previous = 'b'.repeat(22); const csrf = 'c'.repeat(43); let revoked = false;
+  window.document.cookie = `mw_customer_csrf_${previous}=${csrf}; Path=/`;
+  const state = harness({ refreshSession: async () => ({ ...profile, token, persistent: true, csrfToken: csrf, sessionExpiresAt: new Date(Date.now() + 900_000).toISOString() }), me: async () => profile, logoutSession: async (_slug: string, proof: string) => { assert.equal(proof, csrf); revoked = true; } });
+  const screen = await mount(state.Component, { value: { ...store, tenantRef: 'd'.repeat(22), customerSessionTenantRefs: [previous] } });
+  try { assert.equal(state.get().account.persistent, true); await act(async () => state.get().logout()); assert.equal(revoked, true); assert.equal(state.get().account, null); }
+  finally { await screen.unmount(); window.document.cookie = `mw_customer_csrf_${previous}=; Max-Age=0; Path=/`; }
+});
+
 function harness(api: object) {
   const hook = loadComponent(fileURLToPath(new URL('./state/customer-session.ts', import.meta.url)), { '../api-customer': { apiCustomer: api }, '../api': apiModule });
   let current: any;

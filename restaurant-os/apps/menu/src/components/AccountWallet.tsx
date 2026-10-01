@@ -9,7 +9,7 @@ import { Sheet } from './Sheet';
 import '../shop-wallet.css';
 const CardForm = lazy(() => import('./CardPaymentForm').then(module => ({ default: module.CardPaymentForm })));
 
-export function AccountWallet({ account, onClose, onSaved }: { account: CustomerSession; onClose(): void; onSaved?: () => void }) {
+export function AccountWallet({ account, onClose, onSaved, onAddRecoveryEmail }: { account: CustomerSession; onClose(): void; onSaved?: () => void; onAddRecoveryEmail?: () => void }) {
   const shell = useShopShell(); const store = shell.store!;
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [adding, setAdding] = useState(false); const [consent, setConsent] = useState(false);
@@ -27,14 +27,15 @@ export function AccountWallet({ account, onClose, onSaved }: { account: Customer
     {!adding ? <div className="shop-wallet">
       {!wallet && !error ? <p role="status">Consultando seus cartões…</p> : null}
       {wallet && !wallet.available ? <p>{walletUnavailable(wallet.reason)}</p> : null}
-      {wallet?.available ? <>
+      {wallet?.reason === 'EMAIL_VERIFICATION_REQUIRED' && onAddRecoveryEmail ? <button type="button" className="shop-action" disabled={busy} onClick={onAddRecoveryEmail}>{account.recoveryEmailMasked ? 'Confirmar meu e-mail' : 'Adicionar e-mail para salvar cartões'}</button> : null}
+      {wallet ? <>
         <p>Seus cartões ficam protegidos pelo processador de pagamentos. O código de segurança é solicitado a cada compra.</p>
         {!wallet.cards.length ? <p>Nenhum cartão salvo ainda.</p> : wallet.cards.map(card => <div className="shop-wallet__card" key={card.id}>
           <span className="shop-cardpay__mini" aria-hidden="true">{card.brand}</span><div><strong>{card.brand} ···· {card.last4}</strong><small>Validade {String(card.expirationMonth).padStart(2, '0')}/{card.expirationYear}</small></div>
           <button type="button" disabled={busy} onClick={() => setRemoving(card.id)}>Remover</button>
           {removing === card.id ? <div className="shop-wallet__confirmation"><p>Remover este cartão da sua conta?</p><button type="button" disabled={busy} onClick={() => void run(async () => { await apiWallet.remove(store.slug, account.token, card.id, newClientRequestId()); if (!valid()) return; setRemoving(null); await refresh(); onSaved?.(); })}>Remover cartão</button><button type="button" disabled={busy} onClick={() => setRemoving(null)}>Manter</button></div> : null}
         </div>)}
-        {policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); }}>+ Novo cartão</button> : <p>Esta filial não oferece cartão online no momento.</p>}
+        {wallet.available && policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); }}>+ Novo cartão</button> : wallet.available ? <p>Esta filial não oferece cartão online no momento.</p> : null}
       </> : null}
       <button type="button" className="shop-account__edit" disabled={busy} onClick={() => void run(refresh)}>Atualizar cartões</button>
     </div> : <div className="shop-wallet">

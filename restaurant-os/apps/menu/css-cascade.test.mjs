@@ -84,6 +84,8 @@ const LAYER_OF = {
   "shop-address-choices.css": "screens",
   "shop-address.css": "screens",
   "shop-loyalty-account.css": "screens",
+  "shop-club-visual.css": "screens",
+  "shop-payment-card.css": "screens",
   "shop-stories.css": "screens",
   "shop-accessibility.css": "a11y",
 };
@@ -192,7 +194,7 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
-    const componentOwner = { "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer" }[sheet];
+    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer" }[sheet];
     if (componentOwner) {
       const source = readFileSync(join(SRC, 'components/' + componentOwner + '.tsx'), 'utf8');
       assert.ok(source.includes('../' + sheet), sheet + ' must be imported by its component');
@@ -281,6 +283,8 @@ const IMPORTANT_BUDGET = {
   "shop-address-choices.css": 0,
   "shop-address.css": 0,
   "shop-loyalty-account.css": 0,
+  "shop-club-visual.css": 0,
+  "shop-payment-card.css": 0,
   "shop-stories.css": 0,
   "shop-accessibility.css": 5,
 };

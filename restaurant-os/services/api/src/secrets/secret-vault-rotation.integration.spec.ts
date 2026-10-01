@@ -24,6 +24,7 @@ import {
 } from './secret-leak-scan';
 import { SecretResolverService } from './secret-resolver.service';
 import { drainGateFailure, SecretRewrapService } from './secret-rewrap.service';
+import { paymentProfileRecoveryScope } from '../payments/payment-profile-recovery';
 
 /**
  * Prova local de rotacao dual-key completa (SEC-VAULT-001):
@@ -956,6 +957,153 @@ describe('secret vault rotation (dual-key rewrap)', () => {
         await collectSurfaces(output, JSON.stringify(report)),
         canaries,
       );
+    },
+  );
+
+  ti(
+    'rewraps customer recovery and device receipts without leaking or reviving concurrently removed envelopes',
+    async () => {
+      const accountId = randomUUID(),
+        profileId = randomUUID(),
+        deviceId = randomUUID();
+      await prisma.storeCustomerAccount.create({
+        data: { tenantId, id: accountId, phoneE164: '+5511988885555' },
+      });
+      const profile = {
+        id: profileId,
+        tenantId,
+        accountId,
+        merchantAccountRef: 'wallet-merchant',
+        environment: 'sandbox',
+      };
+      const profileScope = paymentProfileRecoveryScope(profile);
+      const deviceScope = {
+        tenantId,
+        branchId: deviceId,
+        provider: 'store-customer-device-rotation',
+      };
+      const email = 'recovery-canary@example.test',
+        rotation = `rotation-canary-${randomUUID()}`;
+      const profileRef = vaultV1.sealScoped(email, profileScope);
+      const deviceRef = vaultV1.sealScoped(rotation, deviceScope);
+      await prisma.storeCustomerPaymentProfile.create({
+        data: {
+          ...profile,
+          consentAt: new Date(),
+          providerRecoveryEmailRef: profileRef,
+          providerCreateAttemptedAt: new Date(),
+        },
+      });
+      await prisma.storeCustomerDeviceSession.create({
+        data: {
+          id: deviceId,
+          tenantId,
+          accountId,
+          refreshTokenHash: 'a'.repeat(64),
+          csrfTokenHash: 'b'.repeat(64),
+          expiresAt: new Date(Date.now() + 60000),
+          rotationSecretRef: deviceRef,
+          rotationValidUntil: new Date(Date.now() + 30000),
+        },
+      });
+      const preview = await rewrapService(vaultV2).run({
+        execute: false,
+        requestedBy: 'customer-rewrap-test',
+        tenantId,
+      });
+      expect(preview.totals.byVersionAfter).toEqual({ v1: 2 });
+      expect(preview.previousKeyDrained).toBe(false);
+      const first = await rewrapService(vaultV2).run({
+        execute: true,
+        requestedBy: 'customer-rewrap-test',
+        tenantId,
+      });
+      expect(first.totals.rewrapped).toBe(2);
+      expect(first.previousKeyDrained).toBe(true);
+      const savedProfile =
+        await prisma.storeCustomerPaymentProfile.findFirstOrThrow({
+          where: { tenantId, id: profileId },
+        });
+      const savedDevice =
+        await prisma.storeCustomerDeviceSession.findFirstOrThrow({
+          where: { tenantId, id: deviceId },
+        });
+      await expect(
+        vaultV2Only.resolve(
+          savedProfile.providerRecoveryEmailRef!,
+          profileScope,
+        ),
+      ).resolves.toBe(email);
+      await expect(
+        vaultV2Only.resolve(savedDevice.rotationSecretRef!, deviceScope),
+      ).resolves.toBe(rotation);
+      for (const delta of [
+        { tenantId: randomUUID() },
+        { accountId: randomUUID() },
+        { id: randomUUID() },
+        { merchantAccountRef: 'foreign' },
+        { environment: 'production' },
+      ]) {
+        await expect(
+          vaultV2Only.resolve(
+            savedProfile.providerRecoveryEmailRef!,
+            paymentProfileRecoveryScope({ ...profile, ...delta }),
+          ),
+        ).rejects.toThrow();
+      }
+      const audit = await prisma.auditLog.findMany({
+        where: { tenantId, action: 'secret.rewrapped' },
+      });
+      expect(JSON.stringify({ first, audit })).not.toContain(email);
+      expect(JSON.stringify({ first, audit })).not.toContain(rotation);
+      expect(JSON.stringify(audit)).not.toContain(profileRef);
+      // Revocation after snapshot but before CAS must win over the key rotation.
+      await prisma.storeCustomerDeviceSession.updateMany({
+        where: { tenantId, id: deviceId },
+        data: { rotationSecretRef: deviceRef },
+      });
+      const resolver = new SecretResolverService(
+        new ConfigService({}),
+        fakeKms(),
+      );
+      const resolve = resolver.resolve.bind(resolver);
+      jest.spyOn(resolver, 'resolve').mockImplementation(async (ref, scope) => {
+        if (ref === deviceRef)
+          await prisma.storeCustomerDeviceSession.updateMany({
+            where: { tenantId, id: deviceId },
+            data: {
+              rotationSecretRef: null,
+              rotationValidUntil: null,
+              revokedAt: new Date(),
+            },
+          });
+        return resolve(ref, scope);
+      });
+      const concurrent = await rewrapService(resolver).run({
+        execute: true,
+        requestedBy: 'customer-rewrap-test',
+        tenantId,
+      });
+      expect(concurrent.totals.skippedConcurrent).toBe(1);
+      expect(
+        (
+          await prisma.storeCustomerDeviceSession.findFirstOrThrow({
+            where: { tenantId, id: deviceId },
+          })
+        ).rotationSecretRef,
+      ).toBeNull();
+      expect(
+        (
+          await rewrapService(vaultV2).run({
+            execute: false,
+            requestedBy: 'customer-rewrap-test',
+            tenantId,
+          })
+        ).previousKeyDrained,
+      ).toBe(true);
+      await prisma.storeCustomerAccount.deleteMany({
+        where: { tenantId, id: accountId },
+      });
     },
   );
 

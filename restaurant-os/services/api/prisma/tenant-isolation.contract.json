@@ -1,5 +1,5 @@
 {
-  "version": 16,
+  "version": 17,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -41,6 +41,7 @@
       "StoreCustomerAuthToken",
       "StoreCustomerPaymentProfile",
       "StoreCustomerSession",
+      "StoreCustomerDeviceSession",
       "StoreCustomerAddress",
       "LoyaltyProgram",
       "LoyaltyReward"
@@ -83,6 +84,7 @@
       "CourierPortalRevision",
       "CourierRunToken",
       "Customer",
+      "StoreCustomerBranchContact",
       "CustomerNote",
       "DeliveryDoorDeclaration",
       "DeliveryIncident",
@@ -1484,6 +1486,22 @@
       "constraint": "StoreCustomerSession_account_scope_fkey"
     },
     {
+      "model": "StoreCustomerDeviceSession", "field": "account", "target": "StoreCustomerAccount",
+      "fields": ["tenantId", "accountId"], "references": ["tenantId", "id"], "constraint": "StoreCustomerDeviceSession_account_scope_fkey"
+    },
+    {
+      "model": "StoreCustomerSession", "field": "deviceSession", "target": "StoreCustomerDeviceSession",
+      "fields": ["tenantId", "accountId", "deviceSessionId"], "references": ["tenantId", "accountId", "id"], "constraint": "StoreCustomerSession_device_scope_fkey"
+    },
+    {
+      "model": "StoreCustomerBranchContact", "field": "account", "target": "StoreCustomerAccount",
+      "fields": ["tenantId", "accountId"], "references": ["tenantId", "id"], "constraint": "StoreCustomerBranchContact_account_scope_fkey"
+    },
+    {
+      "model": "StoreCustomerBranchContact", "field": "customer", "target": "Customer",
+      "fields": ["tenantId", "branchId", "customerId"], "references": ["tenantId", "branchId", "id"], "constraint": "StoreCustomerBranchContact_customer_scope_fkey"
+    },
+    {
       "model": "StoreCustomerPaymentProfile",
       "field": "account",
       "target": "StoreCustomerAccount",
@@ -1785,6 +1803,14 @@
     "StoreCustomerAccount_preferred_branch_fkey",
     "StoreCustomerOtp_tenantId_branchId_fkey",
     "StoreCustomerSession_account_scope_fkey",
+    "StoreCustomerSession_device_scope_fkey",
+    "StoreCustomerDeviceSession_account_scope_fkey",
+    "StoreCustomerDeviceSession_hash_shape_check",
+    "StoreCustomerDeviceSession_rotation_shape_check",
+    "StoreCustomerBranchContact_account_scope_fkey",
+    "StoreCustomerBranchContact_customer_scope_fkey",
+    "StoreCustomerAccount_presented_notice_check",
+    "PublicOrderTicket_presented_notice_check",
     "StoreCustomerAddress_account_scope_fkey",
     "Coupon_account_scope_fkey",
     "PublicOrderTicket_account_scope_fkey",

@@ -18,9 +18,10 @@ export function HomeContent({ beforeMode = false }: { beforeMode?: boolean }) {
   return <>
     {shell.table.state !== "none" ? <div className="shop-home-aviso" role="status"><Icon name="info" /><p>{shell.table.state === "loading" ? ta.table.loading : shell.table.state === "resolved" ? <><strong>{shell.table.label}</strong> · {shell.table.sessionOpen ? ta.table.ready : ta.home.tableClosed}</> : store.capabilities.table && store.fulfillment.table ? ta.table.unavailable : ta.table.disabled}</p>{shell.table.state === "unavailable" && store.capabilities.table && store.fulfillment.table ? <button type="button" onClick={shell.retryTable}>{ta.table.retry}</button> : null}</div> :
       (!store.fulfillment.pickup && !store.fulfillment.delivery) || shell.availability.state === "closed" || shell.availability.state === "stale" ? <div className="shop-home-aviso is-closed" role="status">
-        <Icon name="clock" />
-        <div>
+        <div className="shop-home-aviso__heading"><Icon name="clock" />
           <strong>{!store.fulfillment.pickup && !store.fulfillment.delivery ? t.menu.orderingUnavailableBanner : shell.availability.state === "closed" ? t.menu.closedBanner : t.menu.statusUnknownBanner}</strong>
+        </div>
+        <div className="shop-home-aviso__copy">
           {shell.availability.state === "closed" && opens ? <p className="shop-home-aviso__opening">{opens}</p> : null}
           <p>{shell.canScheduleWhenClosed ? "Peça já e agende." : shell.availability.state === "closed" ? t.menu.closedBannerHint : t.menu.statusUnknownHint}</p>
         </div>

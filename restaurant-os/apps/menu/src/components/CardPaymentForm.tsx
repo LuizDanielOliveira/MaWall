@@ -25,6 +25,7 @@ import {
 } from '../state/card-tokenization';
 import type { OnlineCardPolicy } from '../state/online-payment';
 import { Card3D } from './Card3D';
+import { BRAND_LABEL, BrandStrip, PaymentBrand } from './PaymentBrand';
 import { useCardPreviewFocus, type CardPreviewField } from '../state/card-preview-focus';
 
 /**
@@ -355,7 +356,7 @@ export function CardPaymentForm({
             <p>{tc.preview.terms(plan.length)}{branchLabel ? ` · ${branchLabel}` : ''}</p></div>
         </header> : null}
         {confirmed && !cardPage ? <div className="shop-cardpay__confirmed" role="status">
-          <span className="shop-cardpay__mini" aria-hidden="true">{brand ? BRAND_LABEL[brand] ?? brand : 'Crédito'}</span>
+          <span className="shop-cardpay__mini" aria-hidden="true">{brand ? <PaymentBrand brand={brand} /> : 'Crédito'}</span>
           <div><strong>{tc.preview.ready}</strong><span>{fields.holder.trim()} · {chosen}x</span></div>
           <button type="button" disabled={locked} onClick={() => {
             setConfirmed(false); onCardPageChange?.(true);
@@ -369,6 +370,7 @@ export function CardPaymentForm({
       {/* Keep the same provider-owned iframes mounted when returning to review. */}
       <div className="shop-cardpay__editor" hidden={experience && Boolean(onCardPageChange) && !cardPage}>
       {experience ? <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={providerFocus ? providerBack : focusedField === "holder" ? false : providerBack ?? focusedBack} focusedField={providerFocus ?? focusedField} completed={{ number: secureValid.cardNumber === true, expiry: secureValid.expirationDate === true, cvc: secureValid.securityCode === true }} /> : null}
+      {experience ? <div className="shop-cardpay__accepted"><span>{brand ? tc.brandDetected(BRAND_LABEL[brand] ?? brand) : tc.preview.generic}</span><BrandStrip active={brand} /></div> : null}
 
 
       {/*
@@ -418,6 +420,8 @@ export function CardPaymentForm({
           onChange={(event) => change('holder', event.target.value)}
           onBlur={() => { const problem = holderFieldError(fields, policy.publicKey); if (problem?.field === 'holder') setInvalid(problem); }}
           autoComplete="cc-name"
+          type="text"
+          inputMode="text"
           autoCapitalize="characters"
           placeholder={tc.holderPlaceholder}
           disabled={locked}
@@ -660,84 +664,6 @@ export function CardPaymentForm({
       </div> : null}
       </div>
     </div>
-  );
-}
-
-/** Os nomes que o leitor de tela (e o chip generico) falam por bandeira. */
-const BRAND_LABEL: Record<string, string> = {
-  visa: 'Visa',
-  master: 'Mastercard',
-  amex: 'American Express',
-  elo: 'Elo',
-  hipercard: 'Hipercard',
-};
-
-/**
- * A FILEIRA DE BANDEIRAS — marcas desenhadas aqui dentro (CSP nao deixa
- * imagem de fora sem custo, e nao precisa: sao formas simples). Todas
- * apagadas ate o provedor reconhecer o BIN; a reconhecida acende. Uma
- * bandeira fora das cinco vira um chip com o proprio nome.
- */
-function BrandStrip({ active }: { active: string | null }) {
-  const known = ['visa', 'master', 'amex', 'elo', 'hipercard'];
-  const cls = (id: string) =>
-    active === id ? 'shop-cardpay__brand is-on' : active ? 'shop-cardpay__brand is-dim' : 'shop-cardpay__brand';
-  return (
-    <span className="shop-cardpay__brands" aria-hidden="true">
-      {/* VISA: o azul da marca (#1434CB) sobre branco, na inclinação que
-          torna a palavra reconhecível de relance. */}
-      <span className={cls('visa')}>
-        <svg viewBox="0 0 40 26">
-          <rect width="40" height="26" rx="4" fill="#ffffff" />
-          <rect x="0.5" y="0.5" width="39" height="25" rx="3.5" fill="none" stroke="#e6e0d6" />
-          <text x="20" y="17.6" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="11" fontStyle="italic" fontWeight="700" letterSpacing="-0.6" fill="#1434cb">VISA</text>
-        </svg>
-      </span>
-      {/* MASTERCARD: os dois círculos que se cruzam — vermelho, âmbar e a
-          faixa laranja da interseção. É literalmente a marca. */}
-      <span className={cls('master')}>
-        <svg viewBox="0 0 40 26">
-          <rect width="40" height="26" rx="4" fill="#ffffff" />
-          <rect x="0.5" y="0.5" width="39" height="25" rx="3.5" fill="none" stroke="#e6e0d6" />
-          <circle cx="16.2" cy="13" r="7.4" fill="#eb001b" />
-          <circle cx="23.8" cy="13" r="7.4" fill="#f79e1b" />
-          <path d="M20 7.3a7.4 7.4 0 0 0 0 11.4 7.4 7.4 0 0 0 0-11.4z" fill="#ff5f00" />
-        </svg>
-      </span>
-      {/* AMERICAN EXPRESS: o azul da marca (#006FCF) preenchendo o cartão, com
-          a moldura branca fina que ela usa no selo pequeno. */}
-      <span className={cls('amex')}>
-        <svg viewBox="0 0 40 26">
-          <rect width="40" height="26" rx="4" fill="#006fcf" />
-          <rect x="2.5" y="2.5" width="35" height="21" rx="2" fill="none" stroke="#ffffff" strokeOpacity="0.5" />
-          <text x="20" y="16.4" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="7.2" fontWeight="700" letterSpacing="0.4" fill="#ffffff">AMEX</text>
-        </svg>
-      </span>
-      {/* ELO: fundo preto, os três pontos coloridos da assinatura (amarelo,
-          azul, vermelho) e o nome em minúsculas. */}
-      <span className={cls('elo')}>
-        <svg viewBox="0 0 40 26">
-          <rect width="40" height="26" rx="4" fill="#000000" />
-          <circle cx="10.6" cy="9.4" r="2.1" fill="#ffcb05" />
-          <circle cx="10.6" cy="16.6" r="2.1" fill="#00a4e0" />
-          <circle cx="16.4" cy="13" r="2.1" fill="#ef4123" />
-          <text x="27.5" y="17.2" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="10.5" fontWeight="700" fill="#ffffff">elo</text>
-        </svg>
-      </span>
-      {/* HIPERCARD: o vermelho da marca com o nome abreviado — o selo é
-          estreito demais para "Hipercard" inteiro sem virar borrão. */}
-      <span className={cls('hipercard')}>
-        <svg viewBox="0 0 40 26">
-          <rect width="40" height="26" rx="4" fill="#b3131b" />
-          <text x="20" y="17.2" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="9.2" fontStyle="italic" fontWeight="700" letterSpacing="-0.3" fill="#ffffff">Hiper</text>
-        </svg>
-      </span>
-      {active && !known.includes(active) ? (
-        <span className="shop-cardpay__brand is-on shop-cardpay__brand--chip">
-          {BRAND_LABEL[active] ?? active.toUpperCase()}
-        </span>
-      ) : null}
-    </span>
   );
 }
 

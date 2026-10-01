@@ -194,7 +194,9 @@ const FROZEN_BLOCKS = {
     recoverOrder:
       "c38947f0a36a0db261c59a75b8970e21c564c2f6dacf462dac812086f8439c26",
     // 238 linhas
-    submit: "3528b62c315aef644b813b659bc67dff3ec62cbe5ee27918fc660519d5fd3c91",
+    // Round 3: account guard follows unresolved replay; notice presentation is distinct from consent.
+    // Independent review and adversarial proof: auditoria/loja-app-v5/ondas/repair-20261001-persistent-review.md.
+    submit: "f5a22d4db0d382566278ba857f10256250d686bf4d6e332fbd19b6e7c41f402c",
   },
   "src/api.ts": {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,
@@ -267,7 +269,7 @@ const FROZEN_FILES = {
     "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487",
   // 1224 linhas — o servidor estatico da loja (rotas /p/, cabecalhos, CSP)
   "serve.mjs":
-    "b5d6dc5b684651b1c8a8f18c1f76ed7e753eaa62d0708a0bded31e5c6ec8d429",
+    "0bc6cb585d01353582e92fc67615702e47b617fd2e3156234fbbeaa1bec41d35",
 };
 
 /**

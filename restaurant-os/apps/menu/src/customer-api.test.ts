@@ -73,3 +73,14 @@ test('malformed account data fails at the boundary instead of rendering an inval
   assert.throws(() => parseCustomerOrders({ orders: [{ placedAt: 'yesterday', totalCents: 1, fulfillment: 'PICKUP' }] }));
   assert.throws(() => customerContextOf(JSON.stringify({ customerContextRef: context })));
 });
+
+test('authenticated history accepts legacy read-only rows and projects only bounded repeatable item choices', () => {
+  const order = { trackingToken: 't'.repeat(43), branchSlug: 'design', branchLabel: 'Design', displayCode: '42', placedAt: '2026-10-01T12:00:00Z', totalCents: 4200, fulfillment: 'PICKUP', serviceMode: null, itemsText: '2x Peixe', journeyStep: 'ENTREGUE', rating: null };
+  const line = { productId: 'fish', name: 'Peixe', quantity: 2, note: 'Sem cebola', modifiers: [{ modifierId: 'side', quantity: 1 }], unitCents: 1, paymentReference: 'must-not-project' };
+  assert.equal(parseCustomerOrders({ orders: [order] })[0].lines, undefined);
+  assert.equal(parseCustomerOrders({ orders: [{ ...order, lines: null }] })[0].lines, null);
+  assert.deepEqual(parseCustomerOrders({ orders: [{ ...order, lines: [line] }] })[0].lines, [{ productId: 'fish', name: 'Peixe', quantity: 2, note: 'Sem cebola', modifiers: [{ modifierId: 'side', quantity: 1 }] }]);
+  for (const malformed of [[], Array(51).fill(line), [{ ...line, quantity: 21 }], [{ ...line, modifiers: [{ modifierId: 'side', quantity: 11 }] }], [{ ...line, modifiers: [line.modifiers[0], line.modifiers[0]] }], [{ ...line, note: 'x'.repeat(281) }], [{ ...line, productId: '' }]]) {
+    assert.throws(() => parseCustomerOrders({ orders: [{ ...order, lines: malformed }] }));
+  }
+});

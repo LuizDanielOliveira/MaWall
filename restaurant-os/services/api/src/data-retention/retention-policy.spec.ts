@@ -79,6 +79,21 @@ function colunasDeEscopoProibidas(resource: SondaDeRecurso): string[] {
 }
 
 describe('retention policy', () => {
+  it('keeps password identities and credential recovery envelopes out of generic archives', () => {
+    expect(
+      RETENTION_RESOURCES.find((row) => row.key === 'store-customer-account')
+        ?.extraPredicate,
+    ).toBe('"passwordHash" IS NULL AND "recoveryEmail" IS NULL');
+    expect(
+      RETENTION_RESOURCES.find(
+        (row) => row.key === 'store-customer-payment-profile',
+      )?.extraPredicate,
+    ).toBe('"providerRecoveryEmailRef" IS NULL');
+    expect(
+      RETENTION_RESOURCES.find((row) => row.key === 'store-customer-address')
+        ?.extraPredicate,
+    ).toContain('"passwordHash" IS NOT NULL');
+  });
   it('is internally valid and has unique resource keys', () => {
     expect(() => validateRetentionPolicy()).not.toThrow();
     expect(new Set(RETENTION_RESOURCES.map((item) => item.key)).size).toBe(
@@ -137,6 +152,7 @@ describe('retention policy', () => {
       'StoreCustomerAddress',
       'StoreCustomerAuthToken',
       'StoreCustomerSession',
+      'StoreCustomerDeviceSession',
     ]);
     expect(deletable).not.toContain('StoreCustomerAccount');
     expect(deletable).not.toContain('LoyaltyLedgerEntry');

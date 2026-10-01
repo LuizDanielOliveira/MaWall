@@ -71,3 +71,105 @@ test('a late private refresh from an unmounted Account screen cannot overwrite t
   await click([...screen.element.querySelectorAll('button')].find(item => item.textContent?.includes('Meus endereços'))!);
   await screen.unmount(); await act(async () => pending.resolve(account)); assert.equal(adopted.length, 0);
 });
+
+test('new phone/password accounts do not offer email resend; legacy recovery email remains usable', async () => {
+  for (const recoveryEmailMasked of [null, 'c***@example.test']) {
+    let sends = 0;
+    const owner = { ...account, name: null, recoveryEmailMasked, recoveryEmailVerified: false };
+    const shell = { ...shellOf(true), account: owner };
+    Object.assign(shell.store.capabilities, { customerPasswordLogin: true });
+    shell.customer.name = 'Pessoa anterior no aparelho';
+    const { VerifiedAccountScreen } = loadComponent(fileURLToPath(new URL('./screens/VerifiedAccountScreen.tsx', import.meta.url)), {
+      '../components/AccountLoyalty': { AccountLoyalty: () => null }, '../components/AccountAddressManager': { AccountAddressManager: () => null },
+      '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+      '../api-customer': { apiCustomer: { resendEmail: async () => { sends++; return { delivery: 'SENT' }; } } },
+    });
+    const screen = await mount(VerifiedAccountScreen, { account: owner });
+    try {
+      assert.equal(screen.element.querySelector('h1')!.textContent, 'Sua conta');
+      assert.doesNotMatch(screen.element.textContent!, /Pessoa anterior/);
+      await click([...screen.element.querySelectorAll('button')].find(item => item.textContent?.includes('Acesso e recuperação'))!);
+      const resend = button(screen.element, 'Enviar link de confirmação');
+      if (recoveryEmailMasked) { assert.ok(resend); await click(resend); assert.equal(sends, 1); assert.match(screen.element.textContent!, /Enviamos o link/); }
+      else { assert.equal(resend, undefined); assert.match(screen.element.textContent!, /não tem e-mail de recuperação/); assert.equal(sends, 0); }
+    } finally { await screen.unmount(); }
+  }
+});
+
+test('optional recovery email needs an explicit action and current password, clears it, and keeps legacy identity', async () => {
+  const calls: unknown[][] = []; const profiles: unknown[] = [];
+  const owner = { ...account, name: null, phone: '+5511987654321', recoveryEmailMasked: null, recoveryEmailVerified: false };
+  const updated = { ...owner, recoveryEmailMasked: 'c***@example.test' };
+  const shell = { ...shellOf(true), account: owner, setAccount: (value: unknown) => profiles.push(value) };
+  Object.assign(shell.store.capabilities, { customerPasswordLogin: true });
+  const { VerifiedAccountScreen } = loadComponent(fileURLToPath(new URL('./screens/VerifiedAccountScreen.tsx', import.meta.url)), {
+    '../components/AccountLoyalty': { AccountLoyalty: () => null }, '../components/AccountAddressManager': { AccountAddressManager: () => null },
+    '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+    '../api-customer': { apiCustomer: { addRecoveryEmail: async (...args: unknown[]) => { calls.push(args); return { delivery: 'SENT' }; }, me: async () => updated } },
+  });
+  const screen = await mount(VerifiedAccountScreen, { account: owner });
+  try {
+    await click([...screen.element.querySelectorAll('button')].find(item => item.textContent?.includes('Acesso e recuperação'))!);
+    assert.equal(screen.element.querySelector('input[type="email"]'), null); assert.deepEqual(calls, []);
+    await click(button(screen.element, 'Adicionar e-mail opcional'));
+    await input(screen.element.querySelector('input[type="email"]'), 'cliente@example.test');
+    await input(screen.element.querySelector('input[type="password"]'), 'existing-password-123');
+    await click(button(screen.element, 'Adicionar e enviar confirmação'));
+    assert.deepEqual(calls, [['design', owner.token, 'cliente@example.test', 'existing-password-123']]);
+    assert.equal(screen.element.querySelector<HTMLInputElement>('input[type="password"]')!.value, '');
+    assert.equal((profiles[0] as any).customerContextRef, owner.customerContextRef);
+    await screen.render({ account: updated });
+    assert.equal(screen.element.querySelector('input[type="email"]'), null); assert.ok(button(screen.element, 'Enviar link de confirmação'));
+  } finally { await screen.unmount(); }
+});
+
+test('profile editing uses the private account phone instead of an unrelated device contact', async () => {
+  const contacts: unknown[] = []; const owner = { ...account, phone: '+5521999998888' };
+  const shell = { ...shellOf(true), account: owner, updateCustomer: (value: unknown) => contacts.push(value) };
+  const { VerifiedAccountScreen } = loadComponent(fileURLToPath(new URL('./screens/VerifiedAccountScreen.tsx', import.meta.url)), {
+    '../components/AccountLoyalty': { AccountLoyalty: () => null }, '../components/AccountAddressManager': { AccountAddressManager: () => null },
+    '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+    '../api-customer': { apiCustomer: { update: async () => ({ ...owner, name: 'Meu nome' }) } },
+  });
+  const screen = await mount(VerifiedAccountScreen, { account: owner });
+  try {
+    await click([...screen.element.querySelectorAll('button')].find(item => item.textContent?.includes('Editar meu nome'))!);
+    await input(screen.element.querySelector('input[autocomplete="name"]'), 'Meu nome'); await click(button(screen.element, 'Salvar na minha conta'));
+    assert.deepEqual(contacts, [{ name: 'Meu nome', phone: owner.phone }]);
+  } finally { await screen.unmount(); }
+});
+
+test('the wallet offers optional email setup only for the server email requirement and never as a feature bypass', async () => {
+  for (const reason of ['DISABLED', 'EMAIL_VERIFICATION_REQUIRED']) {
+    let opened = 0; const shell = { ...shellOf(true), account };
+    const { AccountWallet } = loadComponent(fileURLToPath(new URL('./components/AccountWallet.tsx', import.meta.url)), {
+      '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+      '../api-wallet': { apiWallet: { list: async () => ({ available: false, reason, cards: [] }) }, walletUnavailable: () => 'Indisponível', walletSaveRejection: () => null },
+    });
+    const screen = await mount(AccountWallet, { account, onClose: noop, onAddRecoveryEmail: () => opened++ });
+    try {
+      const setupEmail = button(screen.element, 'Adicionar e-mail para salvar cartões');
+      assert.equal(Boolean(setupEmail), reason === 'EMAIL_VERIFICATION_REQUIRED');
+      if (setupEmail) { await click(setupEmail); assert.equal(opened, 1); }
+      assert.equal(button(screen.element, '+ Novo cartão'), undefined);
+    } finally { await screen.unmount(); }
+  }
+});
+
+test('turning saved cards off preserves removal without exposing a new-card form', async () => {
+  const saved = { id: 'saved-provider-card', brand: 'Visa', last4: '4821', expirationMonth: 12, expirationYear: 2030, paymentMethodId: 'visa', issuerId: null, securityCodeLength: 3 };
+  let cards = [saved]; const removals: unknown[][] = [];
+  const shell = { ...shellOf(true), account };
+  Object.assign(shell.store, { onlinePayment: { card: { offered: true, provider: 'mercadopago', publicKey: 'TEST-PUBLIC', maxInstallments: 1, minInstallmentCents: 0 } } });
+  const { AccountWallet } = loadComponent(fileURLToPath(new URL('./components/AccountWallet.tsx', import.meta.url)), {
+    '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+    '../api-wallet': { apiWallet: { list: async () => ({ available: false, reason: 'DISABLED', cards }), remove: async (...args: unknown[]) => { removals.push(args); cards = []; } }, walletUnavailable: () => 'Cartões salvos desativados', walletSaveRejection: () => null },
+  });
+  const screen = await mount(AccountWallet, { account, onClose: noop });
+  try {
+    assert.match(screen.element.textContent!, /4821/); assert.equal(button(screen.element, '+ Novo cartão'), undefined);
+    await click(button(screen.element, 'Remover')); await click(button(screen.element, 'Remover cartão'));
+    assert.equal(removals.length, 1); assert.deepEqual(removals[0].slice(0, 3), ['design', account.token, saved.id]);
+    assert.doesNotMatch(screen.element.textContent!, /4821/); assert.equal(button(screen.element, '+ Novo cartão'), undefined);
+  } finally { await screen.unmount(); }
+});

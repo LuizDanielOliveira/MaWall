@@ -3,6 +3,7 @@ import type { IntegrationConnectionStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { paymentProfileRecoveryScope } from '../payments/payment-profile-recovery';
 import { webhookSecretScope } from '../webhooks/webhook-delivery.service';
 import {
   SecretResolverService,
@@ -16,7 +17,7 @@ import {
  * durante a rotacao, mas sozinha ela nunca permite REVOGAR a chave velha:
  * enquanto existir uma ref selada com N-1 no banco, desligar a chave anterior
  * derruba a integracao que depende dela. Este servico fecha esse buraco — ele
- * varre as quatro colunas que guardam ciphertext, decifra com N-1 e re-sela
+ * varre as colunas registradas que guardam ciphertext, decifra com N-1 e re-sela
  * com N, em lotes idempotentes, e devolve um relatorio de contagem por versao
  * que e a PROVA de que N-1 drenou e pode ser revogada.
  *
@@ -25,6 +26,9 @@ import {
  * - IntegrationConnection.webhookSecretRef   (escopo tenant/branch/provider)
  * - WebhookEndpoint.secretRef                (escopo partner-webhook:endpoint)
  * - WebhookEndpoint.nextSecretRef            (escopo partner-webhook:endpoint)
+ * - PaymentProviderAccount.credentialRef    (escopo tenant/branch/provider)
+ * - StoreCustomerPaymentProfile.providerRecoveryEmailRef (perfil/conta/merchant/ambiente)
+ * - StoreCustomerDeviceSession.rotationSecretRef (tenant/device/rotation)
  *
  * Cuidado central: os triggers de banco de IntegrationConnection tratam troca
  * de `secretRef`/`webhookSecretRef` como TROCA DE FONTE (bump de revisao,
@@ -57,6 +61,8 @@ export const REWRAP_TARGETS = [
    * coluna esquecida.
    */
   'PaymentProviderAccount.credentialRef',
+  'StoreCustomerPaymentProfile.providerRecoveryEmailRef',
+  'StoreCustomerDeviceSession.rotationSecretRef',
 ] as const;
 export type RewrapTarget = (typeof REWRAP_TARGETS)[number];
 
@@ -264,6 +270,19 @@ export class SecretRewrapService {
           stats,
         );
         for (const [target, count] of accountResult.rewrapped) {
+          tenantRewrapped.set(
+            target,
+            (tenantRewrapped.get(target) ?? 0) + count,
+          );
+        }
+
+        const customerResult = await this.processCustomerRefs(
+          tenantId,
+          input.execute,
+          batchSize,
+          stats,
+        );
+        for (const [target, count] of customerResult) {
           tenantRewrapped.set(
             target,
             (tenantRewrapped.get(target) ?? 0) + count,
@@ -762,6 +781,130 @@ export class SecretRewrapService {
       if (page.length < batchSize) break;
     }
     return { rewrapped };
+  }
+
+  /** Recovery envelopes have no integration triggers. CAS prevents reviving a
+   * ref concurrently removed by purge, session revocation or successful recovery. */
+  private async processCustomerRefs(
+    tenantId: string,
+    execute: boolean,
+    batchSize: number,
+    stats: Map<RewrapTarget, TargetStats>,
+  ): Promise<Map<RewrapTarget, number>> {
+    const rewrapped = new Map<RewrapTarget, number>();
+    let cursor: string | undefined;
+    const profileTarget =
+      'StoreCustomerPaymentProfile.providerRecoveryEmailRef' as const;
+    for (;;) {
+      const page = await this.prisma.storeCustomerPaymentProfile.findMany({
+        where: { tenantId, providerRecoveryEmailRef: { not: null } },
+        select: {
+          id: true,
+          tenantId: true,
+          accountId: true,
+          merchantAccountRef: true,
+          environment: true,
+          providerRecoveryEmailRef: true,
+        },
+        orderBy: { id: 'asc' },
+        take: batchSize,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      if (!page.length) break;
+      cursor = page[page.length - 1].id;
+      for (const row of page) {
+        if (!row.providerRecoveryEmailRef) continue;
+        const ref = row.providerRecoveryEmailRef;
+        await this.processCustomerRef(
+          ref,
+          paymentProfileRecoveryScope(row),
+          execute,
+          stats.get(profileTarget)!,
+          rewrapped,
+          profileTarget,
+          (next) =>
+            this.prisma.storeCustomerPaymentProfile.updateMany({
+              where: { tenantId, id: row.id, providerRecoveryEmailRef: ref },
+              data: { providerRecoveryEmailRef: next },
+            }),
+        );
+      }
+      if (page.length < batchSize) break;
+    }
+    cursor = undefined;
+    const deviceTarget =
+      'StoreCustomerDeviceSession.rotationSecretRef' as const;
+    for (;;) {
+      const page: Array<{
+        id: string;
+        tenantId: string;
+        rotationSecretRef: string | null;
+      }> = await this.prisma.storeCustomerDeviceSession.findMany({
+        where: { tenantId, rotationSecretRef: { not: null } },
+        select: { id: true, tenantId: true, rotationSecretRef: true },
+        orderBy: { id: 'asc' },
+        take: batchSize,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      if (!page.length) break;
+      cursor = page[page.length - 1].id;
+      for (const row of page) {
+        if (!row.rotationSecretRef) continue;
+        const ref = row.rotationSecretRef;
+        await this.processCustomerRef(
+          ref,
+          {
+            tenantId,
+            branchId: row.id,
+            provider: 'store-customer-device-rotation',
+          },
+          execute,
+          stats.get(deviceTarget)!,
+          rewrapped,
+          deviceTarget,
+          (next) =>
+            this.prisma.storeCustomerDeviceSession.updateMany({
+              where: { tenantId, id: row.id, rotationSecretRef: ref },
+              data: { rotationSecretRef: next },
+            }),
+        );
+      }
+      if (page.length < batchSize) break;
+    }
+    return rewrapped;
+  }
+
+  private async processCustomerRef(
+    ref: string,
+    scope: SecretScope,
+    execute: boolean,
+    stats: TargetStats,
+    rewrapped: Map<RewrapTarget, number>,
+    target: RewrapTarget,
+    update: (next: string) => Promise<{ count: number }>,
+  ) {
+    const classification = this.classify(ref);
+    let outcome: RowOutcome | null = null;
+    if (classification.bucket === 'previous' && execute) {
+      let next: string;
+      try {
+        next = this.secrets.sealScoped(
+          await this.secrets.resolve(ref, scope),
+          scope,
+        );
+      } catch {
+        this.recordConnectionField(
+          stats,
+          classification,
+          execute,
+          'unreadable',
+        );
+        return;
+      }
+      outcome = (await update(next)).count === 1 ? 'rewrapped' : 'concurrent';
+      if (outcome === 'rewrapped') this.bump(rewrapped, target);
+    }
+    this.recordConnectionField(stats, classification, execute, outcome);
   }
 
   private async processEndpointField(

@@ -111,11 +111,20 @@ export class StoreCustomerSessionResolver {
         expiresAt: true,
         lastSeenAt: true,
         revokedAt: true,
+        deviceSessionId: true,
+        deviceSession: { select: { revokedAt: true, expiresAt: true } },
       },
     });
     if (!session) return null;
     if (session.tenantId !== store.tenantId) return null;
     if (session.revokedAt !== null) return null;
+    if (
+      session.deviceSessionId &&
+      (!session.deviceSession ||
+        session.deviceSession.revokedAt !== null ||
+        session.deviceSession.expiresAt <= now)
+    )
+      return null;
     if (session.expiresAt.getTime() <= now.getTime()) return null;
     if (
       now.getTime() - session.lastSeenAt.getTime() >

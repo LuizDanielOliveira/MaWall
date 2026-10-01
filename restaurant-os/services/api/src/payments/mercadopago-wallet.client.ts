@@ -110,17 +110,36 @@ export class MercadoPagoWalletClient {
     } catch {
       /* Recover uncertain create only with our persisted, unguessable profile proof. */
     }
+    const recovered = await this.recoverCustomer(profileId, email);
+    if (recovered) return recovered;
+    throw walletUnavailable();
+  }
+  /** Read-only recovery. Email alone never proves ownership of a PSP customer. */
+  async recoverCustomer(
+    profileId: string,
+    email: string,
+  ): Promise<string | null> {
     const result = object(
       await this.request(
         'GET',
         `/v1/customers/search?email=${encodeURIComponent(email)}`,
       ),
     );
-    for (const row of Array.isArray(result.results) ? result.results : []) {
+    if (!Array.isArray(result.results)) throw walletUnavailable();
+    const owned = new Set<string>();
+    for (const row of result.results) {
       const id = this.ownedCustomer(row, profileId, email);
-      if (id) return id;
+      if (id) owned.add(id);
     }
-    throw walletUnavailable();
+    // Multiple matching profiles or a truncated response require reconciliation,
+    // never adoption of an arbitrary customer or a false claim of absence.
+    const paging = object(result.paging);
+    if (
+      owned.size > 1 ||
+      (typeof paging.total === 'number' && paging.total > result.results.length)
+    )
+      throw walletUnavailable();
+    return [...owned][0] ?? null;
   }
   async assertCustomer(customerId: string, profileId: string, email: string) {
     const row = await this.request(
@@ -128,6 +147,18 @@ export class MercadoPagoWalletClient {
       `/v1/customers/${safeId(customerId)}`,
     );
     if (this.ownedCustomer(row, profileId, email) !== customerId)
+      throw walletUnavailable();
+  }
+  /** Management/erasure remains possible after the optional email is removed. */
+  async assertProfile(customerId: string, profileId: string) {
+    const row = object(
+      await this.request('GET', `/v1/customers/${safeId(customerId)}`),
+    );
+    if (
+      text(row.id) !== customerId ||
+      object(row.metadata).mawall_store_customer_profile !== profileId ||
+      row.live_mode !== (this.environment === 'production')
+    )
       throw walletUnavailable();
   }
   async cards(customerId: string): Promise<SavedCardView[]> {

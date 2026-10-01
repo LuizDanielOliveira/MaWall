@@ -150,6 +150,8 @@ export type StorefrontConfig = {
   reviewsEnabled: boolean;
   reviewWindowDays: number;
   customerLoginEnabled: boolean;
+  requireCustomerAccountBeforePayment: boolean;
+  customerSavedCardsEnabled: boolean;
   otpHourlyCap: number;
   trackingShowsItems: boolean;
   trackingShowsCourier: boolean;
@@ -274,6 +276,8 @@ export class StorefrontAdminService {
         publicReviewsEnabled: true,
         publicReviewWindowDays: true,
         publicCustomerLoginEnabled: true,
+        publicRequireCustomerAccountBeforePayment: true,
+        publicCustomerSavedCardsEnabled: true,
         publicOtpHourlyCap: true,
         publicTrackingShowsItems: true,
         publicTrackingShowsCourier: true,
@@ -481,6 +485,10 @@ export class StorefrontAdminService {
       reviewsEnabled: settings?.publicReviewsEnabled ?? false,
       reviewWindowDays: settings?.publicReviewWindowDays ?? 7,
       customerLoginEnabled: settings?.publicCustomerLoginEnabled ?? false,
+      requireCustomerAccountBeforePayment:
+        settings?.publicRequireCustomerAccountBeforePayment ?? false,
+      customerSavedCardsEnabled:
+        settings?.publicCustomerSavedCardsEnabled ?? false,
       otpHourlyCap: settings?.publicOtpHourlyCap ?? 30,
       trackingShowsItems: settings?.publicTrackingShowsItems ?? true,
       trackingShowsCourier: settings?.publicTrackingShowsCourier ?? false,
@@ -656,6 +664,8 @@ export class StorefrontAdminService {
       reviewsEnabled?: boolean;
       reviewWindowDays?: number;
       customerLoginEnabled?: boolean;
+      requireCustomerAccountBeforePayment?: boolean;
+      customerSavedCardsEnabled?: boolean;
       otpHourlyCap?: number;
       trackingShowsItems?: boolean;
       trackingShowsCourier?: boolean;
@@ -1218,6 +1228,15 @@ export class StorefrontAdminService {
         : {}),
       ...(input.customerLoginEnabled !== undefined
         ? { publicCustomerLoginEnabled: input.customerLoginEnabled }
+        : {}),
+      ...(input.requireCustomerAccountBeforePayment !== undefined
+        ? {
+            publicRequireCustomerAccountBeforePayment:
+              input.requireCustomerAccountBeforePayment,
+          }
+        : {}),
+      ...(input.customerSavedCardsEnabled !== undefined
+        ? { publicCustomerSavedCardsEnabled: input.customerSavedCardsEnabled }
         : {}),
       ...(input.otpHourlyCap !== undefined
         ? { publicOtpHourlyCap: input.otpHourlyCap }

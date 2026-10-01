@@ -423,10 +423,32 @@ const TENANT_WIDE_ALLOWLIST = [
   },
   // --- Loja App v5, onda 1b / B2 — a conta do cliente (`customer/**`). ---
   ...[
+    ["StoreCustomerSession", "findFirst", ["tokenHash"], "Vincula somente o bearer apresentado ao device autenticado, sob tenantId; nao procura sessoes por dados livres."],
+    ["StoreCustomerAccount", "findFirst", ["id"], "Confirma a conta do device no mesmo tenant, por id, sob trava e erasedAt nulo."],
+    ["StoreCustomerSession", "updateMany", ["accountId"], "Rotaciona/revoga somente as sessoes da conta e device autenticados; o tenantId permanece literal em toda escrita."],
+    ["StoreCustomerSession", "create", ["accountId"], "Emite bearer curto para uma conta ativa e device do mesmo tenant; FK composta impede cruzar contas."],
+    ["StoreCustomerAccount", "updateMany", ["id"], "Atualiza lastLoginAt apenas da conta do device autenticado no tenant, nunca de outra pessoa por telefone."],
+    ["StoreCustomerDeviceSession", "create", ["accountId"], "Cria autoridade revogavel somente para a conta autenticada do tenant, com hashes de refresh/CSRF e validade limitada."],
+    ["StoreCustomerDeviceSession", "findFirst", ["id", "refreshTokenHash", "previousRefreshTokenHash"], "Resolve exclusivamente o digest opaco apresentado ou id confirmado na mesma conta; rotação e logout nao varrem devices por telefone."],
+    ["StoreCustomerDeviceSession", "updateMany", ["accountId"], "CAS/rotacao/revogacao conservam tenantId, accountId e id do device autenticado; nenhum outro device e adotado."],
+  ].map(([model, operation, identityKeys, reason]) => ({ file: "services/api/src/public-store/customer/store-customer-device-session.service.ts", model, operation, identityKeys, reason })),
+  ...[
+    ["StoreCustomerAccount", "findFirst", ["id"], "Associa a conta autenticada pelo id e tenant a um contato explicitamente pertencente a filial solicitada."],
+    ["Customer", "findFirst", ["id"], "Recupera exclusivamente crmCustomerId legado explicitamente ligado a conta; descobre sua filial no tenant, sem associar historico por coincidencia de telefone."],
+  ].map(([model, operation, identityKeys, reason]) => ({ file: "services/api/src/public-store/customer/store-customer-crm.ts", model, operation, identityKeys, reason })),
+  { file: "services/api/src/public-store/customer/store-customer-crm.ts", model: "StoreCustomerBranchContact", operation: "findFirst", identityKeys: ["accountId", "customerId"], reason: "Recupera o contato explicitamente vinculado a conta ou confirma que seu CRM legado nao pertence a outra conta do tenant, inclusive em outra filial; nunca busca identidade por telefone ou email." },
+  { file: "services/api/src/public-store/customer/store-customer-crm.ts", model: "StoreCustomerBranchContact", operation: "findMany", identityKeys: ["accountId"], reason: "Espelha nome/opt-in somente nos contatos explicitamente associados a esta conta do tenant; nao adota contatos por telefone ou email." },
+  ...[
+    ["StoreCustomerDeviceSession", "updateMany", ["id"], "Revoga o device explicitamente associado a sessao apresentada ou limpa ids do lote expirado com CAS; limite1000 e cutoff literal de rotationValidUntil."],
+    ["StoreCustomerDeviceSession", "findMany", ["rotationValidUntil"], "Monitor interno de envelopes expirados, tenant e cutoff literais, take1000/orderBy; sem retornar perfis pessoais ao cliente."],
+  ].map(([model, operation, identityKeys, reason]) => ({ file: "services/api/src/public-store/customer/store-customer-account.service.ts", model, operation, identityKeys, reason })),
+  { file: "services/api/src/public-store/customer/store-customer-password.service.ts", model: "StoreCustomerDeviceSession", operation: "updateMany", identityKeys: ["accountId"], reason: "Reset autenticado por token consumido revoga todos os devices da mesma conta do tenant, sem alterar devices de outras pessoas." },
+  ...[
     ["StoreCustomerAccount", "findFirst", ["id"], "Revalida a conta autenticada por tenantId + id, inclusive erasedAt e e-mail confirmado, antes de operar a carteira; nao procura pessoa por telefone ou e-mail."],
     ["StoreCustomerPaymentProfile", "findFirst", ["accountId"], "A carteira acompanha a conta na rede, mas a busca mantem tenantId + accountId + merchantAccountRef + environment; nunca cruza conta recebedora ou ambiente."],
     ["StoreCustomerPaymentProfile", "upsert", ["accountId"], "Perfil unico por tenant, conta autenticada, recebedor e ambiente; a criacao conserva accountId sob trava da conta ativa. A chave composta e o create tem o mesmo escopo."],
     ["StoreCustomerPaymentProfile", "updateMany", ["accountId", "id"], "Confirma somente o perfil id + accountId do mesmo tenant; conserva o identificador externo apos anonimizacao. A rotacao interna da purga atualiza apenas os ids do lote de ate100 perfis com account.erasedAt, sem mudar dados do PSP."],
+    ["StoreCustomerPaymentProfile", "update", ["accountId", "id"], "Grava a intencao cifrada e a referencia PSP somente no perfil id/accountId do tenant autenticado, mantendo recebedor e ambiente congelados."],
     ["StoreCustomerPaymentProfile", "findMany", ["account"], "Varredura interna e limitada a 100 perfis do tenant cujo account.erasedAt nao e nulo; executa exclusao externa por perfil, inclusive entre filiais e apos encerramento do tenant. Nao serve dados a rota publica."],
     ["StoreCustomerPaymentProfile", "deleteMany", ["accountId"], "Elimina somente id + accountId + tenantId de conta anonimizada depois da confirmacao de exclusao no PSP; falha externa preserva o vinculo para reconciliacao."],
     ["PaymentProviderAccount", "findFirst", ["externalAccountRef"], "A purga escolhe credencial ativa do mesmo tenant, recebedor congelado e ambiente do perfil; retorna apenas branchId e revalida accountRef/ambiente no cliente PSP antes de remover o cliente externo."],
@@ -531,6 +553,13 @@ const TENANT_WIDE_ALLOWLIST = [
     identityKeys: ["id"],
     reason:
       "Rotacao no `verify` (S-07) e `logout`: a sessao apresentada pelo aparelho e revogada pelo id (e, na rotacao, so se for da mesma conta).",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerSession",
+    operation: "findFirst",
+    identityKeys: ["id"],
+    reason: "Logout resolve exclusivamente o id da sessao autenticada no tenant e descobre o device explicitamente vinculado, nunca usa telefone como identidade.",
   },
   {
     file: "services/api/src/public-store/customer/store-customer-account.service.ts",

@@ -46,6 +46,7 @@ function harness(
     anonymize.mockResolvedValueOnce(result);
   anonymize.mockResolvedValue({ scanned: 0, anonymized: 0, failures: 0 });
   const accounts = {
+    clearExpiredRotationSecrets: jest.fn().mockResolvedValue(0),
     anonymizeInactiveAccounts: anonymize,
   } as unknown as StoreCustomerAccountService;
   const monitor = new StoreCustomerAnonymizeMonitor(
@@ -121,13 +122,19 @@ describe('StoreCustomerAnonymizeMonitor (job store-customer.anonymize)', () => {
   it('reentrancia: um tick que ainda roda nao ganha outro em cima', async () => {
     const { monitor, anonymize } = harness();
     let release: () => void = () => undefined;
+    let entered: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
     anonymize.mockImplementationOnce(
       () =>
         new Promise((resolveIt) => {
           release = () => resolveIt({ scanned: 0, anonymized: 0, failures: 0 });
+          entered();
         }),
     );
     const first = monitor.tick();
+    await ready;
     await expect(monitor.tick()).resolves.toEqual({
       tenants: 0,
       scanned: 0,

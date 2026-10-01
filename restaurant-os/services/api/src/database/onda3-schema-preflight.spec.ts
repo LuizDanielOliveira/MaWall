@@ -40,6 +40,50 @@ const READY: Onda3SchemaPreflightResult = {
 };
 
 describe('Onda 3 schema preflight', () => {
+  it('requires persistent account ownership, hash-only device storage and the exact additive migration', () => {
+    const migration = ONDA3_REQUIRED_MIGRATIONS.find(
+      (row) => row.name === '20261001005000_customer_persistent_identity',
+    );
+    expect(migration).toBeDefined();
+    expect(migration!.checksum).toBe(
+      createHash('sha256')
+        .update(
+          readFileSync(
+            resolve(
+              __dirname,
+              '../../prisma/migrations/20261001005000_customer_persistent_identity/migration.sql',
+            ),
+          ),
+        )
+        .digest('hex'),
+    );
+    expect(ONDA3_REQUIRED_TABLES).toEqual(
+      expect.arrayContaining([
+        'StoreCustomerDeviceSession',
+        'StoreCustomerBranchContact',
+      ]),
+    );
+    expect(ONDA3_REQUIRED_COLUMNS).toEqual(
+      expect.arrayContaining([
+        ['StoreCustomerDeviceSession', 'refreshTokenHash'],
+        ['StoreCustomerDeviceSession', 'rotationSecretRef'],
+        ['StoreCustomerSession', 'deviceSessionId'],
+        ['StoreCustomerBranchContact', 'customerId'],
+        ['StoreCustomerPaymentProfile', 'providerRecoveryEmailRef'],
+        ['BranchSettings', 'publicRequireCustomerAccountBeforePayment'],
+      ]),
+    );
+    expect(ONDA3_REQUIRED_CONSTRAINTS.map((row) => row.name)).toEqual(
+      expect.arrayContaining([
+        'StoreCustomerDeviceSession_account_scope_fkey',
+        'StoreCustomerSession_device_scope_fkey',
+        'StoreCustomerBranchContact_account_scope_fkey',
+        'StoreCustomerBranchContact_customer_scope_fkey',
+        'StoreCustomerDeviceSession_hash_shape_check',
+        'StoreCustomerDeviceSession_rotation_shape_check',
+      ]),
+    );
+  });
   it('blocks binaries when TEN/IDEM/MONEY/PUB/PX/DL/AI production-read columns are absent', () => {
     expect(ONDA3_REQUIRED_TABLES).toContain('RefundIntent');
     expect(ONDA3_REQUIRED_TABLES).toEqual(

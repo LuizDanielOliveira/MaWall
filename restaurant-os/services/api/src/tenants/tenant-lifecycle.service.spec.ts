@@ -264,6 +264,13 @@ function montar(
      * sessao a mais do que a loja fechada deveria ter.
      */
     storeCustomerSession: escrita('storeCustomerSession', 2),
+    storeCustomerDeviceSession: escrita('storeCustomerDeviceSession', 2),
+    storeCustomerAccount: {
+      findMany: (args: unknown) => {
+        registrar('storeCustomerAccount', 'findMany', args);
+        return Promise.resolve([{ id: 'account-a' }, { id: 'account-b' }]);
+      },
+    },
   };
 
   for (const entry of tenantOffboardingWriteTargets()) {
@@ -940,6 +947,83 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
     expect(
       (conta?.args as { data: { erasedAt: unknown } }).data.erasedAt,
     ).toBeInstanceOf(Date);
+  });
+
+  it('drena as contas antes do CRM e remove devices e associacoes antes da lapide', async () => {
+    const { service, chamadas } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.INACTIVE },
+    });
+    const report = await service.anonymize(
+      comando({ confirmation: confirmar }),
+    );
+    const accounts = chamadas.findIndex(
+      (call) => call.model === 'storeCustomerAccount' && call.op === 'findMany',
+    );
+    const tenantLock = chamadas.findIndex((call) => {
+      if (call.model !== '$raw' || call.op !== 'queryRaw') return false;
+      const args = call.args.args as unknown[];
+      return (
+        Array.isArray(args?.[0]) && args[0].join('').includes('FROM "Tenant"')
+      );
+    });
+    expect(tenantLock).toBeGreaterThan(-1);
+    expect(tenantLock).toBeLessThan(accounts);
+    expect(chamadas[accounts]?.args).toEqual({
+      where: { tenantId: TENANT.id },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    const locks = chamadas.flatMap((call, index) => {
+      if (call.model !== '$raw' || call.op !== 'queryRaw') return [];
+      const args = call.args.args as unknown[];
+      const sql = Array.isArray(args?.[0]) ? args[0].join('') : '';
+      return sql.includes('FROM "StoreCustomerAccount"') ? [index] : [];
+    });
+    const crm = chamadas.findIndex(
+      (call) => call.model === 'customer' && call.op === 'updateMany',
+    );
+    expect(locks).toHaveLength(2);
+    expect(locks.every((index) => index > accounts && index < crm)).toBe(true);
+    const bearer = chamadas.findIndex(
+      (call) =>
+        call.model === 'storeCustomerSession' && call.op === 'deleteMany',
+    );
+    const device = chamadas.findIndex(
+      (call) =>
+        call.model === 'storeCustomerDeviceSession' && call.op === 'deleteMany',
+    );
+    const contact = chamadas.findIndex(
+      (call) =>
+        call.model === 'storeCustomerBranchContact' && call.op === 'deleteMany',
+    );
+    const tombstone = chamadas.findIndex(
+      (call) =>
+        call.model === 'storeCustomerAccount' && call.op === 'updateMany',
+    );
+    expect(bearer).toBeLessThan(device);
+    expect(device).toBeLessThan(tombstone);
+    expect(contact).toBeGreaterThan(-1);
+    expect(contact).toBeLessThan(tombstone);
+    expect(chamadas[device].args).toEqual({ where: { tenantId: TENANT.id } });
+    expect(chamadas[contact].args).toEqual({ where: { tenantId: TENANT.id } });
+    expect(chamadas[tombstone].args).toMatchObject({
+      data: {
+        privacyNoticePresentedVersion: null,
+        privacyNoticePresentedAt: null,
+        passwordHash: null,
+        recoveryEmail: null,
+      },
+    });
+    expect(report.remainders).toContainEqual(
+      expect.objectContaining({
+        model: 'StoreCustomerPaymentProfile',
+        fields: ['accountId', 'providerCustomerId', 'providerRecoveryEmailRef'],
+      }),
+    );
+    // PSP recovery is retained for its dedicated purge executor.
+    expect(
+      chamadas.some((call) => call.model === 'storeCustomerPaymentProfile'),
+    ).toBe(false);
   });
 
   it('carimba o degrau terminal com a versao da politica aplicada', async () => {

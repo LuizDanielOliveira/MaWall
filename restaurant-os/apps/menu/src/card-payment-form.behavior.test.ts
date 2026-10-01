@@ -112,12 +112,12 @@ test('card choices follow the header and precede the 3D form without remounting 
 
 
 test('new card requires all provider fields; status projection and CVV focus never tokenize', async () => {
-  let feedback; let preparations = 0; let mounts = 0; const ready: boolean[] = [];
+  let feedback; let binChanged; let preparations = 0; let mounts = 0; const ready: boolean[] = [];
   const { CardPaymentForm } = loadComponent(fileURLToPath(new URL('./components/CardPaymentForm.tsx', import.meta.url)), {
     '../state/card-tokenization': {
       loadCardSdk: async () => class {}, createCardSdk: () => ({}),
-      mountSecureFields: (_sdk, _p, _bin, notify) => { feedback = notify; mounts++; return { bin: () => '411111', destroy() {} }; },
-      resolvePaymentMethod: async () => null, prepareCardPayment: async () => { preparations++; return { ok: true, sealed }; },
+      mountSecureFields: (_sdk, _p, onBin, notify) => { binChanged = onBin; feedback = notify; mounts++; return { bin: () => '411111', destroy() {} }; },
+      resolvePaymentMethod: async () => ({ paymentMethodId: 'master' }), prepareCardPayment: async () => { preparations++; return { ok: true, sealed }; },
       SECURE_FIELD_IDS: {cardNumber:'feedback-number',expirationDate:'feedback-expiry',securityCode:'feedback-cvv'},
     },
   });
@@ -134,6 +134,14 @@ test('new card requires all provider fields; status projection and CVV focus nev
     assert.equal(confirm.disabled,false); assert.equal(screen.element.querySelector('.shop-cardpay__preview-card').getAttribute('aria-pressed'),'true');
     assert.match(screen.element.querySelector('.shop-cardpay__preview-expiry').textContent,/••\/••/);
     const holder=screen.element.querySelector('input[autocomplete="cc-name"]');
+    assert.equal(holder.getAttribute('inputmode'), 'text');
+    assert.equal(screen.element.querySelector('input[inputmode="numeric"]').getAttribute('autocomplete'), 'off');
+    assert.equal(screen.element.querySelector('input[type="email"]').getAttribute('inputmode'), 'email');
+    assert.equal(screen.element.querySelector('input[type="email"]').hasAttribute('required'), false);
+    await act(async () => { binChanged('411111'); });
+    assert.ok(screen.element.querySelector('.shop-cardpay__preview-top [data-payment-brand="master"]'));
+    assert.match(screen.element.querySelector('.shop-cardpay__preview-holder').textContent, /CLIENTE TESTE/);
+    assert.equal(screen.element.querySelector('.shop-cardpay__preview-number').textContent, '•••• •••• •••• ••••');
     assert.ok(holder.compareDocumentPosition(screen.element.querySelector('#feedback-expiry')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
     await act(async () => { confirm.click(); }); assert.equal(ready.at(-1),true);
     await act(async () => { feedback('cardNumber',{valid:false}); }); assert.equal(ready.at(-1),false);

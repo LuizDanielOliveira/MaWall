@@ -1523,6 +1523,11 @@ export class PublicOrderService {
          */
         privacyNoticeVersion: dto.privacyNoticeVersion ?? null,
         privacyConsentAt: dto.privacyNoticeVersion ? agora : null,
+        privacyNoticePresentedVersion:
+          dto.privacyNoticePresentedVersion ?? null,
+        privacyNoticePresentedAt: dto.privacyNoticePresentedVersion
+          ? agora
+          : null,
       });
 
       await this.audit.create({

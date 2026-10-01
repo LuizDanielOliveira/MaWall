@@ -42,7 +42,7 @@ describe('plano de encerramento de conta', () => {
     // V3 5.2). 29 desde 29/09/2026 (Loja App v5): a conta do cliente da loja
     // publica (REDACT), o desafio de login, o endereco salvo e a avaliacao do
     // pedido (os tres DELETE).
-    expect(decided).toHaveLength(31);
+    expect(decided).toHaveLength(32);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -132,6 +132,7 @@ describe('plano de encerramento de conta', () => {
       'StoreCustomerAccount',
       'StoreCustomerAddress',
       'StoreCustomerAuthToken',
+      'StoreCustomerBranchContact',
       'StoreCustomerOtp',
       'StoreOrderReview',
       'User',
@@ -155,6 +156,22 @@ describe('plano de encerramento de conta', () => {
       'StoreCustomerPaymentProfile',
       'Supplier',
     ]);
+  });
+
+  it('preserva somente o envelope necessario para reconciliar a exclusao PSP pendente', () => {
+    expect(
+      TENANT_OFFBOARDING_PLAN.find(
+        (entry) => entry.model === 'StoreCustomerPaymentProfile',
+      ),
+    ).toMatchObject({
+      disposition: 'PRESERVE',
+      fields: [],
+      preservedFields: [
+        'accountId',
+        'providerCustomerId',
+        'providerRecoveryEmailRef',
+      ],
+    });
   });
 
   it('o validador acusa modelo pessoal sem decisao de encerramento', () => {

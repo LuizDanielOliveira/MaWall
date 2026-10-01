@@ -243,6 +243,26 @@ test('pedir de novo usa o preco de HOJE, nunca o guardado', () => {
   assert.equal(lines[0].note, 'sem cebola');
 });
 
+test('repetir travessa cobra só a metade mais cara com multiplicador do tamanho atual e adicionais fixos', () => {
+  const item: MenuItem = { id: 'tray', name: 'Travessa atual', priceCents: 6990, description: null, imageUrl: null, available: true, builderKind: 'HALF_AND_HALF', modifierGroups: [
+    { id: 'halves', name: 'Metades', description: null, rule: 'Escolha duas', required: true, minSelected: 2, maxSelected: 2, builderRole: 'HALVES', pricingMode: 'MAX_OF_SELECTED', options: [
+      { id: 'salmon', name: 'Salmão', priceCents: 1800, available: true }, { id: 'fish', name: 'Peixe', priceCents: 600, available: true },
+    ] },
+    { id: 'size', name: 'Tamanho', description: null, rule: 'Escolha um', required: true, minSelected: 1, maxSelected: 1, builderRole: 'SIZE', pricingMode: 'ADDITIVE', options: [{ id: 'large', name: 'Grande', priceCents: 5000, priceMultiplierBps: 16000, available: true }] },
+    { id: 'side', name: 'Extras', description: null, rule: 'Opcional', required: false, minSelected: 0, maxSelected: 1, options: [{ id: 'rice', name: 'Arroz', priceCents: 600, available: true }] },
+  ] };
+  const old = pedido({ totalCents: 1, lines: [{ productId: 'tray', name: 'Nome antigo', quantity: 2, note: null, modifiers: ['salmon', 'fish', 'large', 'rice'].map(modifierId => ({ modifierId, quantity: 1 })) }] });
+  const result = rebuildCart(old, new Map([[item.id, item]]));
+  assert.deepEqual(result.missing, []); assert.deepEqual(result.review, []);
+  assert.equal(result.lines[0].priceCents, 15470); assert.equal(result.lines[0].quantity, 2); assert.equal(result.lines[0].name, 'Travessa atual');
+  const legacy = { ...item, modifierGroups: item.modifierGroups.map(group => ({ ...group, builderRole: undefined })) };
+  assert.equal(rebuildCart(old, new Map([[item.id, legacy]])).lines[0].priceCents, 14390);
+  const unavailable = { ...item, modifierGroups: item.modifierGroups.map(group => ({ ...group, options: group.options.map(option => option.id === 'salmon' ? { ...option, available: false } : option) })) };
+  const changed = rebuildCart(old, new Map([[item.id, unavailable]]));
+  assert.equal(changed.lines.length, 0); assert.equal(changed.review.length, 1);
+  assert.equal(changed.review[0].modifiers.some(choice => choice.modifierId === 'salmon'), false);
+});
+
 test('item que saiu do cardapio nao volta, e a tela sabe o nome dele', () => {
   const { lines, missing, review } = rebuildCart(
     pedido(),

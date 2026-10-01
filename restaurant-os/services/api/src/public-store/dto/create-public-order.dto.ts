@@ -454,4 +454,10 @@ export class CreatePublicOrderDto {
     message: 'privacyNoticeVersion invalido',
   })
   privacyNoticeVersion?: string;
+  /** Informational notice was shown; never interpreted as explicit consent. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^\d{4}-\d{2}-\d{2}(?:[.-][A-Za-z0-9]{1,12})?$/)
+  privacyNoticePresentedVersion?: string;
 }

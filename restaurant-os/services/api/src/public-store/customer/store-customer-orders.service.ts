@@ -26,6 +26,7 @@ export type StoreCustomerOrderView = {
   fulfillment: 'PICKUP' | 'DELIVERY' | 'TABLE';
   serviceMode: 'TABLE' | null;
   itemsText: string;
+  lines: CustomerReorderLine[] | null;
   journeyStep: JourneyStep;
   rating: number | null;
   /** O telefone digitado NO PEDIDO, mascarado — nunca o cru (S-09). */
@@ -203,6 +204,7 @@ export class StoreCustomerOrdersService {
               : 'PICKUP',
           serviceMode: isTable ? 'TABLE' : null,
           itemsText: itemsTextOf(ticket.itemsSnapshot),
+          lines: reorderLinesOf(ticket.itemsSnapshot),
           journeyStep,
           rating: ratingByTicket.get(ticket.id) ?? null,
           // O ticket guarda o telefone como o cliente digitou (sanitizado, sem
@@ -221,6 +223,75 @@ export class StoreCustomerOrdersService {
       .map((ticket) => views.get(ticket.id))
       .filter((view): view is StoreCustomerOrderView => view !== undefined);
   }
+}
+
+export type CustomerReorderLine = {
+  productId: string;
+  name: string;
+  quantity: number;
+  note: string | null;
+  modifiers: Array<{ modifierId: string; quantity: number }>;
+};
+/** Presentation-only historical choices. Current catalog and server pricing decide the new order. */
+export function reorderLinesOf(
+  snapshot: unknown,
+): CustomerReorderLine[] | null {
+  if (!Array.isArray(snapshot) || !snapshot.length || snapshot.length > 50)
+    return null;
+  const result: CustomerReorderLine[] = [];
+  for (const entry of snapshot) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+      return null;
+    const row = entry as Record<string, unknown>;
+    if (
+      typeof row.productId !== 'string' ||
+      !row.productId.length ||
+      row.productId.length > 64 ||
+      typeof row.name !== 'string' ||
+      !row.name.trim() ||
+      !Number.isInteger(row.quantity) ||
+      Number(row.quantity) < 1 ||
+      Number(row.quantity) > 20
+    )
+      return null;
+    if (
+      row.note != null &&
+      (typeof row.note !== 'string' || row.note.length > 280)
+    )
+      return null;
+    const modifiers: CustomerReorderLine['modifiers'] = [];
+    if (
+      row.modifiers !== undefined &&
+      (!Array.isArray(row.modifiers) || row.modifiers.length > 20)
+    )
+      return null;
+    for (const value of Array.isArray(row.modifiers) ? row.modifiers : []) {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        return null;
+      const modifier = value as Record<string, unknown>;
+      if (
+        typeof modifier.modifierId !== 'string' ||
+        !modifier.modifierId.length ||
+        modifier.modifierId.length > 64 ||
+        !Number.isInteger(modifier.quantity) ||
+        Number(modifier.quantity) < 1 ||
+        Number(modifier.quantity) > 10
+      )
+        return null;
+      modifiers.push({
+        modifierId: modifier.modifierId,
+        quantity: Number(modifier.quantity),
+      });
+    }
+    result.push({
+      productId: row.productId,
+      name: row.name.trim().slice(0, 240),
+      quantity: Number(row.quantity),
+      note: typeof row.note === 'string' ? row.note : null,
+      modifiers,
+    });
+  }
+  return result;
 }
 
 /** "2x Pizza calabresa, 1x Refri 2L" — nunca a nota do item (texto livre). */

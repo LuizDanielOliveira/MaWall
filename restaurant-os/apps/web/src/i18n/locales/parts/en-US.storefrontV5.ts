@@ -78,11 +78,15 @@ export default {
         "Choose pickup, delivery and how incoming orders are accepted.",
       accountsTitle: "Customer account",
       accountsHint:
-        "Customers create a password, sign in with phone and password, and add a recovery email. Their account keeps their details across devices.",
+        "Customers create an account with a phone number and password. They can add their name and an optional email later. Their account keeps their details across devices.",
       accountsAvailable:
         "Account access is available in the public response. Check registration, sign-in and recovery on the store link.",
       accountsUnavailable:
         "Accounts are not publicly available yet. Prepare the configuration and complete access service activation. The store can continue accepting guest orders.",
+      accountsRequiredUnavailable:
+        "Accounts are required to finish an order, but sign-in is not available on the public link yet. New orders are blocked until access works or you turn off this requirement.",
+      accountRequiredBeforeDisable:
+        "Turn off the account requirement before disabling sign-in, so that new orders are not blocked.",
       accountsUnknown:
         "Account access has not been checked on the public link yet. Typing a phone number alone does not grant access to someone else's details.",
       accountLimits: "Optional SMS: limit for future activation",
@@ -329,13 +333,19 @@ export default {
       reviewsEnabled: "Accept reviews",
       reviewWindowDays: "Review window in days",
       customerLoginEnabled: "Allow customer accounts",
+      requireCustomerAccountBeforePayment: "Require an account before payment",
+      customerSavedCardsEnabled: "Allow saved cards at this branch",
       otpHourlyCap: "Hourly verification code limit",
     },
     hints: {
       reviewsEnabled: "Invite customers to review their order after delivery.",
       reviewWindowDays: "Allow 1 to 30 days after delivery to submit a review.",
       customerLoginEnabled:
-        "Allows accounts with phone, password and recovery email when the service is available for this store. Does not activate SMS sending.",
+        "Allows phone and password accounts when the service is available for this store. Recovery email is optional. Does not activate SMS sending.",
+      requireCustomerAccountBeforePayment:
+        "Ask customers to sign in or create an account to finish an order. The menu remains open. Enable Allow customer accounts first.",
+      customerSavedCardsEnabled:
+        "Allows saving and using account cards when the service and payment provider are available. Customers need to verify an optional email to save cards. Turning this off blocks new saves and use; existing cards can still be removed.",
       otpHourlyCap:
         "From 1 to 500 sends per hour for this branch. Service security limits still apply.",
       networkName:

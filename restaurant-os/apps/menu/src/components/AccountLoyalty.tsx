@@ -10,6 +10,7 @@ import { useShopShell } from '../state/shop-shell';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 import { AccountClubInvitation } from './AccountClubInvitation';
+import { ClubArtwork } from './ClubArtwork';
 import '../shop-loyalty-account.css';
 
 /** Rewards belong to the authenticated account; balances and coupons always come from the API. */
@@ -85,7 +86,7 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
   const next = catalog.nextReward;
   const programEnabled = catalog.enabled ?? store.capabilities.loyalty;
   return <section className="shop-club" aria-label={catalog.name}>
-    {programEnabled ? <><div className="shop-club__card"><span className="shop-club__mark" aria-hidden="true">{store.name.slice(0, 1)}</span><p className="shop-club__eyebrow">{catalog.name}{catalog.level ? ` · Nível ${catalog.level}` : ''}</p><h2>{catalog.points.toLocaleString(store.locale)} <span>pontos</span></h2>
+    {programEnabled ? <><div className="shop-club__card shop-club__card--crafted"><span className="shop-club__mark" aria-hidden="true">{store.name.slice(0, 1)}</span><div className="shop-club__intro"><div><p className="shop-club__eyebrow">{catalog.name}{catalog.level ? ` · Nível ${catalog.level}` : ''}</p><h2>{catalog.points.toLocaleString(store.locale)} <span>pontos</span></h2></div><ClubArtwork /></div>
       {next ? <><progress aria-label={`Progresso para ${next.name}`} max={Math.max(1, next.costPoints)} value={Math.min(catalog.points, next.costPoints)} /><div className="shop-club__progress-caption"><p>{catalog.points >= next.costPoints ? <>Você já pode resgatar {next.name}.</> : <>Faltam <strong>{(next.costPoints - catalog.points).toLocaleString(store.locale)}</strong> pontos para {next.name}.</>}</p><small>{next.costPoints.toLocaleString(store.locale)}</small></div></> : <p>Seus pontos estão prontos para novas recompensas.</p>}
     </div>
     <div className="shop-club__heading"><h3>Troque seus pontos</h3><span>R$ 1 = {catalog.pointsPerReal} {catalog.pointsPerReal === 1 ? 'ponto' : 'pontos'}</span></div></> : <AccountClubInvitation name={catalog.name} mark={store.name.slice(0, 1)} detail={catalog.points > 0 ? `${catalog.points.toLocaleString(store.locale)} pontos guardados na sua conta. Novos resgates estão indisponíveis nesta filial.` : catalog.coupons.length ? 'Suas recompensas já resgatadas continuam salvas abaixo.' : undefined} />}

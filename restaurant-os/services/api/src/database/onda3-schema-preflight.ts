@@ -2,6 +2,11 @@ import { Client } from 'pg';
 
 export const ONDA3_REQUIRED_MIGRATIONS = [
   {
+    name: '20261001005000_customer_persistent_identity',
+    checksum:
+      '60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80',
+  },
+  {
     name: '20260714115900_onda3_delivery_promise_columns',
     checksum:
       '10beac4435567a42894c949b415a8ea8ae7eb5757acad2f93bfcc110c86e2dfc',
@@ -229,6 +234,8 @@ export const ONDA3_REQUIRED_TABLES = [
   'StoreCustomerOtp',
   'StoreCustomerAuthToken',
   'StoreCustomerPaymentProfile',
+  'StoreCustomerDeviceSession',
+  'StoreCustomerBranchContact',
   'RefundIntent',
   'AiChatConversation',
   'AiChatMessage',
@@ -261,6 +268,29 @@ export const ONDA3_REQUIRED_ENUMS = [
 ] as const;
 
 export const ONDA3_REQUIRED_COLUMNS = [
+  ['BranchSettings', 'publicRequireCustomerAccountBeforePayment'],
+  ['BranchSettings', 'publicCustomerSavedCardsEnabled'],
+  ['StoreCustomerAccount', 'privacyNoticePresentedVersion'],
+  ['StoreCustomerAccount', 'privacyNoticePresentedAt'],
+  ['PublicOrderTicket', 'privacyNoticePresentedVersion'],
+  ['PublicOrderTicket', 'privacyNoticePresentedAt'],
+  ['StoreCustomerPaymentProfile', 'providerRecoveryEmailRef'],
+  ['StoreCustomerPaymentProfile', 'providerCreateAttemptedAt'],
+  ['StoreCustomerSession', 'deviceSessionId'],
+  ['StoreCustomerDeviceSession', 'tenantId'],
+  ['StoreCustomerDeviceSession', 'accountId'],
+  ['StoreCustomerDeviceSession', 'refreshTokenHash'],
+  ['StoreCustomerDeviceSession', 'previousRefreshTokenHash'],
+  ['StoreCustomerDeviceSession', 'csrfTokenHash'],
+  ['StoreCustomerDeviceSession', 'rotationSecretRef'],
+  ['StoreCustomerDeviceSession', 'rotationValidUntil'],
+  ['StoreCustomerDeviceSession', 'expiresAt'],
+  ['StoreCustomerDeviceSession', 'revokedAt'],
+  ['StoreCustomerDeviceSession', 'lastSeenAt'],
+  ['StoreCustomerBranchContact', 'tenantId'],
+  ['StoreCustomerBranchContact', 'accountId'],
+  ['StoreCustomerBranchContact', 'branchId'],
+  ['StoreCustomerBranchContact', 'customerId'],
   ['DeliveryOrder', 'promisedAt'],
   ['DeliveryOrder', 'promisedDeadlineAt'],
   ['DeliveryOrder', 'version'],
@@ -423,6 +453,24 @@ export const ONDA3_REQUIRED_COLUMNS = [
 ] as const;
 
 export const ONDA3_REQUIRED_INDEXES = [
+  index(
+    'StoreCustomerDeviceSession_tenantId_refreshTokenHash_key',
+    'StoreCustomerDeviceSession',
+    ['tenantId', 'refreshTokenHash'],
+    true,
+  ),
+  index(
+    'StoreCustomerBranchContact_tenantId_accountId_branchId_key',
+    'StoreCustomerBranchContact',
+    ['tenantId', 'accountId', 'branchId'],
+    true,
+  ),
+  index(
+    'StoreCustomerBranchContact_tenantId_branchId_customerId_key',
+    'StoreCustomerBranchContact',
+    ['tenantId', 'branchId', 'customerId'],
+    true,
+  ),
   index(
     'StoreCustomerPaymentProfile_owner_merchant_key',
     'StoreCustomerPaymentProfile',
@@ -743,6 +791,68 @@ export const ONDA3_REQUIRED_INDEXES = [
 ] as const;
 
 export const ONDA3_REQUIRED_CONSTRAINTS = [
+  foreignKey(
+    'StoreCustomerDeviceSession_account_scope_fkey',
+    'StoreCustomerDeviceSession',
+    ['tenantId', 'accountId'],
+    'StoreCustomerAccount',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'StoreCustomerSession_device_scope_fkey',
+    'StoreCustomerSession',
+    ['tenantId', 'accountId', 'deviceSessionId'],
+    'StoreCustomerDeviceSession',
+    ['tenantId', 'accountId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'StoreCustomerBranchContact_account_scope_fkey',
+    'StoreCustomerBranchContact',
+    ['tenantId', 'accountId'],
+    'StoreCustomerAccount',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  foreignKey(
+    'StoreCustomerBranchContact_customer_scope_fkey',
+    'StoreCustomerBranchContact',
+    ['tenantId', 'branchId', 'customerId'],
+    'Customer',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  checkConstraint(
+    'StoreCustomerDeviceSession_hash_shape_check',
+    'StoreCustomerDeviceSession',
+    ['refreshTokenHash', 'csrfTokenHash', 'previousRefreshTokenHash'],
+    ['^[a-f0-9]{64}$'],
+  ),
+  checkConstraint(
+    'StoreCustomerDeviceSession_rotation_shape_check',
+    'StoreCustomerDeviceSession',
+    ['rotationSecretRef', 'rotationValidUntil'],
+    ['rotationsecretref is null', 'rotationvaliduntil is null', 'scoped:v%:%'],
+  ),
+  checkConstraint(
+    'StoreCustomerAccount_presented_notice_check',
+    'StoreCustomerAccount',
+    ['privacyNoticePresentedVersion', 'privacyNoticePresentedAt'],
+    [
+      'privacynoticepresentedversion is null',
+      'privacynoticepresentedat is not null',
+    ],
+  ),
+  checkConstraint(
+    'PublicOrderTicket_presented_notice_check',
+    'PublicOrderTicket',
+    ['privacyNoticePresentedVersion', 'privacyNoticePresentedAt'],
+    [
+      'privacynoticepresentedversion is null',
+      'privacynoticepresentedat is not null',
+    ],
+  ),
   foreignKey(
     'RefundIntent_tenantId_fkey',
     'RefundIntent',

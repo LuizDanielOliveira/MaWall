@@ -169,6 +169,8 @@ export function CheckoutScreen({
   checkoutStep,
   onCheckoutStepChange,
   customerAccount = null,
+  onBeforePayment,
+  accountBusy = false,
   savedAddresses = [],
   onSelectAddress,
   onNewAddress,
@@ -180,6 +182,8 @@ export function CheckoutScreen({
   checkoutStep?: CheckoutStep;
   onCheckoutStepChange?: (step: CheckoutStep) => void;
   customerAccount?: import("../api-customer").CustomerSession | null;
+  onBeforePayment?: () => void;
+  accountBusy?: boolean;
   savedAddresses?: SavedAddress[];
   onSelectAddress?: (address: SavedAddress) => void;
   onNewAddress?: () => void;
@@ -257,6 +261,7 @@ export function CheckoutScreen({
      * prova nada.
      */
     privacyNoticeVersion: string | null;
+    privacyNoticePresentedVersion?: string | null;
     payment: {
       intent: PaymentIntent;
       tenderedCents: number | null;
@@ -284,21 +289,32 @@ export function CheckoutScreen({
    * telefone e nome em todo pedido. Nada disto viaja para o servidor por causa
    * daqui: o envio manda os mesmos campos de sempre, na mesma hora.
    */
-  const [name, setName] = useState(customer.name);
+  const [name, setName] = useState(customerAccount ? customerAccount.name ?? "" : customer.name);
   const [contactEditing, setContactEditing] = useState(() =>
-    customer.name.trim().length < 2 || !isValidPhone(customer.phone));
+    !customerAccount && (customer.name.trim().length < 2 || !isValidPhone(customer.phone)));
   const [cardPrepared, setCardPrepared] = useState(false);
   const [localStep, setLocalStep] = useState<CheckoutStep>(0);
-  const steps = store?.variants?.checkout === "STEPS";
+  const accountRequired = store?.requireCustomerAccountBeforePayment === true;
+  const steps = store?.variants?.checkout === "STEPS" || accountRequired;
   const currentStep = checkoutStep ?? localStep;
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   function changeStep(next: CheckoutStep) {
+    if (next > 0 && accountRequired && !customerAccount) { onBeforePayment?.(); return; }
     setLocalStep(next); onCheckoutStepChange?.(next); setError(null);
     requestAnimationFrame(() => { titleRef.current?.focus(); titleRef.current?.scrollIntoView({ block: "start" }); });
   }
   const [phone, setPhone] = useState(() =>
-    customer.phone ? maskPhone(customer.phone) : "",
+    maskPhone(customerAccount ? customerAccount.phone ?? "" : customer.phone),
   );
+  const accountContext = customerAccount?.customerContextRef;
+  const accountPhone = customerAccount?.phone;
+  const accountName = customerAccount?.name;
+  useEffect(() => {
+    if (!accountContext) return;
+    setPhone(maskPhone(accountPhone ?? ""));
+    setName(accountName ?? "");
+    setContactEditing(false);
+  }, [accountContext, accountPhone, accountName]);
   const [forgotten, setForgotten] = useState(false);
   /** O disclosure de privacidade: fechado o conteudo nem monta. */
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -311,9 +327,6 @@ export function CheckoutScreen({
    * com o que o aparelho lembra, o registro do ticket deixa de provar que o
    * texto esteve na frente de alguem.
    */
-  const [privacyAccepted, setPrivacyAccepted] = useState(false);
-  const [privacyTouched, setPrivacyTouched] = useState(false);
-  const privacyRef = useRef<HTMLInputElement>(null);
   /** Quem responde pelo dado, tirado do perfil publico da filial. */
   const controller = controllerIdentity(store);
   const [localDraft, setLocalDraft] = useState(createCheckoutDraft);
@@ -443,7 +456,7 @@ export function CheckoutScreen({
 
   const digits = brazilPhoneDigits(phone);
   const phoneValid = isValidPhone(phone);
-  const nameValid = name.trim().length >= 2;
+  const nameValid = customerAccount !== null || name.trim().length >= 2;
   const showContactSummary =
     (currentDraft.contactConfirmed || !contactEditing) && nameValid && phoneValid;
 
@@ -498,7 +511,7 @@ export function CheckoutScreen({
     store?.minOrderCents ?? 0,
   );
   // Tokenization can be waiting on the provider before App freezes the order.
-  const locked = sending || transactionState !== "idle" || couponBusy;
+  const locked = sending || transactionState !== "idle" || couponBusy || accountBusy;
 
   /*
    * O AGENDAMENTO PASSOU A EXISTIR COM A LOJA FECHADA (29/08/2026) — e isso
@@ -731,6 +744,7 @@ export function CheckoutScreen({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (sending || locked) return;
+    if (accountRequired && !customerAccount) { onBeforePayment?.(); return; }
 
     // Foco no PRIMEIRO campo invalido, na ordem da tela. Um toast dizendo
     // "confira os dados" obriga o cliente a caçar qual deles.
@@ -768,18 +782,11 @@ export function CheckoutScreen({
         scheduling &&
         scheduleChoice !== null &&
         scheduleBlockAt(Date.now()) === null,
-      privacyAccepted,
+      privacyAccepted: controller !== null,
     });
     if (blocked) {
       if (blocked.focus === "phone") phoneRef.current?.focus();
       if (blocked.focus === "name") nameRef.current?.focus();
-      if (blocked.focus === "privacy") {
-        setPrivacyTouched(true);
-        privacyRef.current?.focus();
-        privacyRef.current?.scrollIntoView({ block: "center" });
-        setError(null);
-        return;
-      }
       return setError({ title: blocked.title });
     }
     if (!store) return;
@@ -833,7 +840,7 @@ export function CheckoutScreen({
       }
 
       await onSubmit({
-        name: name.trim(),
+        name: name.trim() || (customerAccount ? "Cliente da loja" : ""),
         phone: digits,
         note: note.trim(),
         trap,
@@ -849,7 +856,8 @@ export function CheckoutScreen({
          * mudar, o corpo continua dizendo a verdade em vez de afirmar um
          * aceite que nao houve.
          */
-        privacyNoticeVersion: privacyAccepted ? PRIVACY_NOTICE_VERSION : null,
+        privacyNoticeVersion: null,
+        privacyNoticePresentedVersion: controller ? PRIVACY_NOTICE_VERSION : null,
         payment: {
           // A forma CORRIGIDA pela politica da loja, e nao a ultima que o
           // cliente tocou: com o pre-pagamento obrigatorio, mandar a escolha
@@ -1691,7 +1699,7 @@ export function CheckoutScreen({
                       </label>
                     </div>
                   </fieldset>
-                ) : isCardOnline && online.card ? (
+                ) : isCardOnline && online.card && (!accountRequired || customerAccount !== null) && !accountBusy ? (
                   <Suspense
                     fallback={
                       /* A GEOMETRIA dos secure-fields (B-03): número, a linha
@@ -1713,7 +1721,7 @@ export function CheckoutScreen({
                     }
                   >
                     {customerAccount ? <AccountCardPaymentForm
-                      key={customerAccount.token}
+                      key={customerAccount.customerContextRef}
                       account={customerAccount}
                       slug={store.slug}
                       ref={cardRef}
@@ -1765,9 +1773,9 @@ export function CheckoutScreen({
             </h2>
             {showContactSummary ? (
               <div className="shop-co__contact-summary">
-                <span className="shop-co__avatar" aria-hidden="true">{name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</span>
+                <span className="shop-co__avatar" aria-hidden="true">{name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "C"}</span>
                 <div>
-                  <strong>{name.trim()}</strong>
+                  <strong>{name.trim() || "Sua conta"}</strong>
                   <p>{phone}</p>
                 </div>
                 <button
@@ -1800,7 +1808,7 @@ export function CheckoutScreen({
                     autoComplete="tel"
                     value={phone}
                     maxLength={16}
-                    disabled={locked}
+                    disabled={locked || customerAccount !== null}
                     onChange={(event) =>
                       setPhone(maskPhone(event.target.value))
                     }
@@ -1849,7 +1857,7 @@ export function CheckoutScreen({
                 </label>
               </div>
 
-              <label className="shop-field">
+              <label className="shop-field" hidden={customerAccount !== null}>
                 <span className="shop-co__forget">
                   <input
                     type="checkbox"
@@ -1914,35 +1922,11 @@ export function CheckoutScreen({
             </label>
           </details>
 
-          {/*
-            O AVISO DE PRIVACIDADE E O ACEITE — ultimo bloco do formulario,
-            colado no botao que envia (03/09/2026).
-
-            ONDE ELE MORAVA, E POR QUE SAIU DE LA. Ate 02/09 este bloco era a
-            nota de rodape do CARTAO DE DADOS, e a posicao se sustentava
-            enquanto ele era invisivel no celular: a classe que ele dividia com
-            o painel lateral do desktop (`shop-co__aside`) carrega
-            `display: none` fora de 62rem. Corrigida a invisibilidade, o gate de
-            navegador mediu o preco da posicao antiga — numa tela de 390x844,
-            com a rolagem no TOPO, o `<summary>` do aviso caia em y=757 e o
-            botao da barra fixa comeca em y=752: o disclosure nascia inteiro
-            atras do CTA, e a sonda de cobertura reprovou.
-
-            E NAO HAVIA COMO SUBI-LO. O bloco inteiro (aviso + aceite) passa de
-            110px de altura; qualquer subida que salvasse o `<summary>` jogaria
-            a CAIXA DE ACEITE — que e obrigatoria para enviar — para dentro da
-            mesma faixa. Trocar um controle coberto por outro nao e conserto.
-
-            A POSICAO NOVA e a que a tela pedia desde o comeco: o aceite
-            qualifica o ENVIO, e agora ele fica imediatamente acima do botao que
-            envia, depois de a pessoa ter escolhido tudo. No topo da rolagem ele
-            nasce abaixo da dobra, que e o normal do ultimo bloco de um
-            formulario longo, e a reserva de rodape da folha de paridade e o que
-            garante que ele role folgado acima da barra.
-          */}
+          {/* Compact notice above the final action; details remain available. */}
           <div className="shop-co__privacybox" hidden={cardPage || (steps && currentStep !== 2)}>
+            <p className="shop-co__privacy-summary"><Icon name="info" /> Seus dados são usados para concluir o pedido nesta loja.</p>
             <button type="button" className="shop-co__privacy-link" onClick={() => setPrivacyOpen(true)}>
-              {t.checkout.privacyLink}<Icon name="chevron-right" />
+              Aviso de privacidade<Icon name="chevron-right" />
             </button>
               {/* O conteudo so EXISTE aberto: fechado, um botao presente e
                   inalcancavel no DOM e exatamente o que a sonda de alcance
@@ -1965,8 +1949,8 @@ export function CheckoutScreen({
                       ))}
                     </ul>
                   ) : null}
-                  <p className="shop-field__hint">{t.checkout.privacyBody}</p>
-                  {forgotten ? (
+                  <p className="shop-field__hint">{customerAccount ? "Seus pedidos e endereços ficam vinculados à sua conta nesta rede. Você pode sair da conta pelo menu Conta." : t.checkout.privacyBody}</p>
+                  {customerAccount ? null : forgotten ? (
                     <p className="shop-field__hint" role="status">
                       {t.checkout.forgetDataDone}
                     </p>
@@ -1991,29 +1975,7 @@ export function CheckoutScreen({
                 </Sheet>
               ) : null}
 
-            {/*
-              O ACEITE FICA FORA DO DISCLOSURE, e isso e a regra e nao a
-              estetica: o conteudo do `<details>` fechado nem existe no DOM
-              (ver o comentario do disclosure acima), e um controle
-              obrigatorio que so existe depois de um toque em outro controle e
-              exatamente o que a sonda de alcance do gate reprova — e o que a
-              lei chamaria de aceite que ninguem viu.
-            */}
-            <label className="shop-field shop-co__consent">
-              <span className="shop-co__forget">
-                <input
-                  ref={privacyRef}
-                  type="checkbox"
-                  checked={privacyAccepted}
-                  aria-invalid={privacyTouched && !privacyAccepted || undefined}
-                  aria-describedby={privacyTouched && !privacyAccepted ? "checkout-privacy-error" : undefined}
-                  disabled={locked}
-                  onChange={(event) => setPrivacyAccepted(event.target.checked)}
-                />
-                <span>{t.checkout.privacyAccept}</span>
-              </span>
-              {privacyTouched && !privacyAccepted ? <span id="checkout-privacy-error" className="shop-field__error" role="alert">{t.errors.privacyConsent}</span> : null}
-            </label>
+
           </div>
 
           {/*

@@ -187,6 +187,12 @@ export class StoreCustomerAnonymizeMonitor
       // UM TENANT QUE FALHA NAO PARA OS OUTROS (mesma regra do relogio de
       // purga): o `try` esta por tenant, e o tenant nao vai para o log.
       try {
+        for (let batch = 0; batch < MAX_BATCHES_PER_TENANT; batch += 1) {
+          const cleared = await this.tenantContext.runWithTenant(tenantId, () =>
+            this.accounts.clearExpiredRotationSecrets(tenantId, now),
+          );
+          if (cleared < 1000) break;
+        }
         if (this.wallet) {
           const wallet = this.wallet;
           const cleanup = await this.tenantContext.runWithTenant(tenantId, () =>

@@ -13864,6 +13864,8 @@ export type StorefrontV5ConfigInput = {
   reviewsEnabled: boolean;
   reviewWindowDays: number;
   customerLoginEnabled: boolean;
+  requireCustomerAccountBeforePayment: boolean;
+  customerSavedCardsEnabled: boolean;
   otpHourlyCap: number;
   trackingShowsItems: boolean;
   trackingShowsCourier: boolean;
