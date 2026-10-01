@@ -436,3 +436,38 @@ em `work/repair-public-proof` e `work/repair-final-release`. Dados e pagamentos
 de CUA são fictícios e locais. SMS, mesa piloto e carteira permanecem
 desligados; o schema preparado não é ativação. Segurança do index e publicação
 têm recibos posteriores próprios: este texto não afirma merge ou deploy.
+
+## Correções após o merge #402 — 30/09, 22h
+
+O merge `0a7dcd073a73197028dad59885eab7f3a39df226` foi publicado no Git,
+mas seus cinco deployments de backend falharam na inicialização. Migrações,
+preflight de configuração e schema passaram antes da falha. Loja e painel
+permaneceram pausados na promoção; os dois continuavam servindo `0afce5fb`,
+e a API anterior respondia readiness200. Falha e recibos foram preservados.
+
+Causa reproduzida com o mesmo fingerprint de produção: `validateEnv` converte
+`PUBLIC_CHECKOUT_CAPTCHA_TIMEOUT_MS` para número, enquanto o leitor do CAPTCHA
+chamava `.trim()` esperando texto. O leitor agora aceita os tipos escalares
+validados; provider, segredo, sitekey e hosts continuam exclusivamente
+textuais e falham fechados. Não houve mudança de variáveis, migração, SMS ou
+rotina financeira. Testes pertinentes61/61, revisão independente58/58,
+compilação/typecheck/lint e prova do dist pelo Nest passaram; ausência de
+token foi recusada sem rede. O novo rollout ainda requer prova de sucesso.
+
+A pedido do usuário, os inputs da loja e de suas configurações passaram a
+usar um único contorno de foco. CUA verificou nome do titular com erro,
+busca, telefone, campo simples, slug e número; erros e teclado permanecem
+visíveis. O slug precisou de um ajuste adicional de especificidade, confirmado
+no navegador após recompilar. Build de ambos os frontends e gates afetados
+passaram. A lógica dos campos seguros não mudou.
+
+Também foi identificada a barra de endereço atravessando o formulário da
+gaveta. A folha agora pertence à tela de endereço; campos rolam em uma área
+própria e o rodapé ocupa uma linha reservada. A reserva antiga de padding da
+página, responsável por88px sob a barra, foi removida no contexto da gaveta.
+A conferência visual final deste ajuste e os recibos da publicação ficam no
+workspace da conversa, separados dos testes e da prova local.
+
+A observação posterior do navegador encontrou a aba de confirmação bancária
+local, explicitamente marcada como simulação. Isso corrige a limitação de
+inventário anotada acima; não é homologação de ACS/PSP ou cobrança real.

@@ -1,11 +1,5 @@
 @layer screens {
   .shop-cardpay__editor { min-width: 0; }
-  .shop-sheet:has(.shop-address--sheet) .shop-sheet__body { padding: 0; }
-  .shop-address--sheet { display: flex; flex-direction: column; width: 100%; height: auto; min-height: 0; padding: 0; }
-  .shop-address [hidden] { display: none; }
-  .shop-address--sheet .shop-address__body { padding: .5rem 1rem; overflow: visible; }
-  .shop-address--sheet > .shop-bar { position: sticky; bottom: 0; margin-top: .5rem; padding: .75rem 1rem max(.75rem, env(safe-area-inset-bottom, 0px)); background: var(--store-surface); }
-  .shop-address--sheet > .shop-bar .shop-bar__inner { padding: 0; }
   .shop-co--v5 { color: var(--store-text); min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .shop-co--v5 [hidden] { display: none; }
   .shop-co--v5 .shop-co__main { display: flex; flex-direction: column; gap: .875rem; }

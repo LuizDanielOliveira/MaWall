@@ -89,6 +89,38 @@
   outline-offset: 3px;
 }
 
+
+/* A field has one focus perimeter. The inset outline replaces its own border,
+ * while composed fields (search, phone, coupon and card) draw it on the shell.
+ * Native buttons/links and choice controls retain their separate keyboard ring. */
+.shop :is(input:not([type="radio"], [type="checkbox"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+  outline: 3px solid var(--ros-focus, #164e63);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.shop :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--ros-danger-strong);
+}
+.shop :is(input, textarea, select)[aria-invalid="true"]:focus-visible {
+  outline-color: var(--ros-danger-strong);
+}
+.shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry):has(input:focus-visible),
+.shop .shop-cardpay--v5 .shop-field:focus-within {
+  outline: 3px solid var(--ros-focus, #164e63);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.shop .shop-search__field:focus-within { box-shadow: none; }
+.shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry, .shop-cardpay--v5 .shop-field) :is(input, textarea, select):focus-visible {
+  /* The immediately surrounding field already carries the visible focus. */
+  outline: none;
+  box-shadow: none;
+}
+.shop .shop-cardpay--v5 .shop-field:has([aria-invalid="true"]) {
+  outline: 3px solid var(--ros-danger-strong);
+  outline-offset: -3px;
+}
+
 .shop-skip {
   position: fixed;
   z-index: 10000;
@@ -348,6 +380,12 @@
   .shop [aria-current="step"] {
     outline: 3px solid Highlight;
     outline-offset: 2px;
+  }
+
+  .shop :is(input, textarea, select)[aria-invalid="true"]:focus-visible,
+  .shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry):has(input:focus-visible),
+  .shop .shop-cardpay--v5 .shop-field:is(:focus-within, :has([aria-invalid="true"])) {
+    outline-color: Highlight;
   }
 
   .shop a:focus-visible,

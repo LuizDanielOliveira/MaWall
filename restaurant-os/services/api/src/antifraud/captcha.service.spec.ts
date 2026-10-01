@@ -1,4 +1,6 @@
-import type { ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { validateEnv } from '../config/env.schema';
 import { CAPTCHA_ENV } from './captcha.config';
 import {
   CaptchaService,
@@ -48,6 +50,37 @@ describe('CaptchaService', () => {
 
   afterEach(() => {
     global.fetch = fetchOriginal;
+  });
+
+  it('inicializa pelo Nest com o timeout numerico produzido por validateEnv', async () => {
+    const validated = validateEnv({
+      NODE_ENV: 'test',
+      JWT_ACCESS_SECRET: 'local-test-only-access-secret-32chars',
+      JWT_REFRESH_SECRET: 'local-test-only-refresh-secret-32chars',
+      DATABASE_URL: 'postgresql://local@127.0.0.1:1/unreachable',
+      ...ENV_LIGADO,
+      [CAPTCHA_ENV.secret]: 'local-reproduction-only',
+      [CAPTCHA_ENV.siteKey]: 'local-site-key',
+      [CAPTCHA_ENV.timeoutMs]: '3500',
+      [CAPTCHA_ENV.sendRemoteIp]: 'false',
+    });
+    expect(validated.PUBLIC_CHECKOUT_CAPTCHA_TIMEOUT_MS).toBe(3_500);
+    const config = new ConfigService(validated);
+    const module = await Test.createTestingModule({
+      providers: [CaptchaService, { provide: ConfigService, useValue: config }],
+    }).compile();
+    try {
+      const captcha = module.get(CaptchaService);
+      expect(captcha.enabled).toBe(true);
+      expect(captcha.publicDescriptor).toEqual({
+        provider: 'turnstile',
+        siteKey: 'local-site-key',
+      });
+      await expect(captcha.verify(undefined)).resolves.toBe('failed');
+      expect(fetchFalso).not.toHaveBeenCalled();
+    } finally {
+      await module.close();
+    }
   });
 
   describe('desligado', () => {

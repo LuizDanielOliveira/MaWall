@@ -82,6 +82,7 @@ const LAYER_OF = {
   "shop-wallet.css": "screens",
   "shop-bank-confirmation.css": "screens",
   "shop-address-choices.css": "screens",
+  "shop-address.css": "screens",
   "shop-loyalty-account.css": "screens",
   "shop-stories.css": "screens",
   "shop-accessibility.css": "a11y",
@@ -198,7 +199,7 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
       assert.equal(imports.includes(sheet), false, sheet + ' belongs to its lazy component');
       continue;
     }
-    const lazyOwner = { "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen" }[sheet];
+    const lazyOwner = { "shop-address.css": "AddressStep", "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen" }[sheet];
     if (lazyOwner) {
       // This screen is loaded on demand. The token layer order is already fixed
       // by main; requiring its CSS in the entry would charge every visitor.
@@ -278,6 +279,7 @@ const IMPORTANT_BUDGET = {
   "shop-wallet.css": 0,
   "shop-bank-confirmation.css": 0,
   "shop-address-choices.css": 0,
+  "shop-address.css": 0,
   "shop-loyalty-account.css": 0,
   "shop-stories.css": 0,
   "shop-accessibility.css": 5,
