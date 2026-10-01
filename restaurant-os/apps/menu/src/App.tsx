@@ -68,7 +68,7 @@ import {
 } from "./components/RecentOrders";
 import { ActiveOrderStrips } from "./components/ActiveOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
-import { OfflineBanner, ToastHost, UndoToast } from "./components/Toast";
+import { OfflineBanner, ToastHost } from "./components/Toast";
 import { money,parseMoney,isValidPhone,brazilPhoneDigits } from "./format";
 import { PRIVACY_NOTICE_VERSION } from "./privacy-notice";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
@@ -121,10 +121,8 @@ import {
   addCartLine,
   cartSubtotalCents,
   reconcileLines,
-  restoreCartLine,
   useCart,
   type CartChange,
-  type CartLine,
 } from "./state/cart";
 import {
   forgetCustomer,
@@ -370,22 +368,11 @@ export function App() {
    * é consulta, e consulta não pode custar rolagem a quem veio pedir.
    */
   const [infoOpen, setInfoOpen] = useState(false);
-  /**
-   * Remoção com desfazer: guarda o que saiu e de onde. O `id` cresce a cada
-   * remoção e vira a `key` do toast — é o que faz uma segunda remoção
-   * REMONTAR o componente e recomeçar a janela e a animação de entrada, em
-   * vez de herdar o relógio da anterior pela metade.
-   */
-  const [undo, setUndo] = useState<{
-    line: CartLine;
-    index: number;
-    id: number;
-  } | null>(null);
-  const undoSeq = useRef(0);
   /** O que a reconciliação com o cardápio mudou, para explicar ao cliente. */
   const [changes, setChanges] = useState<CartChange[]>([]);
-  /** Anúncio discreto para leitor de tela ao somar item. */
+  /** Anúncio discreto para leitor de tela ao somar ou remover item. */
   const [announcement, setAnnouncement] = useState("");
+  const [announcementSequence, setAnnouncementSequence] = useState(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
   /**
    * O pedido enviado. Guarda o TOTAL e a forma de pagamento devolvidos/usados
@@ -1283,17 +1270,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories]);
 
-  // O aviso de "desfazer" some sozinho. Um botão permanente vira ruído, e um
-  // que exige fechar manualmente cobra do cliente um gesto que ele não pediu.
-  //
-  // O RELÓGIO MUDOU DE DONO (Onda 3): quem conta a janela — 5s legíveis, mais
-  // a coreografia de saída — é o próprio `UndoToast`, porque a saída animada
-  // exige que o componente continue montado enquanto ela toca, e esse é um
-  // estado do toast, não do pedido. (A janela de 12s de antes existia porque o
-  // toast nascia ATRÁS da camada da sacola, z-index 50 contra 60; com o
-  // empilhamento corrigido, ela virou só espera.) Aqui fica apenas o estado do
-  // que saiu e de onde, que é o que o Desfazer restaura.
-
   /**
    * APLICA (ou remove) UM CUPOM — refazendo a cotacao.
    *
@@ -2130,7 +2106,12 @@ export function App() {
   const removeLine = (index: number) => {
     if (submissionLocked) return;
     const removed = cart.removeAt(index);
-    if (removed) setUndo({ ...removed, id: ++undoSeq.current });
+    if (removed) {
+      setAnnouncement(t.cart.removed(removed.line.name));
+      // Duas configurações do mesmo produto precisam de duas mutações na
+      // região estável, mesmo quando o texto anunciado é igual.
+      setAnnouncementSequence((sequence) => sequence + 1);
+    }
   };
 
   const enterCheckout = async () => {
@@ -2365,7 +2346,7 @@ export function App() {
     },
     quickAdd, openProduct: openItem,
     openCategory: (id) => { if (!submissionLockedRef.current && categories?.some((category) => category.id === id)) { if (step !== "menu") goTo("menu"); setCategoryRequest((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 })); } },
-    editLine, removeLine, undo, couponCode, setCouponCode: setShellCoupon, applyCoupon, quote, totals: shellTotals,
+    editLine, removeLine, couponCode, setCouponCode: setShellCoupon, applyCoupon, quote, totals: shellTotals,
     feeLabel: tableSelected?ta.table.mode:fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
     pointsPreview: account && store?.capabilities.loyalty && store.loyalty ? Math.floor(Math.max(0, shellTotals.subtotalCents - shellTotals.discountCents) / 100 * store.loyalty.pointsPerReal) : null,
     freeDeliveryRemainingCents: !tableSelected&&fulfillment === "DELIVERY" && store?.delivery?.freeAboveCents != null ? Math.max(0, store.delivery.freeAboveCents - cart.subtotalCents) : null,
@@ -2722,7 +2703,7 @@ export function App() {
             const projected = cart.lines.map((entry, at) => at === index ? { ...entry, quantity: entry.quantity + delta } : entry);
             if (delta > 0 && maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, entry) => sum + entry.quantity, 0), store.maxOrderCents, store.maxItems).blocked) { showToast("bad", t.errors.maximumOrder); return false; }
             cart.stepQuantity(index, delta); return true;
-          }} onUndo={() => { if (submissionLocked || !undo) return; const projected = restoreCartLine(cart.lines, undo.index, undo.line); if (projected === cart.lines || maximumOrderState(cartSubtotalCents(projected), projected.reduce((sum, entry) => sum + entry.quantity, 0), store.maxOrderCents, store.maxItems).blocked) { showToast("bad", t.errors.maximumOrder); return; } cart.restore(undo.index, undo.line); setUndo(null); }}
+          }}
           addressSheetOpen={modal === "cart-address"} onOpenAddressSheet={() => openSheet("cart-address")} onCloseAddressSheet={() => closeSheet("cart-address")}
           onNewAddress={() => { if (submissionLocked) return; closeSheet("cart-address"); setAddressForm(null); setQuote(null); goTo("address"); }}
           addressLabel={addressForm?.postalCode ? `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : null} />
@@ -2938,18 +2919,6 @@ export function App() {
         /></Suspense></PublicErrorBoundary>
       ) : null}
 
-      {step !== "cart" && undo && (!notification || modal !== null || submissionLocked) ? (
-        <UndoToast
-          key={undo.id}
-          message={t.cart.removed(undo.line.name)}
-          onUndo={() => {
-            cart.restore(undo.index, undo.line);
-            setUndo(null);
-          }}
-          onExpire={() => setUndo(null)}
-        />
-      ) : null}
-
       {/* A fila de avisos (B-02): qualquer código chama `showToast`; quem
           estiver montado mostra, um por vez. */}
       {modal === "branches" ? <PublicErrorBoundary surface="public-branches" resetKey={`branches:${slug}`} contactPhone={store?.contactPhone}><Suspense fallback={<Sheet title={ta.branches.title} onClose={() => closeSheet("branches")}><p role="status">{ta.branches.loading}</p></Sheet>}><BranchSwitcher onLocated={setGeoLocation} /></Suspense></PublicErrorBoundary> : null}
@@ -2959,10 +2928,10 @@ export function App() {
       {captchaDialog}
       <ToastHost paused={notification !== null && modal === null && !submissionLocked} />
 
-      {/* Live region: quem usa leitor de tela ouve o item somado e o total sem
-          precisar navegar até a sacola. */}
-      <span className="shop-sr" role="status" aria-live="polite">
-        {announcement}
+      {/* Live region: quem usa leitor de tela ouve as alterações sem precisar
+          navegar até a sacola. */}
+      <span className="shop-sr" role="status" aria-live="polite" aria-atomic="true">
+        <span key={announcementSequence}>{announcement}</span>
       </span>
     </div></ShopShellProvider>
   );

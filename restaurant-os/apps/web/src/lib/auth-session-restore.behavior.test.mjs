@@ -1,0 +1,404 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createRequire } from "node:module";
+import {
+  React,
+  act,
+  deferred,
+  flush,
+  loadComponent,
+  mount,
+} from "./test-support/component-harness.mjs";
+
+const require = createRequire(import.meta.url);
+const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const operator = (branch) => ({
+  id: `operator-${branch}`,
+  tenantId: "synthetic-tenant",
+  branchId: branch,
+  roles: ["owner"],
+  permissions: ["product.view", "product.manage"],
+});
+
+/** Real provider, transition state and query isolation; only HTTP is synthetic. */
+async function fixture(options = {}) {
+  const context = React.createContext(null);
+  const transition = loadComponent("lib/authorization-session.ts");
+  options.prepareTransition?.(transition);
+  const reads = [];
+  const logins = [];
+  const mfaLogins = [];
+  let current;
+  let expire;
+  const { AuthProvider } = loadComponent("auth/auth-context.tsx", {
+    "./use-auth": { AuthContext: context },
+    "../lib/authorization-session": transition,
+    "../lib/api": {
+      api: {
+        me() {
+          const read = deferred();
+          reads.push(read);
+          return read.promise;
+        },
+        login() {
+          const login = deferred();
+          logins.push(login);
+          return login.promise;
+        },
+        completeMfaLogin() {
+          const login = deferred();
+          mfaLogins.push(login);
+          return login.promise;
+        },
+        logout: async () => undefined,
+      },
+      onAuthExpired(listener) {
+        expire = listener;
+        return () => {
+          expire = undefined;
+        };
+      },
+      resetAuthSessionState() {},
+    },
+    "../i18n": { __esModule: true, default: { t: (key) => key } },
+    "../lib/async-auth-error-message": {
+      safeAuthErrorMessage: options.formatter ?? (async () => "synthetic error"),
+    },
+  });
+  function Probe() {
+    current = React.useContext(context);
+    return React.createElement("p", null, current.user?.id ?? "anonymous");
+  }
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  if (options.cachedUser) client.setQueryData(["auth", "me"], options.cachedUser);
+  const mounted = await mount(
+    AuthProvider,
+    { children: React.createElement(Probe) },
+    (child) => React.createElement(QueryClientProvider, { client }, child),
+  );
+  assert.equal(reads.length, 1, "bootstrap requests a fresh /me");
+  return {
+    reads,
+    logins,
+    mfaLogins,
+    client,
+    transition,
+    get current() {
+      return current;
+    },
+    async settleRead(index, result, reject = false) {
+      await act(async () => {
+        if (reject) reads[index].reject(result);
+        else reads[index].resolve(result);
+      });
+      await flush();
+    },
+    async expire() {
+      await act(async () => expire());
+    },
+    async unmount() {
+      await mounted.unmount();
+      client.clear();
+    },
+  };
+}
+
+function confirmedAs(app, user) {
+  const [phase, fingerprint] = app.transition.readAuthenticationTransition();
+  assert.equal(phase, 0);
+  assert.equal(fingerprint, app.transition.authorizationFingerprint(user));
+  assert.deepEqual(app.current.user, user);
+  assert.equal(app.current.token, "cookie");
+}
+
+test("fresh bootstrap /me confirms the restored identity immediately, without a focus or timer", async () => {
+  const app = await fixture();
+  try {
+    assert.equal(app.current.initializing, true);
+    assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+    await app.settleRead(0, operator("A"));
+    confirmedAs(app, operator("A"));
+    assert.equal(app.reads.length, 1);
+    assert.equal(app.current.initializing, false);
+    assert.equal(app.current.loading, false);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("cached user data and a failed bootstrap cannot confirm cookie identity", async () => {
+  const app = await fixture({ cachedUser: operator("A") });
+  try {
+    assert.equal(app.current.user, null);
+    assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+    await app.settleRead(0, Error("synthetic network failure"), true);
+    assert.equal(app.current.user, null);
+    assert.equal(app.current.token, null);
+    assert.equal(app.current.loading, false);
+    assert.equal(app.current.initializing, false);
+    assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+    assert.equal(app.client.getQueryData(["auth", "me"]), undefined);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("a restore /me started after an uncertain cookie transition may confirm it", async () => {
+  const app = await fixture({
+    prepareTransition(transition) {
+      const generation = transition.advanceAuthenticationTransition();
+      transition.advanceAuthenticationTransition(undefined, generation);
+    },
+  });
+  try {
+    assert.equal(app.transition.readAuthenticationTransition()[0], 2);
+    await app.settleRead(0, operator("B"));
+    confirmedAs(app, operator("B"));
+    assert.equal(app.current.loading, false);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("a restore started during cookie replacement cannot confirm that replacement", async () => {
+  const app = await fixture({
+    prepareTransition: (transition) => transition.advanceAuthenticationTransition(),
+  });
+  try {
+    await app.settleRead(0, operator("A"));
+    assert.equal(app.current.user, null);
+    assert.equal(app.current.token, null);
+    assert.equal(app.transition.readAuthenticationTransition()[0], 1);
+    assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+    assert.equal(app.current.loading, true);
+    assert.equal(app.current.initializing, false);
+  } finally {
+    await app.unmount();
+  }
+});
+
+for (const reject of [false, true]) {
+  test(`logout rejects a late bootstrap ${reject ? "failure" : "success"} and releases the anonymous boot`, async () => {
+    const app = await fixture();
+    try {
+      await act(async () => app.current.logout());
+      await app.settleRead(0, reject ? Error("late failure") : operator("A"), reject);
+      assert.equal(app.current.user, null);
+      assert.equal(app.current.token, null);
+      assert.equal(app.current.loading, false);
+      assert.equal(app.current.initializing, false);
+      assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+    } finally {
+      await app.unmount();
+    }
+  });
+
+  test(`a late bootstrap ${reject ? "failure" : "success"} cannot clear the new login's loading or accept the old actor`, async () => {
+    const app = await fixture();
+    try {
+      let login;
+      await act(async () => {
+        login = app.current.login("synthetic", "synthetic");
+      });
+      const pendingTransition = app.transition.readAuthenticationTransition();
+      assert.equal(pendingTransition[0], 1);
+      await app.settleRead(0, reject ? Error("late failure") : operator("A"), reject);
+      assert.equal(app.current.user, null);
+      assert.equal(app.current.loading, true);
+      assert.equal(app.current.initializing, false);
+      assert.deepEqual(app.transition.readAuthenticationTransition(), pendingTransition);
+      await act(async () => {
+        app.logins[0].resolve({ mfaRequired: false, user: operator("B") });
+        await login;
+      });
+      confirmedAs(app, operator("B"));
+      assert.equal(app.current.loading, false);
+    } finally {
+      await app.unmount();
+    }
+  });
+
+  test(`a completed account switch survives a late bootstrap ${reject ? "failure" : "success"}`, async () => {
+    const app = await fixture();
+    try {
+      let login;
+      await act(async () => {
+        login = app.current.login("synthetic", "synthetic");
+      });
+      await act(async () => {
+        app.logins[0].resolve({ mfaRequired: false, user: operator("B") });
+        await login;
+      });
+      const version = app.current.sessionVersion;
+      await app.settleRead(0, reject ? Error("late failure") : operator("A"), reject);
+      confirmedAs(app, operator("B"));
+      assert.equal(app.current.sessionVersion, version);
+      assert.equal(app.current.loading, false);
+      assert.equal(app.current.initializing, false);
+    } finally {
+      await app.unmount();
+    }
+  });
+}
+
+test("late bootstrap cannot clear loading while a failed new login formats its error", async () => {
+  const formatted = deferred();
+  const app = await fixture({ formatter: () => formatted.promise });
+  try {
+    let login;
+    await act(async () => {
+      login = app.current.login("synthetic", "synthetic").catch(() => undefined);
+    });
+    await act(async () => app.logins[0].reject(Error("login failure")));
+    assert.equal(app.transition.readAuthenticationTransition()[0], 2);
+    await app.settleRead(0, operator("A"));
+    assert.equal(app.current.user, null);
+    assert.equal(app.current.loading, true);
+    await act(async () => {
+      formatted.resolve("synthetic error");
+      await login;
+    });
+    assert.equal(app.current.loading, false);
+    assert.equal(app.current.error, "synthetic error");
+    assert.equal(app.transition.readAuthenticationTransition()[0], 2);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("late bootstrap cannot replace a completed MFA login", async () => {
+  const app = await fixture();
+  try {
+    let login;
+    await act(async () => {
+      login = app.current.completeMfaLogin("synthetic", "TOTP", "synthetic");
+    });
+    await act(async () => {
+      app.mfaLogins[0].resolve({ user: operator("B") });
+      await login;
+    });
+    await app.settleRead(0, operator("A"));
+    confirmedAs(app, operator("B"));
+    assert.equal(app.current.loading, false);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("session expiry invalidates an in-flight bootstrap", async () => {
+  const app = await fixture();
+  try {
+    await app.expire();
+    await app.settleRead(0, operator("A"));
+    assert.equal(app.current.user, null);
+    assert.equal(app.current.token, null);
+    assert.equal(app.current.loading, false);
+    assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("a changed fingerprint in the same generation invalidates an older bootstrap", async () => {
+  const app = await fixture();
+  try {
+    await act(async () => app.transition.advanceAuthenticationTransition(operator("B")));
+    const confirmed = app.transition.readAuthenticationTransition();
+    await app.settleRead(0, operator("A"));
+    assert.equal(app.current.user, null);
+    assert.equal(app.current.token, null);
+    assert.deepEqual(app.transition.readAuthenticationTransition(), confirmed);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("the same-generation change from pending to uncertain does not make an older restore fresh", async () => {
+  const app = await fixture({
+    prepareTransition: (transition) => transition.advanceAuthenticationTransition(),
+  });
+  try {
+    const generation = app.transition.readAuthenticationTransition()[2];
+    await act(async () => app.transition.advanceAuthenticationTransition(undefined, generation));
+    await app.settleRead(0, operator("A"));
+    assert.equal(app.current.user, null);
+    assert.equal(app.transition.readAuthenticationTransition()[0], 2);
+    assert.equal(app.transition.readAuthenticationTransition()[1], undefined);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("retained actor data after a failed normal /me never settles an uncertain transition", async () => {
+  const app = await fixture();
+  try {
+    await app.settleRead(0, operator("A"));
+    await act(async () => {
+      const generation = app.transition.advanceAuthenticationTransition();
+      app.transition.advanceAuthenticationTransition(undefined, generation);
+    });
+    let read;
+    await act(async () => {
+      read = app.current.revalidateAuthorization();
+    });
+    await app.settleRead(1, Error("synthetic network failure"), true);
+    assert.equal(await read, false);
+    assert.deepEqual(app.current.user, operator("A"));
+    assert.equal(app.transition.readAuthenticationTransition()[0], 2);
+    await act(async () => {
+      read = app.current.revalidateAuthorization();
+    });
+    await app.settleRead(2, operator("A"));
+    assert.equal(await read, true);
+    confirmedAs(app, operator("A"));
+  } finally {
+    await app.unmount();
+  }
+});
+
+for (const replace of [false, true]) {
+  test(`a late normal /me cannot undo ${replace ? "a completed account switch" : "logout"}`, async () => {
+    const app = await fixture();
+    try {
+      await app.settleRead(0, operator("A"));
+      let read;
+      await act(async () => {
+        read = app.current.revalidateAuthorization();
+      });
+      if (replace) {
+        let login;
+        await act(async () => {
+          login = app.current.login("synthetic", "synthetic");
+        });
+        await act(async () => {
+          app.logins[0].resolve({ mfaRequired: false, user: operator("B") });
+          await login;
+        });
+      } else {
+        await act(async () => app.current.logout());
+      }
+      const transition = app.transition.readAuthenticationTransition();
+      await app.settleRead(1, operator("A"));
+      assert.equal(await read, false);
+      assert.deepEqual(app.transition.readAuthenticationTransition(), transition);
+      if (replace) confirmedAs(app, operator("B"));
+      else {
+        assert.equal(app.current.user, null);
+        assert.equal(app.current.token, null);
+      }
+    } finally {
+      await app.unmount();
+    }
+  });
+}
+
+test("provider cleanup prevents a late bootstrap from confirming any identity", async () => {
+  const app = await fixture();
+  const transition = app.transition.readAuthenticationTransition();
+  await app.unmount();
+  await app.settleRead(0, operator("A"));
+  assert.deepEqual(app.transition.readAuthenticationTransition(), transition);
+  assert.equal(app.current.user, null);
+});

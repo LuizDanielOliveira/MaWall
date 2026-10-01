@@ -8,11 +8,10 @@ import { productCoverImage } from '../state/product-media';
 import { tp } from '../strings-catalog';
 import { Stepper } from './OrderPanel';
 
-export function CartLines({ lines, categories, format, onEdit, onRemove, onStepQuantity, undo, onUndo, disabled, reducedMotion }: {
+export function CartLines({ lines, categories, format, onEdit, onRemove, onStepQuantity, disabled, reducedMotion }: {
   lines: CartLine[]; categories: MenuCategory[]; format: (value: number) => string;
   onEdit: (index: number) => void; onRemove: (index: number) => void;
   onStepQuantity: (index: number, delta: 1 | -1) => boolean;
-  undo: { line: CartLine; index: number; id: number } | null; onUndo: () => void;
   disabled: boolean; reducedMotion: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
@@ -33,8 +32,7 @@ export function CartLines({ lines, categories, format, onEdit, onRemove, onStepQ
       next.set(key, top);
     }
     tops.current = next;
-  }, [lines, undo, reducedMotion]);
-  const undoNode = undo ? <li className="shop-cart__undo" key={`undo-${undo.id}`} role="status"><span>{tp.cart.removed(undo.line.name)}</span><button type="button" disabled={disabled} onClick={onUndo}>{tp.cart.undo}</button></li> : null;
+  }, [lines, reducedMotion]);
   const rows = lines.map((line, index) => {
     const item = catalogItem(categories, line.productId);
     const title = cartLinePresentation(line, item);
@@ -46,6 +44,5 @@ export function CartLines({ lines, categories, format, onEdit, onRemove, onStepQ
       <Stepper value={line.quantity} name={title.name} disabled={disabled} removeAtOne onStep={(delta) => { if (delta === -1 && line.quantity === 1) onRemove(index); else onStepQuantity(index, delta); }} />
     </li>;
   });
-  if (undoNode) rows.splice(Math.min(undo!.index, rows.length), 0, undoNode);
   return <ul className="shop-cart__lines" ref={list}>{rows}</ul>;
 }
