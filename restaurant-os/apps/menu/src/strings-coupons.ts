@@ -18,5 +18,7 @@ export const tco = {
   off: 'de desconto', delivery: 'Frete', free: 'grátis', minimum: (amount: string) => `A partir de ${amount} em itens`,
   pickup: 'Retirada', deliveryMode: 'Entrega', both: 'Retirada e entrega', noMode: 'Modalidade conferida na sacola',
   first: 'Somente no primeiro pedido elegível', until: (day: string) => `Válido até ${day}`, noDeadline: 'Sem prazo publicado',
+  minimumShort: (amount: string) => `Mínimo ${amount}`, firstShort: '1º pedido', pickupOnly: 'Só retirada', deliveryOnly: 'Só entrega',
+  details: (code: string) => `Ver condições do cupom ${code}`,
   browse: 'Ver cardápio', viewCart: 'Ver sacola',
 } as const;

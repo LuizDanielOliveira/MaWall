@@ -6,6 +6,7 @@ export function CheckoutReview({ receive, when, payment, disabled, onChange }: {
   onChange: (step: CheckoutStep) => void;
 }) {
   return <section className="shop-co__block shop-checkout-review" aria-label={tx.checkout.reviewTitle}>
+    <h2 className="shop-co__blocktitle">{tx.checkout.reviewTitle}</h2>
     {[{ label: tx.checkout.receive, value: receive, step: 0 },
       { label: tx.checkout.when, value: when, step: 0 },
       { label: tx.checkout.payment, value: payment, step: 1 }].map(row =>

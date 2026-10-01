@@ -1,4 +1,24 @@
 @layer screens {
+  /* Returning customers get full-width facts and two comfortable actions.
+   * Auto-fit moves whole buttons to separate rows when text is enlarged. */
+  .shop-home-recent .shop-recent {
+    display: grid;
+    gap: .75rem;
+    padding: 1rem;
+  }
+  .shop-home-recent .shop-recent__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    width: 100%;
+    gap: .5rem;
+  }
+  .shop-home-recent .shop-recent__actions .shop-btn {
+    width: 100%;
+    min-width: 0;
+    padding: .5rem .625rem;
+    font-size: var(--store-text-support);
+    line-height: 1.35;
+  }
   /* Product photography is the leading element in the house's curated collections.
    The rest of the menu keeps a compact, readable list. All colors follow the store. */
   .shop-discovery {
@@ -463,11 +483,11 @@
   @keyframes shop-product-reveal {
     from {
       opacity: 0;
-      transform: scale(1.025);
+      transform: translateY(.5rem);
     }
     to {
       opacity: 1;
-      transform: scale(1);
+      transform: translateY(0);
     }
   }
   @media (prefers-reduced-motion: no-preference) {

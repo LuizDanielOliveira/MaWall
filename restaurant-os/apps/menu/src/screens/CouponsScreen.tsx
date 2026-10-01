@@ -24,6 +24,7 @@ function ScopedCouponsScreen() {
   const busyRef = useRef(false);
   const alive = useRef(true);
   const [message, setMessage] = useState('');
+  const [expandedCode, setExpandedCode] = useState<string | null>(null);
   const store = shell.store;
   const listEnabled = store?.capabilities.couponsList === true;
   const slug = store?.slug;
@@ -80,13 +81,18 @@ function ScopedCouponsScreen() {
     {coupons?.length ? <ul className="shop-coupons__list" aria-label={tco.conditions}>{coupons.map((coupon) => {
       const choice = couponChoice(coupon.code, shell.couponCode, shell.quote);
       const date = couponDate(coupon.endsAt, store.locale, store.timezone);
+      const expanded = expandedCode === coupon.code;
+      const conditionsId = `${id}-${coupon.code}-conditions`;
+      const mode = coupon.appliesToPickup && coupon.appliesToDelivery ? tco.both : coupon.appliesToPickup ? tco.pickup : coupon.appliesToDelivery ? tco.deliveryMode : tco.noMode;
+      const conditions = [coupon.minSubtotalCents > 0 ? tco.minimum(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? tco.first : null, mode].filter(Boolean).join(' · ');
+      const summary = [coupon.minSubtotalCents > 0 ? tco.minimumShort(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? tco.firstShort : null, coupon.appliesToPickup && coupon.appliesToDelivery ? null : coupon.appliesToPickup ? tco.pickupOnly : coupon.appliesToDelivery ? tco.deliveryOnly : tco.noMode].filter(Boolean).join(' · ');
       return <li className="shop-coupons__card" key={coupon.code}>
-        <div className="shop-coupons__face" aria-hidden="true"><strong>{coupon.type === 'PERCENT' ? `${coupon.percentOff}%` : coupon.type === 'FIXED' ? format(coupon.amountOffCents!) : tco.delivery}</strong><span>{coupon.type === 'FREE_SHIPPING' ? tco.free : tco.off}</span></div>
-        <div className="shop-coupons__body"><h2>{coupon.headline}</h2>{coupon.description ? <p>{coupon.description}</p> : null}
-          <p>{coupon.appliesToPickup && coupon.appliesToDelivery ? tco.both : coupon.appliesToPickup ? tco.pickup : coupon.appliesToDelivery ? tco.deliveryMode : tco.noMode}{coupon.minSubtotalCents > 0 ? ` · ${tco.minimum(format(coupon.minSubtotalCents))}` : ''}</p>
-          {coupon.firstOrderOnly ? <p>{tco.first}</p> : null}
-          <div className="shop-coupons__actions"><code>{coupon.code}</code><button type="button" className={choice === 'applied' ? 'is-applied' : ''} disabled={disabled} aria-label={choice === 'applied' || choice === 'selected' ? `${tco.remove} ${coupon.code}` : `${tco.apply} ${coupon.code}`} onClick={() => { if (choice !== 'available') void remove(); else void apply(coupon.code); }}>{choice === 'applied' ? <><Icon name="check" />{tco.applied}</> : choice === 'selected' ? tco.selected : tco.apply}</button></div>
+        <div className="shop-coupons__face"><strong>{coupon.type === 'PERCENT' ? `${coupon.percentOff}%` : coupon.type === 'FIXED' ? format(coupon.amountOffCents!) : tco.delivery}</strong><span aria-label={coupon.type === 'FREE_SHIPPING' ? undefined : tco.off}>{coupon.type === 'FREE_SHIPPING' ? tco.free : 'OFF'}</span></div>
+        <div className="shop-coupons__body"><h2>{coupon.headline}</h2>
+          {summary ? <p className="shop-coupons__conditions">{summary}</p> : null}
+          <div className="shop-coupons__actions"><button type="button" className="shop-coupons__details-toggle" aria-expanded={expanded} aria-controls={conditionsId} aria-label={tco.details(coupon.code)} title={tco.details(coupon.code)} onClick={() => setExpandedCode(expanded ? null : coupon.code)}><code>{coupon.code}</code><Icon name="chevron-down" /></button><button type="button" className={choice === 'applied' ? 'is-applied' : ''} disabled={disabled} aria-label={choice === 'applied' || choice === 'selected' ? `${tco.remove} ${coupon.code}` : `${tco.apply} ${coupon.code}`} onClick={() => { if (choice !== 'available') void remove(); else void apply(coupon.code); }}>{choice === 'applied' ? <><Icon name="check" />{tco.applied}</> : choice === 'selected' ? tco.selected : tco.apply}</button></div>
           <p className="shop-coupons__until">{date ? tco.until(date) : tco.noDeadline}</p>
+          <div id={conditionsId} className="shop-coupons__details" hidden={!expanded}>{coupon.description ? <p>{coupon.description}</p> : null}<p>{conditions}</p></div>
         </div>
       </li>;
     })}</ul> : coupons && !loading && !failed ? <section className="shop-coupons__empty"><Icon name="ticket" /><h2>{tco.empty}</h2><p>{tco.emptyHint}</p><button type="button" onClick={() => shell.goTo({ step: 'menu' })}>{tco.browse}</button></section> : null}

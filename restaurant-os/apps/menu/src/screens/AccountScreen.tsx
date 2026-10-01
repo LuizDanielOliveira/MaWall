@@ -9,6 +9,7 @@ import { readPreferredBranch, writePreferredBranch, forgetPreferredBranch } from
 import { useShopShell } from '../state/shop-shell';
 import { tu } from '../strings-account';
 import { VerifiedAccountScreen } from './VerifiedAccountScreen';
+import { AccountClubInvitation } from '../components/AccountClubInvitation';
 
 type Panel = 'profile' | 'addresses' | 'payment' | 'notifications' | 'branch' | 'help' | 'privacy' | 'erase';
 function Row({ title, hint, children, onClick }: { title: string; hint: string; children?: ReactNode; onClick: () => void }) {
@@ -40,8 +41,9 @@ export function AccountScreen() {
       <h1 ref={title} data-step-title="account" tabIndex={-1}>{shell.customer.name || (phone ? tu.profile.title : tu.profile.guest)}</h1>
       <p>{phone || tu.login.device}<span> · {tu.profile.device}</span></p>
     </div></header>
-    {!phone || shell.store?.capabilities.customerLogin ? <section className="shop-account__entry"><p>{shell.store?.capabilities.customerLogin ? (shell.store.capabilities.customerPasswordLogin ? 'Entre com seu telefone e senha para acessar sua conta, seus pedidos e endereços em qualquer aparelho.' : 'Entre com código por SMS para acessar sua conta, seus pedidos e endereços em qualquer aparelho.') : tu.profile.intro}</p><button type="button" className="shop-action" onClick={() => shell.goTo({ step: 'login' })}>{shell.store?.capabilities.customerLogin ? 'Entrar na minha conta' : tu.profile.entry}</button></section>
-      : <button type="button" className="shop-account__edit" onClick={() => setPanel('profile')}>{tu.profile.edit}</button>}
+    <section className="shop-club" aria-label="Clube de pontos"><AccountClubInvitation name={shell.store?.loyalty?.name ?? 'Clube de pontos'} mark={shell.store?.name.slice(0, 1) ?? ''} enabled={shell.store?.capabilities.loyalty === true} canLogin={shell.store?.capabilities.customerLogin === true} onLogin={() => shell.goTo({ step: 'login' })} /></section>
+    {!shell.store?.capabilities.customerLogin ? !phone ? <section className="shop-account__entry"><p>{tu.profile.intro}</p><button type="button" className="shop-action" onClick={() => shell.goTo({ step: 'login' })}>{tu.profile.entry}</button></section>
+      : <button type="button" className="shop-account__edit" onClick={() => setPanel('profile')}>{tu.profile.edit}</button> : null}
     <p className="shop-account__notice">{tu.profile.local}</p>
     <section className="shop-account__rows" aria-label={tu.profile.title}>
       <Row title={tu.addresses.title} hint={shell.customer.addresses.length ? shell.customer.addresses.map((address) => address.label).join(', ') : tu.addresses.empty} onClick={() => setPanel('addresses')} />

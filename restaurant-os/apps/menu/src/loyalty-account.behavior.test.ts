@@ -178,7 +178,7 @@ test('previous benefits survive reload with Club and coupon gates off, remain co
   let screen = await mount(Component, { account });
   try {
     for (let pass = 0; pass < 2; pass += 1) {
-      assert.match(screen.element.textContent!, /O Clube está pausado/);
+      assert.match(screen.element.textContent!, /Clube indisponível/);
       assert.match(screen.element.textContent!, /CLUBE-TESTE/);
       assert.equal(button(screen.element, 'Usar no pedido').disabled, true);
       assert.equal(button(screen.element, 'Resgatar'), undefined);

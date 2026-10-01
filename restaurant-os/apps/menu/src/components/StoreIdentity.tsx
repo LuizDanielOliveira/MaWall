@@ -3,7 +3,6 @@ import type { Store, Fulfillment } from '../api';
 import { homeEta } from '../state/home-view';
 import { Icon } from './Icon';
 import { initialsOf } from '../state/menu-view';
-import { nextOpenView } from '../state/next-open';
 import type { StoreAvailabilityObservation } from '../state/store-availability';
 import { t } from '../strings';
 import { ta } from '../strings-app';
@@ -144,6 +143,25 @@ function closedReason(reason: string | null): string | null {
   return null;
 }
 
+/** The same operational facts and colors in both home variants. */
+export function StoreStatusChips({ store, availability, fulfillment, distance = null, promo = false }: {
+  store: Store;
+  availability: StoreAvailabilityObservation;
+  fulfillment: Fulfillment;
+  distance?: number | null;
+  promo?: boolean;
+}) {
+  const eta = homeEta(store, fulfillment);
+  return <div className={`shop-homechips${promo ? ' shop-homechips--promo' : ''}`}>
+    {availability.state === 'unknown'
+      ? <span className="shop-homechip shop-homechip--pending"><span className="shop-sr">{t.store.statusChecking}</span><span className="shop-skeleton" aria-hidden="true" /></span>
+      : <span className={`shop-homechip shop-homechip--status is-${availability.state}`}><span className="shop-state-dot" aria-hidden="true" />{stateLabelOf(availability)}</span>}
+    <span className="shop-homechip shop-homechip--time"><Icon name="clock" />{eta.min}–{eta.max} min</span>
+    {store.rating && store.capabilities.reviews ? <span className="shop-homechip shop-homechip--rating"><Icon name="star" />{new Intl.NumberFormat(store.locale, { maximumFractionDigits: 1 }).format(store.rating.average)}</span> : null}
+    {distance !== null ? <span className="shop-homechip">{new Intl.NumberFormat(store.locale, { maximumFractionDigits: 1 }).format(distance)} km</span> : null}
+  </div>;
+}
+
 /**
  * O TOPO DO CARDÁPIO — e só do cardápio.
  *
@@ -164,23 +182,8 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
   controls?: React.ReactNode;
   distance?: number | null;
 }) {
-  const artRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let frame = 0;
-    const paint = () => {
-      frame = 0;
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (artRef.current) artRef.current.style.transform = reduced ? '' : 'translateY(' + Math.max(0, window.scrollY) * .4 + 'px)';
-    };
-    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(paint); };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); window.cancelAnimationFrame(frame); };
-  }, []);
   if (!store) return skeletonVisible ? <header className="shop-homehero shop-homehero--skeleton" aria-busy="true"><div className="shop-skeleton shop-skeleton--title" /><div className="shop-skeleton shop-skeleton--line" /></header> : null;
   const promo = store.variants?.home === 'PROMO';
-  const eta = homeEta(store, fulfillment);
-  const opening = availability.state === 'closed' && availability.nextOpenAt
-    ? nextOpenView(availability.nextOpenAt, Date.now(), store.locale, store.timezone) : null;
   const detail = availability.state === 'closed' ? closedReason(availability.reason) : null;
   if (promo) return <header className="shop-homehero shop-homehero--promo">
     <div className="shop-promo-header">
@@ -192,7 +195,7 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
     </div>{side ? <div className="shop-homehero__side">{side}</div> : null}
   </header>;
   return <header className={'shop-homehero ' + (promo ? 'shop-homehero--promo' : 'shop-homehero--capa')}>
-    {!promo ? <div className="shop-homehero__art" ref={artRef} aria-hidden="true">
+    {!promo ? <div className="shop-homehero__art" aria-hidden="true">
       {store.coverUrl && /^https:\/\//i.test(store.coverUrl) ? <StoreCover store={store} /> : <span className="shop-homehero__watermark" data-letter={initialsOf(store.network?.name ?? store.name).slice(0, 1)} />}
     </div> : null}
     <div className="shop-homehero__controls">{controls}</div>
@@ -203,12 +206,7 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
           <div className="shop-homehero__title"><h1 data-step-title="menu" tabIndex={-1}>{store.name}</h1><button type="button" onClick={onOpenInfo} aria-label={t.store.infoAction}><Icon name="info" /></button></div>
         </div>
       </div>
-      {!promo ? <div className="shop-homechips">
-        {availability.state === 'unknown' ? <span className="shop-homechip shop-homechip--pending"><span className="shop-sr">{t.store.statusChecking}</span><span className="shop-skeleton" aria-hidden="true" /></span> : <span className={'shop-homechip ' + (availability.state === 'open' ? 'is-open' : '')}><span className="shop-state-dot" aria-hidden="true" />{stateLabelOf(availability)}{opening ? ` · ${opening.kind === 'today' ? 'abre às' : opening.kind === 'tomorrow' ? 'abre amanhã às' : `abre ${opening.weekday} às`} ${opening.time}` : ''}</span>}
-        <span className="shop-homechip"><Icon name="clock" />{eta.min}–{eta.max} min</span>
-        {store.rating && store.capabilities.reviews ? <span className="shop-homechip"><Icon name="star" />{new Intl.NumberFormat(store.locale, { maximumFractionDigits: 1 }).format(store.rating.average)}</span> : null}
-        {distance !== null ? <span className="shop-homechip">{new Intl.NumberFormat(store.locale, { maximumFractionDigits: 1 }).format(distance)} km</span> : null}
-      </div> : null}
+      <StoreStatusChips store={store} availability={availability} fulfillment={fulfillment} distance={distance} />
       {detail ? <p className="shop-sr">{detail}</p> : null}
       {side ? <div className="shop-homehero__side">{side}</div> : null}
     </div>

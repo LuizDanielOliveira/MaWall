@@ -9,6 +9,7 @@ import { acknowledgeLoyaltyCommand, canRetryLoyaltyCommand, clearLoyaltyCommand,
 import { useShopShell } from '../state/shop-shell';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
+import { AccountClubInvitation } from './AccountClubInvitation';
 import '../shop-loyalty-account.css';
 
 /** Rewards belong to the authenticated account; balances and coupons always come from the API. */
@@ -80,14 +81,14 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
   const pendingPanel = pending ? <div className="shop-club__pending"><p>Há um resgate aguardando confirmação.</p><button type="button" className="shop-action" disabled={busy || !canRetryLoyaltyCommand(pending) || shell.paymentOpen} onClick={() => void redeem(pending.rewardId)}>{busy ? 'Conferindo…' : 'Conferir meu resgate'}</button>{!canRetryLoyaltyCommand(pending) ? <><p>Confira seus cupons abaixo e fale com a loja se a recompensa não aparecer. Não repetiremos o desconto de pontos automaticamente.</p><button type="button" disabled={busy || shell.paymentOpen} onClick={() => setReview(true)}>Já conferi meus cupons</button></> : null}</div> : null;
   const reviewSheet = review && pending ? <Sheet title="Encerrar esta conferência?" onClose={() => setReview(false)}><div className="shop-club__confirmation"><p>Confira os cupons resgatados e seu saldo. Se ainda tiver dúvida, fale com a loja antes de continuar.</p><p>Encerrar a conferência não cancela o cupom nem devolve pontos. Um próximo resgate terá uma nova confirmação e usará pontos novamente.</p><small>Referência do resgate: <code>{pending.key}</code></small><button type="button" className="shop-action" disabled={busy || shell.paymentOpen} onClick={acknowledge}>Já conferi; encerrar</button>{error ? <p role="alert">{error}</p> : null}</div></Sheet> : null;
   if (loading && !catalog) return <section className="shop-club" aria-label="Clube de pontos"><p role="status">Consultando seus pontos…</p></section>;
-  if (!catalog) return error || pending ? <section className="shop-club">{error ? <p role="alert">{error}</p> : <p>O Clube está indisponível no momento. Você ainda pode conferir o resgate anterior.</p>}<button type="button" onClick={() => setReload(value => value + 1)}>Tentar novamente</button>{pendingPanel}{reviewSheet}</section> : null;
+  if (!catalog) return <section className="shop-club" aria-label="Clube de pontos"><AccountClubInvitation name={store.loyalty?.name ?? 'Clube de pontos'} mark={store.name.slice(0, 1)} detail={error ? 'Não conseguimos consultar o Clube agora.' : undefined} />{error ? <p role="alert">{error}</p> : null}{error || pending ? <button type="button" onClick={() => setReload(value => value + 1)}>Tentar novamente</button> : null}{pendingPanel}{reviewSheet}</section>;
   const next = catalog.nextReward;
   const programEnabled = catalog.enabled ?? store.capabilities.loyalty;
   return <section className="shop-club" aria-label={catalog.name}>
     {programEnabled ? <><div className="shop-club__card"><span className="shop-club__mark" aria-hidden="true">{store.name.slice(0, 1)}</span><p className="shop-club__eyebrow">{catalog.name}{catalog.level ? ` · Nível ${catalog.level}` : ''}</p><h2>{catalog.points.toLocaleString(store.locale)} <span>pontos</span></h2>
       {next ? <><progress aria-label={`Progresso para ${next.name}`} max={Math.max(1, next.costPoints)} value={Math.min(catalog.points, next.costPoints)} /><div className="shop-club__progress-caption"><p>{catalog.points >= next.costPoints ? <>Você já pode resgatar {next.name}.</> : <>Faltam <strong>{(next.costPoints - catalog.points).toLocaleString(store.locale)}</strong> pontos para {next.name}.</>}</p><small>{next.costPoints.toLocaleString(store.locale)}</small></div></> : <p>Seus pontos estão prontos para novas recompensas.</p>}
     </div>
-    <div className="shop-club__heading"><h3>Troque seus pontos</h3><span>R$ 1 = {catalog.pointsPerReal} {catalog.pointsPerReal === 1 ? 'ponto' : 'pontos'}</span></div></> : <p>O Clube está pausado. Suas recompensas já resgatadas continuam salvas aqui.</p>}
+    <div className="shop-club__heading"><h3>Troque seus pontos</h3><span>R$ 1 = {catalog.pointsPerReal} {catalog.pointsPerReal === 1 ? 'ponto' : 'pontos'}</span></div></> : <AccountClubInvitation name={catalog.name} mark={store.name.slice(0, 1)} detail={catalog.points > 0 ? `${catalog.points.toLocaleString(store.locale)} pontos guardados na sua conta. Novos resgates estão indisponíveis nesta filial.` : catalog.coupons.length ? 'Suas recompensas já resgatadas continuam salvas abaixo.' : undefined} />}
     {error ? <p className="shop-error" role="alert">{error}</p> : null}
     {!store.capabilities.coupon ? <p>Os resgates estão temporariamente indisponíveis. Seus pontos e cupons continuam salvos.</p> : null}
     {pendingPanel}{reviewSheet}

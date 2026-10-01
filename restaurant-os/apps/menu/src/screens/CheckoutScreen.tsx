@@ -1196,7 +1196,7 @@ export function CheckoutScreen({
           </h1>
           <p>
             {steps ? tx.checkout.step(currentStep + 1) : store.network?.name ?? store.name}
-            {store.branchLabel ? <> · {store.branchLabel}</> : null}
+            {!steps && store.branchLabel ? <> · {store.branchLabel}</> : null}
           </p>
         </div>
         {/* Os chips de etapa do desktop (mockup Tela 05): "Sacola ✓ · 2
@@ -1234,21 +1234,10 @@ export function CheckoutScreen({
               disabled={locked}
               blockTitle
               title="Como receber"
-              // A seg-note da Tela 02 fala DADO, nao generico: na retirada, o
-              // endereco real da loja e o prazo real de preparo. So quando os
-              // dois existem no payload — frase montada com metade inventada
-              // e pior que a frase generica.
-              note={
-                !delivering && store?.addressLabel && store.prepMinutes
-                  ? `${shortAddress(store.addressLabel)} · ${t.store
-                      .prepReady(store.prepMinutes.min, store.prepMinutes.max)
-                      .toLowerCase()}`
-                  : undefined
-              }
               onChange={onFulfillmentChange}
             />
             {!delivering && store.addressLabel ? <div className="shop-checkout-pickup">
-              <Icon name="pin" /><div><strong>{tx.checkout.pickup(store.branchLabel ?? store.name)}</strong><p>{store.addressLabel}</p></div>
+              <Icon name="pin" /><div><strong>{tx.checkout.pickup(store.branchLabel ?? store.name)}</strong><p>{shortAddress(store.addressLabel)}</p></div>
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.location ? `${store.location.latitude},${store.location.longitude}` : store.addressLabel)}`}
                 target="_blank" rel="noreferrer" aria-label={tx.checkout.routeLabel(store.branchLabel ?? store.name)}>{tx.checkout.route}</a>
             </div> : null}

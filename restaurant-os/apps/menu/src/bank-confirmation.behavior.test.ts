@@ -23,10 +23,25 @@ test('approved animation advances once, supports pause for reading and clears it
   const props={view:{store:{name:'Fixture',currency:'BRL',locale:'pt-BR'},totalCents:1000,step:'PREPARING',token:'fixture'},onContinue:()=>advances++};
   try{
     const screen=await mount(PaymentApproved,props);
+    assert.equal(document.activeElement,screen.element.querySelector('#payment-approved-title'));
+    assert.equal(screen.element.querySelectorAll('main').length,0,'overlay does not introduce a second page landmark');
     await act(async()=>{callback();});assert.equal(advances,1);
     await click(screen.element.querySelector('button'));assert.equal(advances,1);
     await screen.unmount();assert.equal(cleared,1);
     const paused=await mount(PaymentApproved,props);await act(async()=>{paused.element.querySelector('button').focus();callback();});assert.equal(advances,1);
     await click(paused.element.querySelector('button'));assert.equal(advances,2);await paused.unmount();
   }finally{window.setTimeout=oldSet;window.clearTimeout=oldClear;}
+});
+
+test('approval keyboard stays in the overlay and Escape only opens tracking',async()=>{
+  let advances=0;
+  const screen=await mount(PaymentApproved,{view:{store:{name:'Fixture',currency:'BRL',locale:'pt-BR'},totalCents:3200,onlineMethod:'PIX'},onContinue:()=>advances++});
+  try{
+    const dialog=screen.element.querySelector('[role="dialog"]');
+    await act(async()=>dialog.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true})));
+    assert.equal(document.activeElement,screen.element.querySelector('button'));
+    assert.match(screen.element.querySelector('#payment-approved-receipt').textContent,/32,00.*Pix/);
+    await act(async()=>dialog.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));
+    assert.equal(advances,1);
+  }finally{await screen.unmount();}
 });

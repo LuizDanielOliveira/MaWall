@@ -178,3 +178,44 @@ test("the story timer pauses without losing elapsed time and cancels frames on u
     globalThis.cancelAnimationFrame = previousCancel;
   }
 });
+
+test("a story change keeps the dialog and focused controls while only decorative art overlaps", async () => {
+  const state = fixture(false);
+  const screen = await mount(state.StoryViewer, state.props);
+  try {
+    const dialog = screen.element.querySelector('[role="dialog"]');
+    const next = screen.element.querySelector<HTMLButtonElement>('[aria-label="Próximo story"]')!;
+    next.focus();
+    await screen.render({ ...state.props, index: 1 });
+    assert.equal(screen.element.querySelector('[role="dialog"]'), dialog);
+    assert.equal(document.activeElement, next);
+    assert.equal(screen.element.querySelectorAll('[role="dialog"]').length, 1);
+    assert.equal(screen.element.querySelectorAll('.shop-story-viewer__cta').length, 1);
+    assert.equal(screen.element.querySelector('.shop-story-viewer__frames')?.getAttribute('aria-hidden'), 'true');
+    assert.ok(screen.element.querySelector('.shop-story-viewer__art.is-leaving'));
+    assert.ok(screen.element.querySelector('.shop-story-viewer__art.is-arriving'));
+    assert.deepEqual(state.seen, ['s1', 's2']);
+    await click(screen.element.querySelector('.shop-story-viewer__cta'));
+    assert.deepEqual(state.called, ['close', 'category']);
+    await screen.render({ ...state.props, index: 0 });
+    assert.ok(screen.element.querySelector('.shop-story-viewer__frames.is-previous'));
+    assert.deepEqual(state.seen, ['s1', 's2', 's1']);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("reduced motion changes stories immediately without retaining the previous artwork", async () => {
+  const state = fixture();
+  const screen = await mount(state.StoryViewer, state.props);
+  try {
+    await screen.render({ ...state.props, index: 1 });
+    assert.equal(screen.element.querySelector('.shop-story-viewer__art.is-leaving'), null);
+    assert.equal(screen.element.querySelector('.shop-story-viewer__art.is-arriving'), null);
+    assert.equal(screen.element.querySelector('.shop-story-viewer__pause')?.getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.element.querySelector('.shop-story-viewer__copy h3')?.textContent, 'Peixes');
+    assert.deepEqual(state.steps, []);
+  } finally {
+    await screen.unmount();
+  }
+});

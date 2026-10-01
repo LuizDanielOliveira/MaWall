@@ -10,6 +10,7 @@ import { restoredTableSelection } from "./state/table-navigation";
 import { distanceKm, type Coordinates } from "./state/branches";
 import { prefersReducedMotion } from "./state/motion";
 import { supportsQuickAdd } from "./state/menu-view";
+import { homePickupAddress } from "./state/home-view";
 import { TabBar } from "./components/TabBar";
 import { NotificationBanner } from "./components/NotificationBanner";
 import { HomeContent } from "./components/HomeContent";
@@ -2518,9 +2519,8 @@ export function App() {
             skeletonVisible={skeletonVisible}
             onOpenInfo={() => openSheet("info")}
             onOpenBranch={store?.capabilities.branches ? () => openSheet("branches") : undefined}
-            avatar={<button className="shop-home-avatar" type="button" disabled={submissionLocked} aria-label={ta.home.account} onClick={() => goTo("account")}><Icon name="person" /></button>}
             distance={store?.location && geoLocation ? distanceKm(store.location, geoLocation) : null}
-            controls={<><div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div><button className="shop-home-avatar" type="button" disabled={submissionLocked} aria-label={ta.home.account} onClick={() => goTo("account")}><Icon name="person" /></button></>}
+            controls={<div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div>}
             side={
               wideViewport ? (
                 <FulfillmentPicker
@@ -2528,6 +2528,9 @@ export function App() {
                   available={store?.fulfillment ?? null}
                   disabled={!canOrder||submissionLocked}
                   onChange={changeFulfillment}
+                  onReselectDelivery={() => goTo("address")}
+                  note={!tableSelected && fulfillment === "PICKUP" ? homePickupAddress(store?.addressLabel) ?? undefined : undefined}
+                  noteCompact={!tableSelected && fulfillment === "PICKUP"}
                   table={{available:store?.capabilities.table===true&&store.fulfillment.table===true,selected:tableSelected,label:table.label}}
                   onTable={selectTable}
                 />
@@ -2675,6 +2678,7 @@ export function App() {
             fulfillment={fulfillment}
             deliveryAddressLabel={addressForm?.postalCode ? (quote?.address?.street ? `${quote.address.street}, ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}`) : null}
             onFulfillmentChange={changeFulfillment}
+            onReselectDelivery={() => { if (!submissionLocked) goTo("address"); }}
             table={{available:store?.capabilities.table===true&&store.fulfillment.table===true,selected:tableSelected,label:table.label}}
             onTable={selectTable}
             searchRef={searchRef}

@@ -1,6 +1,6 @@
 @layer screens {
-.shop-club { margin: 1.25rem 0; }
-.shop-club__card { position: relative; overflow: hidden; padding: 1.25rem; border-radius: 1.5rem; background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--store-brand) 75%, transparent), transparent 72%), var(--store-hero-a); color: var(--store-hero-on); }
+.shop-club { margin: 1.125rem 0; }
+.shop-club__card { position: relative; overflow: hidden; padding: 1.25rem; border-radius: 1.75rem; background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--store-brand) 75%, transparent), transparent 72%), var(--store-hero-a); color: var(--store-hero-on); }
 .shop-club__card > :not(.shop-club__mark) { position: relative; }
 .shop-club__mark { position: absolute; right: -.08em; bottom: -.22em; opacity: .12; font: 900 13rem/1 var(--store-font-display); pointer-events: none; }
 .shop-club__eyebrow { margin: 0; text-transform: uppercase; letter-spacing: .04em; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--store-hero-on) 60%, var(--store-brand)); }
@@ -13,16 +13,19 @@
 .shop-club__card progress::-moz-progress-bar { border-radius: 1rem; background: var(--store-brand); }
 .shop-club__progress-caption { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
 .shop-club__progress-caption small { flex: none; font-size: var(--store-text-label); }
+.shop-club .shop-club__card--invitation h2 { max-width: 16ch; margin: .875rem 0; font-size: var(--store-text-title); line-height: 1.15; letter-spacing: var(--store-track-tight); }
+.shop-club__card--invitation p:not(.shop-club__eyebrow) { max-width: 35ch; font-size: var(--store-text-support); line-height: 1.45; }
+.shop-club__join { display: inline-flex; align-items: center; justify-content: center; --store-target-block: 2.75rem; min-height: var(--store-target-block); max-width: 100%; margin-top: 1rem; padding: .625rem 1rem; border: 1px solid currentColor; border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-support); font-weight: 800; }
 .shop-club__heading { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin: 1.5rem 0 .75rem; }
 .shop-club h3 { margin: 0; font: 700 var(--store-text-item)/1.3 var(--store-font-display); }
 .shop-club__heading > span { color: var(--store-text-muted); font-size: var(--store-text-label); }
 .shop-club__rewards { display: flex; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scrollbar-width: none; gap: .625rem; padding-bottom: .25rem; }
 .shop-club__rewards::-webkit-scrollbar { display: none; }
-.shop-club__reward { display: flex; flex: 0 0 43.5%; scroll-snap-align: start; flex-direction: column; align-items: flex-start; gap: .375rem; min-width: 8rem; max-width: 11rem; padding: .875rem; border-radius: 1.125rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
-.shop-club__art { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; font-size: var(--store-text-title); }
+.shop-club__reward { display: flex; flex: 0 0 43.5%; scroll-snap-align: start; flex-direction: column; align-items: flex-start; gap: .375rem; min-width: 7.5rem; max-width: 8.875rem; padding: .875rem; border-radius: 1.25rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop-club__art { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; font-size: var(--store-text-display); }
 .shop-club__art img { width: 100%; height: 100%; object-fit: cover; border-radius: .875rem; }
-.shop-club__reward strong { overflow-wrap: anywhere; font-size: var(--store-text-support); }
-.shop-club__reward > span:not(.shop-club__art) { color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-club__reward strong { min-height: 2.6em; overflow-wrap: anywhere; font-size: var(--store-text-support); line-height: 1.3; }
+.shop-club__reward > span:not(.shop-club__art) { color: var(--store-brand-strong); font-size: var(--store-text-label); font-weight: 700; }
 .shop-club__reward button { margin-top: auto; width: 100%; min-height: 2.75rem; padding: .5rem .25rem; border: 0; border-radius: 999px; background: var(--store-brand-strong); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-weight: 800; }
 .shop-club__reward button:disabled { background: var(--store-bg); color: var(--store-text-muted); }
 .shop-club__pending, .shop-club__coupons { margin-top: 1rem; }
