@@ -1,10 +1,84 @@
 import { validate } from 'class-validator';
-import { CustomerPasswordRegisterDto } from './dto/store-customer-password.dto';
+import {
+  CustomerPasswordLoginDto,
+  CustomerPasswordRegisterDto,
+  CustomerPasswordResetDto,
+  CustomerRecoveryEmailDto,
+} from './dto/store-customer-password.dto';
 import { reorderLinesOf } from './store-customer-orders.service';
 import { StoreCustomerDeviceSessionService } from './store-customer-device-session.service';
 import type { ConfigService } from '@nestjs/config';
 
 describe('persistent customer boundaries', () => {
+  describe.each([
+    {
+      name: 'login',
+      create: () =>
+        Object.assign(new CustomerPasswordLoginDto(), { phone: '11999990000' }),
+    },
+    {
+      name: 'register',
+      create: () =>
+        Object.assign(new CustomerPasswordRegisterDto(), {
+          phone: '11999990000',
+          privacyNoticePresentedVersion: '2026-10-01',
+        }),
+    },
+    {
+      name: 'reset',
+      create: () =>
+        Object.assign(new CustomerPasswordResetDto(), {
+          token: 'a'.repeat(43),
+        }),
+    },
+    {
+      name: 'recovery email proof',
+      create: () =>
+        Object.assign(new CustomerRecoveryEmailDto(), {
+          email: 'customer@example.test',
+        }),
+    },
+  ])('$name password boundaries', ({ create }) => {
+    it.each([
+      'abcde',
+      '12345',
+      'aaaaa',
+      ' abc ',
+      'x'.repeat(128),
+      String.fromCodePoint(0x1f600).repeat(5),
+      String.fromCodePoint(0x1f600).repeat(128),
+      (String.fromCodePoint(0x2665) + String.fromCodePoint(0xfe0f)).repeat(3),
+      (String.fromCodePoint(0x2665) + String.fromCodePoint(0xfe0f)).repeat(64),
+    ])(
+      'accepts a 5-to-128-character password without composition or transformation: %p',
+      async (password) => {
+        const dto = Object.assign(create(), { password });
+        expect(await validate(dto)).toEqual([]);
+        expect(dto.password).toBe(password);
+      },
+    );
+    it.each([
+      '',
+      'abcd',
+      'x'.repeat(129),
+      String.fromCodePoint(0x1f600).repeat(4),
+      String.fromCodePoint(0x1f600).repeat(129),
+      (String.fromCodePoint(0x2665) + String.fromCodePoint(0xfe0f)).repeat(128),
+      12345,
+      null,
+      undefined,
+    ])(
+      'rejects an invalid password at the request boundary: %p',
+      async (password) => {
+        const dto = Object.assign(create(), { password });
+        expect(await validate(dto)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ property: 'password' }),
+          ]),
+        );
+      },
+    );
+  });
   it('accepts phone/password and informational notice without name, email or manufactured consent', async () => {
     const dto = Object.assign(new CustomerPasswordRegisterDto(), {
       phone: '11999990000',

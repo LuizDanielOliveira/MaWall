@@ -68,7 +68,8 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
     if (mode !== 'reset-password' && !deviceMobile(phone)) return 'Informe seu celular com DDD e 11 dígitos.';
     if (mode === 'forgot') return null;
     if (mode === 'reset-password' && !action?.token) return 'Este link é inválido. Solicite outro para recuperar sua senha.';
-    if (password.length < 12 || password.length > 128) return 'Use uma senha com 12 a 128 caracteres.';
+    const passwordLength = Array.from(password).length;
+    if (passwordLength < 5 || passwordLength > 128) return 'Use uma senha com 5 a 128 caracteres.';
     if (mode === 'reset-password' && password !== confirmation) return 'As duas senhas precisam ser iguais.';
     return null;
   };
@@ -122,8 +123,8 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
       {pendingProfile ? <p role="status">Acesso confirmado. {busy ? 'Carregando os dados da sua conta…' : 'Carregue sua conta para continuar de onde parou.'}</p> : <>
       <p>{mode === 'register' ? 'Seu histórico, endereços e pontos acompanham você nesta rede. Use o telefone e a senha para entrar em qualquer aparelho.' : mode === 'forgot' ? 'Informe seu telefone. A recuperação será enviada ao e-mail que você confirmou na conta.' : mode === 'verify-email' ? 'Confirme para usar este e-mail na recuperação da sua conta.' : mode === 'reset-password' ? 'As sessões antigas serão encerradas após a troca.' : checkoutEntry ? 'Entre ou crie sua conta para concluir o pedido. Sua sacola continua aqui.' : 'Entre com seu telefone e sua senha.'}</p>
       {mode !== 'verify-email' && mode !== 'reset-password' ? <label className="shop-field"><span className="shop-field__label">Celular com DDD</span><input type="tel" autoComplete="tel-national" inputMode="tel" maxLength={22} required disabled={busy} value={maskPhone(phone)} onChange={event => setPhone(event.target.value)} /></label> : null}
-      {mode !== 'forgot' && mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? 'Nova senha' : 'Senha'}</span><input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={12} maxLength={128} required disabled={busy} value={password} onChange={event => setPassword(event.target.value)} /><small>De 12 a 128 caracteres.</small></label> : null}
-      {mode === 'reset-password' ? <label className="shop-field"><span className="shop-field__label">Repita a senha</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required disabled={busy} value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label> : null}
+      {mode !== 'forgot' && mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? 'Nova senha' : 'Senha'}</span><input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required disabled={busy} value={password} onChange={event => setPassword(event.target.value)} /><small>Mínimo de 5 caracteres.</small></label> : null}
+      {mode === 'reset-password' ? <label className="shop-field"><span className="shop-field__label">Repita a senha</span><input type="password" autoComplete="new-password" required disabled={busy} value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label> : null}
       {mode === 'register' ? <><p>Usamos seus dados para manter sua conta e atender seus pedidos. Consulte o aviso de privacidade abaixo.</p><label className="shop-check"><input type="checkbox" checked={marketing} disabled={busy} onChange={event => setMarketing(event.target.checked)} /><span>Quero receber novidades e promoções desta rede. Opcional.</span></label></> : null}
       </>}
       {error ? <p role="alert" className="shop-field__error">{error}</p> : null}{feedback ? <p role="status">{feedback}</p> : null}

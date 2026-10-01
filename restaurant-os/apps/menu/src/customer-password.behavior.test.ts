@@ -16,6 +16,105 @@ function setup(api: object) {
   });
   return { PasswordLogin, adopted, contacts, shell };
 }
+
+test('public password registration, login and reset reject four characters and preserve the upper bound before any request', async () => {
+  for (const mode of ['register', 'login', 'reset-password']) {
+    for (const password of ['1234', '😀'.repeat(4), '♥️♥️', 'a'.repeat(129), '😀'.repeat(129), '♥️'.repeat(64) + 'a']) {
+      const calls: unknown[][] = [];
+      const request = async (...args: unknown[]) => { calls.push(args); return profile; };
+      const testbed = setup({ registerPassword: request, loginPassword: request, resetPassword: request });
+      const screen = await mount(testbed.PasswordLogin, mode === 'reset-password' ? { action: { kind: mode, token: 'r'.repeat(43) } } : {});
+      try {
+        if (mode === 'register') await click(button(screen.element, 'Criar uma conta'));
+        for (const field of screen.element.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
+          assert.equal(field.hasAttribute('minlength'), false); assert.equal(field.hasAttribute('maxlength'), false);
+          assert.equal(field.required, true); assert.equal(field.getAttribute('pattern'), null);
+          await input(field, password);
+        }
+        await click(button(screen.element, mode === 'register' ? 'Criar minha conta' : mode === 'login' ? 'Entrar' : 'Salvar nova senha'));
+        assert.match(screen.element.querySelector('[role="alert"]')!.textContent!, /5 a 128 caracteres/);
+        assert.deepEqual(calls, []); assert.deepEqual(testbed.adopted, []);
+        assert.equal(button(document, 'Captcha fixture'), undefined);
+      } finally { await screen.unmount(); }
+    }
+  }
+});
+
+test('five-character public passwords have no composition requirement and reach registration, login and reset unchanged', async () => {
+  for (const mode of ['register', 'login', 'reset-password']) {
+    for (const password of ['12345', 'abcde', '!!!!!', ' áéí ', '     ', '😀'.repeat(5), '♥️♥️a']) {
+      assert.equal(Array.from(password).length, 5);
+      const calls: unknown[][] = [];
+      const request = async (...args: unknown[]) => { calls.push(args); return profile; };
+      const testbed = setup({ registerPassword: request, loginPassword: request, resetPassword: request });
+      const screen = await mount(testbed.PasswordLogin, mode === 'reset-password' ? { action: { kind: mode, token: 'r'.repeat(43) } } : {});
+      try {
+        if (mode === 'register') await click(button(screen.element, 'Criar uma conta'));
+        for (const field of screen.element.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
+          assert.equal(field.hasAttribute('minlength'), false); assert.equal(field.hasAttribute('maxlength'), false);
+          assert.equal(field.required, true); assert.equal(field.getAttribute('pattern'), null);
+          await input(field, password);
+        }
+        assert.equal(screen.element.querySelector('small')!.textContent, 'Mínimo de 5 caracteres.');
+        assert.doesNotMatch(screen.element.textContent!, /12 a 128|maiúscula|símbolo obrigatório/i);
+        await click(button(screen.element, mode === 'register' ? 'Criar minha conta' : mode === 'login' ? 'Entrar' : 'Salvar nova senha'));
+        if (mode !== 'reset-password') {
+          assert.deepEqual(calls, []); assert.deepEqual(testbed.adopted, []);
+          await click(button(document, 'Captcha fixture'));
+        }
+        assert.equal(calls.length, 1);
+        if (mode === 'register') {
+          const body = calls[0][1] as { password: string; captchaToken: string };
+          assert.equal(body.password, password); assert.equal(body.captchaToken, 'captcha-proof');
+          assert.equal(testbed.adopted.length, 1);
+        } else if (mode === 'login') {
+          assert.deepEqual(calls[0], ['design', '11987654321', password, 'captcha-proof']);
+          assert.equal(testbed.adopted.length, 1);
+        } else {
+          assert.deepEqual(calls[0], ['design', 'r'.repeat(43), password]);
+          assert.deepEqual(testbed.adopted, []); assert.match(screen.element.textContent!, /Senha atualizada/);
+        }
+        assert.equal(screen.element.querySelector<HTMLInputElement>('input[type="password"]')!.value, '');
+        assert.deepEqual(testbed.contacts, []);
+      } finally { await screen.unmount(); }
+    }
+  }
+});
+
+test('public password flows accept exactly 128 codepoints without a native UTF16 limit', async () => {
+  for (const password of ['a'.repeat(128), '😀'.repeat(128), '♥️'.repeat(64)]) {
+    for (const mode of ['register', 'login', 'reset-password']) {
+      const calls: unknown[][] = [];
+      const request = async (...args: unknown[]) => { calls.push(args); return profile; };
+      const testbed = setup({ registerPassword: request, loginPassword: request, resetPassword: request });
+      const screen = await mount(testbed.PasswordLogin, mode === 'reset-password' ? { action: { kind: mode, token: 'r'.repeat(43) } } : {});
+      try {
+        if (mode === 'register') await click(button(screen.element, 'Criar uma conta'));
+        for (const field of screen.element.querySelectorAll('input[type="password"]')) await input(field, password);
+        await click(button(screen.element, mode === 'register' ? 'Criar minha conta' : mode === 'login' ? 'Entrar' : 'Salvar nova senha'));
+        if (mode !== 'reset-password') await click(button(document, 'Captcha fixture'));
+        assert.equal(calls.length, 1);
+        assert.equal(mode === 'register' ? (calls[0][1] as { password: string }).password : calls[0][2], password);
+      } finally { await screen.unmount(); }
+    }
+  }
+});
+
+test('a five-character password reset still requires the confirmation to match', async () => {
+  const calls: unknown[][] = [];
+  const testbed = setup({ resetPassword: async (...args: unknown[]) => { calls.push(args); } });
+  const screen = await mount(testbed.PasswordLogin, { action: { kind: 'reset-password', token: 'r'.repeat(43) } });
+  try {
+    const fields = screen.element.querySelectorAll('input[type="password"]');
+    await input(fields[0], '12345'); await input(fields[1], '54321');
+    await click(button(screen.element, 'Salvar nova senha'));
+    assert.match(screen.element.querySelector('[role="alert"]')!.textContent!, /duas senhas precisam ser iguais/);
+    assert.deepEqual(calls, []); assert.deepEqual(testbed.adopted, []);
+    await input(fields[1], '12345'); await click(button(screen.element, 'Salvar nova senha'));
+    assert.deepEqual(calls, [['design', 'r'.repeat(43), '12345']]); assert.deepEqual(testbed.adopted, []);
+  } finally { await screen.unmount(); }
+});
+
 test('password login requires credentials and server success; CAPTCHA uses the customer action', async () => {
   let valid = false; const calls: unknown[][] = [];
   const testbed = setup({ loginPassword: async (...args: unknown[]) => { calls.push(args); if (!valid) throw new apiModule.ShopError(401, 'invalid'); return profile; } });
