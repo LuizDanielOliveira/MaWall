@@ -199,6 +199,147 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
     await prisma.onModuleDestroy();
   });
 
+  it('two QRs in the same branch keep each order in its original table, attendance and bill', async () => {
+    const loja = await seedStore(prisma, tenantContext, 'same-branch-tables');
+    const dono = manager(loja);
+    const otherTableId = randomUUID();
+    const outraMesa = { ...loja, tableId: otherTableId };
+    const within = <T>(fn: () => T) =>
+      tenantContext.runWithTenant(loja.tenantId, fn);
+    await within(() =>
+      prisma.restaurantTable.create({
+        data: {
+          id: otherTableId,
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          code: '13',
+          capacity: 4,
+        },
+      }),
+    );
+    const mesa12 = await abrirMesa(prisma, tenantContext, loja, dono.sub);
+    const mesa13 = await abrirMesa(prisma, tenantContext, outraMesa, dono.sub);
+    const qr12 = await within(() => qr.issue(dono, loja.tableId));
+    const qr13 = await within(() => qr.issue(dono, otherTableId));
+    expect(qr12.token).not.toBe(qr13.token);
+    const ref12 = tableContextRefOf(loja.tableId, mesa12.sessionId);
+    const ref13 = tableContextRefOf(otherTableId, mesa13.sessionId);
+    await expect(
+      within(() => catalog.tableOf(loja.store, qr12.token, 'v5')),
+    ).resolves.toMatchObject({ tableLabel: 'Mesa 12', tableContextRef: ref12 });
+    await expect(
+      within(() => catalog.tableOf(loja.store, qr13.token, 'v5')),
+    ).resolves.toMatchObject({ tableLabel: 'Mesa 13', tableContextRef: ref13 });
+
+    // A reference or a client-supplied table identifier cannot redirect QR 12.
+    await expect(
+      within(() =>
+        orders.create(
+          loja.store,
+          {
+            ...pedido(loja, qr12.token),
+            orderProtocol: 'v5',
+            tableContextRef: ref13,
+          },
+          '203.0.113.23',
+        ),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: PUBLIC_TABLE_SESSION_CHANGED },
+    });
+    expect(
+      await within(() =>
+        prisma.publicOrderTicket.count({
+          where: { tenantId: loja.tenantId, branchId: loja.branchId },
+        }),
+      ),
+    ).toBe(0);
+
+    for (const entry of [
+      { token: qr12.token, ref: ref12, tableId: loja.tableId, ...mesa12 },
+      { token: qr13.token, ref: ref13, tableId: otherTableId, ...mesa13 },
+    ]) {
+      const body: CreatePublicOrderDto = {
+        ...pedido(loja, entry.token),
+        orderProtocol: 'v5',
+        tableContextRef: entry.ref,
+        privacyNoticePresentedVersion: '2026-10-01',
+      };
+      await within(() => orders.create(loja.store, body, '203.0.113.23'));
+      const ticket = await within(() =>
+        prisma.publicOrderTicket.findFirstOrThrow({
+          where: {
+            tenantId: loja.tenantId,
+            branchId: loja.branchId,
+            clientRequestId: body.clientRequestId,
+          },
+        }),
+      );
+      expect(ticket).toMatchObject({
+        tableId: entry.tableId,
+        tableSessionId: entry.sessionId,
+        privacyNoticePresentedVersion: '2026-10-01',
+        privacyNoticeVersion: null,
+        privacyConsentAt: null,
+      });
+      const accepted = await within(() => inbox.accept(dono, ticket.id));
+      const order = await within(() =>
+        prisma.order.findFirstOrThrow({
+          where: {
+            tenantId: loja.tenantId,
+            branchId: loja.branchId,
+            id: accepted.orderId,
+          },
+        }),
+      );
+      expect(order.tableSessionId).toBe(entry.sessionId);
+      expect(
+        await within(() =>
+          prisma.billItem.count({
+            where: {
+              tenantId: loja.tenantId,
+              branchId: loja.branchId,
+              billId: entry.billId,
+            },
+          }),
+        ),
+      ).toBe(2);
+      expect(
+        await within(() =>
+          prisma.kitchenTicket.count({
+            where: {
+              tenantId: loja.tenantId,
+              branchId: loja.branchId,
+              orderId: accepted.orderId,
+            },
+          }),
+        ),
+      ).toBe(1);
+    }
+    const bills = await within(() =>
+      prisma.bill.findMany({
+        where: { tenantId: loja.tenantId, branchId: loja.branchId },
+        select: { id: true, tableSessionId: true, totalCents: true },
+      }),
+    );
+    expect(bills).toHaveLength(2);
+    expect(bills).toEqual(
+      expect.arrayContaining([
+        {
+          id: mesa12.billId,
+          tableSessionId: mesa12.sessionId,
+          totalCents: TOTAL_DO_PEDIDO_CENTS,
+        },
+        {
+          id: mesa13.billId,
+          tableSessionId: mesa13.sessionId,
+          totalCents: TOTAL_DO_PEDIDO_CENTS,
+        },
+      ]),
+    );
+  });
+
   it('v5 persists exact attendance; receipt permits original QR or rotated QR only in that same OPEN attendance', async () => {
     const loja = await seedStore(prisma, tenantContext, 'v5-receipt');
     const dono = manager(loja);

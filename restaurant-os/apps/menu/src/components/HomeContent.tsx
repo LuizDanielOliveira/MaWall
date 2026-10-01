@@ -14,6 +14,7 @@ export function HomeContent({ beforeMode = false }: { beforeMode?: boolean }) {
   const notice = homeNotice(store);
   const opening = shell.availability.nextOpenAt ? nextOpenView(shell.availability.nextOpenAt, Date.now(), store.locale, store.timezone) : null;
   const opens = opening ? `Abre ${opening.kind === "today" ? "hoje" : opening.kind === "tomorrow" ? "amanhã" : opening.weekday} às ${opening.time}` : null;
+  const canSchedule = shell.canScheduleWhenClosed && store.schedule?.enabled !== false;
   if (beforeMode) return promo ? <><BannerCarousel large /><StoreStatusChips store={store} availability={shell.availability} fulfillment={shell.fulfillment} promo /></> : null;
   return <>
     {shell.table.state !== "none" ? <div className="shop-home-aviso" role="status"><Icon name="info" /><p>{shell.table.state === "loading" ? ta.table.loading : shell.table.state === "resolved" ? <><strong>{shell.table.label}</strong> · {shell.table.sessionOpen ? ta.table.ready : ta.home.tableClosed}</> : store.capabilities.table && store.fulfillment.table ? ta.table.unavailable : ta.table.disabled}</p>{shell.table.state === "unavailable" && store.capabilities.table && store.fulfillment.table ? <button type="button" onClick={shell.retryTable}>{ta.table.retry}</button> : null}</div> :
@@ -23,9 +24,9 @@ export function HomeContent({ beforeMode = false }: { beforeMode?: boolean }) {
         </div>
         <div className="shop-home-aviso__copy">
           {shell.availability.state === "closed" && opens ? <p className="shop-home-aviso__opening">{opens}</p> : null}
-          <p>{shell.canScheduleWhenClosed ? "Peça já e agende." : shell.availability.state === "closed" ? t.menu.closedBannerHint : t.menu.statusUnknownHint}</p>
+          <p>{canSchedule ? "Peça já e agende." : shell.availability.state === "closed" ? t.menu.closedBannerHint : t.menu.statusUnknownHint}</p>
         </div>
-        {shell.canScheduleWhenClosed ? <button type="button" onClick={() => void shell.enterCheckout()}>{ta.home.schedule}</button> : null}
+        {canSchedule ? <button type="button" onClick={() => void shell.enterCheckout()}>{ta.home.schedule}</button> : null}
       </div> : notice ? <div className="shop-home-aviso" role="status"><Icon name="info" /><p>{notice}</p></div> : null}
     <StoriesRail />{!promo ? <BannerCarousel /> : null}
   </>;

@@ -6,6 +6,7 @@ import {
 } from './public-store-vitrine.service';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { tenantRefOf } from './storefront-vitrine';
+import { DEFAULT_LOYALTY_TEASER } from './storefront-loyalty-teaser';
 
 /**
  * O QUE O CABECALHO DA LOJA v5 PUBLICA — e o que ele nunca publica.
@@ -325,6 +326,27 @@ describe('PublicStoreVitrineService.build', () => {
     expect(vitrine.delivery.extraMinutes).toBe(15);
     expect(vitrine.capabilities.table).toBe(false);
     expect(vitrine.capabilities.customerLogin).toBe(false);
+    expect(vitrine.loyaltyTeaser).toEqual(DEFAULT_LOYALTY_TEASER);
+  });
+
+  it('publishes only the branch presentation and keeps earning rules from the actual loyalty program', async () => {
+    const { service } = montar();
+    const teaser = {
+      ...DEFAULT_LOYALTY_TEASER,
+      title: 'Recompensas daqui',
+      showPoints: false,
+      showRate: false,
+      destination: 'COUPONS' as const,
+    };
+    const vitrine = await service.build(
+      STORE,
+      { ...SETTINGS_ON, publicLoyaltyTeaser: teaser },
+      RELEASE_ON,
+      AGORA,
+    );
+    expect(vitrine.loyaltyTeaser).toEqual(teaser);
+    expect(vitrine.loyalty?.pointsPerReal).toBe(2);
+    expect(Object.keys(vitrine.loyaltyTeaser)).toHaveLength(13);
   });
 
   it('toda consulta leva tenant E filial, menos o clube (tenant + enabled) e o Tenant global', async () => {

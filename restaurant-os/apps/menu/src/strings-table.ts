@@ -10,6 +10,7 @@ export const tt = {
   changeQuestion:'Precisa de troco?', noChange:'Não preciso', needsChange:'Sim, preciso', tendered:'Vou pagar com',
   cardKind:'Na maquininha',credit:'Crédito',debit:'Débito',
   data:'Seus dados e resumo', name:'Seu nome', phone:'Telefone de contato', local:'Estes dados identificam seu pedido. O telefone não abre uma conta.', remember:'Lembrar meus dados neste aparelho',
+  nameOptional:'Seu nome (opcional)',accountPhone:'Telefone da sua conta',accountHint:'Este pedido fica na sua conta e no atendimento desta mesa.',
   items:'Itens do pedido', note:'Observações (opcional)', subtotal:'Subtotal', total:'Total', fee:'Sem taxa de entrega',
   coupon:'Cupons não se aplicam à conta compartilhada da mesa.', invalidQuote:'Confira novamente o resumo da mesa antes de enviar.',
   privacy:'Aviso de privacidade', privacyAccepted:'Li o aviso de privacidade da loja.',

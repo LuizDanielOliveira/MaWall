@@ -9177,8 +9177,13 @@ export const api = {
       search?: string;
       isActive?: boolean;
     },
+    options?: { signal?: AbortSignal },
   ) {
-    return apiFetch<ModifierGroup[]>("/modifier-groups", { token, query });
+    return apiFetch<ModifierGroup[]>("/modifier-groups", {
+      token,
+      query,
+      signal: options?.signal,
+    });
   },
 
   modifierGroup(token: string, id: string) {
@@ -9229,10 +9234,14 @@ export const api = {
     );
   },
 
-  productModifierGroups(token: string, productId: string) {
+  productModifierGroups(
+    token: string,
+    productId: string,
+    options?: { signal?: AbortSignal },
+  ) {
     return apiFetch<ProductModifierGroup[]>(
       `/products/${productId}/modifier-groups`,
-      { token },
+      { token, signal: options?.signal },
     );
   },
 
@@ -9243,6 +9252,7 @@ export const api = {
       modifierGroupId: string;
       sortOrder: number;
     }>,
+    options?: { signal?: AbortSignal },
   ) {
     return apiFetch<ProductModifierGroup[]>(
       `/products/${productId}/modifier-groups`,
@@ -9250,6 +9260,7 @@ export const api = {
         method: "PUT",
         token,
         body: { groups },
+        signal: options?.signal,
       },
     );
   },
@@ -13839,7 +13850,23 @@ export type StorefrontCaps = {
 };
 
 /** Chaves gravaveis: nomes exatos do UpdateStorefrontDto, sem campos do GET. */
+export type StorefrontLoyaltyTeaser = {
+  enabled: boolean;
+  eyebrow: string;
+  title: string;
+  description: string | null;
+  imageUrl: string | null;
+  backgroundFrom: string;
+  backgroundTo: string;
+  textColor: string;
+  accentColor: string;
+  buttonLabel: string;
+  destination: "ACCOUNT" | "COUPONS";
+  showPoints: boolean;
+  showRate: boolean;
+};
 export type StorefrontV5ConfigInput = {
+  loyaltyTeaser?: StorefrontLoyaltyTeaser | null;
   networkName: string | null;
   branchLabel: string | null;
   tagline: string | null;

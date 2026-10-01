@@ -83,6 +83,7 @@ import { t } from "../strings";
 import { tx } from "../strings-checkout";
 import { CheckoutSteps, type CheckoutStep } from "../components/CheckoutSteps";
 import { CheckoutReview } from "../components/CheckoutReview";
+import { CheckoutPrivacyNotice } from "../components/CheckoutPrivacyNotice";
 import { ScheduleSlots } from "../components/ScheduleSlots";
 import { PaymentOverlay } from "../components/PaymentOverlay";
 import { isPublishedScheduleSlot, publishedScheduleDays } from "../state/schedule-slots";
@@ -1278,7 +1279,7 @@ export function CheckoutScreen({
             segunda.
           */}
           </section>
-          <section className="shop-co__block shop-checkout-when" hidden={cardPage || (steps && currentStep !== 0) || (!canSchedule && availability !== "open")}>
+          <section className="shop-co__block shop-checkout-when" hidden={cardPage || (steps && currentStep !== 0) || !canSchedule}>
             <h2 className="shop-co__blocktitle">{tx.checkout.when}</h2>
             {canSchedule ? (
               <fieldset className="shop-schedule" disabled={locked}>
@@ -1760,7 +1761,7 @@ export function CheckoutScreen({
 
           {steps && currentStep === 2 && !cardPage ? <CheckoutReview
             receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
-            when={scheduling && scheduleChoice ? scheduledLabel(scheduleChoice.iso, Date.now(), store.locale, store.timezone) ?? scheduleAt : tx.checkout.now}
+            when={canSchedule ? scheduling && scheduleChoice ? scheduledLabel(scheduleChoice.iso, Date.now(), store.locale, store.timezone) ?? scheduleAt : tx.checkout.now : null}
             payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
 
           <section
@@ -1923,11 +1924,8 @@ export function CheckoutScreen({
           </details>
 
           {/* Compact notice above the final action; details remain available. */}
-          <div className="shop-co__privacybox" hidden={cardPage || (steps && currentStep !== 2)}>
-            <p className="shop-co__privacy-summary"><Icon name="info" /> Seus dados são usados para concluir o pedido nesta loja.</p>
-            <button type="button" className="shop-co__privacy-link" onClick={() => setPrivacyOpen(true)}>
-              Aviso de privacidade<Icon name="chevron-right" />
-            </button>
+          <div className="shop-co__privacybox shop-co__privacybox--compact" hidden={cardPage || (steps && currentStep !== 2)}>
+            <CheckoutPrivacyNotice onOpen={() => setPrivacyOpen(true)} />
               {/* O conteudo so EXISTE aberto: fechado, um botao presente e
                   inalcancavel no DOM e exatamente o que a sonda de alcance
                   do gate reprova — nao renderizar diz o que se quer dizer. */}

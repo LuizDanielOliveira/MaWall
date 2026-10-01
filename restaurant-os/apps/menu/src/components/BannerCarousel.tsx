@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useShopShell } from "../state/shop-shell";
 import { resolveHomeTarget } from "../state/home-target";
 import { ta } from "../strings-app";
@@ -10,29 +10,42 @@ export function BannerCarousel({ large = false }: { large?: boolean }) {
   const pausedUntil = useRef(0);
   const hovered = useRef(false);
   const focused = useRef(false);
+  const pressing = useRef(false);
+  const direction = useRef(1);
+  const instructions = useId();
   const [paused, setPaused] = useState(false);
   const [active, setActive] = useState(0);
   useEffect(() => {
-    if (paused || banners.length < 2 || shell.reducedMotion || shell.wideViewport || (window as Window & { __menuGate?: boolean }).__menuGate) return;
+    if (paused || banners.length < 2 || shell.reducedMotion || shell.wideViewport || shell.paymentOpen || shell.modal || (window as Window & { __menuGate?: boolean }).__menuGate) return;
     let frame = 0; let last = performance.now();
     const advance = (now: number) => {
-      if (document.hidden || hovered.current || focused.current || now < pausedUntil.current) last = now;
+      if (document.hidden || hovered.current || focused.current || pressing.current || shell.paymentOpen || shell.modal || now < pausedUntil.current) last = now;
       if (now - last >= 4200 && rail.current) {
-        const node = rail.current; const width = (node.children[0] as HTMLElement)?.offsetWidth ?? node.clientWidth;
-        const next = Math.round(node.scrollLeft / (width + 10)) + 1;
-        node.scrollTo({ left: next >= banners.length ? 0 : next * (width + 10), behavior: "smooth" }); last = now;
+        const node = rail.current;
+        const positions = [...node.children].map(child => (child as HTMLElement).offsetLeft - (node.children[0] as HTMLElement).offsetLeft);
+        const current = positions.reduce((closest, offset, index) => Math.abs(offset - node.scrollLeft) < Math.abs(positions[closest] - node.scrollLeft) ? index : closest, 0);
+        // Reverse at each end, rather than crossing the whole rail to restart.
+        if (current === banners.length - 1) direction.current = -1;
+        else if (current === 0) direction.current = 1;
+        const next = Math.max(0, Math.min(banners.length - 1, current + direction.current));
+        node.scrollTo({ left: positions[next], behavior: "smooth" }); last = now;
       }
       frame = window.requestAnimationFrame(advance);
     };
     frame = window.requestAnimationFrame(advance);
     return () => window.cancelAnimationFrame(frame);
-  }, [banners.length, shell.reducedMotion, shell.wideViewport, paused]);
+  }, [banners.length, shell.reducedMotion, shell.wideViewport, shell.paymentOpen, shell.modal, paused]);
   if (!banners.length) return null;
   return <section className={`shop-banners${large ? " shop-banners--large" : ""}`} aria-label={ta.banners.label} aria-roledescription="carrossel">
-    <div className="shop-banners__rail" ref={rail} onPointerDown={() => { pausedUntil.current = performance.now() + 9000; }}
+    <div className="shop-banners__rail" ref={rail} tabIndex={banners.length > 1 ? 0 : undefined} aria-describedby={banners.length > 1 ? instructions : undefined}
+      onKeyDown={event => { if (event.key === ' ' && event.target === event.currentTarget) { event.preventDefault(); setPaused(value => !value); } }}
+      onPointerDown={() => { pressing.current = true; pausedUntil.current = performance.now() + 9000; }}
+      onPointerUp={() => { pressing.current = false; pausedUntil.current = performance.now() + 9000; }}
+      onPointerCancel={() => { pressing.current = false; pausedUntil.current = performance.now() + 9000; }}
+      onPointerLeave={() => { pressing.current = false; }}
       onMouseEnter={() => { hovered.current = true; }} onMouseLeave={() => { hovered.current = false; }}
       onFocusCapture={() => { focused.current = true; }} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused.current = false; }}
-      onScroll={() => { const node = rail.current; if (node) { const width = (node.children[0] as HTMLElement)?.offsetWidth ?? node.clientWidth; setActive(Math.max(0, Math.min(banners.length - 1, Math.round(node.scrollLeft / (width + 10))))); } }}>
+      onScroll={() => { const node = rail.current; if (node) { const first = (node.children[0] as HTMLElement).offsetLeft; const children = [...node.children] as HTMLElement[]; const nearest = children.reduce((closest, child, index) => Math.abs(child.offsetLeft - first - node.scrollLeft) < Math.abs(children[closest].offsetLeft - first - node.scrollLeft) ? index : closest, 0); setActive(nearest); } }}>
       {banners.map((banner, index) => {
         const action = resolveHomeTarget(shell, banner.targetKind, banner.targetRef);
         const content = <><CampaignArt className="shop-banner__art" imageUrl={banner.imageUrl} gradientKey={banner.gradientKey} glyph={banner.emoji} width={600} height={360} eager={index === 0 && large} focalX={banner.focalX} focalY={banner.focalY} />
@@ -41,6 +54,6 @@ export function BannerCarousel({ large = false }: { large?: boolean }) {
       })}
     </div>
     {banners.length > 1 ? <div className="shop-banners__dots" aria-hidden="true">{banners.map((banner, i) => <span key={banner.id} className={i === active ? "is-active" : ""} />)}</div> : null}
-    {banners.length > 1 && !shell.reducedMotion && !shell.wideViewport && !(window as Window & { __menuGate?: boolean }).__menuGate ? <button type="button" className="shop-banners__pause" onClick={() => setPaused((value) => !value)}>{paused ? ta.banners.resume : ta.banners.pause}</button> : null}
+    {banners.length > 1 ? <span id={instructions} className="shop-sr">{paused ? 'Banners pausados. Pressione espaço para retomar.' : 'Banners automáticos. Pressione espaço para pausar.'} O movimento pausa enquanto você toca, lê com o teclado ou passa o mouse.</span> : null}
   </section>;
 }

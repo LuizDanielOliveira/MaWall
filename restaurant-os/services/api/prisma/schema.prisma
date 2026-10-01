@@ -1918,6 +1918,8 @@ model BranchSettings {
   publicNewBadgeDays       Int     @default(14)
   /// Produtos sugeridos na sacola ("leva tambem?"), por id, na ordem.
   publicUpsellProductIds   String[] @default([])
+  /// Editable branch presentation only; null uses the public Club defaults.
+  publicLoyaltyTeaser      Json?
 
   /// Pedido NA MESA pelo QR (D5). Nasce desligado e ainda depende da
   /// capacidade PUBLIC_TABLE e de uma `TableSession` ABERTA — uma foto do QR

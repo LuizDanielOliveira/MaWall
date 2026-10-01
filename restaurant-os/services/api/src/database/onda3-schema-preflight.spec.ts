@@ -40,6 +40,30 @@ const READY: Onda3SchemaPreflightResult = {
 };
 
 describe('Onda 3 schema preflight', () => {
+  it('requires the exact optional branch Club presentation migration, column and validated object constraint', () => {
+    const migration = ONDA3_REQUIRED_MIGRATIONS.find(
+      (row) => row.name === '20261001010000_loyalty_teaser_presentation',
+    );
+    expect(migration?.checksum).toBe(
+      createHash('sha256')
+        .update(
+          readFileSync(
+            resolve(
+              __dirname,
+              '../../prisma/migrations/20261001010000_loyalty_teaser_presentation/migration.sql',
+            ),
+          ),
+        )
+        .digest('hex'),
+    );
+    expect(ONDA3_REQUIRED_COLUMNS).toContainEqual([
+      'BranchSettings',
+      'publicLoyaltyTeaser',
+    ]);
+    expect(ONDA3_REQUIRED_CONSTRAINTS.map((row) => row.name)).toContain(
+      'BranchSettings_loyalty_teaser_object_check',
+    );
+  });
   it('requires persistent account ownership, hash-only device storage and the exact additive migration', () => {
     const migration = ONDA3_REQUIRED_MIGRATIONS.find(
       (row) => row.name === '20261001005000_customer_persistent_identity',

@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CouponType, StorefrontSlugStatus } from '@prisma/client';
+import { CouponType, Prisma, StorefrontSlugStatus } from '@prisma/client';
 import {
   localDateKey,
   MAX_PUBLIC_ORDER_CENTS,
@@ -22,6 +22,11 @@ import {
 import { QuoteQuotaService } from './quote-quota.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import { normalizeImageUrlInput } from './storefront-image-url';
+import {
+  normalizeLoyaltyTeaserInput,
+  projectLoyaltyTeaser,
+  type LoyaltyTeaser,
+} from './storefront-loyalty-teaser';
 import {
   deriveFreeAboveCents,
   MAX_UPSELL_PRODUCTS,
@@ -39,6 +44,7 @@ import {
 export const FREE_DELIVERY_COUPON_CODE = 'FRETEGRATISAUTO';
 
 export type StorefrontConfig = {
+  loyaltyTeaser: LoyaltyTeaser;
   enabled: boolean;
   slug: string | null;
   retiredSlugs: string[];
@@ -266,6 +272,7 @@ export class StorefrontAdminService {
         publicShowBranchSwitcher: true,
         publicNewBadgeDays: true,
         publicUpsellProductIds: true,
+        publicLoyaltyTeaser: true,
         publicOrderAcceptsTable: true,
         publicDeliveryExtraMinutes: true,
         publicScheduleEnabled: true,
@@ -474,6 +481,10 @@ export class StorefrontAdminService {
       showBranchSwitcher: settings?.publicShowBranchSwitcher ?? true,
       newBadgeDays: settings?.publicNewBadgeDays ?? 14,
       upsellProductIds: settings?.publicUpsellProductIds ?? [],
+      loyaltyTeaser: projectLoyaltyTeaser(
+        settings?.publicLoyaltyTeaser,
+        this.mediaPublicBaseUrl(),
+      ),
       acceptsTable: settings?.publicOrderAcceptsTable ?? false,
       activeTableQrCount,
       deliveryExtraMinutes: settings?.publicDeliveryExtraMinutes ?? 15,
@@ -654,6 +665,7 @@ export class StorefrontAdminService {
       showBranchSwitcher?: boolean;
       newBadgeDays?: number;
       upsellProductIds?: string[];
+      loyaltyTeaser?: LoyaltyTeaser | null;
       acceptsTable?: boolean;
       deliveryExtraMinutes?: number;
       scheduleEnabled?: boolean;
@@ -926,6 +938,10 @@ export class StorefrontAdminService {
      * para a consequencia enquanto o R2 nao esta ativo.
      */
     const mediaBase = this.mediaPublicBaseUrl();
+    const loyaltyTeaser = normalizeLoyaltyTeaserInput(
+      input.loyaltyTeaser,
+      mediaBase,
+    );
     const logoUrl = normalizeImageUrlInput(input.logoUrl, 'A logo', mediaBase);
     const coverUrl = normalizeImageUrlInput(
       input.coverUrl,
@@ -1198,6 +1214,12 @@ export class StorefrontAdminService {
         : {}),
       ...(upsellProductIds !== undefined
         ? { publicUpsellProductIds: upsellProductIds }
+        : {}),
+      ...(loyaltyTeaser !== undefined
+        ? {
+            publicLoyaltyTeaser:
+              loyaltyTeaser === null ? Prisma.DbNull : { ...loyaltyTeaser },
+          }
         : {}),
       ...(input.acceptsTable !== undefined
         ? { publicOrderAcceptsTable: input.acceptsTable }

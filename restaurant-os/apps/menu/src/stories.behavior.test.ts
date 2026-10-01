@@ -164,8 +164,12 @@ test("the story timer pauses without losing elapsed time and cancels frames on u
   try {
     await tick(30);
     assert.deepEqual(state.steps, []);
+    const progress = screen.element.querySelector<HTMLElement>('.shop-story-viewer__progress > span > span')!;
+    const partial = progress.style.transform;
+    assert.notEqual(partial, 'scaleX(0)');
     await click(screen.element.querySelector(".shop-story-viewer__pause"));
     assert.equal(frames.size, 0);
+    assert.equal(progress.style.transform, partial, 'pausing keeps the visible progress, not just its internal elapsed time');
     await tick(100);
     assert.deepEqual(state.steps, []);
     await click(screen.element.querySelector(".shop-story-viewer__pause"));
@@ -177,6 +181,42 @@ test("the story timer pauses without losing elapsed time and cancels frames on u
     globalThis.requestAnimationFrame = previousRequest;
     globalThis.cancelAnimationFrame = previousCancel;
   }
+});
+
+test('a canceled drag springs back without navigation, and a superseded gesture cannot skip the new story', async () => {
+  const state = fixture(false);
+  const screen = await mount(state.StoryViewer, state.props);
+  const pointer = async (type: string, x: number, y: number) => act(async () => {
+    const event = new window.MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
+    Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 7 } });
+    screen.element.querySelector('.shop-story-viewer__touch')!.dispatchEvent(event);
+  });
+  try {
+    await pointer('pointerdown', 180, 100);
+    await pointer('pointermove', 60, 105);
+    const frame = screen.element.querySelector<HTMLElement>('.shop-story-viewer__frames')!;
+    assert.notEqual(frame.style.getPropertyValue('--story-pull-x'), '0px');
+    assert.ok(frame.classList.contains('is-holding'));
+    await pointer('pointercancel', 60, 105);
+    assert.equal(frame.style.getPropertyValue('--story-pull-x'), '');
+    assert.deepEqual(state.steps, []);
+    await pointer('pointerdown', 180, 100);
+    await screen.render({ ...state.props, index: 1 });
+    await pointer('pointerup', 60, 105);
+    assert.deepEqual(state.steps, [], 'an interrupted gesture from the previous artwork does not navigate');
+    assert.ok(!frame.classList.contains('is-holding'));
+  } finally { await screen.unmount(); }
+});
+
+test('focusing story actions pauses automatic progress while preserving keyboard navigation', async () => {
+  const state = fixture(false);
+  const screen = await mount(state.StoryViewer, state.props);
+  try {
+    await act(async () => screen.element.querySelector<HTMLButtonElement>('.shop-story-viewer__cta')!.focus());
+    assert.equal(screen.element.querySelector('.shop-story-viewer__pause')?.getAttribute('aria-pressed'), 'true');
+    await act(async () => document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    assert.deepEqual(state.steps, [1]);
+  } finally { await screen.unmount(); }
 });
 
 test("a story change keeps the dialog and focused controls while only decorative art overlaps", async () => {

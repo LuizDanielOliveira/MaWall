@@ -1,0 +1,32 @@
+@layer screens {
+  .shop-co--v5 .shop-co__privacybox.shop-co__privacybox--compact {
+    margin-block-start: .25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .shop-co__privacy-link.shop-checkout-privacy {
+    display: grid;
+    grid-template-columns: 1.125rem minmax(0, 1fr) 1rem;
+    gap: .625rem;
+    width: 100%;
+    padding: .375rem .25rem;
+    color: var(--store-text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: .5rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .shop-checkout-privacy__copy { display: grid; gap: .0625rem; min-width: 0; }
+  .shop-checkout-privacy__copy strong { color: var(--store-text); font-size: var(--store-text-support); }
+  .shop-checkout-privacy .shop-co__privacy-summary {
+    display: block;
+    margin: 0;
+    font-size: var(--store-text-label);
+    font-weight: 400;
+    line-height: 1.35;
+  }
+  .shop-checkout-privacy > .shop-icon { width: 1rem; height: 1rem; }
+}

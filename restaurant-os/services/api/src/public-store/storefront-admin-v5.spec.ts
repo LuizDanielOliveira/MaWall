@@ -12,6 +12,8 @@ import {
   StorefrontAdminService,
 } from './storefront-admin.service';
 import { STOREFRONT_IMAGE_ORIGIN_REJECTED } from './storefront-image-url';
+import { Prisma } from '@prisma/client';
+import { DEFAULT_LOYALTY_TEASER } from './storefront-loyalty-teaser';
 
 /**
  * A ABA "LOJA PUBLICA" v5 — o lado do dono, sem banco.
@@ -225,6 +227,81 @@ describe('UpdateStorefrontDto v5', () => {
       }),
     ).toEqual(['upsellProductIds']);
     expect(await validar({ iconUrl: 'https://x' })).toEqual(['iconUrl']);
+  });
+});
+
+describe('StorefrontAdminService — branch Club presentation', () => {
+  it('reads defaults without changing earning rules and reads only the caller branch', async () => {
+    const h = montar();
+    const current = await h.service.get(DONO);
+    expect(current.loyaltyTeaser).toEqual(DEFAULT_LOYALTY_TEASER);
+    expect(h.prisma.branchSettings.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: DONO.tenantId, branchId: DONO.branchId },
+        select: expect.objectContaining({
+          publicLoyaltyTeaser: true,
+        }) as unknown,
+      }),
+    );
+    expect(h.prisma.branchSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('writes presentation in the composite tenant/branch scope and audits the same branch', async () => {
+    const h = montar({ mediaBase: 'https://media.example.test' });
+    const otherBranch = { ...DONO, branchId: 'branch-2' };
+    const teaser = {
+      ...DEFAULT_LOYALTY_TEASER,
+      title: 'Clube da filial 2',
+      destination: 'COUPONS' as const,
+    };
+    await h.service.update(otherBranch, { loyaltyTeaser: teaser });
+    expect(h.prisma.branchSettings.upsert).toHaveBeenCalledWith({
+      where: {
+        tenantId_branchId: { tenantId: DONO.tenantId, branchId: 'branch-2' },
+      },
+      create: {
+        tenantId: DONO.tenantId,
+        branchId: 'branch-2',
+        publicLoyaltyTeaser: teaser,
+      },
+      update: { publicLoyaltyTeaser: teaser },
+    });
+    expect(h.trilhas).toEqual([
+      expect.objectContaining({
+        tenantId: DONO.tenantId,
+        branchId: 'branch-2',
+        action: 'storefront.updated',
+      }),
+    ]);
+    expect(h.prisma.branch.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('null resets the optional JSON column and an absent field preserves it', async () => {
+    const h = montar();
+    await h.service.update(DONO, { loyaltyTeaser: null });
+    expect(h.prisma.branchSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: { publicLoyaltyTeaser: Prisma.DbNull },
+      }),
+    );
+    h.prisma.branchSettings.upsert.mockClear();
+    await h.service.update(DONO, { scheduleEnabled: false });
+    expect(h.prisma.branchSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ update: { publicScheduleEnabled: false } }),
+    );
+  });
+
+  it('rejects unreadable presentation before any mixed payload is written or audited', async () => {
+    const h = montar();
+    await expect(
+      h.service.update(DONO, {
+        enabled: true,
+        loyaltyTeaser: { ...DEFAULT_LOYALTY_TEASER, textColor: '#173F36' },
+      }),
+    ).rejects.toThrow(/contraste/);
+    expect(h.prisma.branch.updateMany).not.toHaveBeenCalled();
+    expect(h.prisma.branchSettings.upsert).not.toHaveBeenCalled();
+    expect(h.trilhas).toEqual([]);
   });
 });
 

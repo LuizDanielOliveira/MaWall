@@ -1,45 +1,132 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, ChevronUp, Settings2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../../auth/use-auth";
 import { api, type Product } from "../../lib/api";
+import {
+  authorizationFingerprint,
+  onAuthenticationTransition,
+  readAuthenticationTransition,
+} from "../../lib/authorization-session";
+import { useCatalogFormRequests } from "../menu/catalog-form-request";
 import { getMenuErrorMessage } from "../menu/menu.utils";
+import { explicitBuilderGroupsReady } from "./product-builder-groups";
+import "./product-modifier-groups.css";
 
-export function ProductModifierGroupsPanel({
-  token,
-  product,
-  canManage,
-}: {
+type PanelProps = {
   token: string;
   product: Product;
   canManage: boolean;
-}) {
+};
+
+export function ProductModifierGroupsPanel(props: PanelProps) {
+  const { user, authorizationIdentity } = useAuth();
+  const { t } = useTranslation();
+  const [, setTransitionPulse] = useState(0);
+  useEffect(
+    () =>
+      onAuthenticationTransition(() =>
+        setTransitionPulse((value) => value + 1),
+      ),
+    [],
+  );
+  const fingerprint = user ? authorizationFingerprint(user) : null;
+  const [phase, confirmedFingerprint, generation] =
+    readAuthenticationTransition();
+  if (
+    !user ||
+    phase !== 0 ||
+    confirmedFingerprint !== fingerprint ||
+    props.product.tenantId !== user.tenantId ||
+    props.product.branchId !== user.branchId ||
+    !user.permissions.includes("product.view")
+  ) {
+    return <p role="status">{t("menu.storefrontFields.identityTransition")}</p>;
+  }
+  return (
+    <ProductGroupsEditor
+      key={`${authorizationIdentity}:${fingerprint}:${props.product.id}`}
+      {...props}
+      canManage={props.canManage && user.permissions.includes("product.manage")}
+      fingerprint={fingerprint!}
+      generation={generation}
+    />
+  );
+}
+
+function ProductGroupsEditor({
+  token,
+  product,
+  canManage,
+  fingerprint,
+  generation,
+}: PanelProps & { fingerprint: string; generation: number }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const formRequests = useCatalogFormRequests();
+  const busy = useRef(false);
+  const permission = useRef(canManage);
+  permission.current = canManage;
   const [editing, setEditing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const groupsQuery = useQuery({
-    queryKey: ["modifier-groups", "product-panel"],
-    queryFn: () => api.modifierGroups(token),
+    queryKey: ["modifier-groups", "product-panel", fingerprint],
+    queryFn: ({ signal }) => api.modifierGroups(token, undefined, { signal }),
   });
   const associationsQuery = useQuery({
-    queryKey: ["product-modifier-groups", product.id],
-    queryFn: () => api.productModifierGroups(token, product.id),
+    queryKey: ["product-modifier-groups", product.id, fingerprint],
+    queryFn: ({ signal }) =>
+      api.productModifierGroups(token, product.id, { signal }),
   });
 
   const groups = groupsQuery.data ?? [];
   const associations = associationsQuery.data ?? [];
 
   useEffect(() => {
-    setSelectedIds(
-      associations.map((association) => association.modifierGroupId),
+    if (!editing && associationsQuery.data) {
+      setSelectedIds(
+        associationsQuery.data.map((link) => link.modifierGroupId),
+      );
+    }
+  }, [associationsQuery.data, editing]);
+
+  useEffect(() => {
+    if (!canManage) {
+      formRequests.current.abort();
+      setEditing(false);
+    }
+  }, [canManage, formRequests]);
+
+  function identityCurrent() {
+    const current = readAuthenticationTransition();
+    return (
+      current[0] === 0 &&
+      current[1] === fingerprint &&
+      current[2] === generation &&
+      !formRequests.current.signal.aborted
     );
-  }, [associations]);
+  }
+
+  const dataReady = groupsQuery.isSuccess && associationsQuery.isSuccess;
+  function editable() {
+    return (
+      permission.current && dataReady && identityCurrent() && !busy.current
+    );
+  }
+
+  function configure() {
+    if (!editable()) return;
+    setSelectedIds(associations.map((link) => link.modifierGroupId));
+    setMessage(null);
+    setEditing((current) => !current);
+  }
 
   function toggle(groupId: string) {
+    if (!editable()) return;
     setSelectedIds((current) =>
       current.includes(groupId)
         ? current.filter((id) => id !== groupId)
@@ -48,6 +135,7 @@ export function ProductModifierGroupsPanel({
   }
 
   function move(groupId: string, direction: -1 | 1) {
+    if (!editable()) return;
     setSelectedIds((current) => {
       const index = current.indexOf(groupId);
       const target = index + direction;
@@ -59,6 +147,10 @@ export function ProductModifierGroupsPanel({
   }
 
   async function save() {
+    if (!editable() || !editing || !selectionComplete || !builderReadyToSave)
+      return;
+    busy.current = true;
+    const signal = formRequests.current.signal;
     setSaving(true);
     setMessage(null);
     try {
@@ -69,7 +161,9 @@ export function ProductModifierGroupsPanel({
           modifierGroupId,
           sortOrder: index + 1,
         })),
+        { signal },
       );
+      if (!identityCurrent() || !permission.current) return;
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["product-modifier-groups", product.id],
@@ -80,12 +174,15 @@ export function ProductModifierGroupsPanel({
         queryClient.invalidateQueries({ queryKey: ["products"] }),
         queryClient.invalidateQueries({ queryKey: ["modifier-groups"] }),
       ]);
+      if (!identityCurrent() || !permission.current) return;
       setEditing(false);
       setMessage(t("modifiers.productPanel.updated"));
     } catch (error) {
-      setMessage(getMenuErrorMessage(error));
+      if (identityCurrent() && permission.current)
+        setMessage(getMenuErrorMessage(error));
     } finally {
-      setSaving(false);
+      busy.current = false;
+      if (identityCurrent()) setSaving(false);
     }
   }
 
@@ -98,14 +195,10 @@ export function ProductModifierGroupsPanel({
   const explicitBuilder = shownGroups.some(
     (group) => group.builderRole && group.builderRole !== "STANDARD",
   );
-  const builderReady =
-    shownGroups.filter((group) => group.builderRole === "HALVES").length ===
-      1 &&
-    shownGroups.filter((group) => group.builderRole === "SIZE").length <= 1 &&
-    shownGroups.every(
-      (group) =>
-        !group.isRequired || group.modifiers.some((option) => option.isActive),
-    );
+  const builderReady = explicitBuilderGroupsReady(shownGroups);
+  const selectionComplete = selectedGroups.length === selectedIds.length;
+  const builderReadyToSave =
+    product.builderKind !== "HALF_AND_HALF" || builderReady;
 
   return (
     <section className="product-modifier-panel">
@@ -123,7 +216,9 @@ export function ProductModifierGroupsPanel({
         {canManage && (
           <button
             type="button"
-            onClick={() => setEditing((current) => !current)}
+            disabled={!dataReady || saving}
+            aria-expanded={editing}
+            onClick={configure}
           >
             <Settings2 size={14} />
             {editing
@@ -132,15 +227,22 @@ export function ProductModifierGroupsPanel({
           </button>
         )}
       </header>
+      {!dataReady && (
+        <p className="product-modifier-message" role="status">
+          {groupsQuery.isError || associationsQuery.isError
+            ? t("modifiers.productPanel.loadFailed")
+            : t("modifiers.productPanel.loading")}
+        </p>
+      )}
       {product.builderKind === "HALF_AND_HALF" && (
         <p className="product-modifier-message" role="status">
           {t(
-            `menu.storefrontFields.${!explicitBuilder ? "builderLegacy" : builderReady ? "builderGroupsReady" : "builderGroupsMissing"}`,
+            `menu.storefrontFields.${!editing && !explicitBuilder && associations.length > 0 ? "builderLegacy" : builderReady ? "builderGroupsReady" : "builderGroupsMissing"}`,
           )}
         </p>
       )}
 
-      {!editing ? (
+      {!editing || !canManage ? (
         <div className="product-modifier-summary">
           {associations.length === 0 && (
             <span>{t("modifiers.productPanel.noneLinked")}</span>
@@ -173,6 +275,7 @@ export function ProductModifierGroupsPanel({
                   <input
                     type="checkbox"
                     checked={selected}
+                    disabled={saving || (!group.isActive && !selected)}
                     onChange={() => toggle(group.id)}
                   />
                   <span>
@@ -187,6 +290,8 @@ export function ProductModifierGroupsPanel({
                       {group.isRequired
                         ? t("modifiers.productPanel.required")
                         : t("modifiers.productPanel.optional")}
+                      {!group.isActive &&
+                        ` · ${t("modifiers.productPanel.inactive")}`}
                     </small>
                   </span>
                 </label>
@@ -194,7 +299,7 @@ export function ProductModifierGroupsPanel({
                   <span className="product-modifier-order">
                     <button
                       type="button"
-                      disabled={position === 0}
+                      disabled={saving || position === 0}
                       onClick={() => move(group.id, -1)}
                       title={t("modifiers.productPanel.moveUp")}
                     >
@@ -202,7 +307,9 @@ export function ProductModifierGroupsPanel({
                     </button>
                     <button
                       type="button"
-                      disabled={position === selectedGroups.length - 1}
+                      disabled={
+                        saving || position === selectedGroups.length - 1
+                      }
                       onClick={() => move(group.id, 1)}
                       title={t("modifiers.productPanel.moveDown")}
                     >
@@ -214,14 +321,15 @@ export function ProductModifierGroupsPanel({
             );
           })}
 
+          <p className="product-modifier-message">
+            {t("modifiers.productPanel.editorHint")}
+          </p>
+
           <button
             type="button"
             className="product-modifier-save"
             disabled={
-              saving ||
-              (product.builderKind === "HALF_AND_HALF" &&
-                explicitBuilder &&
-                !builderReady)
+              saving || !dataReady || !selectionComplete || !builderReadyToSave
             }
             onClick={() => void save()}
           >

@@ -313,6 +313,7 @@ export type Store = {
     pointsPerReal: number;
     levels: Array<{ name: string; minPoints: number }>;
   } | null;
+  loyaltyTeaser?: import('./loyalty-teaser').LoyaltyTeaserPresentation | null;
   /** As regras de agendamento da filial (row 70); ausente = as constantes de hoje. */
   schedule?: {
     enabled: boolean;

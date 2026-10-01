@@ -1,0 +1,548 @@
+/* Only the public-store settings become a bounded workspace. Other settings
+   retain their existing layout until their own redesign is requested. */
+.set-page[data-settings-active="storefront"] {
+  height: var(--sfw-height, calc(100dvh - 120px));
+  min-height: 0;
+  gap: 0;
+  animation: none;
+}
+.set-page[data-settings-active="storefront"] > .set-head {
+  display: none;
+}
+.set-page[data-settings-active="storefront"] .set-shell {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  gap: 8px;
+}
+.set-page[data-settings-active="storefront"] .set-body {
+  min-height: 0;
+}
+.set-page[data-settings-active="storefront"] .set-nav {
+  position: static;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.set-section-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ros-ink-muted);
+}
+.set-section-picker select {
+  width: min(100%, 260px);
+  min-height: 44px;
+  padding: 8px 32px 8px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+}
+.app-content:has(.set-page[data-settings-active="storefront"]) {
+  padding: 12px !important;
+  min-height: 0;
+}
+.app-main:has(.set-page[data-settings-active="storefront"]) {
+  padding-bottom: 0 !important;
+}
+.sfp.sfv-shell.sfw-shell {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 12px;
+}
+.sfw-shell > .sfp__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.sfw-shell .sfw__heading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sfw__heading h3 {
+  margin: 0;
+  font-size: clamp(18px, 1.8vw, 23px);
+  letter-spacing: -0.025em;
+}
+.sfw__heading small {
+  color: var(--ros-ink-muted);
+  font-size: 12px;
+}
+.sfw__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sfw-shell .sfv__save-summary {
+  max-width: 260px;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.sfw-shell .sfw__preview-button {
+  min-height: 44px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+.sfw__directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 12px;
+}
+.sfw__directory label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.sfw__directory label > span {
+  color: var(--ros-ink-muted);
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.sfw-shell .sfw__directory select {
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.sfw {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: 18px;
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+}
+.sfw:has(.sfw__validation) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.sfw__validation {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 12px;
+}
+.sfw__topic {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--ros-border);
+  gap: 12px;
+}
+.sfw__topic > strong {
+  font-size: 14px;
+}
+.sfw__topic > span {
+  font-size: 12px;
+  color: var(--ros-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sfw__viewport {
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  outline: none;
+}
+.sfw__content,
+.sfw__content .sfv__content {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+/* Measuring pages uses exactly this layout. No max-height clipping or scrolling:
+   every piece omitted here has its own reachable page in the persistent pager. */
+.sfw__content .sfw__flow {
+  display: contents !important;
+}
+.sfw__content .sfw__piece {
+  margin: 0 !important;
+  min-width: 0;
+  max-width: 100%;
+}
+.sfw__content [data-sfw-hidden="true"] {
+  display: none !important;
+}
+.sfw__content :is(.sfp__block, .sfv__block, .sfv-checklist).sfw__flow {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.sfw__content .sfv__field,
+.sfw__content .sfp__field {
+  gap: 6px;
+}
+.sfw__content .sfp__slug input {
+  min-width: 0;
+}
+.sfw__content .sfv__variant {
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: start;
+  gap: 4px 10px;
+}
+.sfw__content .sfv__variant-art {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 60px;
+  gap: 3px;
+  padding: 6px;
+}
+.sfw__content .sfv__variant-art > span {
+  min-height: 5px;
+}
+.sfw__content .sfv__variant-art--capa > span:first-child,
+.sfw__content .sfv__variant-art--promo > span:nth-child(2) {
+  min-height: 22px;
+}
+.sfw__content .sfv__variant :is(strong, small) {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.sfw__content :is(.sfv__grid, .sfp__grid, .sfp__pair) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sfw__content .sfv__product-options {
+  max-height: none;
+  overflow: visible;
+}
+.sfw__content .sfv__readiness-table {
+  overflow: visible;
+}
+.sfw__content .sfv__media-preview {
+  max-height: 150px;
+  width: min(100%, 320px);
+}
+.sfw__content .sfv__media-preview img {
+  max-height: 150px;
+}
+.sfw__content .sfv-qr-print {
+  padding: 12px;
+}
+.sfw__content .sfv-qr-print img {
+  width: 140px;
+  margin: 8px auto;
+}
+.sfw__content .sfv__campaign-preview {
+  min-height: 100px;
+  max-width: 380px;
+}
+.sfw__content .sfv__campaign-preview.is-story {
+  aspect-ratio: auto;
+  max-width: 280px;
+}
+.sfw__content .sfv__records > li {
+  padding: 12px;
+}
+.sfw__content .sfv__records > li > strong {
+  flex-basis: auto;
+}
+.sfw__content :is(p, small) {
+  overflow-wrap: anywhere;
+}
+.sfw__content textarea {
+  resize: none;
+  min-height: 72px;
+}
+.sfw__content .sfw__piece.sfvp__level {
+  align-items: center;
+}
+.sfw__content details.sfw__flow > summary {
+  list-style-position: inside;
+}
+.sfw__content .sfv-phone.sfw__flow .sfv-phone__cover {
+  position: static;
+  max-height: 100px;
+  width: 100%;
+  object-fit: cover;
+}
+.sfw__content .sfv-phone.sfw__flow .sfv-phone__hero.sfw__flow {
+  background: transparent !important;
+}
+.sfw__content .sfc-preview.sfw__flow > img {
+  position: static;
+  width: auto;
+  max-width: min(140px, 100%);
+  max-height: min(140px, var(--sfw-available, 140px));
+  object-fit: contain;
+}
+.sfw__content .sfc-preview.sfw__flow {
+  color: var(--ros-ink);
+}
+.sfw__content .sfc-preview.sfw__flow > div.sfw__flow {
+  width: 100%;
+}
+.sfw__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  border-radius: 0 0 18px 18px;
+}
+.sfw-shell .sfw__footer > button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.sfw-shell .sfw__page-select select {
+  width: 100%;
+  min-width: 0;
+  max-width: 450px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  padding: 4px;
+}
+.sfw__page-select {
+  min-width: 0;
+  flex: 1 1 220px;
+  max-width: 450px;
+  text-align: center;
+}
+.sfw-shell .sfv__content > [data-sfp-section="preview"] {
+  display: none;
+}
+.sfw-shell[data-sfp-task="clube"]
+  .sfv__content
+  > [data-sfp-task="clube-banner"],
+.sfw-shell[data-sfp-task="clube-banner"]
+  .sfv__content
+  > [data-sfp-task="clube"] {
+  display: none !important;
+}
+.sfw-shell[data-sfw-preview="true"] .sfv__content > [data-sfp-section] {
+  display: none !important;
+}
+.sfw-shell[data-sfw-preview="true"]
+  .sfv__content
+  > [data-sfp-section="preview"] {
+  display: grid !important;
+}
+.sfw-shell[data-sfw-preview="true"]
+  .sfv__content
+  > [data-sfp-section="preview"].sfw__flow {
+  display: contents !important;
+}
+@media (max-width: 600px) {
+  .set-section-picker > span {
+    display: none;
+  }
+  .set-section-picker select {
+    width: 100%;
+  }
+  .sfw-shell .sfv__save-summary {
+    max-width: 140px;
+  }
+  .sfw-shell > .sfp__head {
+    flex-wrap: wrap;
+  }
+  .sfw__heading small {
+    display: none;
+  }
+  .sfw__head-actions {
+    gap: 6px;
+  }
+  .sfw-shell .sfw__preview-button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .sfw__directory {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
+  .sfw__viewport {
+    padding: 12px;
+  }
+  .sfw__footer {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+  }
+  .sfw-shell .sfw__footer > button {
+    min-width: 0;
+    justify-content: center;
+    padding: 6px;
+    font-size: 12px;
+  }
+  .sfw__page-select {
+    min-width: 0;
+  }
+  .sfw-shell .sfw__page-select select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    font-size: 11px;
+  }
+  .sfw__content :is(.sfv__grid, .sfp__grid, .sfp__pair) {
+    grid-template-columns: 1fr;
+  }
+  .sfw__content .sfp__slug {
+    flex-direction: column;
+    overflow: visible;
+  }
+  .sfw__content .sfp__prefix {
+    min-width: 0;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ros-border);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sfw__content .sfp__slug input {
+    width: 100%;
+  }
+  .sfw__content .sfv__variant-grid {
+    grid-template-columns: 1fr;
+  }
+  .sfw__content .sfv__records > li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sfw__content [data-sfp-section="mesas"] .sfv__records > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .sfw__content
+    [data-sfp-section="mesas"]
+    .sfv__records
+    > li
+    > :is(button, div) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 600px) {
+  .set-page[data-settings-active="storefront"] .set-shell {
+    gap: 4px;
+  }
+  .set-section-picker > span {
+    display: none;
+  }
+  .set-section-picker select {
+    font-size: 12px;
+    min-height: 40px;
+  }
+  .sfp.sfv-shell.sfw-shell {
+    gap: 6px;
+  }
+  .sfw-shell .sfp__head {
+    min-height: 36px;
+  }
+  .sfw__heading h3 {
+    font-size: 16px;
+  }
+  .sfw__heading small,
+  .sfw-shell .sfv__save-summary {
+    display: none;
+  }
+  .sfw-shell .sfw__preview-button {
+    min-height: 36px;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+  .sfw__directory label > span {
+    display: none;
+  }
+  .sfw-shell .sfw__directory select {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .sfw__topic {
+    min-height: 30px;
+    padding: 5px 12px;
+  }
+  .sfw__viewport {
+    padding: 10px;
+  }
+  .sfw__footer {
+    padding: 4px 8px;
+  }
+  .sfw__content .sfv__media-preview,
+  .sfw__content .sfv__media-preview img {
+    max-height: 80px;
+  }
+  .sfw__content .sfv-qr-print img {
+    width: 80px;
+  }
+  .sfw__content .sfc-preview.sfw__flow > img {
+    max-width: min(80px, 100%);
+    max-height: min(80px, var(--sfw-available, 80px));
+  }
+  .sfw__content p {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+}
+@media (max-height: 460px) {
+  .sfw-shell > .sfp__head {
+    display: none;
+  }
+  .sfp.sfv-shell.sfw-shell {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .sfw__topic {
+    display: none;
+  }
+  .sfw {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .sfw:has(.sfw__validation) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .sfw__content .sfv__media-preview,
+  .sfw__content .sfv__media-preview img {
+    max-height: 60px;
+  }
+}
+@media print {
+  .sfw__content [data-sfw-hidden="true"]:has(.sfv-qr-print),
+  .sfw__content .sfv-qr-print[data-sfw-hidden="true"],
+  .sfw__content .sfv-qr-print [data-sfw-hidden="true"] {
+    display: block !important;
+  }
+  .sfw__content .sfv-qr-print {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    padding: 20mm;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .sfw__content .sfv-qr-print img {
+    display: block !important;
+    width: min(100%, 16rem);
+    margin: 1rem auto;
+  }
+}

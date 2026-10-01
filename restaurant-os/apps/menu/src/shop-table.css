@@ -45,6 +45,9 @@
   .shop-table__recovery > .shop-icon { color: var(--store-brand); width: 2rem; height: 2rem; margin-bottom: 0.625rem; }
   .shop-table__recovery button { margin-top: 0.625rem; margin-right: 0.5rem; }
   .shop-table__notice { padding: 0.75rem 0.25rem; }
+  .shop-table__privacy { margin-top: 0.875rem; padding: 0.625rem 0.875rem; border-radius: 1.125rem; background: var(--store-surface); }
+  .shop-table__privacy .shop-co__privacy-link { background: transparent; color: var(--store-text); border-radius: 0.5rem; }
+  .shop-table__privacy-details p { margin-block: 0.75rem; font-size: var(--store-text-support); color: var(--store-text-muted); }
   .shop-table__footer { position: sticky; bottom: max(0.5rem, env(safe-area-inset-bottom)); margin-top: 1rem; border-radius: var(--store-radius-pill); box-shadow: var(--store-shadow-sm); }
   .shop-table__footer button { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; background: var(--store-brand); color: var(--store-brand-contrast); }
   .shop-table__sheet-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.75rem; }
