@@ -321,26 +321,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     isolateSessionQueries();
+    let restoreEpoch = authorizationSessionEpochRef.current;
+    const restoreTransition = readAuthenticationTransition();
+    const restoreIsCurrent = () => {
+      const currentTransition = readAuthenticationTransition();
+      return (
+        active &&
+        restoreTransition[0] !== 1 &&
+        authorizationSessionEpochRef.current === restoreEpoch &&
+        currentTransition.every(
+          (value, index) => value === restoreTransition[index],
+        )
+      );
+    };
 
     void (async () => {
       try {
         const currentUser = await api.me();
-        if (!active) return;
+        if (!restoreIsCurrent()) return;
         advanceAuthorizationSession(currentUser);
+        restoreEpoch = authorizationSessionEpochRef.current;
         authenticatedRef.current = true;
         // Session restore still sits behind the fullscreen boot. Updating it
         // directly avoids snapshotting that boot into an auth transition.
         setUser(currentUser);
         setToken(COOKIE_SESSION);
+        // Only this fresh /me can confirm the restored cookie identity. A
+        // pending cookie replacement or a superseded read must stay blocked.
+        advanceAuthenticationTransition(currentUser, restoreTransition[2]);
       } catch {
-        if (!active) return;
+        if (!restoreIsCurrent()) return;
         advanceAuthorizationSession(null);
+        restoreEpoch = authorizationSessionEpochRef.current;
         authenticatedRef.current = false;
         setUser(null);
         setToken(null);
       } finally {
         if (active) {
-          setLoading(false);
+          const [phase, , generation] = readAuthenticationTransition();
+          // The boot may finish after logout, but cannot finish a newer
+          // login/MFA request that still owns the loading indicator.
+          if (
+            phase !== 1 &&
+            ((authorizationSessionEpochRef.current === restoreEpoch &&
+              generation === restoreTransition[2]) ||
+              (phase === 0 && !authenticatedRef.current))
+          ) {
+            setLoading(false);
+          }
           setInitializing(false);
         }
       }

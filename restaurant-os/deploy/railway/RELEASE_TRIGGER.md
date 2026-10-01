@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-10-01-1-inspetor-cardapio-responsivo`
+Release: `2026-10-01-2-sessao-restaurada-sacola-sem-desfazer`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -61,6 +61,12 @@ the API on 2026-08-07.
   ambiente parecer producao.
 
 ## Historico de gatilhos
+
+- 2026-10-01 (2): o painel confirma a identidade restaurada somente com a
+  resposta atual de /me, sem esperar pela releitura periodica nem aceitar
+  respostas de uma sessao anterior. A loja publica remove o aviso temporario
+  de desfazer e mantem a exclusao da sacola imediata. As sete aplicacoes
+  acompanham o mesmo SHA nesta atualizacao.
 
 - 2026-10-01: o inspetor de produtos reserva o espaco da navegacao lateral e
   inferior em janelas pequenas. Os controles de grupos, tamanhos e sabores

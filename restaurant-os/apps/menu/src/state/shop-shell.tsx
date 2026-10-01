@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Fulfillment, MenuCategory, MenuItem, Quote, Store } from "../api";
 import type { ConfiguratorDraft } from "../components/ProductConfigurator";
-import type { CartLine, useCart } from "./cart";
+import type { useCart } from "./cart";
 import type { CouponTotals } from "./coupon";
 import type { CustomerMemory, SavedAddress } from "./customer";
 import type { ShopModal } from "./modal-queue";
@@ -37,7 +37,6 @@ export type ShopShell = {
   openCategory: (categoryId: string) => void;
   editLine: (index: number) => void;
   removeLine: (index: number) => void;
-  undo: { line: CartLine; index: number; id: number } | null;
   couponCode: string;
   setCouponCode: (code: string) => void;
   applyCoupon: (code: string) => Promise<boolean>;
