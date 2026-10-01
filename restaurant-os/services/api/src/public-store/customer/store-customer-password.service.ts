@@ -457,10 +457,11 @@ export class StoreCustomerPasswordService {
   }
 
   private hashPassword(password: string): Promise<string> {
-    if (password.length < 12 || password.length > 128)
+    const characterCount = Array.from(password).length;
+    if (characterCount < 5 || characterCount > 128)
       throw new BadRequestException({
         code: 'CUSTOMER_PASSWORD_INVALID',
-        message: 'Use uma senha de 12 a 128 caracteres.',
+        message: 'Use uma senha de 5 a 128 caracteres.',
       });
     return argon2.hash(password, HASH_OPTIONS);
   }

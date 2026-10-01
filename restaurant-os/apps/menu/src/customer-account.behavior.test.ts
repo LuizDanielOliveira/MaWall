@@ -123,6 +123,37 @@ test('optional recovery email needs an explicit action and current password, cle
   } finally { await screen.unmount(); }
 });
 
+test('adding an optional recovery email accepts 5-to-128 codepoints and rejects other lengths without changing the password', async () => {
+  for (const password of ['12345', 'abcde', '     ', '😀'.repeat(5), '😀'.repeat(128), '♥️♥️a']) {
+    const calls: unknown[][] = [];
+    const owner = { ...account, recoveryEmailMasked: null, recoveryEmailVerified: false };
+    const shell = { ...shellOf(true), account: owner };
+    Object.assign(shell.store.capabilities, { customerPasswordLogin: true });
+    const { VerifiedAccountScreen } = loadComponent(fileURLToPath(new URL('./screens/VerifiedAccountScreen.tsx', import.meta.url)), {
+      '../components/AccountLoyalty': { AccountLoyalty: () => null }, '../components/AccountAddressManager': { AccountAddressManager: () => null },
+      '../state/shop-shell': { useShopShell: () => shell }, '../api': apiModule,
+      '../api-customer': { apiCustomer: { addRecoveryEmail: async (...args: unknown[]) => { calls.push(args); return { delivery: 'SENT' }; }, me: async () => owner } },
+    });
+    const screen = await mount(VerifiedAccountScreen, { account: owner });
+    try {
+      await click([...screen.element.querySelectorAll('button')].find(item => item.textContent?.includes('Acesso e recuperação'))!);
+      await click(button(screen.element, 'Adicionar e-mail opcional'));
+      await input(screen.element.querySelector('input[type="email"]'), 'cliente@example.test');
+      const field = screen.element.querySelector<HTMLInputElement>('input[type="password"]')!;
+      assert.equal(field.hasAttribute('minlength'), false); assert.equal(field.hasAttribute('maxlength'), false);
+      assert.equal(field.required, true); assert.equal(field.getAttribute('pattern'), null);
+      for (const invalid of ['1234', '😀'.repeat(4), '♥️♥️', 'a'.repeat(129), '😀'.repeat(129), '♥️'.repeat(64) + 'a']) {
+        await input(field, invalid); await click(button(screen.element, 'Adicionar e enviar confirmação'));
+        assert.match(screen.element.querySelector('[role="alert"]')!.textContent!, /5 a 128 caracteres/);
+        assert.deepEqual(calls, []); assert.equal(field.value, invalid);
+      }
+      await input(field, password); await click(button(screen.element, 'Adicionar e enviar confirmação'));
+      assert.deepEqual(calls, [['design', owner.token, 'cliente@example.test', password]]);
+      assert.equal(field.value, ''); assert.match(screen.element.textContent!, /Enviamos o link/);
+    } finally { await screen.unmount(); }
+  }
+});
+
 test('profile editing uses the private account phone instead of an unrelated device contact', async () => {
   const contacts: unknown[] = []; const owner = { ...account, phone: '+5521999998888' };
   const shell = { ...shellOf(true), account: owner, updateCustomer: (value: unknown) => contacts.push(value) };

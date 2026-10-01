@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-10-01-2-sessao-restaurada-sacola-sem-desfazer`
+Release: `2026-10-01-3-senha-cliente-minimo-cinco`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -61,6 +61,11 @@ the API on 2026-08-07.
   ambiente parecer producao.
 
 ## Historico de gatilhos
+
+- 2026-10-01 (3): a conta do cliente na loja publica aceita senha a partir de
+  cinco caracteres no cadastro, login e recuperacao, sem exigir maiusculas,
+  numeros ou simbolos. A validacao da tela e do servidor usa a mesma regra.
+  As sete aplicacoes acompanham o mesmo SHA nesta atualizacao.
 
 - 2026-10-01 (2): o painel confirma a identidade restaurada somente com a
   resposta atual de /me, sem esperar pela releitura periodica nem aceitar

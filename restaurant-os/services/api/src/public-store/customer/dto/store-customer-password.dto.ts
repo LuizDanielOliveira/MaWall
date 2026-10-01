@@ -6,12 +6,28 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateBy,
   ValidateIf,
 } from 'class-validator';
 
+function PublicCustomerPasswordLength(): PropertyDecorator {
+  return ValidateBy({
+    name: 'publicCustomerPasswordLength',
+    validator: {
+      validate: (value: unknown) => {
+        if (typeof value !== 'string') return false;
+        const characterCount = Array.from(value).length;
+        return characterCount >= 5 && characterCount <= 128;
+      },
+      defaultMessage: () =>
+        'password must contain between 5 and 128 characters',
+    },
+  });
+}
+
 export class CustomerPasswordLoginDto {
   @IsString() @MinLength(8) @MaxLength(32) phone!: string;
-  @IsString() @MinLength(12) @MaxLength(128) password!: string;
+  @IsString() @PublicCustomerPasswordLength() password!: string;
   @IsOptional() @IsString() @MaxLength(4096) captchaToken?: string;
 }
 
@@ -40,7 +56,7 @@ export class CustomerPasswordRegisterDto extends CustomerPasswordLoginDto {
 
 export class CustomerRecoveryEmailDto {
   @IsEmail() @MaxLength(254) email!: string;
-  @IsString() @MinLength(12) @MaxLength(128) password!: string;
+  @IsString() @PublicCustomerPasswordLength() password!: string;
 }
 
 export class CustomerPasswordForgotDto {
@@ -53,5 +69,5 @@ export class CustomerEmailTokenDto {
 }
 
 export class CustomerPasswordResetDto extends CustomerEmailTokenDto {
-  @IsString() @MinLength(12) @MaxLength(128) password!: string;
+  @IsString() @PublicCustomerPasswordLength() password!: string;
 }

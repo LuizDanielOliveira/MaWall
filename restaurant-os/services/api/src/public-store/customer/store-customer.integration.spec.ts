@@ -495,6 +495,101 @@ describe('conta do cliente da loja (integracao)', () => {
   }
 
   ti(
+    'public password boundaries reject four and 129 characters before account writes and retain all five password characters',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-five-boundary');
+      const { service } = passwordService(false);
+      const dto = {
+        phone: '11988887070',
+        password: ' abc ',
+        privacyNoticePresentedVersion: '2026-10-01',
+      };
+      for (const password of ['abcd', 'x'.repeat(129)]) {
+        await expect(
+          service.register(store, { ...dto, password }, '203.0.113.54'),
+        ).rejects.toMatchObject({
+          response: { code: 'CUSTOMER_PASSWORD_INVALID' },
+        });
+        expect(
+          await prisma.storeCustomerAccount.count({
+            where: { tenantId: store.tenantId },
+          }),
+        ).toBe(0);
+      }
+      const registered = await service.register(store, dto, '203.0.113.55');
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${registered.sessionToken}`,
+      ))!;
+      const row = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+      });
+      expect(row.passwordHash).toMatch(/^\$argon2id\$/);
+      expect(row.passwordHash).not.toBe(dto.password);
+      await expect(
+        service.login(store, { ...dto, password: 'abc' }, '203.0.113.56'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+      });
+      const logged = await service.login(store, dto, '203.0.113.57');
+      expect(logged.account.customerContextRef).toBe(
+        registered.account.customerContextRef,
+      );
+    },
+  );
+
+  ti(
+    'public password boundaries count Unicode codepoints consistently including astral characters and presentation selectors',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-five-unicode');
+      const { service } = passwordService(false);
+      const astral = String.fromCodePoint(0x1f600);
+      const presentation =
+        String.fromCodePoint(0x2665) + String.fromCodePoint(0xfe0f);
+      for (const password of [
+        astral.repeat(4),
+        astral.repeat(129),
+        presentation.repeat(128),
+      ]) {
+        await expect(
+          service.register(
+            store,
+            {
+              phone: '11988887080',
+              password,
+              privacyNoticePresentedVersion: '2026-10-01',
+            },
+            '203.0.113.60',
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'CUSTOMER_PASSWORD_INVALID' },
+        });
+        expect(
+          await prisma.storeCustomerAccount.count({
+            where: { tenantId: store.tenantId },
+          }),
+        ).toBe(0);
+      }
+      for (const [index, password] of [
+        astral.repeat(5),
+        astral.repeat(128),
+        presentation.repeat(3),
+      ].entries()) {
+        const dto = {
+          phone: `1198888708${index}`,
+          password,
+          privacyNoticePresentedVersion: '2026-10-01',
+        };
+        const registered = await service.register(store, dto, '203.0.113.61');
+        const logged = await service.login(store, dto, '203.0.113.62');
+        expect(logged.account.customerContextRef).toBe(
+          registered.account.customerContextRef,
+        );
+      }
+    },
+  );
+
+  ti(
     'phone/password-only signup persists one network identity, branch CRM links and presented-not-accepted notice',
     async () => {
       const store = await seedAccountStore(prisma, 'minimal-password');
@@ -696,7 +791,7 @@ describe('conta do cliente da loja (integracao)', () => {
   );
 
   ti(
-    'optional recovery email needs current password, cannot overwrite legacy email, and password reset revokes persistent devices',
+    'optional recovery email accepts a five-character current password, preserves reset tokens on invalid lengths and revokes persistent devices',
     async () => {
       const store = await seedAccountStore(prisma, 'optional-recovery');
       const { service, sent } = passwordService();
@@ -704,7 +799,7 @@ describe('conta do cliente da loja (integracao)', () => {
         store,
         {
           phone: signup().phone,
-          password: signup().password,
+          password: 'abcde',
           privacyNoticePresentedVersion: '2026-10-01',
         },
         '203.0.113.47',
@@ -726,7 +821,7 @@ describe('conta do cliente da loja (integracao)', () => {
           store,
           binding.accountId,
           'a@example.test',
-          signup().password,
+          'abcde',
         ),
       ).toMatchObject({ accepted: true, delivery: 'SENT' });
       await service.consumeLink(store, emailToken(sent[0]), 'VERIFY_EMAIL');
@@ -735,7 +830,7 @@ describe('conta do cliente da loja (integracao)', () => {
           store,
           binding.accountId,
           'other@example.test',
-          signup().password,
+          'abcde',
         ),
       ).rejects.toMatchObject({
         response: { code: 'CUSTOMER_EMAIL_ALREADY_SET' },
@@ -744,18 +839,54 @@ describe('conta do cliente da loja (integracao)', () => {
       await h.devices.attach(store, login, h.requestOf(), h.response);
       const cookies = { ...h.cookies };
       await service.forgot(store, { phone: signup().phone }, '203.0.113.48');
-      await service.consumeLink(
-        store,
-        emailToken(sent[1]),
-        'PASSWORD_RESET',
-        'A different secure password!',
-      );
+      const resetToken = emailToken(sent[1]);
+      for (const password of ['abcd', 'x'.repeat(129)]) {
+        await expect(
+          service.consumeLink(store, resetToken, 'PASSWORD_RESET', password),
+        ).rejects.toMatchObject({
+          response: { code: 'CUSTOMER_PASSWORD_INVALID' },
+        });
+        const pending = await prisma.storeCustomerAuthToken.findFirstOrThrow({
+          where: {
+            tenantId: store.tenantId,
+            accountId: binding.accountId,
+            kind: 'PASSWORD_RESET',
+          },
+        });
+        expect(pending.consumedAt).toBeNull();
+        expect(
+          await sessions.resolve(store, `Bearer ${login.sessionToken}`),
+        ).not.toBeNull();
+      }
+      await service.consumeLink(store, resetToken, 'PASSWORD_RESET', '12345');
       await expect(
         h.devices.refresh(store, h.requestOf(cookies), h.response),
       ).rejects.toThrow();
       expect(
         await sessions.resolve(store, `Bearer ${login.sessionToken}`),
       ).toBeNull();
+      await expect(
+        service.consumeLink(store, resetToken, 'PASSWORD_RESET', '12345'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+      await expect(
+        service.login(
+          store,
+          { phone: signup().phone, password: 'abcde' },
+          '203.0.113.58',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+      });
+      const resetLogin = await service.login(
+        store,
+        { phone: signup().phone, password: '12345' },
+        '203.0.113.59',
+      );
+      expect(resetLogin.account.customerContextRef).toBe(
+        login.account.customerContextRef,
+      );
     },
   );
 
