@@ -301,6 +301,66 @@ describe('cotacao de entrega do storefront', () => {
       ).toMatchObject({ withinRange: false, distanceMeters: 40_000 });
     });
 
+    it('binds delivery and pickup tokens to the authenticated account and refuses cross-account reuse', async () => {
+      const service = build({ distanceMeters: 1000, source: 'mapbox' });
+      const quoted = await service.quote(store, {
+        ...request(),
+        accountId: 'account-a',
+      });
+      expect(
+        service.verifyQuoteToken(quoted.quoteToken, store)?.accountId,
+      ).toBe('account-a');
+      const pickup = await service.quotePickup(store, {
+        accountId: 'account-a',
+      });
+      expect(
+        service.verifyQuoteToken(pickup.quoteToken, store)?.accountId,
+      ).toBe('account-a');
+      const text = { complement: null, reference: null };
+      expect(
+        service.reuse(
+          store,
+          quoted.quoteToken,
+          request().inputsFingerprint,
+          text,
+          true,
+          'account-a',
+        ),
+      ).not.toBeNull();
+      expect(
+        service.reuse(
+          store,
+          quoted.quoteToken,
+          request().inputsFingerprint,
+          text,
+          true,
+          'account-b',
+        ),
+      ).toBeNull();
+      expect(
+        service.reuse(
+          store,
+          quoted.quoteToken,
+          request().inputsFingerprint,
+          text,
+        ),
+      ).toBeNull();
+      const reward = service.issueQuoteToken({
+        ...service.verifyQuoteToken(quoted.quoteToken, store)!,
+        rewardProductId: 'reward',
+      });
+      expect(
+        service.reuse(
+          store,
+          reward,
+          request().inputsFingerprint,
+          text,
+          true,
+          'account-a',
+        ),
+      ).toBeNull();
+    });
+
     it('sem coordenada retorna 503 recuperavel sem emitir token de fora da area', async () => {
       const service = build({ distanceMeters: 1_000, source: 'mapbox' });
       const issue = jest.spyOn(service, 'issueQuoteToken');

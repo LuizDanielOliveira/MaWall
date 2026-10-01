@@ -93,14 +93,21 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
  *      inteira — de 81.427 B (onda 0) para no maximo 93.715 B. O teto de 128 e a
  *      margem de erro da medicao, nao licenca para chegar la.
  */
-// Fechamento v5 (30/09/2026): artefato com TABLE + CAPTCHA mede 212.970 B
-// de JS total Brotli Q11 (inclui courier). Reaperta o teto de desenvolvimento
-// para o medido + 8 KiB, conforme D1. A entrada continua limitada a 93.715 B
-// pela assercao da campanha abaixo. Os preloads sao reportados separadamente:
-// tamanho do index sozinho nao representa todo o download inicial.
+// Reparação e conclusão de escopo v5 (30/09/2026), revisão do coordenador.
+// O fechamento anterior mediu 212.970 B e limitou total a 221.162 (+8 KiB).
+// Depois dele o dono exigiu conta real telefone+senha/email, agenda CRUD,
+// carteira PSP e Clube completo; estas funções estavam ausentes/incompletas.
+// O candidato mede 238.333 B Brotli Q11, incluindo courier inalterado 34.828 B.
+// Agrupar dicionários lazy conta/pedido reduziu 2.789 para 2.527 B (-262), sem
+// levar telas à Home ou retirar verificações. Total agora medido +8 KiB =246.525.
+// Home continua 92.065 <=93.715 B, entrada+preloads 117.054 B; os testes lazy
+// e de folhas referenciadas seguem obrigatórios. Decisão e provas em
+// DESIGN-PARITY-REPAIR.md; esta revisão não aumenta o limite inicial da campanha.
+// Delta final (ordem dos chips e recusa de salvamento): total238.499, Home91.839,
+// entrada+preloads116.828 B. O teto aprovado246.525 permanece, com8.026 B de margem.
 const LIMITS = {
   entryJs: 128 * 1024,
-  totalJs: 212_970 + 8 * 1024,
+  totalJs: 238_333 + 8 * 1024,
   css: 96 * 1024,
   fonts: 120 * 1024,
 };

@@ -3,6 +3,7 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
@@ -12,6 +13,7 @@ import {
 } from '../../database/tenant-context.service';
 import { safeErrorDescriptor } from '../../observability/safe-log';
 import { StoreCustomerAccountService } from './store-customer-account.service';
+import { StoreCustomerWalletService } from './store-customer-wallet.service';
 
 /**
  * O nome do job, como o inventario de retencao o cita
@@ -86,6 +88,7 @@ export class StoreCustomerAnonymizeMonitor
     private readonly prisma: PrismaService,
     private readonly tenantContext: TenantContextService,
     private readonly accounts: StoreCustomerAccountService,
+    @Optional() private readonly wallet?: StoreCustomerWalletService,
   ) {}
 
   onModuleInit() {
@@ -184,6 +187,13 @@ export class StoreCustomerAnonymizeMonitor
       // UM TENANT QUE FALHA NAO PARA OS OUTROS (mesma regra do relogio de
       // purga): o `try` esta por tenant, e o tenant nao vai para o log.
       try {
+        if (this.wallet) {
+          const wallet = this.wallet;
+          const cleanup = await this.tenantContext.runWithTenant(tenantId, () =>
+            wallet.purgeErasedProfiles(tenantId),
+          );
+          relatorio.failures += cleanup.pending;
+        }
         for (let lote = 0; lote < MAX_BATCHES_PER_TENANT; lote += 1) {
           const resultado = await this.tenantContext.runWithTenant(
             tenantId,

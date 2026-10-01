@@ -7,9 +7,10 @@ import type { OrderViewModel } from "./state/order-view.ts";
 
 // Exercise the real receipt DOM before the first tracking response arrives.
 // No production API or payment is contacted by these fixtures.
+let trackReply: Record<string, unknown> | null = null;
 const { DoneScreen } = loadComponent(
   fileURLToPath(new URL("./screens/DoneScreen.tsx", import.meta.url)),
-  { "../api": { api: { track: () => new Promise(() => {}) },
+  { "../api": { api: { track: () => trackReply ? Promise.resolve(trackReply) : new Promise(() => {}) },
     ShopError: class ShopError extends Error {}, newClientRequestId: () => "test-receipt" } },
 );
 const noop = () => {};
@@ -57,10 +58,11 @@ test("the bank challenge opens its root document from the final tracking URL wit
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: window.localStorage });
   window.open = (url, target) => { opened.push({ url: String(url), target }); return null; };
   const before = Date.now();
+  trackReply = { journeyStep: "PENDING_REVIEW", fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null, placedAt: new Date().toISOString(), serverNow: new Date().toISOString(), rejectReason: null, paymentStatus: "PENDING", awaitingPayment: true };
   const screen = await mount(DoneScreen, { ...base, cardChallenge: { url: issuer, creq } });
   const keys: string[] = [];
   try {
-    const button = screen.element.querySelector<HTMLButtonElement>(".shop-note.is-action button");
+    const button = screen.element.querySelector<HTMLButtonElement>(".shop-bank-confirmation .shop-action");
     assert.ok(button);
     assert.equal(opened.length, 0, "opening the receipt must not open the bank automatically");
     for (let gesture = 0; gesture < 2; gesture++) {
@@ -90,6 +92,7 @@ test("the bank challenge opens its root document from the final tracking URL wit
     assert.notEqual(keys[0], keys[1]);
   } finally {
     await screen.unmount();
+    trackReply = null;
     for (const key of keys) localStorage.removeItem(key);
     window.open = previousOpen;
     window.history.replaceState(null, "", previousUrl);

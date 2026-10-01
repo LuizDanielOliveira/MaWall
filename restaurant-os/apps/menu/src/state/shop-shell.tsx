@@ -11,12 +11,10 @@ import type { StoreAvailabilityObservation } from "./store-availability";
 import type { Route } from "./steps";
 import type { ToastKind } from "./toasts";
 import type { TableContextRef } from "./table-order";
+import type { CustomerSession } from '../api-customer';
 
 /** Session transport is filled by S5; null never authorizes account-only actions. */
-export type ShopAccount = {
-  token: string; name: string; phoneMasked: string; since: string;
-  loyalty?: { balance: number; nextReward: { name: string; missingPoints: number } | null } | null;
-};
+export type ShopAccount = CustomerSession;
 export type ShopNotification = { id: number; title: string; text: string };
 export type ShopShell = {
   store: Store | null;
@@ -60,6 +58,9 @@ export type ShopShell = {
   setNotificationsEnabled: (enabled: boolean) => void;
   account: ShopAccount | null;
   setAccount: (account: ShopAccount | null) => void;
+  accountLoading?: boolean;
+  logoutAccount?: () => Promise<void>;
+  accountRecovery?: boolean;
   route: Route;
   goTo: (route: Route, options?: { replace?: boolean }) => void;
   back: () => void;

@@ -469,7 +469,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `customer-address.remove`) e 4 rotas LGPD da conta em `http`
   // (`storefront-accounts`). Os quatro numeros abaixo sao UM para B1/B2/B3 na
   // mesma arvore: quem roda por ultimo re-mede e cola.
-  total: 343,
+  total: 352,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -508,10 +508,12 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `IdempotencyKey.response` (medido na integracao: `expiresAt` 9999). O
   // duplo clique agora e resolvido pela trava da mesa no servico. `total`
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
-  required: 288,
-  explicitSkip: 55,
+  // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
+  // retains the existing account-bound domain transaction and command receipt.
+  required: 291,
+  explicitSkip: 61,
   legacy: 0,
-  sha256: 'ab8179a8e2ef866564d0ef5981f83c183bbe4fe33f3cd1a26638df8097fbc6ae',
+  sha256: '06d9c2e07d6e8889ac1d6a2f4bb7197bc5ed9e4826ba6a698d642cc48a152b0e',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -619,6 +621,12 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /public/v1/s/:storeSlug/auth/logout': 'AUTH_PROTOCOL',
   'POST /public/v1/s/:storeSlug/auth/otp/request': 'AUTH_PROTOCOL',
   'POST /public/v1/s/:storeSlug/auth/otp/verify': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/password/register': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/password/login': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/password/forgot': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/password/reset': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/email/verify': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/email/resend': 'AUTH_PROTOCOL',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
   'POST /simulator/what-if': 'READ_ONLY_POST',
   // Loja App v5 (onda 1c, M1): a emissao do QR da mesa devolve o token em
@@ -741,7 +749,10 @@ const CRITICAL_COMMAND_ROUTES = {
   // cliente e a chave.
   'PUT /public/v1/s/:storeSlug/me': 'customer-account.update',
   'PUT /public/v1/s/:storeSlug/me/addresses': 'customer-address.add',
+  'PUT /public/v1/s/:storeSlug/me/addresses/:id': 'customer-address.update',
   'DELETE /public/v1/s/:storeSlug/me/addresses/:id': 'customer-address.remove',
+  'POST /public/v1/s/:storeSlug/me/cards': 'customer-card.save',
+  'DELETE /public/v1/s/:storeSlug/me/cards/:id': 'customer-card.remove',
   'POST /public/v1/run/:token/share-consent': 'courier-run.share-consent',
   'POST /stock-movements/adjustment': 'stock.adjustment',
   'POST /stock-movements/manual-in': 'stock.manual-in',

@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { apiCustomer, parseCustomerOrders, parseCustomerProfile } from './api-customer.ts';
+import { apiOrderContext } from './api-order-context.ts';
+import { createOrderTransaction, markAttempt } from './state/public-order-transaction.ts';
+import { prepareTableOrder, tableSnapshotOf, type TableContextRef } from './state/table-order.ts';
+import { customerContextOf } from './state/customer-context.ts';
+
+const context = 'account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2';
+const account = { customerContextRef: context, token: 'opaque-verified-session-proof' };
+const id = '927d0d79-664d-4af2-b730-21c716f7246e';
+const tableRef: TableContextRef = 'table:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2:e60621b1-75c1-4e4a-947f-ddf7e96b9729';
+const tableToken = 'q'.repeat(43);
+const receipt = { trackingToken: 't'.repeat(43), status: 'PENDING_REVIEW', totalCents: 3000 };
+const profile = { customerContextRef: context, name: 'Cliente', phoneMasked: '(11) *****-1234', since: '2026-09-30T12:00:00Z', preferredBranchSlug: null, loyalty: null, addresses: [] };
+const draft = { customerName: 'Cliente', customerPhone: '11987654321', items: [{ productId: 'a1a31731-d86c-4e10-bc87-b82b378ed150', quantity: 1 }], paymentIntent: 'CARD_ON_DELIVERY' as const, elapsedMs: 4000 };
+
+test('OTP requests never create a session; private reads use only the verified Bearer and no cache', async () => {
+  const original = globalThis.fetch; const requests: Array<{url: string; init: RequestInit}> = [];
+  globalThis.fetch = (async (url, init = {}) => { requests.push({ url: String(url), init });
+    const value = String(url).endsWith('/request') ? { challengeId: id, resendAfterSeconds: 30 } : String(url).endsWith('/verify') ? { sessionToken: account.token, account: profile } : profile;
+    return new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    assert.deepEqual(await apiCustomer.requestOtp('design', '11987654321', 'captcha-proof'), { challengeId: id, resendAfterSeconds: 30 });
+    const verified = await apiCustomer.verifyOtp('design', id, '123456', '2026-09-02'); assert.equal(verified.customerContextRef, context);
+    assert.deepEqual(await apiCustomer.me('design', verified.token), profile);
+    assert.equal(new Headers(requests[0].init.headers).get('Authorization'), null);
+    assert.deepEqual(JSON.parse(String(requests[1].init.body)), { challengeId: id, code: '123456', privacyNoticeVersion: '2026-09-02' });
+    assert.equal(new Headers(requests[2].init.headers).get('Authorization'), `Bearer ${account.token}`); assert.equal(requests[2].init.cache, 'no-store');
+    assert.ok(requests.every(request => request.init.credentials === 'omit'));
+  } finally { globalThis.fetch = original; }
+});
+
+test('account recovery keeps canonical bytes and rejects missing/different identity without guest fallback', async () => {
+  const original = globalThis.fetch; const requests: RequestInit[] = [];
+  globalThis.fetch = (async (_url, init = {}) => { requests.push(init); return new Response(JSON.stringify(receipt), { status: 200, headers: { 'Content-Type': 'application/json' } }); }) as typeof fetch;
+  try {
+    const transaction = markAttempt(await createOrderTransaction(clientRequestId => ({ ...draft, clientRequestId, fulfillment: 'PICKUP', orderProtocol: 'v5', customerContextRef: context }), { id }));
+    assert.equal(customerContextOf(transaction.snapshot), context); assert.equal(tableSnapshotOf(transaction.snapshot), null);
+    await assert.rejects(apiCustomer.placeSnapshot('design', null, transaction));
+    await assert.rejects(apiCustomer.placeSnapshot('design', { ...account, customerContextRef: 'account:v1:11111111-1111-4111-8111-111111111111' }, transaction));
+    assert.equal(requests.length, 0);
+    await apiCustomer.placeSnapshot('design', account, transaction);
+    assert.equal(requests.length, 1); assert.equal(requests[0].body, transaction.snapshot);
+    const headers = new Headers(requests[0].headers); assert.equal(headers.get('Authorization'), `Bearer ${account.token}`); assert.equal(headers.get('Idempotency-Key'), id); assert.equal(headers.get('x-public-order-protocol'), 'v5');
+  } finally { globalThis.fetch = original; }
+});
+
+test('TABLE recovery requires both the original QR context and account; anonymous TABLE stays anonymous', async () => {
+  const original = globalThis.fetch; const requests: RequestInit[] = [];
+  globalThis.fetch = (async (url, init = {}) => { requests.push(init); return new Response(JSON.stringify(String(url).endsWith('/receipt') ? { state: 'ABSENT' } : receipt), { status: 200, headers: { 'Content-Type': 'application/json' } }); }) as typeof fetch;
+  try {
+    const transaction = markAttempt(await prepareTableOrder({ ...draft, customerContextRef: context }, tableRef, id));
+    const proof = { token: tableToken, contextRef: tableRef };
+    await assert.rejects(apiOrderContext.placeTableSnapshot('design', transaction, proof));
+    await assert.rejects(apiOrderContext.receipt('design', transaction, proof));
+    await assert.rejects(apiOrderContext.placeTableSnapshot('design', transaction, { ...proof, contextRef: 'table:v1:11111111-1111-4111-8111-111111111111:e60621b1-75c1-4e4a-947f-ddf7e96b9729' }, undefined, account));
+    assert.equal(requests.length, 0);
+    await apiOrderContext.placeTableSnapshot('design', transaction, proof, undefined, account);
+    await apiOrderContext.receipt('design', transaction, proof, undefined, account);
+    assert.ok(requests.every(request => new Headers(request.headers).get('Authorization') === `Bearer ${account.token}`));
+    assert.equal(JSON.parse(String(requests[1].body)).customerContextRef, context);
+    const guest = markAttempt(await prepareTableOrder(draft, tableRef, id));
+    await apiOrderContext.placeTableSnapshot('design', guest, proof, undefined, account);
+    assert.equal(new Headers(requests[2].headers).get('Authorization'), null); assert.equal(JSON.parse(String(requests[2].body)).customerContextRef, undefined);
+  } finally { globalThis.fetch = original; }
+});
+
+test('malformed account data fails at the boundary instead of rendering an invalid identity/date', () => {
+  assert.throws(() => parseCustomerProfile({ ...profile, customerContextRef: '11987654321' }));
+  assert.throws(() => parseCustomerProfile({ ...profile, addresses: Array(6).fill({}) }));
+  assert.throws(() => parseCustomerOrders({ orders: [{ placedAt: 'yesterday', totalCents: 1, fulfillment: 'PICKUP' }] }));
+  assert.throws(() => customerContextOf(JSON.stringify({ customerContextRef: context })));
+});

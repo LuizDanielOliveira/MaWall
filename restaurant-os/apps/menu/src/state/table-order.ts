@@ -1,6 +1,7 @@
 import { ShopError, type PaymentIntent, type PlaceOrderPayload, type PlaceOrderResult } from '../api.ts';
 import { intentsFor, type PaymentPolicy } from './online-payment.ts';
 import { createOrderTransaction, type ReplayOrderTransaction } from './public-order-transaction.ts';
+import { isCustomerContextRef } from './customer-context.ts';
 
 export const TABLE_ORDER_PROTOCOL = 'v5' as const;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
@@ -10,7 +11,7 @@ const QR_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
 export type TableContextRef = `table:v1:${string}:${string}`;
 export type TableIntent = Extract<PaymentIntent, 'CASH_ON_DELIVERY' | 'CARD_ON_DELIVERY' | 'PIX_ON_DELIVERY' | 'VOUCHER_ON_DELIVERY'>;
 export type ResolvedTableContext = { tableLabel: string; sessionOpen: boolean; tableContextRef: TableContextRef | null };
-export type TableOrderDraft = Pick<PlaceOrderPayload, 'customerName' | 'customerPhone' | 'items' | 'note' | 'cashTenderedCents' | 'paymentIntentNote' | 'website' | 'elapsedMs' | 'privacyNoticeVersion'> & { paymentIntent: TableIntent };
+export type TableOrderDraft = Pick<PlaceOrderPayload, 'customerName' | 'customerPhone' | 'items' | 'note' | 'cashTenderedCents' | 'paymentIntentNote' | 'website' | 'elapsedMs' | 'privacyNoticeVersion' | 'customerContextRef'> & { paymentIntent: TableIntent };
 export type TableOrderSnapshot = TableOrderDraft & { clientRequestId: string; fulfillment: 'TABLE'; orderProtocol: 'v5'; tableContextRef: TableContextRef };
 export type TableReceiptPresence = { state: 'IN_PROGRESS' | 'ABSENT' } | { state: 'COMPLETED'; receipt: Pick<PlaceOrderResult, 'trackingToken' | 'status' | 'totalCents' | 'scheduledFor'> };
 
@@ -36,13 +37,15 @@ export function parseResolvedTable(value: unknown): ResolvedTableContext {
   return row as ResolvedTableContext;
 }
 
-const SNAPSHOT_KEYS = new Set(['clientRequestId', 'fulfillment', 'orderProtocol', 'tableContextRef', 'customerName', 'customerPhone', 'items', 'paymentIntent', 'note', 'cashTenderedCents', 'paymentIntentNote', 'website', 'elapsedMs', 'privacyNoticeVersion']);
+const SNAPSHOT_KEYS = new Set(['clientRequestId', 'fulfillment', 'orderProtocol', 'tableContextRef', 'customerContextRef', 'customerName', 'customerPhone', 'items', 'paymentIntent', 'note', 'cashTenderedCents', 'paymentIntentNote', 'website', 'elapsedMs', 'privacyNoticeVersion']);
 /** Marker inspection does not authorize; malformed v5 is never a legacy fallback. */
 export function tableSnapshotOf(snapshot: string, expectedId?: string): TableOrderSnapshot | null {
   const row = object(JSON.parse(snapshot));
   if (row.orderProtocol === undefined && row.fulfillment !== 'TABLE' && row.tableContextRef === undefined) return null;
+  if (row.orderProtocol === 'v5' && (row.fulfillment === 'PICKUP' || row.fulfillment === 'DELIVERY') && row.tableContextRef === undefined && isCustomerContextRef(row.customerContextRef)) return null;
   if (row.orderProtocol !== TABLE_ORDER_PROTOCOL || row.fulfillment !== 'TABLE' ||
       Object.keys(row).some((key) => !SNAPSHOT_KEYS.has(key)) || !isTableContextRef(row.tableContextRef) ||
+      row.customerContextRef !== undefined && !isCustomerContextRef(row.customerContextRef) ||
       typeof row.clientRequestId !== 'string' || !UUID_SHAPE.test(row.clientRequestId) || expectedId !== undefined && row.clientRequestId !== expectedId ||
       typeof row.customerName !== 'string' || row.customerName.length > 80 || typeof row.customerPhone !== 'string' || row.customerPhone.length > 24 ||
       !Array.isArray(row.items) || row.items.length < 1 || row.items.length > 50 || !isTableIntent(row.paymentIntent) ||
@@ -61,6 +64,7 @@ export async function prepareTableOrder(draft: TableOrderDraft, ref: TableContex
   const transaction = await createOrderTransaction((clientRequestId) => ({
     clientRequestId, orderProtocol: TABLE_ORDER_PROTOCOL, tableContextRef: ref, fulfillment: 'TABLE',
     customerName: draft.customerName, customerPhone: draft.customerPhone,
+    ...(draft.customerContextRef !== undefined ? { customerContextRef: draft.customerContextRef } : {}),
     items: draft.items.map(item=>({productId:item.productId,quantity:item.quantity,
       ...(item.note!==undefined?{note:item.note}:{}),
       ...(item.modifiers!==undefined?{modifiers:item.modifiers.map(choice=>({modifierId:choice.modifierId,quantity:choice.quantity}))}:{}),

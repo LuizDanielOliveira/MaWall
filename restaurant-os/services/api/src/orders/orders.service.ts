@@ -1137,6 +1137,7 @@ export class OrdersService {
       // mesa e a comanda gravam.
       const resolution = resolveModifiers({
         productName: product.name,
+        builderKind: product.builderKind,
         groups: product.modifierGroups.map(
           ({ modifierGroup }) => modifierGroup,
         ),
@@ -1146,6 +1147,7 @@ export class OrdersService {
             modifierGroupId: modifierGroup.id,
             name: modifier.name,
             priceCents: modifier.priceCents,
+            priceMultiplierBps: modifier.priceMultiplierBps,
             isActive: modifier.isActive,
           })),
         ),
@@ -1657,6 +1659,7 @@ export class OrdersService {
     const validatedModifiers = this.validateModifierSelections(
       product.modifierGroups,
       requestedModifiers,
+      product.builderKind,
     );
     const modifiersTotalCents = validatedModifiers.reduce(
       (total, selection) =>
@@ -3497,10 +3500,13 @@ export class OrdersService {
         isRequired: boolean;
         minSelected: number;
         maxSelected: number;
+        builderRole?: string;
+        pricingMode?: string;
         modifiers: Array<{
           id: string;
           name: string;
           priceCents: number;
+          priceMultiplierBps?: number;
           isActive: boolean;
         }>;
       };
@@ -3509,6 +3515,7 @@ export class OrdersService {
       modifierId: string;
       quantity?: number;
     }>,
+    builderKind?: string,
   ) {
     const uniqueIds = new Set(requested.map((item) => item.modifierId));
     if (uniqueIds.size !== requested.length) {
@@ -3567,6 +3574,42 @@ export class OrdersService {
       }
     }
 
+    if (
+      builderKind === 'HALF_AND_HALF' &&
+      activeGroups.some(
+        (group) => group.builderRole && group.builderRole !== 'STANDARD',
+      )
+    ) {
+      const resolution = resolveModifiers({
+        productName: '',
+        builderKind,
+        groups: activeGroups,
+        options: activeGroups.flatMap((group) =>
+          group.modifiers.map((modifier) => ({
+            ...modifier,
+            modifierGroupId: group.id,
+          })),
+        ),
+        selections: requested.map((item) => ({
+          ...item,
+          quantity: item.quantity ?? 1,
+        })),
+      });
+      if (!resolution.ok) throw new BadRequestException(resolution.error);
+      const prices = new Map(
+        resolution.modifiers.map((modifier) => [
+          modifier.modifierId,
+          modifier.priceCents,
+        ]),
+      );
+      return selections.map((selection) => ({
+        ...selection,
+        modifier: {
+          ...selection.modifier,
+          priceCents: prices.get(selection.modifier.id)!,
+        },
+      }));
+    }
     return selections;
   }
 

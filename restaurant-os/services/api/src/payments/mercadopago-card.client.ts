@@ -478,6 +478,9 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
         notification_url: this.credential.notificationUrl,
         payer: {
           email: input.payerEmail,
+          ...(input.payerCustomerId
+            ? { type: 'customer', id: input.payerCustomerId }
+            : {}),
           ...(input.payerDocument
             ? {
                 identification: {

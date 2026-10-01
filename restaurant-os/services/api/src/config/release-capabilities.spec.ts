@@ -94,6 +94,7 @@ describe('release capabilities', () => {
       PUBLIC_ADDRESS_MAP: false,
       COURIER_LINK: false,
       PUBLIC_CUSTOMER_LOGIN: false,
+      PUBLIC_CUSTOMER_PASSWORD_LOGIN: false,
       PUBLIC_TABLE: false,
     });
   });

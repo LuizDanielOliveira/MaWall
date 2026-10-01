@@ -12,6 +12,12 @@ import {
 } from 'class-validator';
 
 export class UpdateModifierDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(2500)
+  @Max(100000)
+  priceMultiplierBps?: number;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

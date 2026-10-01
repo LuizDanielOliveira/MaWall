@@ -8,6 +8,7 @@ import { deviceInitials, maskedDevicePhone } from '../state/device-profile';
 import { readPreferredBranch, writePreferredBranch, forgetPreferredBranch } from '../state/preferred-branch';
 import { useShopShell } from '../state/shop-shell';
 import { tu } from '../strings-account';
+import { VerifiedAccountScreen } from './VerifiedAccountScreen';
 
 type Panel = 'profile' | 'addresses' | 'payment' | 'notifications' | 'branch' | 'help' | 'privacy' | 'erase';
 function Row({ title, hint, children, onClick }: { title: string; hint: string; children?: ReactNode; onClick: () => void }) {
@@ -25,6 +26,8 @@ export function AccountScreen() {
     // The editor's focused input is removed on save/cancel; keep focus in its still-open Sheet.
     addressList.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus({ preventScroll: true });
   }, [panel, editing]);
+  if (shell.accountLoading) return <main className="shop-account" id="conteudo-principal"><p role="status">Abrindo sua conta…</p></main>;
+  if (shell.account) return <VerifiedAccountScreen key={`${shell.account.customerContextRef}:${shell.account.token}`} account={shell.account} />;
   const close = () => { setPanel(null); setEditing(undefined); };
   const controller = controllerIdentity(shell.store);
   const phone = maskedDevicePhone(shell.customer.phone);
@@ -37,7 +40,7 @@ export function AccountScreen() {
       <h1 ref={title} data-step-title="account" tabIndex={-1}>{shell.customer.name || (phone ? tu.profile.title : tu.profile.guest)}</h1>
       <p>{phone || tu.login.device}<span> · {tu.profile.device}</span></p>
     </div></header>
-    {!phone ? <section className="shop-account__entry"><p>{tu.profile.intro}</p><button type="button" className="shop-action" onClick={() => shell.goTo({ step: 'login' })}>{tu.profile.entry}</button></section>
+    {!phone || shell.store?.capabilities.customerLogin ? <section className="shop-account__entry"><p>{shell.store?.capabilities.customerLogin ? (shell.store.capabilities.customerPasswordLogin ? 'Entre com seu telefone e senha para acessar sua conta, seus pedidos e endereços em qualquer aparelho.' : 'Entre com código por SMS para acessar sua conta, seus pedidos e endereços em qualquer aparelho.') : tu.profile.intro}</p><button type="button" className="shop-action" onClick={() => shell.goTo({ step: 'login' })}>{shell.store?.capabilities.customerLogin ? 'Entrar na minha conta' : tu.profile.entry}</button></section>
       : <button type="button" className="shop-account__edit" onClick={() => setPanel('profile')}>{tu.profile.edit}</button>}
     <p className="shop-account__notice">{tu.profile.local}</p>
     <section className="shop-account__rows" aria-label={tu.profile.title}>

@@ -130,6 +130,7 @@ export function createQuoteMemory(options?: {
 }): QuoteMemory {
   const tokens: Partial<Record<'PICKUP' | 'DELIVERY', string>> = {};
   const previousQuotes: Partial<Record<'PICKUP' | 'DELIVERY', Quote>> = {};
+  const compositions: Partial<Record<'PICKUP' | 'DELIVERY', string>> = {};
   let lastMode: 'PICKUP' | 'DELIVERY' = 'DELIVERY';
   let session: string | undefined;
   /**
@@ -189,8 +190,10 @@ export function createQuoteMemory(options?: {
       // Le `session` na HORA da chamada, e nao uma vez: e o que faz a segunda
       // tentativa levar a sessao renovada em vez da que acabou de ser recusada.
       let sourceQuote: Quote | undefined;
+      const composition = JSON.stringify(ask.items ?? null);
       const ask1 = () => {
-        sourceQuote = previousQuotes[mode];
+        // Geographic replay remains useful; a reward rule from different items does not.
+        sourceQuote = compositions[mode] === composition ? previousQuotes[mode] : undefined;
         return call({
           ...ask,
           previousQuoteToken: tokens[mode],
@@ -222,6 +225,7 @@ export function createQuoteMemory(options?: {
         // funcionava. Nao acontece hoje; custa uma palavra garantir.
         tokens[mode] = result.quoteToken || tokens[mode];
         previousQuotes[mode] = result;
+        compositions[mode] = composition;
       }
       return result;
     },

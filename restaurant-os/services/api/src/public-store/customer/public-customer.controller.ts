@@ -64,6 +64,7 @@ import {
 const CUSTOMER_IDEMPOTENCY = {
   updateMe: { scope: 'customer-account.update' },
   addAddress: { scope: 'customer-address.add' },
+  updateAddress: { scope: 'customer-address.update' },
   removeAddress: { scope: 'customer-address.remove' },
 } as const;
 
@@ -103,7 +104,7 @@ export type StoreCustomerMeResponse = StoreCustomerProfileView & {
     'validade absoluta + janela deslizante, revogavel) tomam o lugar do JWT.',
 )
 @ApiExcludeController()
-@RequireReleaseCapability('PUBLIC_CUSTOMER_LOGIN')
+@RequireReleaseCapability('PUBLIC_CUSTOMER_ACCOUNT')
 @UseGuards(
   ReleaseCapabilityGuard,
   PublicStoreGuard,
@@ -151,6 +152,7 @@ export class PublicCustomerController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(202)
   @Post('s/:storeSlug/auth/otp/request')
+  @RequireReleaseCapability('PUBLIC_CUSTOMER_LOGIN')
   otpRequest(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: OtpRequestDto,
@@ -188,6 +190,7 @@ export class PublicCustomerController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Post('s/:storeSlug/auth/otp/verify')
+  @RequireReleaseCapability('PUBLIC_CUSTOMER_LOGIN')
   otpVerify(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: OtpVerifyDto,
@@ -284,6 +287,7 @@ export class PublicCustomerController {
         accountId: customer.accountId,
         name: dto.name,
         preferredBranchSlug: dto.preferredBranchSlug,
+        marketingOptIn: dto.marketingOptIn,
       },
       resourceType: 'StoreCustomerAccount',
       resourceId: customer.accountId,
@@ -360,6 +364,46 @@ export class PublicCustomerController {
         await this.addresses.remove({
           tenantId: store.tenantId,
           accountId: customer.accountId,
+          addressId: id,
+        });
+        return this.meResponse(store, customer);
+      },
+    });
+  }
+
+  @PublicRoute(
+    'Edicao de endereco da propria conta autenticada por Bearer; endereco vem de cotacao assinada desta filial e desta conta, e a chave idempotente preserva a identidade do comando.',
+  )
+  @RequireCustomerSession()
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  @RateLimitFailClosed()
+  @AccountThrottle({ limit: 20, ttlMs: 600_000 })
+  @RequireIdempotency(CUSTOMER_IDEMPOTENCY.updateAddress)
+  @Header('Cache-Control', 'no-store')
+  @Put('s/:storeSlug/me/addresses/:id')
+  updateAddress(
+    @CurrentStore() store: ResolvedStore,
+    @CurrentCustomer() customer: CustomerAccountBinding,
+    @Param('id') id: string,
+    @Body() dto: AddAddressDto,
+    @Headers('idempotency-key') key?: string,
+  ): Promise<StoreCustomerMeResponse> {
+    return runCriticalPublicCommand(this.idempotency, store, {
+      ...CUSTOMER_IDEMPOTENCY.updateAddress,
+      key,
+      request: {
+        accountId: customer.accountId,
+        addressId: id,
+        label: dto.label,
+        quoteToken: dto.quoteToken,
+      },
+      resourceType: 'StoreCustomerAddress',
+      resourceId: id,
+      handler: async () => {
+        await this.addresses.add({
+          store,
+          accountId: customer.accountId,
+          dto,
           addressId: id,
         });
         return this.meResponse(store, customer);

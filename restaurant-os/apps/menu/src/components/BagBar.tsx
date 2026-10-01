@@ -73,9 +73,9 @@ export function MobileOrderBar({
   useEffect(() => {
     const isField = (target: EventTarget | null) =>
       target instanceof HTMLElement &&
-      (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+      (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && !["radio", "checkbox", "button", "submit", "range", "color"].includes((target as HTMLInputElement).type)));
     const onFocusIn = (event: FocusEvent) => {
-      if (isField(event.target)) setTyping(true);
+      setTyping(isField(event.target));
     };
     const onFocusOut = (event: FocusEvent) => {
       if (isField(event.target)) setTyping(false);

@@ -74,7 +74,7 @@ export type ReviewReceipt = {
 
 export type PublicReviewEligibility = {
   canReview: boolean;
-  review: { rating: number } | null;
+  review: { rating: number; thanksPoints?: number } | null;
 };
 
 export type AdminReviewRow = {
@@ -123,11 +123,12 @@ export class StoreOrderReviewService {
     @Optional() private readonly loyalty?: LoyaltyService,
   ) {}
 
-  /** Read-only public receipt/admission; no account, comment, tags or bonus. */
+  /** Read-only receipt; only this review's earned points are opt-in, never balance. */
   async eligibility(
     store: Scope,
     trackingTokenHash: string,
     now: Date = new Date(),
+    includePoints = false,
   ): Promise<PublicReviewEligibility> {
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId: store.tenantId, branchId: store.branchId },
@@ -158,9 +159,20 @@ export class StoreOrderReviewService {
         branchId: store.branchId,
         ticketId: ticket.id,
       },
-      select: { rating: true },
+      select: { id: true, accountId: true, rating: true },
     });
-    if (review) return { canReview: false, review: { rating: review.rating } };
+    if (review) {
+      const thanksPoints = includePoints
+        ? await this.receivedBonus(store, ticket.id, review)
+        : undefined;
+      return {
+        canReview: false,
+        review: {
+          rating: review.rating,
+          ...(includePoints ? { thanksPoints } : {}),
+        },
+      };
+    }
     const order = ticket.orderId
       ? await this.prisma.order.findFirst({
           where: {
@@ -256,9 +268,13 @@ export class StoreOrderReviewService {
         branchId: store.branchId,
         ticketId: ticket.id,
       },
-      select: { rating: true, tags: true },
+      select: { id: true, accountId: true, rating: true, tags: true },
     });
-    if (existente) return recibo(existente, 0);
+    if (existente)
+      return recibo(
+        existente,
+        await this.receivedBonus(store, ticket.id, existente),
+      );
 
     const order = ticket.orderId
       ? await this.prisma.order.findFirst({
@@ -334,9 +350,15 @@ export class StoreOrderReviewService {
     const tags = etiquetas(input.tags);
     const comment = input.comment ? comentarioLimpo(input.comment) : null;
 
-    let criada: { id: string; rating: number; tags: string[] };
     try {
-      criada = await this.prisma.$transaction(async (tx) => {
+      return await this.prisma.$transaction(async (tx) => {
+        const accountId = this.loyalty
+          ? await this.loyalty.lockReviewAccount(
+              tx,
+              store.tenantId,
+              ticket.storeCustomerAccountId,
+            )
+          : ticket.storeCustomerAccountId;
         const naHora = await tx.storeOrderReview.count({
           where: {
             tenantId: store.tenantId,
@@ -356,7 +378,7 @@ export class StoreOrderReviewService {
             tenantId: store.tenantId,
             branchId: store.branchId,
             ticketId: ticket.id,
-            accountId: ticket.storeCustomerAccountId,
+            accountId,
             rating,
             tags,
             comment,
@@ -377,7 +399,24 @@ export class StoreOrderReviewService {
         if (agregado.count !== 1) {
           throw new Error('BranchSettings ausente ao materializar a nota');
         }
-        return review;
+        // One durable fact: a successful receipt includes its earned points.
+        // A technical credit failure rolls back review + aggregate as well;
+        // the same request can retry without a lost bonus or a second credit.
+        const thanksPoints = this.loyalty
+          ? await this.loyalty.creditReviewBonus(
+              {
+                tenantId: store.tenantId,
+                branchId: store.branchId,
+                ticketId: ticket.id,
+                reviewId: review.id,
+                accountId,
+                customerPhone: ticket.customerPhone,
+                now,
+              },
+              tx,
+            )
+          : 0;
+        return recibo(review, thanksPoints);
       });
     } catch (error) {
       // Dois envios simultaneos do mesmo link: o segundo perde no unico e
@@ -392,34 +431,37 @@ export class StoreOrderReviewService {
             branchId: store.branchId,
             ticketId: ticket.id,
           },
-          select: { rating: true, tags: true },
+          select: { id: true, accountId: true, rating: true, tags: true },
         });
-        if (vencedora) return recibo(vencedora, 0);
+        if (vencedora)
+          return recibo(
+            vencedora,
+            await this.receivedBonus(store, ticket.id, vencedora),
+          );
       }
       throw error;
     }
+  }
 
-    // O bonus do clube e ADITIVO: falhar em creditar nao desfaz a avaliacao.
-    let thanksPoints = 0;
-    if (this.loyalty) {
-      try {
-        thanksPoints = await this.loyalty.creditReviewBonus({
-          tenantId: store.tenantId,
-          branchId: store.branchId,
-          ticketId: ticket.id,
-          reviewId: criada.id,
-          accountId: ticket.storeCustomerAccountId,
-          customerPhone: ticket.customerPhone,
-          now,
-        });
-      } catch (error) {
-        this.logger.warn({
-          event: 'store_order_review.bonus_failed',
-          ...safeErrorDescriptor(error),
-        });
-      }
-    }
-    return recibo(criada, thanksPoints);
+  /** A committed ledger receipt, not today's bonus rule and not the account balance. */
+  private async receivedBonus(
+    store: Scope,
+    ticketId: string,
+    review: { id: string; accountId: string | null },
+  ): Promise<number> {
+    if (!review.accountId) return 0;
+    const entry = await this.prisma.loyaltyLedgerEntry.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        accountId: review.accountId,
+        ticketId,
+        reviewId: review.id,
+        kind: 'EARN_REVIEW',
+      },
+      select: { deltaPoints: true },
+    });
+    return entry?.deltaPoints ?? 0;
   }
 
   /**

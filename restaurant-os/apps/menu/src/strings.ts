@@ -91,7 +91,7 @@ export const t = {
     addToOrder: "Adicionar ao pedido",
     update: "Atualizar item",
     unitPrice: "por unidade",
-    inOrder: (n: number) => `${n} no pedido`,
+    inOrder: (n: number) => `${n} na sacola`,
     decreaseNamed: (name: string) => `Diminuir quantidade de ${name}`,
     increaseNamed: (name: string) => `Aumentar quantidade de ${name}`,
     noteLabel: "Alguma observação?",
@@ -308,7 +308,7 @@ export const t = {
      * (art. 8, §§ 3º e 4º) — e ainda assim a pessoa precisa ter LIDO. O que
      * fica gravado é o aceite do aviso, com data e versão.
      */
-    privacyAccept: "Li e aceito o aviso de privacidade acima",
+    privacyAccept: "Li e aceito o aviso de privacidade",
     privacyAcceptHint:
       "Obrigatório para enviar. Fica registrado com a data e a versão do aviso.",
     recoverOrder: "Verificar o pedido sem duplicar",
@@ -664,7 +664,7 @@ export const t = {
       `Crédito pelo site, em até ${parcelas}x.`,
     // Na confirmação a bandeira e as parcelas já não importam: importa saber
     // que este pedido não se paga de novo na porta.
-    cardOnlinePlaced: "Cartão pago pelo site",
+    cardOnlinePlaced: "Cartão pelo site",
     // O formulário do cartão é um pedaço carregado sob demanda. Entre o toque
     // no card e o pedaço chegar há uma janela — curta, mas real num 3G ruim —
     // em que apertar "Pagar" não tem o que ler.

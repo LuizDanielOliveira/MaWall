@@ -40,6 +40,25 @@ test('terceira metade conserva primeira e substitui segunda; remover conserva de
   assert.deepEqual(selectedHalfIds(selection, halves), ['c']);
   assert.equal(configuredUnitCents(item, selection), 13190);
 });
+test('papeis publicados escolhem tamanho sem depender da ordem ou do nome do grupo', () => {
+  const explicitSize = { ...size, builderRole: 'SIZE' as const, pricingMode: 'ADDITIVE' };
+  const explicitHalves = { ...halves, builderRole: 'HALVES' as const };
+  const mandatorySide = { ...side, required: true, minSelected: 1 };
+  const model = builderGroups({ ...item, modifierGroups: [mandatorySide, explicitHalves, explicitSize] });
+  assert.equal(model?.size, explicitSize); assert.equal(model?.halves, explicitHalves);
+  assert.deepEqual(model?.rest, [mandatorySide]);
+  assert.equal(builderGroups({ ...item, modifierGroups: [explicitSize, halves] }), null);
+  assert.equal(builderGroups({ ...item, modifierGroups: [explicitHalves, { ...explicitSize, maxSelected: 2 }] }), null);
+  assert.equal(builderGroups({ ...item, modifierGroups: [explicitHalves, { ...explicitHalves, id: 'other' }] }), null);
+});
+test('travessa G aplica 1,6 somente ao maior adicional; tamanho e acompanhamento seguem fixos', () => {
+  const explicit: MenuItem = { ...item, modifierGroups: [side, { ...halves, builderRole: 'HALVES' }, { ...size, builderRole: 'SIZE', pricingMode: 'ADDITIVE', options: [{ ...size.options[0], priceMultiplierBps: 16000 }] }] };
+  assert.equal(configuredUnitCents(explicit, { large: 1, a: 1, b: 1 }), 14870);
+  assert.equal(configuredUnitCents(explicit, { large: 1, a: 1, b: 1, rice: 1 }), 15470);
+  assert.equal(configuredUnitCents(item, { large: 1, a: 1, b: 1 }), 13790);
+  const tiny: MenuItem = { ...explicit, priceCents: 0, modifierGroups: [{ ...explicit.modifierGroups[1], options: [{ id: 'tiny', name: 'Meio', available: true, priceCents: 1 }] }, { ...explicit.modifierGroups[2], options: [{ ...size.options[0], priceCents: 0, priceMultiplierBps: 15000 }] }] };
+  assert.equal(configuredUnitCents(tiny, { large: 1, tiny: 1 }), 2);
+});
 test('opcao inexistente ou indisponivel nunca entra por toque', () => {
   const selection = { a: 1 };
   assert.equal(toggleBuilderHalf(selection, halves, 'off'), selection);

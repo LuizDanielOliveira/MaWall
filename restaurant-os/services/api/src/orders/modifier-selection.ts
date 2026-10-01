@@ -1,3 +1,12 @@
+import {
+  checkedScaleCentsByBps,
+  MAX_PUBLIC_ORDER_CENTS,
+} from '@restaurant-os/money-core';
+import {
+  builderConfiguration,
+  validBuilderMultiplier,
+} from './builder-pricing';
+
 /**
  * COMPLEMENTOS: o que vale e quanto custa.
  *
@@ -24,6 +33,7 @@ export type ModifierOptionRow = {
   modifierGroupId: string;
   name: string;
   priceCents: number;
+  priceMultiplierBps?: number;
   isActive: boolean;
 };
 
@@ -50,6 +60,7 @@ export type ModifierGroupRow = {
   isActive: boolean;
   /** Ausente = `ADDITIVE`. Ver `MODIFIER_PRICING_MODES`. */
   pricingMode?: string | null;
+  builderRole?: string | null;
 };
 
 /** O que o cliente escolheu. `quantity` cobre "2× bacon". */
@@ -85,11 +96,14 @@ const MAX_PER_OPTION = 10;
  */
 export function resolveModifiers(input: {
   productName: string;
+  builderKind?: string | null;
   groups: ModifierGroupRow[];
   options: ModifierOptionRow[];
   selections: ModifierSelection[];
 }): ModifierResolution {
   const activeGroups = input.groups.filter((group) => group.isActive);
+  const builder = builderConfiguration(input.builderKind, input.groups);
+  if (builder.kind === 'invalid') return { ok: false, error: builder.error };
   const optionById = new Map(
     input.options.map((option) => [option.id, option] as const),
   );
@@ -103,6 +117,11 @@ export function resolveModifiers(input: {
   const resolved: ResolvedModifier[] = [];
 
   for (const selection of input.selections) {
+    if (
+      builder.kind === 'explicit' &&
+      !Number.isSafeInteger(selection.quantity)
+    )
+      return { ok: false, error: 'Quantidade de complemento inválida.' };
     const quantity = Math.trunc(selection.quantity);
     if (!Number.isFinite(quantity) || quantity < 1) {
       return { ok: false, error: 'Quantidade de complemento inválida.' };
@@ -161,6 +180,21 @@ export function resolveModifiers(input: {
     }
   }
 
+  let sizeMultiplier = 10000;
+  if (builder.kind === 'explicit' && builder.size) {
+    const size = resolved.find(
+      (modifier) =>
+        optionById.get(modifier.modifierId)?.modifierGroupId ===
+        builder.size!.id,
+    );
+    const value = size
+      ? (optionById.get(size.modifierId)?.priceMultiplierBps ?? 10000)
+      : null;
+    if (!validBuilderMultiplier(value))
+      return { ok: false, error: 'Tamanho indisponível. Revise o item.' };
+    sizeMultiplier = value;
+  }
+
   /*
    * MAX_OF_SELECTED (D6): o grupo cobra SO a escolha mais cara, uma vez.
    *
@@ -196,12 +230,41 @@ export function resolveModifiers(input: {
     for (const modifier of inGroup) {
       if (modifier !== priciest) modifier.priceCents = 0;
     }
+    if (builder.kind === 'explicit' && group.id === builder.halves.id) {
+      if (
+        new Set(inGroup.map((modifier) => modifier.modifierId)).size !==
+        inGroup.length
+      )
+        return {
+          ok: false,
+          error: 'Cada metade deve ser escolhida uma única vez.',
+        };
+      try {
+        priciest.priceCents = checkedScaleCentsByBps(
+          priciest.priceCents,
+          sizeMultiplier,
+        );
+      } catch {
+        return {
+          ok: false,
+          error: 'O preço desta combinação excede o limite permitido.',
+        };
+      }
+    }
   }
 
   const extraCents = resolved.reduce(
     (total, modifier) => total + modifier.priceCents * modifier.quantity,
     0,
   );
+  if (
+    builder.kind === 'explicit' &&
+    (!Number.isSafeInteger(extraCents) || extraCents > MAX_PUBLIC_ORDER_CENTS)
+  )
+    return {
+      ok: false,
+      error: 'O preço desta combinação excede o limite permitido.',
+    };
 
   return { ok: true, modifiers: resolved, extraCents };
 }

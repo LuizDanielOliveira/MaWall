@@ -258,6 +258,7 @@ export const BETA_PROFILE = Object.freeze({
   // — a parede externa W2/W3 do plano; ate la a env fica "false" nos cinco
   // servicos (W6). A mesa pelo QR espera o fluxo de abrir a mesa (W8).
   PUBLIC_CUSTOMER_LOGIN: "false",
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
   PUBLIC_TABLE: "false",
 });
 
@@ -294,6 +295,7 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   // release:verify do perfil full pararia em
   // PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_REQUIRED antes de provar o resto.
   PUBLIC_CUSTOMER_LOGIN: "false",
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
   PUBLIC_TABLE: "true",
 });
 

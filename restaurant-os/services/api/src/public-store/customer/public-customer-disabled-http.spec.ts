@@ -24,6 +24,8 @@ import {
 import { PublicOrderProtocolGuard } from '../public-order-protocol.guard';
 import { PublicStoreGuard } from '../public-store.guard';
 import { PublicCustomerController } from './public-customer.controller';
+import { PublicCustomerPasswordController } from './public-customer-password.controller';
+import { StoreCustomerPasswordService } from './store-customer-password.service';
 import { StoreCustomerAccountService } from './store-customer-account.service';
 import { StoreCustomerAccountThrottleGuard } from './store-customer-account-throttle.guard';
 import { StoreCustomerAddressService } from './store-customer-address.service';
@@ -79,9 +81,19 @@ describe('customer login off HTTP contract', () => {
     verify: jest.fn().mockResolvedValue({ sessionToken: 'test-double-only' }),
   };
   const settings = jest.fn();
+  const passwords = {
+    register: jest.fn().mockResolvedValue({ sessionToken: 'test-only' }),
+    login: jest.fn().mockResolvedValue({ sessionToken: 'test-only' }),
+    forgot: jest.fn().mockResolvedValue({ accepted: true }),
+    consumeLink: jest.fn(),
+  };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [PublicCustomerController, GuestProbeController],
+      controllers: [
+        PublicCustomerController,
+        PublicCustomerPasswordController,
+        GuestProbeController,
+      ],
       providers: [
         {
           provide: ConfigService,
@@ -96,6 +108,7 @@ describe('customer login off HTTP contract', () => {
           useValue: { resolve: jest.fn() },
         },
         { provide: StoreCustomerOtpService, useValue: otp },
+        { provide: StoreCustomerPasswordService, useValue: passwords },
         { provide: StoreCustomerAccountService, useValue: {} },
         { provide: StoreCustomerAddressService, useValue: {} },
         { provide: StoreCustomerOrdersService, useValue: {} },
@@ -135,6 +148,7 @@ describe('customer login off HTTP contract', () => {
       .mockResolvedValue({ publicCustomerLoginEnabled: true });
     otp.request.mockClear();
     otp.verify.mockClear();
+    for (const mock of Object.values(passwords)) mock.mockClear();
     guestEffects = 0;
   });
   afterAll(async () => {
@@ -198,5 +212,56 @@ describe('customer login off HTTP contract', () => {
     expect(responses.map((response) => response.status)).toEqual([202, 200]);
     expect(otp.request).toHaveBeenCalledTimes(1);
     expect(otp.verify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { PUBLIC_CUSTOMER_PASSWORD_LOGIN: undefined },
+    { PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'false' },
+    {
+      PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true',
+      PUBLIC_CHECKOUT_CAPTCHA_SECRET: undefined,
+    },
+  ])(
+    'password signup/login remains off without its independent flag and captcha: %j',
+    async (off) => {
+      Object.assign(values, off);
+      const body = {
+        phone: '11988887070',
+        password: 'Senha segura de teste!',
+        captchaToken: 'test',
+      };
+      for (const path of [
+        'auth/password/login',
+        'auth/password/register',
+        'auth/password/forgot',
+        'auth/password/reset',
+        'auth/email/verify',
+      ]) {
+        expect((await post(path, body)).status).toBe(404);
+      }
+      expect(passwords.login).not.toHaveBeenCalled();
+      expect(passwords.register).not.toHaveBeenCalled();
+    },
+  );
+
+  it('password enabled does not enable SMS and allows the password controller only', async () => {
+    Object.assign(values, {
+      PUBLIC_CUSTOMER_LOGIN: 'false',
+      PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true',
+      CUSTOMER_OTP_CHANNEL: 'noop',
+    });
+    expect(
+      (
+        await post('auth/password/login', {
+          phone: '11988887070',
+          password: 'Senha segura de teste!',
+          captchaToken: 'test',
+        })
+      ).status,
+    ).toBe(200);
+    expect(passwords.login).toHaveBeenCalledTimes(1);
+    for (const response of await authCalls()) expect(response.status).toBe(404);
+    expect(otp.request).not.toHaveBeenCalled();
+    expect(otp.verify).not.toHaveBeenCalled();
   });
 });

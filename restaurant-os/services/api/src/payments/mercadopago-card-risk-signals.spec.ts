@@ -63,6 +63,17 @@ type PostedCardBody = Record<string, unknown> & {
 };
 
 describe('MercadoPagoCardClient risk signals', () => {
+  it('adds customer binding only for a proven saved wallet; fresh card payload remains unchanged', async () => {
+    const saved = await cobrar({ payerCustomerId: 'customer-own' });
+    expect(saved.corpo.payer).toMatchObject({
+      type: 'customer',
+      id: 'customer-own',
+      email: BASE.payerEmail,
+    });
+    const fresh = await cobrar({});
+    expect(fresh.corpo.payer).not.toHaveProperty('id');
+    expect(fresh.corpo.payer).not.toHaveProperty('type');
+  });
   it('sends the device profile as a header, never in the body', async () => {
     const { pedido } = await cobrar({ deviceId: 'DEVICE-SESSION-ABC123' });
     expect(pedido.headers?.['X-meli-session-id']).toBe('DEVICE-SESSION-ABC123');

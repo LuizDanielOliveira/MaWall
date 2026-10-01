@@ -139,6 +139,12 @@ function buildWorld(seed: {
     loyaltyLedgerEntry: [],
     loyaltyReward: [...(seed.rewards ?? [])],
     product: [...(seed.products ?? [])],
+    category: [],
+    productModifierGroup: [],
+    modifierGroup: [],
+    modifier: [],
+    branchSettings: [],
+    orderItem: [],
     coupon: [],
     refundIntent: [...(seed.refunds ?? [])],
   };
@@ -370,10 +376,12 @@ function ticketRow(over: Row = {}): Row {
   };
 }
 
-function config(customerLogin = true): ConfigService {
+function config(customerLogin = true, coupon = true): ConfigService {
   return {
     get: jest.fn((key: string, fallback?: unknown) => {
-      if (key === 'PUBLIC_STOREFRONT') return 'true';
+      if (key === 'PUBLIC_STOREFRONT' || key === 'PUBLIC_STORE_ENABLED')
+        return 'true';
+      if (key === 'PUBLIC_COUPON') return coupon ? 'true' : 'false';
       if (key === 'PUBLIC_CUSTOMER_LOGIN')
         return customerLogin ? 'true' : 'false';
       return fallback;
@@ -781,6 +789,7 @@ describe('o resgate (redeem)', () => {
           branchId: BRANCH,
           priceCents: 1_290,
           isActive: true,
+          isAvailable: true,
         },
       ],
     });
@@ -801,7 +810,8 @@ describe('o resgate (redeem)', () => {
       branchId: BRANCH,
       type: 'FIXED',
       amountOffCents: 1_290,
-      minSubtotalCents: 1_290,
+      minSubtotalCents: 0,
+      rewardProductId: 'prod-1',
       maxRedemptions: 1,
       maxRedemptionsPerPhone: 1,
       storeCustomerAccountId: CONTA,
@@ -815,6 +825,93 @@ describe('o resgate (redeem)', () => {
       couponId: world.tables.coupon[0].id,
     });
     expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(0);
+  });
+
+  it('PUBLIC_COUPON desligado recusa antes do debito e mantem o catalogo sem resgates acionaveis', async () => {
+    const world = seed();
+    const svc = new LoyaltyService(world.prisma, config(true, false));
+    const catalog = await svc.catalogFor(store, CONTA, AGORA);
+    expect(catalog?.rewards[0]).toMatchObject({
+      available: true,
+      canRedeem: false,
+    });
+    await expect(
+      svc.redeem(store, { accountId: CONTA }, 'rw-1', AGORA),
+    ).rejects.toMatchObject({ response: { code: 'LOYALTY_REDEEM_DISABLED' } });
+    expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(300);
+    expect((world.prisma.$transaction as jest.Mock).mock.calls).toHaveLength(0);
+  });
+
+  it.each(['required-option', 'hidden-category', 'paused-builder'])(
+    'nao debita produto recusado pelo catalogo canonico: %s',
+    async (reason) => {
+      const world = seed();
+      if (reason === 'hidden-category')
+        world.tables.product[0].categoryId = 'hidden-category';
+      else {
+        world.tables.productModifierGroup.push({
+          tenantId: TENANT,
+          branchId: BRANCH,
+          productId: 'prod-1',
+          modifierGroupId: 'group-1',
+          sortOrder: 0,
+        });
+        world.tables.modifierGroup.push({
+          id: 'group-1',
+          tenantId: TENANT,
+          branchId: BRANCH,
+          name: 'Escolha',
+          description: null,
+          sortOrder: 0,
+          isRequired: true,
+          minSelected: 1,
+          maxSelected: reason === 'paused-builder' ? 2 : 1,
+          isActive: reason !== 'paused-builder',
+          builderRole: reason === 'paused-builder' ? 'HALVES' : 'STANDARD',
+          pricingMode:
+            reason === 'paused-builder' ? 'MAX_OF_SELECTED' : 'ADDITIVE',
+        });
+        if (reason === 'paused-builder')
+          world.tables.product[0].builderKind = 'HALF_AND_HALF';
+        world.tables.modifier.push({
+          id: 'option-1',
+          tenantId: TENANT,
+          branchId: BRANCH,
+          modifierGroupId: 'group-1',
+          name: 'Pausado',
+          priceCents: 0,
+          isActive: false,
+          sortOrder: 0,
+        });
+      }
+      const svc = service(world);
+      const catalog = await svc.catalogFor(store, CONTA, AGORA);
+      expect(catalog?.rewards.some((reward) => reward.canRedeem)).toBe(false);
+      await expect(
+        svc.redeem(store, { accountId: CONTA }, 'rw-1', AGORA),
+      ).rejects.toMatchObject({
+        response: { code: 'LOYALTY_REWARD_UNAVAILABLE' },
+      });
+      expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(300);
+      expect(world.tables.coupon).toHaveLength(0);
+    },
+  );
+
+  it('recompensa removida ou programa desligado devolve recusa definitiva reconhecivel sem debito', async () => {
+    for (const hideProgram of [false, true]) {
+      const world = seed();
+      if (hideProgram) world.tables.loyaltyProgram[0].enabled = false;
+      else world.tables.loyaltyReward[0].active = false;
+      await expect(
+        service(world).redeem(store, { accountId: CONTA }, 'rw-1', AGORA),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'LOYALTY_REWARD_UNAVAILABLE' },
+      });
+      expect((world.prisma.$transaction as jest.Mock).mock.calls).toHaveLength(
+        0,
+      );
+    }
   });
 
   it('dois resgates SIMULTANEOS com saldo para um: UM cupom, UM debito, o outro 409', async () => {
@@ -838,6 +935,56 @@ describe('o resgate (redeem)', () => {
     expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(0);
   });
 
+  it.each([
+    { branchId: 'other-branch' },
+    { isAvailable: false },
+    { priceCents: 0 },
+  ])('does not debit for an unavailable branch product: %s', async (change) => {
+    const world = seed();
+    Object.assign(world.tables.product[0], change);
+    await expect(
+      service(world).redeem(store, { accountId: CONTA }, 'rw-1', AGORA),
+    ).rejects.toMatchObject({
+      response: { code: 'LOYALTY_REWARD_UNAVAILABLE' },
+    });
+    expect(world.tables.coupon).toHaveLength(0);
+    expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(300);
+  });
+
+  it('catalog preserves owned product coupons after reward changes and excludes other accounts and branches', async () => {
+    const world = seed();
+    const svc = service(world);
+    const redeemed = await svc.redeem(
+      store,
+      { accountId: CONTA },
+      'rw-1',
+      AGORA,
+    );
+    world.tables.coupon[0].redeemedCount = 0;
+    const ownCoupon = { ...world.tables.coupon[0] };
+    world.tables.coupon.push(
+      {
+        ...ownCoupon,
+        code: 'OTHER-ACCOUNT',
+        storeCustomerAccountId: 'acc-other',
+      },
+      { ...ownCoupon, code: 'OTHER-BRANCH', branchId: 'branch-other' },
+      { ...ownCoupon, code: 'USED', redeemedCount: 1 },
+      { ...ownCoupon, code: 'EXPIRED', endsAt: new Date(AGORA.getTime() - 1) },
+    );
+    world.tables.loyaltyReward[0].productId = 'changed-product';
+    const catalog = await svc.catalogFor(store, CONTA, AGORA);
+    expect(catalog?.points).toBe(0);
+    expect(catalog?.rewards).toEqual([]);
+    expect(catalog?.coupons).toEqual([
+      expect.objectContaining({
+        code: redeemed.couponCode,
+        productId: 'prod-1',
+        amountOffCents: 1290,
+      }),
+    ]);
+  });
+
   it('pontos IMATUROS nao pagam resgate: saldo 300 com 200 em carencia recusa custo 300', async () => {
     const world = seed();
     world.tables.loyaltyLedgerEntry.push({
@@ -858,6 +1005,31 @@ describe('o resgate (redeem)', () => {
     });
     expect(world.tables.coupon).toHaveLength(0);
     expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(300);
+  });
+
+  it('programa e cupons desligados nao escondem recibos emitidos da conta; nenhum novo resgate e permitido', async () => {
+    const world = seed();
+    const redeemed = await service(world).redeem(
+      store,
+      { accountId: CONTA },
+      'rw-1',
+      AGORA,
+    );
+    world.tables.coupon[0].redeemedCount = 0;
+    world.tables.loyaltyProgram[0].enabled = false;
+    const svc = new LoyaltyService(world.prisma, config(true, false));
+    const catalog = await svc.catalogFor(store, CONTA, AGORA);
+    expect(catalog).toMatchObject({
+      enabled: false,
+      rewards: [],
+      points: 0,
+      coupons: [{ code: redeemed.couponCode, productId: 'prod-1' }],
+    });
+    await expect(
+      svc.redeem(store, { accountId: CONTA }, 'rw-1', AGORA),
+    ).rejects.toMatchObject({ response: { code: 'LOYALTY_REDEEM_DISABLED' } });
+    expect(await svc.catalogFor(store, 'other-account', AGORA)).toBeNull();
+    expect(world.tables.coupon).toHaveLength(1);
   });
 
   it('recompensa inativa ou produto inativo: sem cupom e sem debito', async () => {

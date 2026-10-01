@@ -26,8 +26,8 @@ export const tc = {
   preview: {
     title: "Seu cartão", generic: "Crédito", flip: "Virar a ilustração do cartão",
     holder: "Nome no cartão", installments: "Parcelas", namePlaceholder: "NOME DO TITULAR",
-    hint: "Digite nos campos seguros do processador · toque no cartão para virar",
-    backHint: "Código de segurança digitado somente no campo seguro do processador.",
+    hint: "Confira os dados do seu cartão",
+    backHint: "Código de segurança · nunca guardamos esse código.",
     brand: (name: string) => (({ visa: "Visa", master: "Mastercard", amex: "American Express", elo: "Elo", hipercard: "Hipercard" } as Record<string, string>)[name] ?? name.toUpperCase()),
     terms: (max: number) => max > 1 ? `Crédito · até ${max}x sem juros` : "Crédito · à vista",
     confirm: "Confirmar dados do cartão", ready: "Cartão pronto para confirmar", change: "Alterar dados",
@@ -44,7 +44,7 @@ export const tc = {
    * que faz alguém digitar dezesseis dígitos numa página que abriu por um link
    * do Instagram.
    */
-  secure: "Os campos do cartão são do banco de pagamentos. O número não passa por esta loja.",
+  secure: "Seus dados de cartão ficam protegidos pelo banco de pagamentos.",
 
   numberLabel: "Número do cartão",
   // A confirmacao FALADA da bandeira que acendeu (a fileira e grafismo).
@@ -101,7 +101,8 @@ export const tc = {
    * Quando é o próprio comprador pagando, nada muda: as duas pessoas são a
    * mesma. Quando não é, o `payer` passa a descrever uma pessoa só.
    */
-  emailLabel: "E-mail do titular do cartão (opcional)",
+  emailLabel: "E-mail do titular (opcional)",
+  holderHelp: "Sobre os dados do titular",
   emailHint:
     "O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.",
 
@@ -116,6 +117,7 @@ export const tc = {
   installmentsFloor: (piso: string) =>
     `Esta loja parcela em valores a partir de ${piso} por parcela.`,
 
+  errorSecureIncomplete: "Preencha o número, a validade e o CVV nos campos protegidos para confirmar o cartão.",
   errorHolder: "Escreva o nome como está impresso no cartão.",
   errorTaxId: "Confira o CPF do titular do cartão.",
   // Só aparece se a pessoa DIGITOU algo — campo vazio é escolha, não erro. A

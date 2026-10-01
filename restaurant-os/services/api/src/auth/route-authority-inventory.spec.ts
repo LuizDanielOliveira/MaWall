@@ -202,6 +202,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // da loja, setting da filial e o token opaco de sessao do cliente (401
   // uniforme), mais o teto POR CONTA em cima do teto por IP.
   'DELETE /public/v1/s/:storeSlug/me/addresses/:id | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'DELETE /public/v1/s/:storeSlug/me/cards/:id | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'DELETE /tables/:id | table.manage',
   // 30/08/2026 — ELIMINACAO do dado pessoal do FUNCIONARIO, tambem por
   // anonimizacao: `AuditLog.userId` aponta para a linha e apagar destruiria a
@@ -518,6 +519,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // inteiro, "meus pedidos" pelo vinculo da conta e nunca pelo telefone).
   'GET /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'GET /public/v1/s/:storeSlug/me/addresses/:id | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'GET /public/v1/s/:storeSlug/me/cards | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'GET /public/v1/s/:storeSlug/me/loyalty | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'GET /public/v1/s/:storeSlug/me/orders | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
@@ -981,13 +984,20 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // Loja App v5 / B2 — o login do cliente: pedir o codigo (202 uniforme, captcha
   // estrito, tetos por IP/telefone/filial/tenant), trocar o codigo pela sessao
   // (400 uniforme, CAS) e revogar a sessao apresentada.
+  'POST /public/v1/s/:storeSlug/auth/email/resend | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/email/verify | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/logout | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/otp/request | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/otp/verify | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/password/forgot | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/password/login | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/password/register | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/password/reset | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   // Resgate do clube (B3): o Bearer do CLIENTE (`StoreCustomerGuard`, B2) e o
   // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.
-  'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId | PUBLIC | PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/me/cards | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders/receipt | PUBLIC | PublicOrderProtocolGuard,PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
@@ -1057,6 +1067,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // copiado do token de cotacao assinado); uso unico por Idempotency-Key.
   'PUT /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'PUT /public/v1/s/:storeSlug/me/addresses | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'PUT /public/v1/s/:storeSlug/me/addresses/:id | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'PUT /roles/:id/permissions | role.manage | StepUpGuard',
   'PUT /users/:id/roles | user.manage | StepUpGuard',
   'PUT /v1/storefront/banners/order | branch.manage',

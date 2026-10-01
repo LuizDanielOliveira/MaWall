@@ -981,6 +981,7 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
       'EmailSuppression',
       'SaasBillingCustomer',
       'SignupAttempt',
+      'StoreCustomerPaymentProfile',
       'Supplier',
     ]);
     for (const sobra of relatorio.remainders) {

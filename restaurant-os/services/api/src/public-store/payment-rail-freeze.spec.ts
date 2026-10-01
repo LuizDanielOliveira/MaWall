@@ -59,6 +59,21 @@ import { join, relative } from 'node:path';
  * citando a aprovacao (data e frase) neste cabecalho. Uma PR que regrava um
  * hash sem essa citacao e recusada em revisao.
  *
+ * EXCECAO REVISADA EM 30/09/2026. O dono esclareceu nesta conversa:
+ * "quando eu disse pagamento congelado, nao mexer eu quis dizer para nao
+ * mexer na função do pagamento para ele nao parar de funcionar! ele precisa
+ * continuar funcionando"; depois exigiu conta e "formas de pagamento, tudo
+ * PRECISA FUNCIONAR". A extensao revisada permite somente savedCardId com
+ * identidade v5 autenticada, CVV tokenizado no PSP e vinculo comprovado entre
+ * conta, customer, cartao, merchant e ambiente. A cobranca ja resolvida converge
+ * antes de reconsultar a carteira; o valor e a chave continuam os da reserva.
+ * Cartao novo e Pix conservam seus payloads e a autoridade financeira anterior.
+ * Root e revisor independente conferiram o diff; detalhes, negativos e limites
+ * em auditoria/loja-app-v5/ondas/repair-20260930-review.md. Mudam somente os
+ * blocos cobrarCartaoSeNecessario/dto:card e o manifesto (46 arquivos). A
+ * capacidade da carteira fica OFF ate prova controlada do PSP e conciliacao
+ * da limpeza externa; repinar nao certifica cobranca real ou habilita a flag.
+ *
  * Irmao do lado da loja: `apps/menu/payment-rail-freeze.test.mjs`.
  *
  * Comando: `pnpm --filter api exec jest --config ./test/jest-unit.json
@@ -202,7 +217,7 @@ const FROZEN: ReadonlyArray<{
     file: 'public-order.service.ts',
     block: 'cobrarCartaoSeNecessario',
     // 229 linhas
-    sha256: 'b53d90d2d1fdd7d7dafcc8b7cf9d8fcccd488166ba63a0377e3caba7e986462f',
+    sha256: 'fa68b1c35b38ff50b5812a8d6d66efda321ae2cf1d3308faf398914ba4be9d7b',
     what: 'cobrarCartaoSeNecessario() — fase 2 do cartao, depois do commit',
   },
   {
@@ -223,7 +238,7 @@ const FROZEN: ReadonlyArray<{
     file: 'dto/create-public-order.dto.ts',
     block: 'dto:card',
     // 144 linhas
-    sha256: 'ca4d5ff58642ac505519be2e7e55dc849dc1912a927e6f87b899a8a067df5094',
+    sha256: 'da274591ce9ee1784b1926ef5ebbec26eb611f43c0e5f7ffe82244bcba32ec3e',
     what: 'PublicOrderCardDto — a lista de campos e a fronteira do escopo PCI',
   },
   {
@@ -286,8 +301,8 @@ const FROZEN_FILES: ReadonlyArray<{
  */
 const PAYMENTS_DIR = join(__dirname, '..', 'payments');
 const PAYMENTS_MANIFEST = {
-  files: 45,
-  sha256: 'fd8a730fd2d6864065e6965e4c3fd4d5e421b3913949833c7aba6df58f0c2b14',
+  files: 46,
+  sha256: 'c91900ce303df147c4ee6f538dc0a7499dfc31f5061bd35bbd1babcc607fdb5c',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {

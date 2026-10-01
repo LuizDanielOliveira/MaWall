@@ -40,6 +40,7 @@ const COUPON_FIELDS = {
    */
   storeCustomerAccountId: true,
   firstOrderOnly: true,
+  rewardProductId: true,
 } as const;
 
 export type CouponScope = { tenantId: string; branchId: string };
@@ -81,6 +82,7 @@ export type AppliedCoupon = {
     percentOff: number | null;
     amountOffCents: number | null;
     minSubtotalCents: number;
+    rewardProductId?: string;
   };
 };
 
@@ -158,6 +160,7 @@ export class CouponsService {
   async resolveForQuote(
     scope: CouponScope,
     input: {
+      items?: { productId: string; quantity: number }[];
       code: string | null | undefined;
       fulfillment: CouponFulfillment;
       subtotalCents: number;
@@ -196,8 +199,22 @@ export class CouponsService {
           now,
           phoneRedemptions: null,
         });
-        if (decision.applied) return applied(typed, decision.discountCents);
-        this.logRefusal(decision.reason);
+        if (decision.applied) {
+          const ceiling = await this.rewardCeiling(
+            scope,
+            typed.rewardProductId,
+            input.items,
+          );
+          if (ceiling !== null) {
+            return applied(
+              typed,
+              Math.min(decision.discountCents, ceiling),
+              ceiling,
+            );
+          }
+        } else {
+          this.logRefusal(decision.reason);
+        }
       }
     }
 
@@ -310,6 +327,7 @@ export class CouponsService {
   async resolveForOrder(
     scope: CouponScope,
     input: {
+      items?: { productId: string; quantity: number }[];
       couponId: string;
       fulfillment: CouponFulfillment;
       subtotalCents: number;
@@ -392,10 +410,45 @@ export class CouponsService {
       throw new CouponUnavailableException();
     }
 
+    const ceiling = await this.rewardCeiling(
+      scope,
+      coupon.rewardProductId,
+      input.items,
+    );
+    if (ceiling === null) throw new CouponUnavailableException();
     return {
       couponId: decision.couponId,
-      discountCents: decision.discountCents,
+      discountCents: Math.min(decision.discountCents, ceiling),
     };
+  }
+
+  /** A redeemed reward covers one base product, never extras or another dish. */
+  private async rewardCeiling(
+    scope: CouponScope,
+    productId: string | null | undefined,
+    items: { productId: string; quantity: number }[] | undefined,
+  ): Promise<number | null> {
+    if (!productId) return Number.MAX_SAFE_INTEGER;
+    if (
+      !items?.some(
+        (item) =>
+          item.productId === productId &&
+          Number.isInteger(item.quantity) &&
+          item.quantity > 0,
+      )
+    )
+      return null;
+    const product = await this.prisma.product.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        id: productId,
+        isActive: true,
+        isAvailable: true,
+      },
+      select: { priceCents: true },
+    });
+    return product && product.priceCents > 0 ? product.priceCents : null;
   }
 
   /**
@@ -582,7 +635,11 @@ function belongsToRequester(
   return accountId !== null && coupon.storeCustomerAccountId === accountId;
 }
 
-function applied(coupon: CouponSnapshot, discountCents: number): AppliedCoupon {
+function applied(
+  coupon: CouponSnapshot & { rewardProductId?: string | null },
+  discountCents: number,
+  ceiling = Number.MAX_SAFE_INTEGER,
+): AppliedCoupon {
   return {
     couponId: coupon.id,
     code: coupon.code,
@@ -590,8 +647,14 @@ function applied(coupon: CouponSnapshot, discountCents: number): AppliedCoupon {
     rule: {
       type: coupon.type,
       percentOff: coupon.percentOff,
-      amountOffCents: coupon.amountOffCents,
+      amountOffCents:
+        coupon.amountOffCents === null
+          ? null
+          : Math.min(coupon.amountOffCents, ceiling),
       minSubtotalCents: coupon.minSubtotalCents,
+      ...(coupon.rewardProductId
+        ? { rewardProductId: coupon.rewardProductId }
+        : {}),
     },
   };
 }

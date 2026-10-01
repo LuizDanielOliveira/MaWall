@@ -50,6 +50,14 @@ function cotacao(coupon: Quote['coupon'], totals?: Quote['totals']): Quote {
   };
 }
 
+test('a product reward never discounts another product with the same subtotal', () => {
+  const quote = cotacao({ applied: true, code: 'CLUBE-VALE', discountCents: 800, rule: { type: 'FIXED', percentOff: null, amountOffCents: 800, minSubtotalCents: 0, rewardProductId: 'p-reward' } });
+  const totals = { subtotalCents: 4000, feeCents: 500, quote };
+  assert.equal(checkoutTotals(totals).discountCents, 0);
+  assert.equal(checkoutTotals({ ...totals, items: [{ productId: 'p-other', quantity: 1 }] }).discountCents, 0);
+  assert.equal(checkoutTotals({ ...totals, items: [{ productId: 'p-reward', quantity: 1 }] }).discountCents, 800);
+});
+
 test('percentual arredonda para BAIXO, como no servidor', () => {
   const off = discountFor(
     {

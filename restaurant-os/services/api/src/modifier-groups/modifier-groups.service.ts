@@ -18,6 +18,10 @@ import { CreateModifierDto } from './dto/create-modifier.dto';
 import { ModifierGroupQueryDto } from './dto/modifier-group-query.dto';
 import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto';
 import { UpdateModifierDto } from './dto/update-modifier.dto';
+import {
+  builderGroupProblem,
+  validBuilderMultiplier,
+} from '../orders/builder-pricing';
 
 @Injectable()
 export class ModifierGroupsService {
@@ -123,6 +127,12 @@ export class ModifierGroupsService {
       dto.pricingMode ?? 'ADDITIVE',
     );
     await this.ensureUniqueGroupName(user.tenantId, branchId, name);
+    const builderProblem = builderGroupProblem({
+      ...dto,
+      pricingMode: dto.pricingMode ?? 'ADDITIVE',
+      isRequired: dto.isRequired ?? false,
+    });
+    if (builderProblem) throw new BadRequestException(builderProblem);
 
     const group = await this.prisma.modifierGroup.create({
       data: {
@@ -136,6 +146,7 @@ export class ModifierGroupsService {
         isActive: dto.isActive ?? true,
         sortOrder: dto.sortOrder ?? 0,
         pricingMode: dto.pricingMode ?? 'ADDITIVE',
+        builderRole: dto.builderRole ?? 'STANDARD',
       },
     });
 
@@ -162,6 +173,15 @@ export class ModifierGroupsService {
     const maxSelected = dto.maxSelected ?? current.maxSelected;
     const isRequired = dto.isRequired ?? current.isRequired;
     const pricingMode = dto.pricingMode ?? current.pricingMode ?? 'ADDITIVE';
+    const builderRole = dto.builderRole ?? current.builderRole ?? 'STANDARD';
+    const builderProblem = builderGroupProblem({
+      builderRole,
+      pricingMode,
+      minSelected,
+      maxSelected,
+      isRequired,
+    });
+    if (builderProblem) throw new BadRequestException(builderProblem);
 
     this.validateSelectionRules(
       minSelected,
@@ -185,6 +205,7 @@ export class ModifierGroupsService {
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.pricingMode !== undefined) data.pricingMode = dto.pricingMode;
+    if (dto.builderRole !== undefined) data.builderRole = dto.builderRole;
 
     await this.prisma.modifierGroup.update({
       where: { id },
@@ -214,7 +235,11 @@ export class ModifierGroupsService {
     dto: CreateModifierDto,
   ) {
     const branchId = this.getBranchId(user);
-    await this.findOne(user, groupId);
+    const group = await this.findOne(user, groupId);
+    this.validateBuilderMultiplier(
+      dto.priceMultiplierBps ?? 10000,
+      group.builderRole,
+    );
     const name = dto.name.trim();
     await this.ensureUniqueModifierName(user.tenantId, branchId, groupId, name);
 
@@ -226,6 +251,7 @@ export class ModifierGroupsService {
         name,
         description: this.normalizeOptionalText(dto.description),
         priceCents: dto.priceCents ?? 0,
+        priceMultiplierBps: dto.priceMultiplierBps ?? 10000,
         isActive: dto.isActive ?? true,
         sortOrder: dto.sortOrder ?? 0,
         // Loja App v5: a foto da opcao passa pela regra de origem de toda
@@ -272,6 +298,10 @@ export class ModifierGroupsService {
     if (!current) {
       throw new NotFoundException('Modificador não encontrado');
     }
+    if (dto.priceMultiplierBps !== undefined) {
+      const group = await this.findOne(user, groupId);
+      this.validateBuilderMultiplier(dto.priceMultiplierBps, group.builderRole);
+    }
 
     const name = dto.name?.trim();
     if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
@@ -290,6 +320,8 @@ export class ModifierGroupsService {
       data.description = this.normalizeOptionalText(dto.description);
     }
     if (dto.priceCents !== undefined) data.priceCents = dto.priceCents;
+    if (dto.priceMultiplierBps !== undefined)
+      data.priceMultiplierBps = dto.priceMultiplierBps;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.imageUrl !== undefined) {
@@ -397,6 +429,17 @@ export class ModifierGroupsService {
         },
       },
     } satisfies Prisma.ModifierGroupInclude;
+  }
+
+  private validateBuilderMultiplier(value: number, role?: string) {
+    if (
+      !validBuilderMultiplier(value) ||
+      (role !== 'SIZE' && value !== 10000)
+    ) {
+      throw new BadRequestException(
+        'O multiplicador deve ser de 0,25 a 10 e só pode mudar em opções de tamanho.',
+      );
+    }
   }
 
   private validateSelectionRules(

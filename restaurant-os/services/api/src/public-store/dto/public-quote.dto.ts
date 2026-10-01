@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsInt,
   IsLatitude,
@@ -8,6 +10,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -55,7 +58,24 @@ export class PublicQuoteGpsDto {
   accuracyMeters!: number;
 }
 
+export class PublicQuoteItemDto {
+  @IsUUID()
+  productId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  quantity!: number;
+}
+
 export class PublicQuoteDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => PublicQuoteItemDto)
+  items?: PublicQuoteItemDto[];
+
   @IsOptional()
   @IsIn(['v5'])
   orderProtocol?: 'v5';

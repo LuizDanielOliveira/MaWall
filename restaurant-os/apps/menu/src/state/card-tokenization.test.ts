@@ -1011,6 +1011,7 @@ test('CONTRATO: o formulario de cartao nao pega emprestada a classe de outra tel
     '../shop-checkout.css',
     '../shop-tokens.css',
     '../shop-accessibility.css',
+    '../shop-checkout-v5.css',
   ]
     .map((folha) =>
       readFileSync(fileURLToPath(new URL(folha, import.meta.url)), 'utf8'),
@@ -1166,4 +1167,28 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
     ),
     'o frame-src do espelho hermetico precisa listar as origens na MESMA ordem do vite.config.ts',
   );
+});
+
+
+test('secure-field feedback exposes only validity/focus/edit flags and stops after destroy', () => {
+  const handlers = new Map<string, (event: unknown) => void>();
+  const events: unknown[] = [];
+  const sdk = fakeSdk();
+  sdk.fields.create = kind => ({ mount() {}, unmount() {}, on(event, handler) { handlers.set(kind + ':' + event, handler); } });
+  const handle = mountSecureFields(sdk, {}, undefined, (kind, state) => events.push({ kind, state }));
+  assert.ok(handle);
+  const protectedValue = { get value() { throw new Error('raw field read'); }, errorMessages: [] };
+  handlers.get('cardNumber:validityChange')!(protectedValue);
+  handlers.get('securityCode:focus')!(protectedValue);
+  handlers.get('securityCode:change')!(protectedValue);
+  handlers.get('securityCode:blur')!(protectedValue);
+  handlers.get('expirationDate:validityChange')!({ errorMessages: [{ message: 'do not copy provider payload' }] });
+  handlers.get('cardNumber:validityChange')!({});
+  assert.deepEqual(events, [
+    {kind:'cardNumber',state:{valid:true}}, {kind:'securityCode',state:{focused:true}},
+    {kind:'securityCode',state:{edited:true}}, {kind:'securityCode',state:{focused:false}},
+    {kind:'expirationDate',state:{valid:false}}, {kind:'cardNumber',state:{valid:false}},
+  ]);
+  handle.destroy(); handlers.get('cardNumber:validityChange')!(protectedValue);
+  assert.equal(events.length, 6); assert.deepEqual(sdk.tokenInputs, []);
 });

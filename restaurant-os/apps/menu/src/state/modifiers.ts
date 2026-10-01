@@ -2,8 +2,9 @@ import {
   MAX_PUBLIC_ORDER_CENTS,
   checkedAddCents,
   checkedMultiplyCents,
+  checkedScaleCentsByBps,
 } from '@restaurant-os/money-core';
-import type { MenuItem, ModifierChoice, ModifierGroup } from '../api';
+import type { MenuItem, ModifierChoice, ModifierGroup, ModifierOption } from '../api';
 
 /**
  * AS ESCOLHAS DO CLIENTE, do lado da tela.
@@ -81,6 +82,14 @@ export function requiredProgress(states: GroupState[]): {
   };
 }
 
+/** The same integer scaling as the server; STANDARD/legacy groups never scale. */
+export function modifierOptionCents(item: MenuItem, group: ModifierGroup, option: ModifierOption, selection: Selection): number {
+  if (item.builderKind !== 'HALF_AND_HALF' || group.builderRole !== 'HALVES') return option.priceCents;
+  const size = item.modifierGroups.find(candidate => candidate.builderRole === 'SIZE');
+  const chosen = size?.options.find(candidate => (selection[candidate.id] ?? 0) > 0);
+  return checkedScaleCentsByBps(option.priceCents, chosen?.priceMultiplierBps ?? 10000);
+}
+
 /** Quanto os complementos somam ao preco unitario. */
 export function extraCents(item: MenuItem, selection: Selection): number {
   const values: number[] = [];
@@ -90,7 +99,7 @@ export function extraCents(item: MenuItem, selection: Selection): number {
       // all other selected options cost zero. Quantity validation is above;
       // previewing an old invalid draft never multiplies a half's surcharge.
       const selected = group.options.filter((option) => (selection[option.id] ?? 0) > 0);
-      if (selected.length) values.push(Math.max(...selected.map((option) => option.priceCents)));
+      if (selected.length) values.push(Math.max(...selected.map((option) => modifierOptionCents(item, group, option, selection))));
       continue;
     }
     for (const option of group.options) {

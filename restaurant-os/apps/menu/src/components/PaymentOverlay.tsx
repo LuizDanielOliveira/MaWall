@@ -45,7 +45,7 @@ export function PaymentOverlay({ card, amount, recovery }: { card: boolean; amou
   return <section className={recovery ? "shop-payment-overlay is-recovery" : "shop-payment-overlay"}
     ref={layerRef} role="dialog" aria-modal="true" aria-label={recovery ? tx.checkout.recovery : card ? tx.checkout.bank : tx.checkout.preparing}>
     <div className="shop-payment-overlay__panel" ref={panelRef} tabIndex={-1}>
-      {card && !recovery ? <span className="shop-payment-overlay__art" aria-hidden="true">••••</span> : null}
+      {card && !recovery ? <span className="shop-payment-overlay__art" aria-hidden="true"><i /><b>Crédito</b><strong>•••• •••• •••• ••••</strong><small>Pagamento seguro</small></span> : null}
       {recovery ?? <><h2 role="status">{card ? tx.checkout.bank : tx.checkout.preparing}</h2>
         {amount ? <strong className="shop-price">{amount}</strong> : null}
         <p>{tx.checkout.processingHint}</p><span className="shop-payment-overlay__progress" aria-hidden="true" /></>}

@@ -1,4 +1,11 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 // Importe de VALOR, e nao `import type`: o Nest injeta por `design:paramtypes`.
 import { ConfigService } from '@nestjs/config';
 import { Prisma, StorefrontSlugStatus } from '@prisma/client';
@@ -13,6 +20,7 @@ import { maskPhoneE164 } from './store-customer-phone';
 import {
   preferredBranchUnknown,
   privacyNoticeRequired,
+  sessionInvalid,
 } from './store-customer.errors';
 import { newSessionToken } from './store-customer.guard';
 import { customerContextRefOf } from '../public-order-context';
@@ -45,6 +53,8 @@ export type StoreCustomerProfileView = {
   customerContextRef: string;
   name: string | null;
   phoneMasked: string;
+  /** Own authenticated profile only; never returned from OTP/login discovery. */
+  phone: string;
   /** ISO de `createdAt` — "cliente desde". */
   since: string;
   preferredBranchSlug: string | null;
@@ -52,6 +62,10 @@ export type StoreCustomerProfileView = {
   loyalty: LoyaltySummary | null;
   /** Escondido na tela ate existir provedor (D9): os dois `false`. */
   notifications: { whatsapp: false; push: false };
+  recoveryEmailVerified: boolean;
+  recoveryEmailMasked: string | null;
+  /** Explicit optional permission for store offers, independent of login/SMS. */
+  marketingOptIn: boolean;
 };
 
 export type VerifiedLogin = {
@@ -301,6 +315,9 @@ export class StoreCustomerAccountService {
         createdAt: true,
         preferredBranchId: true,
         erasedAt: true,
+        recoveryEmail: true,
+        recoveryEmailVerifiedAt: true,
+        marketingOptInAt: true,
       },
     });
     if (!account || account.erasedAt !== null) return null;
@@ -331,10 +348,16 @@ export class StoreCustomerAccountService {
       customerContextRef: customerContextRefOf(input.accountId),
       name: account.name,
       phoneMasked: maskPhoneE164(account.phoneE164),
+      phone: account.phoneE164,
       since: account.createdAt.toISOString(),
       preferredBranchSlug,
       loyalty,
       notifications: { whatsapp: false, push: false },
+      recoveryEmailVerified: account.recoveryEmailVerifiedAt != null,
+      recoveryEmailMasked: account.recoveryEmail
+        ? account.recoveryEmail.replace(/^(.).*(@.*)$/, '$1••••$2')
+        : null,
+      marketingOptIn: account.marketingOptInAt != null,
     };
   }
 
@@ -362,7 +385,68 @@ export class StoreCustomerAccountService {
         data.preferredBranchId = branchId;
       }
     }
-    if (Object.keys(data).length > 0) {
+    if (input.dto.marketingOptIn !== undefined) {
+      if (typeof input.dto.marketingOptIn !== 'boolean')
+        throw new BadRequestException('Confira sua preferencia de ofertas.');
+      const optedIn = input.dto.marketingOptIn;
+      const now = new Date();
+      await this.prisma.$transaction(async (tx) => {
+        // The update locks the account before reading its explicit CRM binding,
+        // serializing consent with erasure; no phone lookup/adoption is allowed.
+        const changed = await tx.storeCustomerAccount.updateMany({
+          where: {
+            tenantId: input.tenantId,
+            id: input.accountId,
+            erasedAt: null,
+          },
+          data: { ...data, marketingOptInAt: optedIn ? now : null },
+        });
+        if (changed.count !== 1) throw sessionInvalid();
+        const bound = await tx.storeCustomerAccount.findFirst({
+          where: {
+            tenantId: input.tenantId,
+            id: input.accountId,
+            erasedAt: null,
+          },
+          select: {
+            crmCustomerId: true,
+            crmCustomer: {
+              select: { branchId: true, preferences: true, updatedAt: true },
+            },
+          },
+        });
+        if (!bound?.crmCustomerId || !bound.crmCustomer) return;
+        const previous = bound.crmCustomer.preferences;
+        const preferences: Prisma.InputJsonObject = {
+          ...(previous &&
+          typeof previous === 'object' &&
+          !Array.isArray(previous)
+            ? previous
+            : {}),
+          marketingOptIn: optedIn,
+          marketingConsentAt: optedIn ? now.toISOString() : null,
+          marketingRevokedAt: optedIn ? null : now.toISOString(),
+          marketingNoticeVersion: 'store-offers-v1',
+        };
+        const mirrored = await tx.customer.updateMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: bound.crmCustomer.branchId,
+            id: bound.crmCustomerId,
+            updatedAt: bound.crmCustomer.updatedAt,
+          },
+          data: { preferences },
+        });
+        // Preserve a concurrent owner edit to CRM metadata instead of replacing
+        // it with the earlier JSON snapshot; account and CRM roll back together.
+        if (mirrored.count !== 1)
+          throw new ConflictException({
+            code: 'CUSTOMER_PREFERENCE_CHANGED',
+            message:
+              'Seus dados mudaram. Confira a preferencia e salve novamente.',
+          });
+      });
+    } else if (Object.keys(data).length > 0) {
       await this.prisma.storeCustomerAccount.updateMany({
         where: {
           tenantId: input.tenantId,

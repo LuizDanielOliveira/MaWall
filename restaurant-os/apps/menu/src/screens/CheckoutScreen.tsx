@@ -1,5 +1,6 @@
 import {
   Suspense,
+  lazy,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -22,6 +23,7 @@ import {
 import type { CardFormHandle } from "../components/CardPaymentForm";
 import { CardPaymentForm, prefetchCardForm } from "../state/lazy-screens";
 import { Icon } from "../components/Icon";
+import { Sheet } from "../components/Sheet";
 import { OrderPanel } from "../components/OrderPanel";
 import {
   CashChangeField,
@@ -49,7 +51,6 @@ import {
   suggestedScheduleFromOpening,
 } from "../state/schedule";
 import { nextOpenView } from "../state/next-open";
-import { useSegmentThumb } from "../state/segment-thumb";
 import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
@@ -60,6 +61,7 @@ import {
 } from "../format";
 import type { AddressForm } from "../state/address-form";
 import { FulfillmentPicker } from "./FulfillmentPicker";
+import { SavedAddressChoices } from '../components/SavedAddressChoices';
 import type { useCart } from "../state/cart";
 import type { CustomerMemory } from "../state/customer";
 import { StoreContact } from "../components/StoreContact";
@@ -89,6 +91,8 @@ import { scheduledLabel } from "../state/schedule";
 import type { SavedAddress } from "../state/customer";
 import "../shop-checkout-v5.css";
 import { useCatalogFooter } from "../state/catalog-footer";
+
+const AccountCardPaymentForm = lazy(() => import("../components/AccountCardPaymentForm").then(module => ({ default: module.AccountCardPaymentForm })));
 
 type Cart = ReturnType<typeof useCart>;
 
@@ -164,6 +168,7 @@ export function CheckoutScreen({
   onCardPageChange,
   checkoutStep,
   onCheckoutStepChange,
+  customerAccount = null,
   savedAddresses = [],
   onSelectAddress,
   onNewAddress,
@@ -174,6 +179,7 @@ export function CheckoutScreen({
   onCardPageChange?: (open: boolean) => void;
   checkoutStep?: CheckoutStep;
   onCheckoutStepChange?: (step: CheckoutStep) => void;
+  customerAccount?: import("../api-customer").CustomerSession | null;
   savedAddresses?: SavedAddress[];
   onSelectAddress?: (address: SavedAddress) => void;
   onNewAddress?: () => void;
@@ -281,6 +287,7 @@ export function CheckoutScreen({
   const [name, setName] = useState(customer.name);
   const [contactEditing, setContactEditing] = useState(() =>
     customer.name.trim().length < 2 || !isValidPhone(customer.phone));
+  const [cardPrepared, setCardPrepared] = useState(false);
   const [localStep, setLocalStep] = useState<CheckoutStep>(0);
   const steps = store?.variants?.checkout === "STEPS";
   const currentStep = checkoutStep ?? localStep;
@@ -305,6 +312,8 @@ export function CheckoutScreen({
    * texto esteve na frente de alguem.
    */
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [privacyTouched, setPrivacyTouched] = useState(false);
+  const privacyRef = useRef<HTMLInputElement>(null);
   /** Quem responde pelo dado, tirado do perfil publico da filial. */
   const controller = controllerIdentity(store);
   const [localDraft, setLocalDraft] = useState(createCheckoutDraft);
@@ -350,16 +359,6 @@ export function CheckoutScreen({
     max: string;
   } | null>(() => (store ? scheduleBounds(Date.now(), store.timezone, store.schedule) : null));
   const [scheduleTouched, setScheduleTouched] = useState(false);
-  /* O MESMO trilho do seletor de modalidade — ver `state/segment-thumb`. */
-  const scheduleSegment = useSegmentThumb(
-    // O indicador segue o modo EFETIVO: com a loja fechada o modo forcado e
-    // "agendar", e um trilho parado sobre "Para agora" contradiria o radio.
-    SCHEDULE_OPTIONS.findIndex(
-      (option) =>
-        option.value === (availability === "open" ? scheduleMode : "later"),
-    ),
-    SCHEDULE_OPTIONS.length,
-  );
   /*
    * RECOLHIDO por padrao — divergencia MEDIDA da Tela 02 (28/08). O mockup
    * mostra "Seu pedido" aberto; aberto de verdade, num checkout curto de
@@ -368,7 +367,6 @@ export function CheckoutScreen({
    * inalcancavel (coveredControls 0→1). A roupa do toggle segue a de titulo
    * de bloco do mockup; abrir custa um toque e nada se perde.
    */
-  const [summaryOpen, setSummaryOpen] = useState(false);
   /**
    * O que esta DIGITADO no campo, separado do que foi APLICADO.
    *
@@ -402,6 +400,11 @@ export function CheckoutScreen({
    */
   const wide = useMediaQuery("(min-width: 62rem)");
   const checkoutLayoutRef = useRef<HTMLFormElement | null>(null);
+  useLayoutEffect(() => {
+    const grid = checkoutLayoutRef.current?.querySelector<HTMLElement>('.shop-co__grid');
+    if (grid) grid.scrollTop = 0;
+    if (!cardPage) titleRef.current?.focus({ preventScroll: true });
+  }, [currentStep, cardPage]);
   const { footerRef, footerInFlow } = useCatalogFooter(!wide && !cardPage);
   const [contentNeedsFlow, setContentNeedsFlow] = useState(false);
   useLayoutEffect(() => {
@@ -460,6 +463,7 @@ export function CheckoutScreen({
    */
   const totals = checkoutTotals({
     subtotalCents: cart.subtotalCents,
+    items: cart.lines.map(line => ({ productId: line.productId, quantity: line.quantity })),
     feeCents,
     quote: deliveryQuote,
   });
@@ -769,12 +773,13 @@ export function CheckoutScreen({
     if (blocked) {
       if (blocked.focus === "phone") phoneRef.current?.focus();
       if (blocked.focus === "name") nameRef.current?.focus();
-      // A CAIXA DE ACEITE ja esta visivel (ela mora FORA do disclosure), entao
-      // o que falta a quem foi barrado aqui nao e o controle: e o TEXTO. Abrir
-      // o `<details>` poe na tela o aviso que a frase de erro manda aceitar —
-      // mandar aceitar um texto que nasce fechado seria pedir assinatura em
-      // papel dobrado.
-      if (blocked.focus === "privacy") setPrivacyOpen(true);
+      if (blocked.focus === "privacy") {
+        setPrivacyTouched(true);
+        privacyRef.current?.focus();
+        privacyRef.current?.scrollIntoView({ block: "center" });
+        setError(null);
+        return;
+      }
       return setError({ title: blocked.title });
     }
     if (!store) return;
@@ -1073,11 +1078,15 @@ export function CheckoutScreen({
           </button>
         ) : steps && currentStep < 2 ? (
           <button type="button" className="shop-btn shop-btn--primary" disabled={locked || submitBlockedByClosed || cart.count === 0}
-            onClick={advanceStep}>{tx.checkout.continue}<span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
+            onClick={(event) => { event.preventDefault(); advanceStep(); }}>{tx.checkout.continue}<span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
         ) : effectiveIntent === null ? (
           <p className="shop-note" role="status">
             {t.payment.noneAvailable}
           </p>
+        ) : isCardOnline && !cardPrepared && !sending && onCardPageChange ? (
+          <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={() => onCardPageChange(true)}>
+            <span>{tx.checkout.addCard}</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong>
+          </button>
         ) : discountNeedsRefresh ? (
           <button
             type="button"
@@ -1109,7 +1118,7 @@ export function CheckoutScreen({
               sending || locked || submitBlockedByClosed || cart.count === 0
             }
           >
-            {transactionState === "recovering"
+            <span className="shop-checkout-cta-label">{transactionState === "recovering"
               ? t.checkout.recoveringOrder
               : sending
                 ? t.checkout.submitting
@@ -1122,7 +1131,7 @@ export function CheckoutScreen({
                    */
                   effectiveIntent === "PIX_ONLINE" ? tx.checkout.pixCTA
                   : effectiveIntent === "CARD_ONLINE" ? tx.checkout.cardCTA
-                  : t.checkout.submit}
+                  : "Fazer pedido"}</span>
             {/* O separador do mockup ("Pagar · R$ 21,60"): o verbo e o valor
                 andam juntos, centrados — nao mais justificados nas pontas. */}
             <span className="shop-bar__sep" aria-hidden="true">
@@ -1224,6 +1233,7 @@ export function CheckoutScreen({
               available={store?.fulfillment ?? null}
               disabled={locked}
               blockTitle
+              title="Como receber"
               // A seg-note da Tela 02 fala DADO, nao generico: na retirada, o
               // endereco real da loja e o prazo real de preparo. So quando os
               // dois existem no payload — frase montada com metade inventada
@@ -1242,15 +1252,7 @@ export function CheckoutScreen({
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.location ? `${store.location.latitude},${store.location.longitude}` : store.addressLabel)}`}
                 target="_blank" rel="noreferrer" aria-label={tx.checkout.routeLabel(store.branchLabel ?? store.name)}>{tx.checkout.route}</a>
             </div> : null}
-            {delivering && savedAddresses.length > 0 && onSelectAddress ? <fieldset className="shop-checkout-addresses" disabled={locked}>
-              <legend>{tx.checkout.savedAddresses}</legend>
-              {savedAddresses.map(address => <label key={address.id}>
-                <input type="radio" name="checkout-address" checked={deliveryForm?.postalCode === address.postalCode && deliveryForm?.number === address.number}
-                  onChange={() => onSelectAddress(address)} />
-                <span><strong>{address.label}</strong><span>{tx.checkout.savedLine(address.postalCode, address.number)}</span></span>
-              </label>)}
-              <button type="button" onClick={onNewAddress ?? onEditAddress}>{tx.checkout.newAddress}</button>
-            </fieldset> : null}
+            {delivering && onSelectAddress ? <SavedAddressChoices addresses={savedAddresses} selected={deliveryForm} disabled={locked} onSelect={onSelectAddress} onNew={onNewAddress ?? onEditAddress} /> : null}
 
             {/*
             O QUANDO MORA NO MESMO CARTAO DO COMO.
@@ -1287,14 +1289,9 @@ export function CheckoutScreen({
                 {/* Os mesmos radios nativos do seletor de modalidade, e
                     escritos aqui pelo mesmo motivo de la: a semantica da
                     escolha e o que se prova lendo a tela. */}
-                <div className="shop-segment" ref={scheduleSegment.trackRef}>
-                  <i
-                    className="shop-segment__thumb"
-                    aria-hidden="true"
-                    ref={scheduleSegment.thumbRef}
-                  />
+                <div className="shop-schedule-cards">
                   {SCHEDULE_OPTIONS.map((option) => (
-                    <label key={option.value} className="shop-choice">
+                    <label key={option.value} className="shop-schedule-card">
                       <input
                         type="radio"
                         name="schedule"
@@ -1325,7 +1322,7 @@ export function CheckoutScreen({
                           setScheduleMode(option.value);
                         }}
                       />
-                      <span>{option.label}</span>
+                      <span><strong>{option.value === 'now' ? 'Agora' : option.label}</strong><small>{option.value === 'later' ? 'Escolha dia e hora' : scheduleForced ? 'Loja fechada' : store.prepMinutes ? `${store.prepMinutes.min}–${store.prepMinutes.max} min` : 'Assim que estiver pronto'}</small></span>
                     </label>
                   ))}
                 </div>
@@ -1621,7 +1618,7 @@ export function CheckoutScreen({
             </section>
           ) : null}
 
-          <section className="shop-co__block shop-checkout-payment" hidden={!isCardOnline && (cardPage || (steps && currentStep !== 1))}>
+          <section className="shop-co__block shop-checkout-payment" hidden={steps && currentStep !== 1 && !cardPage}>
             <h2 className="shop-co__blocktitle">{t.checkout.payTitle}</h2>
 
             {/*
@@ -1658,7 +1655,10 @@ export function CheckoutScreen({
                  * boa e segundos numa ruim — e o segundo caso e exatamente o
                  * cliente que ja esta impaciente no passo do pagamento.
                  */
-                if (next === "CARD_ONLINE") prefetchCardForm();
+                if (next === "CARD_ONLINE") {
+                  prefetchCardForm();
+                  onCardPageChange?.(true);
+                }
               }}
               pickup={!delivering}
               online={online}
@@ -1723,10 +1723,10 @@ export function CheckoutScreen({
                       </div>
                     }
                   >
-                    <>
-                    {onCardPageChange && !cardPage ? <button type="button" className="shop-checkout-card-open" disabled={locked}
-                      onClick={() => onCardPageChange(true)}>{tx.checkout.editCard}</button> : null}
-                    <CardPaymentForm
+                    {customerAccount ? <AccountCardPaymentForm
+                      key={customerAccount.token}
+                      account={customerAccount}
+                      slug={store.slug}
                       ref={cardRef}
                       policy={online.card}
                       totalCents={totalCents}
@@ -1736,9 +1736,21 @@ export function CheckoutScreen({
                       experience
                       cardPage={cardPage}
                       onCardPageChange={onCardPageChange}
+                      onPreparedChange={setCardPrepared}
                       branchLabel={store.branchLabel ?? store.name}
-                    />
-                    </>
+                    /> : <CardPaymentForm
+                      ref={cardRef}
+                      policy={online.card}
+                      totalCents={totalCents}
+                      currency={store.currency}
+                      locale={store.locale}
+                      disabled={locked}
+                      experience
+                      cardPage={cardPage}
+                      onCardPageChange={onCardPageChange}
+                      onPreparedChange={setCardPrepared}
+                      branchLabel={store.branchLabel ?? store.name}
+                    />}
                   </Suspense>
                 ) : effectiveIntent === "PIX_ONLINE" ? (
                   <p className="shop-pay__note">
@@ -1749,17 +1761,22 @@ export function CheckoutScreen({
             />
           </section>
 
+          {steps && currentStep === 2 && !cardPage ? <CheckoutReview
+            receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
+            when={scheduling && scheduleChoice ? scheduledLabel(scheduleChoice.iso, Date.now(), store.locale, store.timezone) ?? scheduleAt : tx.checkout.now}
+            payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
+
           <section
             className="shop-co__block"
             aria-labelledby="checkout-contact-title"
             hidden={cardPage || (steps && currentStep !== 2)}
           >
             <h2 id="checkout-contact-title" className="shop-co__blocktitle">
-              {t.checkout.whoTitle}
+              {tx.checkout.identity}
             </h2>
             {showContactSummary ? (
               <div className="shop-co__contact-summary">
-                <Icon name="check" />
+                <span className="shop-co__avatar" aria-hidden="true">{name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</span>
                 <div>
                   <strong>{name.trim()}</strong>
                   <p>{phone}</p>
@@ -1880,39 +1897,12 @@ export function CheckoutScreen({
                 {t.checkout.confirmContact}
               </button>
             </div>
-          </section>
-          {steps && currentStep === 2 && !cardPage ? <CheckoutReview
-            receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
-            when={scheduling && scheduleChoice ? scheduledLabel(scheduleChoice.iso, Date.now(), store.locale, store.timezone) ?? scheduleAt : tx.checkout.now}
-            payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
-
-          <section className="shop-co__mobilesummary" hidden={cardPage || (steps && currentStep !== 2)}>
-            <button
-              type="button"
-              className="shop-co__toggle"
-              onClick={() => setSummaryOpen((current) => !current)}
-              aria-expanded={summaryOpen}
-            >
-              <span>{t.checkout.reviewOrder(cart.count)}</span>
-              <strong>{formattedTotal}</strong>
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className={summaryOpen ? "is-open" : ""}
-              >
-                <path d="M6 9.6l6 6 6-6" />
-              </svg>
-            </button>
-            {summaryOpen ? summary : null}
-          </section>
-
-          <section
-            className="shop-co__block shop-co__mobiletotals"
-            aria-label={t.cart.total}
-            hidden={cardPage || (steps && currentStep !== 2)}
-          >
+            <div className="shop-checkout-receipt" aria-label={tx.checkout.reviewTitle}>
+              {cart.lines.map((line, index) => <div className="shop-checkout-receipt__line" key={index}><span>{line.quantity}×</span><button type="button" disabled={locked} onClick={() => onEditLine(index)} aria-label={tx.checkout.editItem(line.name)}>{line.name}</button><strong>{money(line.priceCents * line.quantity, store)}</strong></div>)}
+            </div>
             {summaryTotals}
           </section>
+
 
           <details
             className="shop-co__block shop-co__optional"
@@ -1962,19 +1952,14 @@ export function CheckoutScreen({
             garante que ele role folgado acima da barra.
           */}
           <div className="shop-co__privacybox" hidden={cardPage || (steps && currentStep !== 2)}>
-            <details
-              className="shop-co__privacy"
-              open={privacyOpen}
-              onToggle={(event) =>
-                setPrivacyOpen((event.target as HTMLDetailsElement).open)
-              }
-            >
-              <summary>{t.checkout.privacyLink}</summary>
+            <button type="button" className="shop-co__privacy-link" onClick={() => setPrivacyOpen(true)}>
+              {t.checkout.privacyLink}<Icon name="chevron-right" />
+            </button>
               {/* O conteudo so EXISTE aberto: fechado, um botao presente e
                   inalcancavel no DOM e exatamente o que a sonda de alcance
                   do gate reprova — nao renderizar diz o que se quer dizer. */}
               {privacyOpen ? (
-                <>
+                <Sheet title={t.checkout.privacyLink} onClose={() => setPrivacyOpen(false)}>
                   {/*
                     O AVISO, linha a linha (02/09/2026). Antes havia UMA frase
                     aqui e nada mais: nenhum controlador identificado, nenhuma
@@ -2014,9 +1999,8 @@ export function CheckoutScreen({
                       </button>
                     </p>
                   )}
-                </>
+                </Sheet>
               ) : null}
-            </details>
 
             {/*
               O ACEITE FICA FORA DO DISCLOSURE, e isso e a regra e nao a
@@ -2029,16 +2013,17 @@ export function CheckoutScreen({
             <label className="shop-field shop-co__consent">
               <span className="shop-co__forget">
                 <input
+                  ref={privacyRef}
                   type="checkbox"
                   checked={privacyAccepted}
+                  aria-invalid={privacyTouched && !privacyAccepted || undefined}
+                  aria-describedby={privacyTouched && !privacyAccepted ? "checkout-privacy-error" : undefined}
                   disabled={locked}
                   onChange={(event) => setPrivacyAccepted(event.target.checked)}
                 />
                 <span>{t.checkout.privacyAccept}</span>
               </span>
-              <span className="shop-field__hint">
-                {t.checkout.privacyAcceptHint}
-              </span>
+              {privacyTouched && !privacyAccepted ? <span id="checkout-privacy-error" className="shop-field__error" role="alert">{t.errors.privacyConsent}</span> : null}
             </label>
           </div>
 

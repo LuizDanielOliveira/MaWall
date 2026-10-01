@@ -115,6 +115,7 @@ export function MenuScreen({
   canScheduleWhenClosed = false,
   orderOpen,
   fulfillment,
+  deliveryAddressLabel,
   onFulfillmentChange,
   table,
   onTable,
@@ -128,12 +129,14 @@ export function MenuScreen({
   stickySentinelRef,
   beforeMode,
   afterMode,
+  recentOrder,
   loyaltyTeaser,
   categoryRequest,
 }: {
   categoryRequest?: { id: string; sequence: number } | null;
   beforeMode?: ReactNode;
   afterMode?: ReactNode;
+  recentOrder?: ReactNode;
   loyaltyTeaser?: ReactNode;
   store: Store | null;
   categories: MenuCategory[] | null;
@@ -145,6 +148,7 @@ export function MenuScreen({
    */
   skeletonVisible: boolean;
   fulfillment: Fulfillment;
+  deliveryAddressLabel?: string | null;
   onFulfillmentChange: (next: Fulfillment) => void;
   table?:{available:boolean;selected:boolean;label?:string|null};
   onTable?:()=>void;
@@ -327,9 +331,8 @@ export function MenuScreen({
     ],
   );
 
-  // Quantas unidades de cada produto ja estao no pedido — o card mostra isso
-  // no lugar do "+", que e como o cliente sabe que o toque funcionou sem
-  // precisar abrir a sacola.
+  // A mesma soma aparece no destaque e na categoria, inclusive quando o
+  // produto tem várias linhas com observações/complementos diferentes.
   const inOrder = useMemo(() => {
     const map = new Map<string, number>();
     for (const line of cart.lines) {
@@ -472,12 +475,13 @@ export function MenuScreen({
               disabled={!canOrder}
               onChange={onFulfillmentChange}
               table={table} onTable={onTable}
-              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? store.addressLabel ?? ta.home.pickup : ta.home.delivery}
+              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? store.addressLabel ?? ta.home.pickup : deliveryAddressLabel ?? ta.home.delivery}
             />
           </div>
         )}
 
         {!query ? afterMode : null}
+        {!query && recentOrder ? <div className="shop-home-recent">{recentOrder}</div> : null}
         {wide ? null : (
           <>
             <MenuSearch

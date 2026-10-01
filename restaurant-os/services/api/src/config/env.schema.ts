@@ -209,6 +209,9 @@ export const envSchema = z
     // (release-capabilities.ts). A mesa pelo QR: resolve `false` sem
     // PUBLIC_STOREFRONT. As duas nascem `false` nos cinco servicos.
     PUBLIC_CUSTOMER_LOGIN: z.enum(['true', 'false']).optional(),
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: z.enum(['true', 'false']).optional(),
+    CUSTOMER_ACCOUNT_PUBLIC_ORIGIN: optionalHttpsUrl,
+    CUSTOMER_SAVED_CARDS_ENABLED: z.enum(['true', 'false']).optional(),
     PUBLIC_TABLE: z.enum(['true', 'false']).optional(),
     /*
      * SINAPSE CHEGADA — o TETO do ambiente (Entregas V3 8.3). OFF e o

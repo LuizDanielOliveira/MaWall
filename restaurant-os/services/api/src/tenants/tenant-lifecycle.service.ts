@@ -1094,6 +1094,9 @@ export class TenantLifecycleService {
      * acesso indevido que precise da cadeia de rotacao.
      */
     await tx.storeCustomerSession.deleteMany({ where: { tenantId } });
+    rows.StoreCustomerAuthToken = (
+      await tx.storeCustomerAuthToken.deleteMany({ where: { tenantId } })
+    ).count;
     /*
      * `erasedAt: null` no filtro: a conta ja anonimizada (a pedido do titular
      * ou por inatividade) guarda o instante ORIGINAL da anonimizacao — e a
@@ -1104,7 +1107,16 @@ export class TenantLifecycleService {
     rows.StoreCustomerAccount = (
       await tx.storeCustomerAccount.updateMany({
         where: { tenantId, erasedAt: null },
-        data: { name: null, marketingOptInAt: null, erasedAt: now },
+        data: {
+          name: null,
+          marketingOptInAt: null,
+          erasedAt: now,
+          passwordHash: null,
+          recoveryEmail: null,
+          recoveryEmailVerifiedAt: null,
+          passwordChangedAt: null,
+          crmCustomerId: null,
+        },
       })
     ).count;
     /*

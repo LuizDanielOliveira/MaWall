@@ -9,8 +9,11 @@ import { money } from '../format';
 import { th } from '../strings-orders';
 import { useEffect, useRef, useState } from 'react';
 import '../shop-orders.css';
+import { apiCustomer, type CustomerOrder, type CustomerSession } from '../api-customer';
+import { useShopShell } from '../state/shop-shell';
 
 export type OrdersScreenProps = {
+  account?: CustomerSession | null;
   store: Store; orders: PastOrder[]; onTrack: (order: PastOrder) => void;
   onReorder: (order: PastOrder) => void; onForget: () => void; onBack: () => void;
   activeOrders?: ConfirmedOrderTransaction[]; onOpenActive?: (token: string) => void;
@@ -18,13 +21,35 @@ export type OrdersScreenProps = {
   disabled?: boolean;
 };
 function labelOf(step: JourneyStep | undefined): string {
-  return step && step !== 'PENDING_REVIEW' ? th.states[step] : th.sent;
+  return step && step !== 'PENDING_REVIEW' ? th.states[step] ?? th.sent : th.sent;
 }
 function modeOf(facts: OrderCardFacts | null): string | null {
   return !facts ? null : facts.serviceMode === 'TABLE' ? facts.tableLabel ?? th.table : facts.fulfillment === 'DELIVERY' ? th.delivery : th.pickup;
 }
 export function OrdersScreen(props: OrdersScreenProps) {
+  if (props.account) return <AccountOrders key={props.account.customerContextRef} {...props} account={props.account} />;
   return <ScopedOrdersScreen key={props.store.slug} {...props} />;
+}
+
+function AccountOrders({ store, account, onBack, disabled }: OrdersScreenProps & { account: CustomerSession }) {
+  const shell = useShopShell();
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [loading, setLoading] = useState(true); const [failed, setFailed] = useState(false); const [attempt, setAttempt] = useState(0);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { const controller = new AbortController(); setLoading(true); setFailed(false);
+    void apiCustomer.orders(store.slug, account.token, controller.signal).then(result => { if (!controller.signal.aborted) setOrders(result); }).catch(() => { if (!controller.signal.aborted) setFailed(true); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [store.slug, account.token, attempt]);
+  return <main className="shop shop-orders" id="conteudo-principal" data-screen="orders"><header className="shop-orders__header"><h1 ref={title} data-step-title="orders" tabIndex={-1}>Meus pedidos</h1><p>Pedidos da sua conta nesta rede</p></header>
+    {loading ? <p role="status">Buscando seus pedidos…</p> : null}
+    {failed ? <p role="alert" className="shop-error">Não foi possível carregar os pedidos da conta. Tente novamente.</p> : null}
+    <ul className="shop-orders__list">{orders.map((order, index) => <li className="shop-orders__card" key={order.trackingToken ?? `${order.placedAt}:${index}`}><header><div><h3>{order.displayCode ? `Pedido ${order.displayCode}` : 'Pedido'} · {order.branchLabel ?? order.branchSlug}</h3><p>{new Intl.DateTimeFormat(store.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: store.timezone }).format(new Date(order.placedAt))} · {order.fulfillment === 'DELIVERY' ? 'Entrega' : order.fulfillment === 'TABLE' ? 'Na mesa' : 'Retirada'}</p></div><strong className="shop-orders__amount">{money(order.totalCents, store)}</strong></header><p className="shop-orders__items">{order.itemsText}</p><p className="shop-orders__status">{labelOf(order.journeyStep as JourneyStep)}</p>
+      {order.trackingToken && order.branchSlug ? <div className="shop-orders__actions">{order.branchSlug === store.slug ? <button type="button" disabled={disabled} onClick={() => shell.goTo({ step: 'done', token: order.trackingToken! })}>Acompanhar pedido</button> : <a href={`/pedir/${encodeURIComponent(order.branchSlug)}/p/${encodeURIComponent(order.trackingToken)}`}>Acompanhar na filial</a>}</div> : <p>O acompanhamento deste pedido não está mais disponível.</p>}
+    </li>)}</ul>
+    {!loading && !failed && orders.length === 0 ? <section className="shop-orders__empty"><Icon name="orders" /><h2>Seu próximo pedido começa aqui</h2><p>Os pedidos feitos com esta conta aparecerão nesta lista.</p><button type="button" onClick={onBack}>Ver cardápio</button></section> : null}
+    <div className="shop-orders__tools"><button type="button" disabled={loading} onClick={() => setAttempt(value => value + 1)}><Icon name="refresh" />Atualizar pedidos</button></div>
+  </main>;
 }
 
 function ScopedOrdersScreen({ store, orders, onTrack, onReorder, onForget, onBack, activeOrders = [], onOpenActive, onSettled, onRate, disabled = false }: OrdersScreenProps) {

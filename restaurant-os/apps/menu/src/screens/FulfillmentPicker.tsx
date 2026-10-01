@@ -45,6 +45,7 @@ export function FulfillmentPicker({
   available,
   disabled = false,
   blockTitle = false,
+  title,
   note,
   onChange,
   table,
@@ -60,6 +61,7 @@ export function FulfillmentPicker({
    * titulo de secao de sempre.
    */
   blockTitle?: boolean;
+  title?: string;
   /**
    * A seg-note com DADO CONCRETO no lugar da frase generica (Tela 02:
    * "Rua do Porto, 12 — Centro · pronto em 20–40 min"). Quem conhece o
@@ -115,7 +117,7 @@ export function FulfillmentPicker({
       >
         {/* O icone saiu (Onda Paridade): o titulo de bloco do mockup fala com
             o TRACO de marca, e dois ornamentos antes da mesma palavra e ruido. */}
-        {t.fulfillment.title}
+        {title ?? t.fulfillment.title}
       </legend>
 
       <div className="shop-segment" ref={trackRef}>

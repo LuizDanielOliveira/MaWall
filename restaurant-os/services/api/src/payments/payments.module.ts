@@ -146,6 +146,7 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
     PublicOrderReleaseHub,
   ],
   exports: [
+    MercadoPagoCardRegistry,
     PaymentChargesService,
     RefundIntentService,
     PublicOrderReleaseHub,

@@ -8,6 +8,7 @@ import {
   Optional,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -74,8 +75,19 @@ export class PublicReviewController {
   eligibility(
     @CurrentStore() store: ResolvedStore,
     @Param('trackingToken') trackingToken: string,
+    @Query('receipt') receipt?: string,
   ): Promise<PublicReviewEligibility> {
-    return this.reviews.eligibility(store, hashTrackingToken(trackingToken));
+    if (receipt !== 'points') {
+      return this.reviews.eligibility(store, hashTrackingToken(trackingToken));
+    }
+    // The old closed parser expects only rating. New menus explicitly request
+    // this review's ledger receipt, so API-first rollout remains compatible.
+    return this.reviews.eligibility(
+      store,
+      hashTrackingToken(trackingToken),
+      undefined,
+      receipt === 'points',
+    );
   }
 
   @Throttle({ default: { limit: 5, ttl: 600_000 } })

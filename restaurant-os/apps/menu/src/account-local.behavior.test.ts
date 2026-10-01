@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import * as apiModule from './api.ts';
 import { click, input, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
 
 const noop = () => {};
@@ -16,10 +17,13 @@ const shell = {
   updateDeviceProfile(patch: object) { Object.assign(shell.customer, patch); },
 };
 const { AccountScreen } = loadComponent(fileURLToPath(new URL('./screens/AccountScreen.tsx', import.meta.url)), {
+  './VerifiedAccountScreen': { VerifiedAccountScreen: () => null },
   '../state/shop-shell': { useShopShell: () => shell }, '../components/BranchSwitcher': { BranchSwitcher: () => null },
+  '../api': apiModule, '../api-customer': { apiCustomer: {} },
 });
 const { LoginScreen } = loadComponent(fileURLToPath(new URL('./screens/LoginScreen.tsx', import.meta.url)), {
   '../state/shop-shell': { useShopShell: () => shell },
+  '../api': apiModule, '../api-customer': { apiCustomer: {} },
 });
 function reset() { shell.customer = { name: 'Cliente local', phone: '11987654321', remembered: false, address: null, addresses: [{ ...address }] }; navigations = 0; }
 

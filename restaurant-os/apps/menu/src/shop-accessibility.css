@@ -177,6 +177,12 @@
   padding: 0;
 }
 
+/* The home selector already has its own padded card above the catalog. */
+.shop-app .shop-fulfil-top .shop-fulfillment,
+.shop-app .shop-fulfil-top .shop-fulfillment > legend { margin: 0; }
+.shop-app .shop-co--v5 .shop-schedule,
+.shop-app .shop-co--v5 .shop-fulfillment { margin: 0; }
+
 .shop-choice,
 .shop-change__choice label {
   position: relative;
@@ -318,6 +324,8 @@
 }
 
 @media (forced-colors: active) {
+  .shop-banner__art { visibility: hidden; }
+  .shop-banner__copy { color: CanvasText; background: Canvas; }
   .shop *,
   .shop *::before,
   .shop *::after {
@@ -351,4 +359,23 @@
     outline-color: Highlight;
   }
 }
+
+/* Exact checkout cards keep keyboard targets and reflow in this winning layer. */
+.shop .shop-co--v5 .shop-co__blocktitle { font: 700 var(--store-text-checkout-title)/1.45 var(--store-font-display); letter-spacing: -.015em; margin: 0 0 .875rem; }
+  .shop .shop-co--v5 .shop-fulfillment > legend { margin: 0 0 .875rem; }
+  .shop .shop-co--v5 .shop-checkout-receive .shop-segment { padding: .25rem; gap: .25rem; border-radius: 1.0625rem; background: var(--store-surface-muted, var(--store-bg)); }
+  .shop .shop-co--v5 .shop-checkout-receive .shop-segment__thumb { background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+  .shop .shop-co--v5 .shop-checkout-receive .shop-choice:has(input:checked) { background: var(--store-surface); border-color: transparent; color: var(--store-text); box-shadow: var(--store-shadow-sm); }
+  .shop .shop-co--v5 .shop-schedule-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+  .shop .shop-co--v5 .shop-schedule-card { position: relative; display: flex; align-items: center; padding: .875rem; min-width: 0; min-height: 4.5rem; border-radius: 1rem; border: 1.5px solid var(--store-border); background: var(--store-surface); cursor: pointer; }
+  .shop .shop-co--v5 .shop-schedule-card input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .shop .shop-co--v5 .shop-schedule-card:has(input:checked) { border-color: var(--store-brand); background: var(--store-brand-soft); }
+  .shop .shop-co--v5 .shop-schedule-card:has(input:focus-visible) { outline: 2px solid var(--store-brand); outline-offset: 3px; }
+  .shop .shop-co--v5 .shop-schedule-card:has(input:disabled) { opacity: .55; cursor: default; }
+  .shop .shop-co--v5 .shop-schedule-card strong { display: block; font-size: var(--store-text-support); font-weight: 800; }
+  .shop .shop-co--v5 .shop-schedule-card small { display: block; font-size: var(--store-text-label); font-weight: 600; color: var(--store-text-muted); }
+  .shop .shop-co--v5 .shop-bar .shop-btn--primary { display: flex; justify-content: space-between; align-items: center; gap: .625rem; padding-inline: 1.125rem; }
+  .shop .shop-co--v5 .shop-checkout-cta-label { text-align: start; flex: 1 1 8rem; font-size: var(--store-text-support); }
+  .shop .shop-co--v5 .shop-bar__sep { display: none; }
+  .shop .shop-co--v5 .shop-bar .shop-price { flex: 0 0 auto; margin: 0; font-size: var(--store-text-support); }
 }

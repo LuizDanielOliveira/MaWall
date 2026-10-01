@@ -1,0 +1,9 @@
+@layer screens {
+  .shop .shop-saved-addresses { display: grid; gap: .625rem; margin: .75rem 0 0; padding: 0; border: 0; min-inline-size: 0; }
+  .shop .shop-saved-address { display: flex; align-items: center; gap: .75rem; border: 1.5px solid var(--store-border); border-radius: 1rem; padding: .875rem; cursor: pointer; background: var(--shop-surface); }
+  .shop .shop-saved-address:has(input:checked) { border-color: var(--store-brand); background: color-mix(in srgb, var(--store-brand) 7%, var(--shop-surface)); }
+  .shop .shop-saved-address input { flex: 0 0 1.2rem; width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--store-brand); }
+  .shop .shop-saved-address span { display: grid; gap: .25rem; min-width: 0; }
+  .shop .shop-saved-address small { color: var(--store-text-muted); overflow-wrap: anywhere; }
+  .shop .shop-saved-addresses__new { display: flex; justify-content: center; align-items: center; gap: .5rem; width: 100%; --store-target-block: 3rem; min-height: var(--store-target-block); padding: .75rem; border: 1.5px dashed var(--store-border); border-radius: 1rem; background: transparent; color: var(--store-brand); font: inherit; font-weight: 700; }
+}

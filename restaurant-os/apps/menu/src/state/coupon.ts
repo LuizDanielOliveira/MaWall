@@ -50,9 +50,10 @@ export type CouponTotals = {
  */
 export function discountFor(
   rule: CouponRule | null | undefined,
-  totals: { subtotalCents: number; feeCents: number },
+  totals: { subtotalCents: number; feeCents: number; items?: Array<{ productId: string; quantity: number }> },
 ): number {
   if (!rule) return 0;
+  if (rule.rewardProductId && !totals.items?.some(item => item.productId === rule.rewardProductId && item.quantity > 0)) return 0;
   if (totals.subtotalCents < rule.minSubtotalCents) return 0;
 
   if (rule.type === 'FREE_SHIPPING') return Math.max(0, totals.feeCents);
@@ -94,6 +95,7 @@ export function checkoutTotals(input: {
   subtotalCents: number;
   feeCents: number;
   quote: Quote | null;
+  items?: Array<{ productId: string; quantity: number }>;
 }): CouponTotals {
   const rule = input.quote?.coupon?.applied
     ? (input.quote.coupon.rule ?? null)

@@ -11,6 +11,7 @@ import {
   type Store,
   type TrackedOrder,
 } from "../api";
+import { BankConfirmation } from "../components/BankConfirmation";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { OfflineBanner, ToastHost } from "../components/Toast";
@@ -1041,14 +1042,8 @@ export function DoneScreen({
             ) : null}
           </div>
         ) : null);
-  const challengeContent = (cardChallenge ? (
-          <div className="shop-note is-action" role="alert">
-            <strong>{t.track.challengeTitle}</strong>
-            <p>{t.track.challengeBody}</p>
-            <button
-              type="button"
-              className="shop-btn"
-              onClick={() => {
+  const challengeContent = cardChallenge ? <BankConfirmation paymentStatus={paymentStatus} failed={failed} online={online} checking={checking}
+    onRefresh={refresh} onOpenBank={() => {
                 /*
                  * O ENDERECO NAO VIAJA NO LINK — so uma chave opaca.
                  *
@@ -1094,12 +1089,7 @@ export function DoneScreen({
                 // A confirmacao vive em /pedir/:slug/p/:token; o documento
                 // estatico do desafio vive na raiz, independentemente da rota.
                 window.open(`/3ds.html#k=${chave}`, '_blank');
-              }}
-            >
-              {t.track.challengeAction}
-            </button>
-          </div>
-        ) : null);
+    }} /> : null;
   const cancelDialog = (cancelOpen ? (
           <Sheet
             title={t.track.cancelConfirmTitle}

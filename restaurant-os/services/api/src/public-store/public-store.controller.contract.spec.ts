@@ -415,6 +415,40 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(probe.orders.emitirPixSeNecessario).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, 'v5'] as const)(
+    'saved card without an authenticated v5 context is rejected before the kernel (%s)',
+    async (orderProtocol) => {
+      const contexts = {
+        authorizePlacement: jest.fn().mockResolvedValue(null),
+      };
+      const probe = buildController(
+        {},
+        contexts as unknown as PublicOrderContextService,
+      );
+      await expect(
+        probe.controller.create(
+          STORE,
+          {
+            ...request(),
+            orderProtocol,
+            card: {
+              token: 'opaque-token-123456',
+              savedCardId: 'card-a',
+              installments: 1,
+            },
+          },
+          '203.0.113.7',
+          REQUEST_ID,
+          'Bearer private',
+          orderProtocol,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'CUSTOMER_CARD_INVALID' } });
+      expect(contexts.authorizePlacement).not.toHaveBeenCalled();
+      expect(probe.runTransactional).not.toHaveBeenCalled();
+      expect(probe.orders.cobrarCartaoSeNecessario).not.toHaveBeenCalled();
+    },
+  );
+
   it('amarra header/body e passa codec v2 com payload sem elapsedMs', async () => {
     const { controller, runTransactional } = buildController();
     const body = request();
@@ -725,6 +759,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
       coupon: false,
       addressMap: false,
       customerLogin: false,
+      customerOtpLogin: false,
+      customerPasswordLogin: false,
       reviews: false,
       loyalty: false,
       branches: false,

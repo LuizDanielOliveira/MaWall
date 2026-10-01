@@ -8,6 +8,7 @@ import { hasServerVerdict } from './src/state/checkout-failure.ts';
 import { createOrderTransaction, markAttempt, markConfirmed, markUnknown, markRejected } from './src/state/public-order-transaction.ts';
 import { prepareTableOrder, tableSnapshotOf, tableFailureDisposition, tableBodyInFlight } from './src/state/table-order.ts';
 import { sealCaptchaIntoBody } from './src/state/turnstile.ts';
+import { customerContextOf } from './src/state/customer-context.ts';
 
 // Execute the production coordinator itself. Only I/O and the widget boundary are doubles.
 const require = createRequire(import.meta.url);
@@ -37,9 +38,11 @@ async function transaction(mode, attempted = false) {
 function harness(tx, options = {}) {
   const events = [], writes = [], commands = [], states = [], descriptors = [];
   const current = { current: tx };
+  const accountRef = { current: options.account ?? null }; const accounts = [];
   const place = async (mode, ...args) => {
     events.push('dispatch'); commands.push({ mode, args });
     assert.equal(writes.at(-1)?.outcome.attempts, tx.outcome.attempts + commands.length, 'each attempt must be durable before dispatch');
+    if (options.dispatch) return options.dispatch();
     if (options.dispatchError) throw options.dispatchError;
     return options.result ?? result;
   };
@@ -47,6 +50,8 @@ function harness(tx, options = {}) {
   const context = createContext({ module, slug: 'fixture-shop', useCallback: fn => fn,
     tableSnapshotOf, markAttempt, markConfirmed, markUnknown, markRejected, ShopError, SHOP_REFUSED, CaptchaCancelled,
     hasServerVerdict, tableFailureDisposition,
+    customerContextOf, accountRef, expireAccount: () => accounts.push(null),
+    apiCustomer: { placeSnapshot: (...args) => place('ACCOUNT', ...args) },
     requestCaptcha: async value => {
       events.push('captcha'); descriptors.push(value);
       return options.request ? options.request(value) : value ? 'fresh-proof' : null;
@@ -59,8 +64,41 @@ function harness(tx, options = {}) {
     completePlacement: async () => { events.push('complete'); if (options.presentationError) throw options.presentationError; },
   });
   runInContext(compiled, context);
-  return { send: module.exports, events, writes, commands, states, descriptors, current };
+  return { send: module.exports, events, writes, commands, states, descriptors, current, accountRef, accounts };
 }
+
+test('a late 401 for an older authenticated attempt cannot clear a newer verified session', async () => {
+  const identity = 'account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2';
+  const tx = await createOrderTransaction(clientRequestId => ({ clientRequestId, fulfillment: 'PICKUP', orderProtocol: 'v5', customerContextRef: identity }), { id });
+  let reject; const response = new Promise((_resolve, no) => { reject = no; });
+  const h = harness(tx, { account: { customerContextRef: identity, token: 'older-verified-proof' }, dispatch: () => response });
+  const sending = h.send(tx, null, undefined, null); await new Promise(resolve => setImmediate(resolve));
+  h.accountRef.current = { customerContextRef: identity, token: 'newer-verified-proof' };
+  reject(new ShopError(401, 'expired'));
+  await assert.rejects(sending); assert.equal(h.accounts.length, 0); assert.equal(h.commands.length, 1);
+});
+
+test('changing identity during CAPTCHA cannot dispatch or clear the newly signed-in account', async () => {
+  const identity = 'account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2';
+  const tx = await createOrderTransaction(clientRequestId => ({ clientRequestId, fulfillment: 'PICKUP', orderProtocol: 'v5', customerContextRef: identity }), { id });
+  let accept; const captcha = new Promise(resolve => { accept = resolve; });
+  const h = harness(tx, { account: { customerContextRef: identity, token: 'older-verified-proof' }, request: () => captcha });
+  const sending = h.send(tx, null, undefined, descriptor); await new Promise(resolve => setImmediate(resolve));
+  h.accountRef.current = { customerContextRef: 'account:v1:11111111-1111-4111-8111-111111111111', token: 'new-identity-proof' };
+  accept('captcha-proof'); await assert.rejects(sending); assert.equal(h.accounts.length, 0); assert.equal(h.commands.length, 0); assert.equal(h.writes.length, 0);
+});
+
+test('production submit blocks unresolved account restoration before any new order command', async () => {
+  const a = app.indexOf('// [freeze:submit:start]'), b = app.indexOf('// [freeze:submit:end]', a);
+  const source = ts.transpileModule(app.slice(app.indexOf('\n', a) + 1, b) + '\nmodule.exports=submit;', { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+  for (const state of [{ accountLoading: true, accountRestoreIssue: null }, { accountLoading: false, accountRestoreIssue: 'unavailable' }, { accountLoading: false, accountRestoreIssue: 'expired' }]) {
+    let commands = 0; const module = { exports: null };
+    runInContext(source, createContext({ module, slug: 'design', useCallback: fn => fn, ShopError, SHOP_REFUSED,
+      cart: null, fulfillment: 'PICKUP', quote: null, couponCode: '', addressForm: null, sendFrozen: () => {}, goTo: () => {},
+      withOrderSubmissionLock: () => { commands++; }, accountRef: { current: null }, ...state }));
+    await assert.rejects(module.exports({}), /Confirme sua conta/); assert.equal(commands, 0);
+  }
+});
 
 for (const mode of ['PICKUP', 'TABLE']) {
   const tableProof = mode === 'TABLE' ? proof : undefined;

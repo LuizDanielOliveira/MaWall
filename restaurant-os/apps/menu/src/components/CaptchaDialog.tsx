@@ -3,8 +3,9 @@ import { loadTurnstile, type CaptchaDescriptor } from '../state/turnstile';
 import { tcap } from '../strings-captcha';
 
 /** Transient proof. Closing, expiry and a failed script never authorize a command. */
-export function CaptchaDialog({ descriptor, onProof, onCancel }: {
+export function CaptchaDialog({ descriptor, onProof, onCancel, action = 'checkout' }: {
   descriptor: CaptchaDescriptor; onProof: (token: string) => void; onCancel: () => void;
+  action?: 'checkout' | 'customer-login';
 }) {
   const host = useRef<HTMLDivElement>(null);
   const proof = useRef(onProof); proof.current = onProof;
@@ -19,7 +20,7 @@ export function CaptchaDialog({ descriptor, onProof, onCancel }: {
       if (!active || !host.current) return;
       const fail = () => { if (active) setStatus('failed'); };
       const id = api.render(host.current, {
-        sitekey: descriptor.siteKey, action: 'checkout', theme: 'auto', size: 'flexible', 'response-field': false,
+        sitekey: descriptor.siteKey, action, theme: 'auto', size: 'flexible', 'response-field': false,
         callback: token => {
           if (!active) return;
           if (!token || token.length > 2048) return fail();
@@ -31,14 +32,14 @@ export function CaptchaDialog({ descriptor, onProof, onCancel }: {
       if (active) setStatus('ready');
     }).catch(() => { if (active) setStatus('failed'); });
     return () => { active = false; dispose?.(); };
-  }, [descriptor.provider, descriptor.siteKey, attempt]);
+  }, [descriptor.provider, descriptor.siteKey, attempt, action]);
   return <div className="shop-info__block">
-      <p>{descriptor.provider === 'turnstile' ? tcap.hint : tcap.unsupported}</p>
+      <p>{descriptor.provider === 'turnstile' ? action === 'customer-login' ? 'Confirme para continuar com segurança.' : tcap.hint : tcap.unsupported}</p>
       {descriptor.provider === 'turnstile' ? <>
         <div ref={host} aria-label={tcap.frame} />
         {status === 'loading' ? <p role="status">{tcap.loading}</p> : null}
         {status === 'failed' ? <><p role="alert">{tcap.failed}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>{tcap.retry}</button></> : null}
       </> : null}
-      <button type="button" onClick={onCancel}>{tcap.cancel}</button>
+      <button type="button" onClick={onCancel}>{action === 'customer-login' ? 'Voltar ao login' : tcap.cancel}</button>
     </div>;
 }

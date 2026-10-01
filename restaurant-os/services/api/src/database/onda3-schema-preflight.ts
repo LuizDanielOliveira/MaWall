@@ -185,6 +185,26 @@ export const ONDA3_REQUIRED_MIGRATIONS = [
     checksum:
       '6d40b7a3cde83e58fbb20ae2782835603c787740e2b053aa529c71ccebb8405f',
   },
+  {
+    name: '20261001000500_customer_password_auth',
+    checksum:
+      '0a2298d773a6657648b8d348bd2debcb8fa1f6605dbc3cb1497296d2904eaa32',
+  },
+  {
+    name: '20261001002000_builder_size_pricing',
+    checksum:
+      'b3a23209292981858fb5801d254715fa06e275f67a43e1cd4a119cefdb608f5c',
+  },
+  {
+    name: '20261001003000_loyalty_reward_product',
+    checksum:
+      'ca9844ad2e028fe34ae143abdcdbd199d483d77daab89d4ed3471b853fde2d5c',
+  },
+  {
+    name: '20261001004000_customer_payment_profile',
+    checksum:
+      'af33a5565ed7f0d9cae05d5c85f9b4d3e9d953adcc9cb16f5b22d7ffaf0b3914',
+  },
 ] as const;
 
 export const ONDA3_REQUIRED_TABLES = [
@@ -207,6 +227,8 @@ export const ONDA3_REQUIRED_TABLES = [
   'StorefrontReservedSlug',
   'PublicOrderTicket',
   'StoreCustomerOtp',
+  'StoreCustomerAuthToken',
+  'StoreCustomerPaymentProfile',
   'RefundIntent',
   'AiChatConversation',
   'AiChatMessage',
@@ -330,6 +352,26 @@ export const ONDA3_REQUIRED_COLUMNS = [
   ['StoreCustomerOtp', 'providerServiceSid'],
   ['StoreCustomerOtp', 'providerVerificationSid'],
   ['StoreCustomerOtp', 'providerApprovedAt'],
+  ['StoreCustomerAccount', 'passwordHash'],
+  ['StoreCustomerAccount', 'recoveryEmail'],
+  ['StoreCustomerAccount', 'recoveryEmailVerifiedAt'],
+  ['StoreCustomerAccount', 'passwordChangedAt'],
+  ['StoreCustomerAccount', 'crmCustomerId'],
+  ['StoreCustomerAuthToken', 'tenantId'],
+  ['StoreCustomerAuthToken', 'accountId'],
+  ['StoreCustomerAuthToken', 'kind'],
+  ['StoreCustomerAuthToken', 'tokenHash'],
+  ['StoreCustomerAuthToken', 'expiresAt'],
+  ['StoreCustomerAuthToken', 'consumedAt'],
+  ['StoreCustomerPaymentProfile', 'tenantId'],
+  ['StoreCustomerPaymentProfile', 'accountId'],
+  ['StoreCustomerPaymentProfile', 'merchantAccountRef'],
+  ['StoreCustomerPaymentProfile', 'environment'],
+  ['StoreCustomerPaymentProfile', 'providerCustomerId'],
+  ['StoreCustomerPaymentProfile', 'consentAt'],
+  ['ModifierGroup', 'builderRole'],
+  ['Modifier', 'priceMultiplierBps'],
+  ['Coupon', 'rewardProductId'],
   // FK composta que impede vincular produto de um restaurante ao grupo de
   // precos de outro. Sem estas colunas a garantia volta a ser so do codigo.
   ['ProductModifierGroup', 'tenantId'],
@@ -381,6 +423,12 @@ export const ONDA3_REQUIRED_COLUMNS = [
 ] as const;
 
 export const ONDA3_REQUIRED_INDEXES = [
+  index(
+    'StoreCustomerPaymentProfile_owner_merchant_key',
+    'StoreCustomerPaymentProfile',
+    ['tenantId', 'accountId', 'merchantAccountRef', 'environment'],
+    true,
+  ),
   index(
     'DeliveryOrder_tenantId_branchId_id_key',
     'DeliveryOrder',
@@ -702,6 +750,110 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     'Tenant',
     ['id'],
     'r',
+  ),
+  foreignKey(
+    'StoreCustomerAccount_crm_scope_fkey',
+    'StoreCustomerAccount',
+    ['tenantId', 'crmCustomerId'],
+    'Customer',
+    ['tenantId', 'id'],
+    'r',
+  ),
+  foreignKey(
+    'StoreCustomerAuthToken_account_scope_fkey',
+    'StoreCustomerAuthToken',
+    ['tenantId', 'accountId'],
+    'StoreCustomerAccount',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'StoreCustomerAccount_password_shape_check',
+    'StoreCustomerAccount',
+    ['passwordHash', 'recoveryEmailVerifiedAt', 'recoveryEmail'],
+    [
+      'passwordhash is null',
+      '$argon2id$%',
+      'recoveryemailverifiedat is null or recoveryemail is not null',
+    ],
+  ),
+  checkConstraint(
+    'StoreCustomerAuthToken_kind_check',
+    'StoreCustomerAuthToken',
+    ['kind'],
+    ['verify_email', 'password_reset'],
+  ),
+  foreignKey(
+    'StoreCustomerPaymentProfile_account_scope_fkey',
+    'StoreCustomerPaymentProfile',
+    ['tenantId', 'accountId'],
+    'StoreCustomerAccount',
+    ['tenantId', 'id'],
+    'c',
+  ),
+  checkConstraint(
+    'StoreCustomerPaymentProfile_environment_check',
+    'StoreCustomerPaymentProfile',
+    ['environment'],
+    ['sandbox', 'production'],
+  ),
+  checkConstraint(
+    'ModifierGroup_builder_role_check',
+    'ModifierGroup',
+    ['builderRole'],
+    ['standard', 'size', 'halves'],
+  ),
+  checkConstraint(
+    'ModifierGroup_builder_shape_check',
+    'ModifierGroup',
+    ['builderRole', 'pricingMode', 'isRequired', 'minSelected', 'maxSelected'],
+    [
+      'standard',
+      'size',
+      'halves',
+      'additive',
+      'max_of_selected',
+      'isrequired',
+      'minselected = 1',
+      'maxselected = 1',
+      'maxselected = 2',
+    ],
+  ),
+  checkConstraint(
+    'Modifier_builder_multiplier_check',
+    'Modifier',
+    ['priceMultiplierBps'],
+    ['pricemultiplierbps >= 2500', 'pricemultiplierbps <= 100000'],
+  ),
+  foreignKey(
+    'Coupon_reward_product_scope_fkey',
+    'Coupon',
+    ['tenantId', 'branchId', 'rewardProductId'],
+    'Product',
+    ['tenantId', 'branchId', 'id'],
+    'r',
+  ),
+  checkConstraint(
+    'Coupon_reward_product_shape_check',
+    'Coupon',
+    [
+      'rewardProductId',
+      'storeCustomerAccountId',
+      'type',
+      'amountOffCents',
+      'maxRedemptions',
+      'isPublic',
+      'isWelcome',
+    ],
+    [
+      'rewardproductid is null',
+      'storecustomeraccountid is not null',
+      'fixed',
+      'amountoffcents > 0',
+      'maxredemptions = 1',
+      'not ispublic',
+      'not iswelcome',
+    ],
   ),
   checkConstraint(
     'StoreCustomerOtp_verify_provider_check',

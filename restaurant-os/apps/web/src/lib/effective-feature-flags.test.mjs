@@ -68,6 +68,22 @@ test("fails closed for absent and malformed responses", () => {
   }
 });
 
+test("password customer accounts survive normalization independently from SMS and fail closed", () => {
+  const key = "PUBLIC_CUSTOMER_PASSWORD_LOGIN";
+  assert.equal(CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities[key], false);
+  for (const value of [undefined, null, false, "true", 1, true]) {
+    const state = resolveEffectiveFeatureFlagsState({
+      authenticated: true,
+      queryStatus: "success",
+      response: { releaseCapabilities: { [key]: value, PUBLIC_CUSTOMER_LOGIN: false } },
+    });
+    assert.equal(state.releaseCapabilities[key], value === true);
+    assert.equal(state.releaseCapabilities.PUBLIC_CUSTOMER_LOGIN, false);
+    assert.equal(releaseCapabilityQueryPolicy(state, key), value === true ? "mount" : "unavailable");
+    assert.equal(normalizeEffectiveFeatureFlagsResponse(state).releaseCapabilities[key], value === true);
+  }
+});
+
 test("distinguishes a server-sent capability map from the closed safety default", () => {
   // API nova: o mapa veio — mesmo todo off, ele e autoridade conhecida.
   assert.equal(

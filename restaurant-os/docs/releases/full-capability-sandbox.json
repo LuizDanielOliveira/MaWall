@@ -24,6 +24,7 @@
     "PUBLIC_ADDRESS_MAP": "true",
     "COURIER_LINK": "true",
     "PUBLIC_CUSTOMER_LOGIN": "false",
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN": "false",
     "PUBLIC_TABLE": "true"
   },
   "adapters": {

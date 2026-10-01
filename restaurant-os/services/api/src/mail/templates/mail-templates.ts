@@ -30,6 +30,7 @@ export type MailRegionalization = Pick<Regionalization, 'locale' | 'timeZone'>;
 export type MailTemplateKey =
   | 'owner-invite'
   | 'password-recovery'
+  | 'customer-email-verification'
   | 'platform-password-changed'
   | 'billing-invoice'
   | 'operational-alert';
@@ -37,6 +38,7 @@ export type MailTemplateKey =
 export const MAIL_TEMPLATE_VERSIONS: Record<MailTemplateKey, number> = {
   'owner-invite': 1,
   'password-recovery': 1,
+  'customer-email-verification': 1,
   'platform-password-changed': 1,
   'billing-invoice': 1,
   'operational-alert': 1,
@@ -115,6 +117,7 @@ export interface OperationalAlertMailData {
 export type MailRenderRequest =
   | { template: 'owner-invite'; data: OwnerInviteMailData }
   | { template: 'password-recovery'; data: PasswordRecoveryMailData }
+  | { template: 'customer-email-verification'; data: PasswordRecoveryMailData }
   | {
       template: 'platform-password-changed';
       data: PlatformPasswordChangedMailData;
@@ -415,6 +418,22 @@ export function renderMailTemplate(
       return renderOwnerInvite(request.data, regionalization);
     case 'password-recovery':
       return renderPasswordRecovery(request.data, regionalization);
+    case 'customer-email-verification': {
+      const expires = formatMailDateTime(
+        request.data.expiresAt,
+        regionalization,
+      );
+      return {
+        template: 'customer-email-verification',
+        version: 1,
+        subject: 'Confirme o e-mail da sua conta na loja',
+        text: `Confirme que este e-mail e seu para recuperar sua conta quando precisar.\n\n${request.data.actionUrl}\n\nO link vale ate ${expires} e so pode ser usado uma vez. Se voce nao criou esta conta, ignore a mensagem.`,
+        html: htmlLayout(
+          'Confirme seu e-mail',
+          `<p>Confirme que este e-mail e seu para recuperar sua conta quando precisar.</p><p><a href="${escapeHtml(request.data.actionUrl)}">Confirmar e-mail</a></p><p>O link vale ate ${escapeHtml(expires)} e so pode ser usado uma vez.</p><p>Se voce nao criou esta conta, ignore a mensagem.</p>`,
+        ),
+      };
+    }
     case 'platform-password-changed':
       return renderPlatformPasswordChanged(request.data, regionalization);
     case 'billing-invoice':

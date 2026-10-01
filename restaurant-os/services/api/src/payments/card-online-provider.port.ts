@@ -76,6 +76,8 @@ export interface CardOnlineChargeInput {
    * quem chama decide o que mandar — esta porta nao inventa endereco.
    */
   payerEmail: string;
+  /** Server-proven PSP customer binding, never accepted from a public DTO. */
+  payerCustomerId?: string;
   /** CPF do titular, quando o cliente informou. Digitos, sem mascara. */
   payerDocument?: string | null;
   /**

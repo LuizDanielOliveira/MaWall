@@ -208,6 +208,26 @@ da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 
 ### 1.5 A conta do cliente da loja pública (Loja App v5, 29/09/2026)
 
+Atualização de 30/09/2026: o acesso por telefone + senha é independente do
+canal SMS, que permanece desligado. O número identifica a conta única dentro
+do restaurante (tenant); cadastrar o número não comprova posse do telefone e
+não vincula pedidos ou contatos antigos por coincidência de número.
+
+`StoreCustomerAccount.passwordHash` armazena somente Argon2id, nunca a senha.
+`recoveryEmail` e `recoveryEmailVerifiedAt` sustentam a recuperação: somente
+e-mail confirmado pode receber um token de redefinição. Esses campos e os
+metadados de autenticação não são expostos ao restaurante nem entram em logs
+ou arquivos de retenção. São neutralizados na anonimização e no encerramento
+do tenant, junto da revogação das sessões. O contato CRM novo mantém o telefone
+como não verificado; autorização para marketing é opcional, separada e datada.
+
+`StoreCustomerAuthToken` é tenant-scoped e guarda `accountId`, tipo da ação,
+digest SHA-256 do token, validade e consumo. O token bruto aparece somente no
+link enviado ao titular. A retenção automática faz **DELETE após 2 dias por
+`createdAt`**; eliminação do titular e encerramento do tenant apagam esses
+tokens imediatamente. Consumo único, expiração e vínculo à conta são
+conferidos no servidor; redefinir senha revoga as sessões anteriores.
+
 Até aqui o cliente do link era um **visitante**: nome, telefone e endereço
 viviam só no ticket do pedido. A Loja App v5 acrescenta a conta por celular
 verificado (D8), e com ela quatro tabelas novas — `StoreCustomerAccount`,
@@ -222,6 +242,7 @@ quem nunca fez login: o pedido de visitante continua exatamente como está.
 | ↳ **executor da anonimização por inatividade** — `store-customer-account.service.ts#anonymizeInactiveAccounts` (job diário `store-customer.anonymize`, Wave 1b / B2). Declarado como `executor` em `retention-policy.ts`; **em 29/09/2026 ainda não escrito** — `retention-policy.spec.ts` (`EXECUTORES_PENDENTES`) fica vermelho se o serviço nascer sem ele | — | — |
 | `StoreCustomerOtp.phoneE164`, `.sourceIpHash` — o desafio de login (código só como HMAC; IP só como hash com sal) | Art. 7, IX (segurança) | **1 dia** (DELETE automático, `PERSONAL_INTAKE`, por `createdAt`) | ninguém lê; a API só compara o HMAC |
 | `StoreCustomerAddress` — `.label`, `.postalCode`, `.street`, `.number`, `.complement`, `.district`, `.city`, `.state`, `.reference`, `.latitude`, `.longitude`, copiados de uma cotação verificada | Art. 7, V | **180 dias de inatividade da conta** (DELETE automático, `PERSONAL_INTAKE`; o predicado lê `lastLoginAt` da conta dona, o corte é por `updatedAt`); some por cascata com a conta e na anonimização dela | a própria pessoa; nunca o painel |
+| `StoreCustomerPaymentProfile` — vínculo da conta ao cliente no processador (`accountId`, `providerCustomerId`), separado por restaurante, conta recebedora e ambiente; consentimento para salvar cartão | Art. 7, V | `PERSONAL_REGISTRY`, `ARCHIVE_ONLY` no motor genérico. A anonimização bloqueia imediatamente o uso; o executor específico `StoreCustomerWalletService.purgeErasedProfiles` remove o cliente e os cartões no processador e só depois elimina a referência local. O job diário inclui restaurantes encerrados e continua com a carteira desativada. Falha externa conserva o vínculo para tentar novamente, sem declarar a exclusão concluída | a própria pessoa autenticada; nenhum PAN, CVV ou documento do cartão é persistido nesta tabela |
 | `StoreOrderReview.comment` — o texto livre da avaliação do pedido | Art. 7, IX | **cascata com o ticket** (180 dias, `public-order-ticket`), declarada em código; no ticket que fica pela obrigação fiscal o `comment` é **redigido aos 365 dias** (`commentRedactedAt`) pelo serviço de avaliações, porque o motor apaga linha inteira e não redige coluna | `report.view` (lista só o código do pedido); a nota pública da loja é materializada em `BranchSettings` e não depende desta linha |
 | ↳ **executor da redação** — `store-order-review.service.ts#redactExpiredComments` (job diário `store-order-review.redact`, Wave 1b / B3). A cascata do ticket só alcança o ticket SEM dinheiro (`NO_MONEY_ATTACHED_TICKET`): o comentário de todo pedido pago depende deste executor. Declarado como `executor` em `retention-policy.ts`; **em 29/09/2026 ainda não escrito** — `retention-policy.spec.ts` fica vermelho se o serviço nascer sem ele | — | — |
 

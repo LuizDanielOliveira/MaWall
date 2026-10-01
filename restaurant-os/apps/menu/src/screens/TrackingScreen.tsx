@@ -1,3 +1,4 @@
+import { PaymentApproved } from '../components/PaymentApproved';
 import { Icon } from '../components/Icon';
 import { StoreContact, hasPublishedPhone } from '../components/StoreContact';
 import { OrderDeliveryMap } from '../components/OrderDeliveryMap';
@@ -16,13 +17,14 @@ import { useCatalogFooter } from '../state/catalog-footer';
 import type { CSSProperties } from 'react';
 import '../shop-order.css';
 
-export function TrackingScreen({ view }: OrderScreenProps) {
-  return <ScopedTrackingScreen key={`${view.slug}\u0000${view.token}`} view={view} />;
+export function TrackingScreen({ view, celebratePayment = false }: OrderScreenProps & { celebratePayment?: boolean }) {
+  return <ScopedTrackingScreen key={`${view.slug}\u0000${view.token}`} view={view} celebratePayment={celebratePayment} />;
 }
 
-function ScopedTrackingScreen({ view }: OrderScreenProps) {
+function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenProps & { celebratePayment?: boolean }) {
+  const [approvalDismissed, setApprovalDismissed] = useState(false);
   const { store, tracked, step } = view;
-  const { notify } = useShopShell();
+  const { notify, notificationsEnabled, setNotificationsEnabled } = useShopShell();
   const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
   const observed = useRef<{ last: JourneyStep | null; seen: Set<string> }>({ last: null, seen: new Set() });
   const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
@@ -64,6 +66,7 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
   const badge = !failed && view.paymentStatus === 'PAID' ? (view.onlineMethod === 'PIX' ? to.tracking.paidPix : view.onlineMethod === 'CARD' ? to.tracking.paidCard : to.tracking.paid) : null;
   const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
   const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
+  if (celebratePayment && !approvalDismissed && view.paymentStatus === "PAID" && !failed && step !== "ENTREGUE") return <PaymentApproved view={view} onContinue={() => setApprovalDismissed(true)} />;
   return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
     <div className="shop-order__content">
     <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : to.common.sent} subtitle={store.name} onBack={view.onHome}
@@ -79,6 +82,12 @@ function ScopedTrackingScreen({ view }: OrderScreenProps) {
     {map ? <OrderDeliveryMap key={map} imageUrl={map} view={view} /> : !table && store.tracking?.showsCourier && step === 'SAIU_PARA_ENTREGA' && tracked?.courier ? <section className="shop-order__card shop-order__courier"><span className="shop-order__courier-avatar" aria-hidden="true">{tracked.courier.firstName.slice(0, 2).toLocaleUpperCase(store.locale)}</span><div><strong>{tracked.courier.firstName}</strong>{tracked.courier.vehicle ? <p>{tracked.courier.vehicle}</p> : null}</div><StoreContact store={store} className="shop-order__courier-call" icon="phone" /></section> : null}
     {receivingLabel ? <section className="shop-order__card shop-order__address"><Icon name="pin" /><p>{receivingLabel}</p></section> : null}
     {!table && tracked?.deliveryCode && step === 'SAIU_PARA_ENTREGA' ? <section className="shop-order__card shop-order__delivery-code"><h2>{to.tracking.deliveryCode}</h2><strong>{tracked.deliveryCode}</strong><p>{to.tracking.deliveryCodeHint}</p></section> : null}
+    {!failed && step !== 'ENTREGUE' ? <section className="shop-order__card shop-order__notices" aria-label={to.tracking.notices}>
+      <button type="button" className="shop-order__notice-toggle" role="switch" aria-checked={notificationsEnabled === true} aria-describedby="tracking-notices-hint" onClick={() => setNotificationsEnabled(!notificationsEnabled)}>
+        <span><strong>{to.tracking.notices}</strong><small id="tracking-notices-hint">{to.tracking.noticesHint}</small></span>
+        <i className="shop-order__switch" aria-hidden="true"><b /></i>
+      </button>
+    </section> : null}
     {items?.length ? <section className="shop-order__card shop-order__items"><h2>{to.tracking.items(items.reduce((sum, item) => sum + item.quantity, 0))}{view.totalCents !== null ? <span>{money(view.totalCents, store)}</span> : null}</h2><ul>{items.map((item, index) => <li key={`${index}:${item.name}`}><b>{item.quantity}×</b><span>{item.name}</span><strong>{money(item.unitCents * item.quantity, store)}</strong></li>)}</ul></section> : null}
     {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
     {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}

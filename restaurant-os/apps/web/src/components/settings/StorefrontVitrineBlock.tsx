@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
+import { dashboardSectionPath } from "../../lib/dashboard-route";
 import {
   StorefrontToggleField,
   StorefrontNumberField,
@@ -40,6 +41,11 @@ export function StorefrontVitrineBlock(
     >
       <h4 id="sfv-vitrine-title">{t("storefrontV5.sections.vitrine")}</h4>
       <p className="sfv__hint">{t("storefrontV5.sectionHints.vitrine")}</p>
+      {props.canViewCatalog && <details className="sfv__disclosure">
+        <summary>{t("storefrontV5.builderGuideTitle")}</summary>
+        <p className="sfv__hint">{t("storefrontV5.builderGuide")}</p>
+        <a href={dashboardSectionPath("menu")}>{t("storefrontV5.builderGuideLink")}</a>
+      </details>}
       <div className="sfv__variant-grid">
         {(["CAPA", "PROMO"] as const).map((variant) => (
           <button

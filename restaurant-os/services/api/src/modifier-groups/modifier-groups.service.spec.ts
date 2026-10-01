@@ -15,6 +15,60 @@ describe('ModifierGroupsService', () => {
     );
   }
 
+  it('does not permit a size multiplier in an ordinary group', async () => {
+    const create = jest.fn();
+    const prisma = {
+      modifierGroup: {
+        findFirst: jest.fn().mockResolvedValue({ builderRole: 'STANDARD' }),
+      },
+      modifier: { create },
+    };
+    await expect(
+      createService(prisma).createModifier(user as never, 'group-1', {
+        name: 'G',
+        priceMultiplierBps: 16000,
+      }),
+    ).rejects.toThrow('opções de tamanho');
+    expect(create).not.toHaveBeenCalled();
+    expect(prisma.modifierGroup.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'group-1',
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+        },
+      }),
+    );
+  });
+
+  it('rejects a multiplier update when the scoped group cannot be found', async () => {
+    const update = jest.fn();
+    const prisma = {
+      modifier: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'option-1' }),
+        update,
+      },
+      modifierGroup: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    await expect(
+      createService(prisma).updateModifier(
+        user as never,
+        'group-1',
+        'option-1',
+        { priceMultiplierBps: 16000 },
+      ),
+    ).rejects.toThrow('não encontrado');
+    expect(update).not.toHaveBeenCalled();
+    expect(prisma.modifier.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'option-1',
+        modifierGroupId: 'group-1',
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      },
+    });
+  });
+
   it('rejects a required group without a minimum selection', async () => {
     const service = createService({});
 

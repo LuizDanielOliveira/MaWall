@@ -110,7 +110,10 @@ function cached<T>(store: Map<string, T>, key: string, build: () => T): T {
  * o que ja e o padrao obrigaria a construir um segundo formatador so para
  * saber qual valor declarar, que era o defeito.
  */
-function currencyFormatter(locale: string, currency: string): Intl.NumberFormat {
+function currencyFormatter(
+  locale: string,
+  currency: string,
+): Intl.NumberFormat {
   return cached(
     currencyFormatters,
     `${locale}\u0000${currency}`,
@@ -305,6 +308,31 @@ export function checkedMultiplyCents(
     );
   }
   return assertCents(Number(result), limits, "cent product");
+}
+
+/** Scale a builder surcharge once, with exact half-up rounding in cents. */
+export function checkedScaleCentsByBps(
+  cents: number,
+  basisPoints: number,
+  limits: MoneyLimits = { minCents: 0, maxCents: MAX_PUBLIC_ORDER_CENTS },
+): number {
+  assertCents(cents, { minCents: 0 });
+  if (
+    !Number.isSafeInteger(basisPoints) ||
+    basisPoints < 2500 ||
+    basisPoints > 100000
+  ) {
+    throw new MoneyInvariantError(
+      "Builder multiplier must be an integer from 2500 to 100000 basis points.",
+    );
+  }
+  const result = (BigInt(cents) * BigInt(basisPoints) + 5000n) / 10000n;
+  if (result > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new MoneyInvariantError(
+      "Scaled cents exceed the safe integer range.",
+    );
+  }
+  return assertCents(Number(result), limits, "scaled cents");
 }
 
 export function assertTimeZone(timeZone: string): void {

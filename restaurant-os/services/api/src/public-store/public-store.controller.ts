@@ -29,6 +29,7 @@ import {
 import { MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
 import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import { invalidSavedCard } from '../payments/mercadopago-wallet.client';
 import { PrismaService } from '../database/prisma.service';
 import { runCriticalPublicCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
@@ -1017,6 +1018,7 @@ export class PublicStoreController {
     if (dto.fulfillment === 'PICKUP' || dto.fulfillment === 'TABLE') {
       const cotaCupom = release.PUBLIC_COUPON && dto.fulfillment === 'PICKUP';
       return this.quotes.quotePickup(store, {
+        items: dto.items,
         couponCode: release.PUBLIC_COUPON ? dto.couponCode : undefined,
         subtotalCents:
           cotaCupom || dto.fulfillment === 'TABLE'
@@ -1058,6 +1060,7 @@ export class PublicStoreController {
         inputsFingerprint,
         { complement, reference },
         release.PUBLIC_COUPON,
+        accountId,
       );
 
       if (reused) {
@@ -1126,6 +1129,7 @@ export class PublicStoreController {
     try {
       return await this.quotes.quote(store, {
         address: located.address,
+        items: dto.items,
         accountId,
         // O texto que só o morador conhece é sanitizado aqui e viaja DENTRO do
         // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
@@ -1186,6 +1190,8 @@ export class PublicStoreController {
     // Autoridade de recibo E de primeira tentativa: aplicada antes do kernel,
     // nao somente em executePrecondition (COMPLETED pula aquela precondition).
     const v5 = dto.orderProtocol === 'v5';
+    if (dto.card?.savedCardId && (!v5 || !dto.customerContextRef))
+      throw invalidSavedCard();
     const context = v5
       ? await this.requireOrderContexts().authorizePlacement(
           store,
@@ -1193,6 +1199,7 @@ export class PublicStoreController {
           authorization,
         )
       : null;
+    if (dto.card?.savedCardId && !context?.accountId) throw invalidSavedCard();
     /*
      * A CONTA DO RESTAURANTE, ANTES DE TUDO QUE CUSTA — ver `store-account-gate.ts`.
      *
@@ -1290,6 +1297,9 @@ export class PublicStoreController {
     const accountId = v5
       ? (context?.accountId ?? null)
       : await this.optionalCustomerAccountId(store, authorization);
+
+    if (dto.card?.savedCardId)
+      await this.orders.preflightSavedCard(store, dto, accountId);
 
     const request = PublicOrderService.canonicalIdempotencyRequest(dto);
     // FASE 1 — SO BANCO. Ticket, cobranca reservada, journal e outbox fecham

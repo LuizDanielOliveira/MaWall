@@ -1,8 +1,69 @@
 # CONTINUAR — Campanha Loja App v5
 
-## Checkpoint pós-publicação — 30/09/2026
+## Correções após uso real — 30/09/2026 (em andamento)
 
-**Publicação verificada no perímetro dos recibos abaixo.** O histórico pré-publicação permanece em seção separada; seus próximos passos antigos não são a rotina vigente.
+**Decisões e escopo mais recentes:** o dono escolheu **telefone + senha, com
+e-mail para recuperação**, mantendo SMS desligado. A conta deve ser persistente
+no tenant, com endereços próprios selecionáveis no checkout, pedidos, avaliações
+e Clube. O novo acesso não pode adotar dados antigos apenas pelo telefone.
+Também exigiu montagem travessa/pizza conforme o cardápio, stories com gestos,
+carteira real e fidelidade extrema aos estados do Claude Design. Essas ampliações
+ainda estão locais; o estado abaixo de publicação é histórico.
+
+Checkpoint técnico: branch `feat/loja-app-v5`, HEAD `736d2c87`, mudanças locais
+ativas de três agentes e coordenação. Migrações aditivas novas: auth por senha,
+papéis/multiplicador do montador, produto vinculado ao cupom de recompensa e
+perfil de pagamento no PSP. O candidato possui 291 diretórios de migração;
+esse número não é uma consulta ao ledger de produção. Carteira permanece OFF
+até prova externa e reconciliação da criação de customer com resposta perdida.
+`PUBLIC_CUSTOMER_PASSWORD_LOGIN=false` preparada nos cinco serviços Railway
+com `--skip-deploys`; não ativou conta, SMS nem reiniciou os processos.
+Consulta visual ao projeto autenticado confirmou checkout com cards de endereço,
+escolha Agora/Agendar em cartões, cartão 3D/campos, Pix e recompensas. Medidas e
+capturas em `work/repair-public-proof/`; divergências não são aceitas por ter
+passado teste de código. Ver [revisão vigente](ondas/repair-20260930-review.md).
+
+Este checkpoint prevalece sobre a avaliação anterior: o uso real pelo dono
+revelou bloqueio 503 de cotação/pedido, desvios visuais e configuração difícil.
+Os gates históricos abaixo não certificaram uma compra real.
+
+- Correção urgente mesclada na [PR #401](https://github.com/LuizDanielOliveira/MaWall/pull/401),
+  runtime `0afce5fb0b301ddf0a731dc534109e071f308241`: o DTO transformado criava
+  `orderProtocol: undefined` e o guard o tratava como protocolo incompatível.
+  Campo ausente/undefined agora permanece visitante; null/contexto incompatível
+  continua recusado. Prova dirigida: 115 testes em cinco suítes.
+- API SUCCESS e ready/version 200 no SHA alvo, observado em 22:18:46 UTC.
+  No navegador real, a cotação de entrega da loja Design calculou R$ 5,00
+  para o endereço público da própria loja; nenhum pedido ou pagamento foi enviado.
+  Os sete deployments chegaram a SUCCESS nesse SHA. Loja e painel foram
+  reconstruídos explicitamente para o mesmo alvo; autodeploy restaurado em
+  22:19:40 UTC. O vigia foi remarcado em 22:27:03 UTC, versão
+  `4eddb2a4-9890-4a6d-a4ad-353e5786a245`; first-seen e quatro sondas saudáveis
+  pós-retag foram observados às 22:30:00 UTC, coletados em 22:33:36 UTC.
+- Configuração real da loja Design: três banners, seis stories ligados a produtos,
+  quatro sugestões na sacola, tema claro, pratos da casa em destaque, horários
+  diários 11:00–23:00, avaliações habilitadas e nota somente após dez avaliações.
+  BEMVINDO10 preserva 30% e mínimo R$ 20; agora público/boas-vindas/primeiro pedido,
+  uma utilização por telefone, teto 200 e validade até 31/10/2026 23:59 local.
+  O pop-up foi observado no link público. Regras de pagamento foram preservadas.
+- **Última decisão explícita do dono: SMS DESATIVADO por enquanto.** Preparação
+  de conta verificada e integração Twilio pode ser concluída/testada localmente;
+  não configurar credenciais nem enviar SMS. Não autenticar pelo número digitado.
+  Compra visitante permanece disponível, sem acesso a histórico privado alheio.
+- Ajustes do menu, painel em cinco etapas e integração de conta ainda são
+  alterações locais em revisão. Não chamar de publicados antes do novo merge,
+  rollout e provas. Checkout autoritativo continua `C:\Users\Luiz\Documents\GitHub\MaWall`,
+  branch `feat/loja-app-v5`; preservar os muitos artefatos históricos não rastreados.
+
+Recibos desta correção estão, por enquanto, no workspace da conversa:
+`work/repair-p0-release/`, `work/repair-public-proof/` e
+`work/repair-admin-preview-20260930/`. A fonte visual continua sendo os HTMLs
+originais e o projeto Claude Design autenticado; não houve importação via MCP
+Claude Design nesta retomada.
+
+## Histórico da publicação anterior — 30/09/2026
+
+**Publicação anterior verificada no perímetro dos recibos abaixo.** Não descreve as alterações locais de conta por senha, montador, Clube e carteira registradas no início deste documento. As decisões e flags desse retrato histórico não substituem o checkpoint mais recente.
 
 | Identidade | SHA/horário |
 | --- | --- |

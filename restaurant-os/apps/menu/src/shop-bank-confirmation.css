@@ -1,0 +1,16 @@
+@layer screens {
+  .shop-bank-pending { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem; padding: 1rem; border: 1px solid var(--store-border-strong); border-radius: 1.5rem; background: var(--store-surface); }
+  .shop-bank-pending strong { flex: 1 1 10rem; font-size: var(--store-text-support); }
+  .shop-bank-pending button, .shop-bank-confirmation button { min-height: var(--store-target-block); border-radius: var(--store-radius-pill); padding: .75rem 1rem; font: 800 var(--store-text-support)/1.4 var(--store-font-body); cursor: pointer; }
+  .shop-bank-pending button { border: 0; background: var(--store-ink-surface); color: var(--store-ink-on); }
+  .shop-bank-confirmation { display: flex; flex-direction: column; align-items: stretch; gap: 1rem; text-align: center; }
+  .shop-bank-confirmation p { margin: 0; color: var(--store-text-muted); font-size: var(--store-text-body); }
+  .shop-bank-confirmation__phone { display: grid; place-items: center; width: 5.25rem; height: 5.25rem; margin-inline: auto; border-radius: 1.625rem; background: var(--store-brand-soft); color: var(--store-brand-strong); }
+  .shop-bank-confirmation__phone svg { width: 2.75rem; height: 3.5rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .shop-bank-confirmation__pending { display: flex; justify-content: center; align-items: center; gap: .5rem; padding: .75rem; border-radius: 1rem; background: var(--store-bg); font-size: var(--store-text-support); font-weight: 700; }
+  .shop-bank-confirmation__pending i { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--store-warning); }
+  .shop-bank-confirmation__check { border: 0; background: var(--store-ink-surface); color: var(--store-ink-on); }
+  .shop-bank-confirmation__close { border: 0; background: transparent; color: var(--store-text-muted); }
+  .shop-sheet:has(.shop-bank-confirmation) .shop-sheet__panel { border-radius: 1.875rem 1.875rem 0 0; }
+  .shop-sheet:has(.shop-bank-confirmation) .shop-sheet__head { text-align: center; }
+}

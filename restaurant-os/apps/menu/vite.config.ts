@@ -741,8 +741,12 @@ export function menuViteConfig(document: MenuDocument) {
          * valor.
          */
         optimization: { inlineConst: { mode: 'all' } },
-        // Mantem a minificacao Oxc apos o hook Terser somente na loja.
-        ...(document === 'store' ? { output: { minify: true } } : {}),
+        // Agrupa modulos que a Home ja baixa; reduz o custo de varios chunks
+        // sem puxar telas ou SDKs para a entrada nem mudar os limites.
+        ...(document === 'store' ? { output: { minify: true, codeSplitting: { groups: [
+          { name: 'store-secondary-text', test: /[\\/]src[\\/]strings-(?:order|account)\.ts$/ },
+          { name: 'store-core', test: /[\\/]src[\\/](?:api(?:-customer)?|strings(?:-app)?|format|public-response-schemas)\.ts$|[\\/]state[\\/](?:customer-context|table-order|public-order-transaction|turnstile|online-payment)\.ts$|[\\/]node_modules[\\/]react[\\/]/ },
+        ] } } } : {}),
         ...(document === 'courier'
           ? {
               input: {

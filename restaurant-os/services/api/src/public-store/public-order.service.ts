@@ -9,6 +9,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { StoreCustomerWalletService } from './customer/store-customer-wallet.service';
+import { invalidSavedCard } from '../payments/mercadopago-wallet.client';
 import {
   GeocodePrecisionSource,
   OrderChannel,
@@ -468,6 +470,7 @@ export class PublicOrderService {
      * Ela continua aqui porque a RECUSA do operador ainda estorna.
      */
     @Optional() private readonly refunds?: RefundIntentService,
+    @Optional() private readonly wallet?: StoreCustomerWalletService,
   ) {}
 
   /**
@@ -734,6 +737,15 @@ export class PublicOrderService {
      */
     storeCustomerAccountId: string | null = null,
   ): Promise<PublicOrderAccepted> {
+    if (
+      dto.card?.savedCardId &&
+      (dto.orderProtocol !== 'v5' ||
+        !storeCustomerAccountId ||
+        dto.customerContextRef !==
+          customerContextRefOf(storeCustomerAccountId) ||
+        this.config.get<string>('CUSTOMER_SAVED_CARDS_ENABLED') !== 'true')
+    )
+      throw invalidSavedCard();
     const release = resolveReleaseCapabilitiesFrom((key) =>
       this.config.get(key),
     );
@@ -1069,6 +1081,7 @@ export class PublicOrderService {
        */
       const resolution = resolveModifiers({
         productName: product.name,
+        builderKind: product.builderKind,
         groups: product.modifierGroups.map((group) => ({
           id: group.id,
           name: group.name,
@@ -1080,6 +1093,7 @@ export class PublicOrderService {
           // caro. Vem do MESMO cardapio que a tela leu, entao o preco que ela
           // mostrou e o que o servidor calcula.
           pricingMode: group.pricingMode,
+          builderRole: group.builderRole,
         })),
         options: product.modifierGroups.flatMap((group) =>
           group.options.map((option) => ({
@@ -1087,6 +1101,7 @@ export class PublicOrderService {
             modifierGroupId: group.id,
             name: option.name,
             priceCents: option.priceCents,
+            priceMultiplierBps: option.priceMultiplierBps,
             isActive: option.available,
           })),
         ),
@@ -1171,6 +1186,7 @@ export class PublicOrderService {
     const sourceIpHash = this.hashIp(sourceIp, store.branchId);
     const coupon = couponToken?.couponId
       ? await this.coupons.resolveForOrder(store, {
+          items: dto.items,
           couponId: couponToken.couponId,
           fulfillment: wantsDelivery ? 'DELIVERY' : 'PICKUP',
           subtotalCents,
@@ -2560,6 +2576,8 @@ export class PublicOrderService {
       return receipt;
     }
 
+    const savedCardId = dto.card.savedCardId;
+    const cardToken = dto.card.token;
     const resultado = await this.charges
       .chargeReservedCard({
         tenantId: store.tenantId,
@@ -2569,6 +2587,12 @@ export class PublicOrderService {
         paymentMethodId: dto.card.paymentMethodId,
         issuerId: dto.card.issuerId ?? null,
         payerEmail: dto.card.payerEmail ?? null,
+        ...(savedCardId
+          ? {
+              resolveSavedCustomer: () =>
+                this.authorizeSavedCard(store, receipt, savedCardId, cardToken),
+            }
+          : {}),
         payerDocument: dto.card.payerDocument ?? null,
         /*
          * TRES SINAIS DE APROVACAO, e nenhum deles e dado de portador.
@@ -2745,6 +2769,66 @@ export class PublicOrderService {
     return receipt;
   }
   // [freeze:cobrarCartaoSeNecessario:end]
+
+  private async authorizeSavedCard(
+    store: ResolvedStore,
+    receipt: PublicOrderAccepted,
+    cardId: string,
+    token: string,
+  ) {
+    const ticketId = (receipt as PublicOrderAcceptedInternal)[receiptTicketId];
+    if (!ticketId || !this.wallet) throw invalidSavedCard();
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        id: ticketId,
+      },
+      select: { storeCustomerAccountId: true },
+    });
+    if (!ticket?.storeCustomerAccountId) throw invalidSavedCard();
+    return this.wallet.authorizePayment(
+      store,
+      ticket.storeCustomerAccountId,
+      cardId,
+      token,
+    );
+  }
+
+  /** Only a new ticket needs wallet admission. Durable replays never re-tokenize. */
+  async preflightSavedCard(
+    store: ResolvedStore,
+    dto: CreatePublicOrderDto,
+    accountId: string | null,
+  ): Promise<void> {
+    if (!dto.card?.savedCardId) return;
+    if (
+      dto.orderProtocol !== 'v5' ||
+      !accountId ||
+      dto.customerContextRef !== customerContextRefOf(accountId)
+    )
+      throw invalidSavedCard();
+    const previous = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        clientRequestId: dto.clientRequestId,
+      },
+      select: { id: true, storeCustomerAccountId: true },
+    });
+    if (previous) {
+      if (previous.storeCustomerAccountId !== accountId)
+        throw invalidSavedCard();
+      return;
+    }
+    if (!accountId || !this.wallet) throw invalidSavedCard();
+    await this.wallet.authorizePayment(
+      store,
+      accountId,
+      dto.card.savedCardId,
+      dto.card.token,
+    );
+  }
 
   private async rejectPaymentCreation(
     store: ResolvedStore,

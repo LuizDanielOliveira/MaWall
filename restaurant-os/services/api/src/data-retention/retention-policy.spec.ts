@@ -135,6 +135,7 @@ describe('retention policy', () => {
       // de proposito: e ARCHIVE_ONLY e anonimizada, nunca apagada.
       'StoreCustomerOtp',
       'StoreCustomerAddress',
+      'StoreCustomerAuthToken',
       'StoreCustomerSession',
     ]);
     expect(deletable).not.toContain('StoreCustomerAccount');
@@ -769,7 +770,7 @@ describe('retention policy', () => {
     // endereco salvo da conta (180 dias de inatividade da conta), os dois
     // DELETE — a classe continua purgavel, e a conta em si ficou em
     // PERSONAL_REGISTRY como ARCHIVE_ONLY, pelo mesmo motivo do Customer.
-    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(15);
+    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(16);
     expect(
       resourcesForClass('PERSONAL_INTAKE').every(
         ({ disposition }) => disposition === 'DELETE',

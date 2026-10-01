@@ -489,6 +489,10 @@ test("cardapio v5: nota da categoria, selos do item, modo de preco e foto da opc
     etag: "e",
     categories: [{ id: "c", name: "Pizzas", items: [{ ...item, ...patch }] }],
   });
+  const withBuilderFields = (role, multiplier) => comItem({ modifierGroups: [{ ...item.modifierGroups[0], builderRole: role, options: [{ ...item.modifierGroups[0].options[0], priceMultiplierBps: multiplier }] }] });
+  for (const multiplier of [2500, 10000, 16000, 100000]) assert.doesNotThrow(() => menuResponseV1.parse(withBuilderFields('SIZE', multiplier)));
+  for (const multiplier of [2499, 100001, 10000.5, '16000', null]) assert.throws(() => menuResponseV1.parse(withBuilderFields('SIZE', multiplier)));
+  for (const role of ['OTHER', 1, {}]) assert.throws(() => menuResponseV1.parse(withBuilderFields(role, 10000)));
   assert.throws(() => menuResponseV1.parse(comItem({ tags: "vegano" })));
   assert.throws(() => menuResponseV1.parse(comItem({ tags: [1] })));
   assert.throws(() => menuResponseV1.parse(comItem({ isNew: "sim" })));

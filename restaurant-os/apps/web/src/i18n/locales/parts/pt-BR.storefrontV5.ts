@@ -1,6 +1,9 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
 export default {
   storefrontV5: {
+    builderGuideTitle: "Pizza, travessa e montagem meio a meio",
+    builderGuide: "No Cardápio, crie os grupos de opções: Tamanho, Metades e acompanhamentos. Em cada tamanho, informe o acréscimo ao preço-base e o multiplicador dos sabores. Depois, no produto, escolha Montar meio a meio e vincule os grupos. Os nomes, fotos e valores são os do seu cardápio.",
+    builderGuideLink: "Configurar produtos e opções no Cardápio",
     setup: {
       subtitle:
         "Prepare sua loja em cinco passos. Comece pelo básico e abra os detalhes quando precisar.",
@@ -74,16 +77,16 @@ export default {
       receivingTitle: "Como receber os pedidos",
       receivingHint:
         "Escolha retirada, entrega e a forma de aceitar os pedidos recebidos.",
-      accountsTitle: "Conta do cliente por SMS",
+      accountsTitle: "Conta do cliente",
       accountsHint:
-        "O cliente confirma um código recebido no telefone para entrar na mesma conta e consultar seus dados em outros aparelhos.",
+        "O cliente cria uma senha, entra com telefone e senha e cadastra um email para recuperar o acesso. A conta mantém seus dados em outros aparelhos.",
       accountsAvailable:
-        "O login por SMS está disponível na consulta pública. Durante o teste do provedor, valide somente com os números permitidos.",
+        "A entrada na conta está disponível na consulta pública. Confira o cadastro, o acesso e a recuperação no link da loja.",
       accountsUnavailable:
-        "O login por SMS ainda não está disponível ao público. Prepare a configuração e conclua a ativação do serviço; durante o teste, use somente os números permitidos pelo provedor.",
+        "A conta ainda não está disponível no link público. Prepare a configuração e conclua a ativação do serviço de acesso. A loja pode continuar recebendo pedidos de visitantes.",
       accountsUnknown:
-        "Ainda não foi possível conferir o login por SMS no link público. O telefone digitado sozinho não dá acesso à conta.",
-      accountLimits: "Limite de envios por SMS",
+        "Ainda não foi possível conferir a entrada na conta no link público. Digitar apenas o telefone não dá acesso aos dados de outra pessoa.",
+      accountLimits: "SMS opcional: limite para ativação futura",
       scheduleDetails: "Agendamento e frete grátis",
     },
     admin: {
@@ -157,7 +160,7 @@ export default {
         "Os pontos nascem em pedidos entregues, sobre produtos menos descontos, sem frete. Pedidos pagos na entrega amadurecem após 24 horas; cancelamentos e estornos revertem os pontos.",
       pointsRate: "{{points}} pontos por R$ 1",
       verifiedPrerequisite:
-        "Ativar o Clube exige login com telefone verificado disponível no servidor. O perfil local por telefone não prova posse nem dá acesso a contas sincronizadas.",
+        "Ativar o Clube exige a conta com telefone e senha disponível no servidor. Digitar apenas um telefone não dá acesso aos pontos nem aos dados de outra conta.",
       pointsPerReal: "Pontos por R$ 1",
       ratingBonusPoints: "Bônus por avaliação",
       maxPointsPerDay: "Máximo de pontos por cliente por dia",
@@ -234,7 +237,7 @@ export default {
       accountScope:
         "Busca exata por telefone, nas contas verificadas da rede. Os resultados ficam apenas nesta tela. Exportações e exclusões são registradas pelo servidor.",
       localProfileBoundary:
-        "Dados guardados apenas no aparelho do cliente não aparecem aqui como conta. Uma conta real exige confirmar o telefone com o código por SMS.",
+        "Dados guardados apenas no aparelho do cliente não aparecem aqui como conta. Uma conta possui acesso protegido por senha; digitar apenas um telefone não recupera os dados de outra pessoa.",
       exactPhone: "Telefone exato do titular",
       search: "Buscar conta",
       noAccounts: "Nenhuma conta verificada encontrada para esse telefone.",
@@ -327,7 +330,7 @@ export default {
       acceptsDebitOnDelivery: "Aceitar débito na entrega",
       reviewsEnabled: "Receber avaliações",
       reviewWindowDays: "Dias para avaliar",
-      customerLoginEnabled: "Permitir conta sincronizada por SMS",
+      customerLoginEnabled: "Permitir conta do cliente",
       otpHourlyCap: "Limite de códigos por hora",
     },
     hints: {
@@ -382,7 +385,7 @@ export default {
       reviewWindowDays:
         "De 1 a 30 dias após a entrega para enviar a avaliação.",
       customerLoginEnabled:
-        "Prepara o acesso com código por SMS. A entrada só aparece quando o serviço estiver disponível para esta loja.",
+        "Permite conta com telefone, senha e email de recuperação quando o serviço estiver disponível para esta loja. Não ativa envio de SMS.",
       otpHourlyCap:
         "De 1 a 500 envios por hora na filial. Os limites de segurança do serviço também continuam valendo.",
     },
@@ -451,7 +454,7 @@ export default {
         welcome: "Boas-vindas",
         reviews: "Avaliações",
         loyalty: "Clube",
-        login: "Conta por SMS",
+        login: "Conta do cliente",
       },
     },
     readiness: {
@@ -460,7 +463,7 @@ export default {
       feature: "Função",
       configured: "Configuração",
       observed: "Consulta pública",
-      login: "Conta por SMS",
+      login: "Conta do cliente",
       reviews: "Avaliações",
       table: "Pedido na mesa",
       coupons: "Cupons",
@@ -476,7 +479,7 @@ export default {
         "A loja precisa estar publicada e ter endereço para conferir a disponibilidade pública.",
       loading: "Consultando disponibilidade…",
       deviceProfile:
-        "Contas, endereços, histórico e saldo privados exigem confirmação por SMS. Digitar um telefone, sozinho, não permite acessar a conta.",
+        "Contas, endereços, histórico e saldo privados exigem autenticação. Digitar um telefone, sozinho, não permite acessar a conta.",
       tablePolicy:
         "Se a política de pagamento exigir pagamento antecipado, o pedido na mesa pode ficar indisponível. Não altere as regras de cobrança para contornar essa condição.",
       tracking:

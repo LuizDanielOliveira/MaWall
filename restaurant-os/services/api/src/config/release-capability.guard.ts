@@ -33,6 +33,8 @@ export type RoutedReleaseCapability =
   | 'COURIER_LINK'
   /** Loja App v5: as rotas de conta do cliente (`/public/v1/.../auth/*`, `me`). */
   | 'PUBLIC_CUSTOMER_LOGIN'
+  | 'PUBLIC_CUSTOMER_PASSWORD_LOGIN'
+  | 'PUBLIC_CUSTOMER_ACCOUNT'
   /** Loja App v5: a leitura do QR da mesa e o pedido `TABLE`. */
   | 'PUBLIC_TABLE';
 
@@ -83,7 +85,10 @@ export class ReleaseCapabilityGuard implements CanActivate {
         ? (requirement.aiModes ?? []).includes(release.AI_MODE)
         : requirement.capability === 'IFOOD_ORDERS_ENABLED'
           ? release.IFOOD_ORDERS_ENABLED || release.INTEGRATION_WRITES_ENABLED
-          : release[requirement.capability];
+          : requirement.capability === 'PUBLIC_CUSTOMER_ACCOUNT'
+            ? release.PUBLIC_CUSTOMER_LOGIN ||
+              release.PUBLIC_CUSTOMER_PASSWORD_LOGIN
+            : release[requirement.capability];
 
     if (!enabled) {
       // 404, e nao 403/503: a resposta nao revela se o recurso existe e esta

@@ -1,5 +1,8 @@
 import type { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { UpdateMeDto } from './dto/store-customer.dto';
 import { anonymizeStoreCustomerAccount } from '../../customers/data-subject.service';
 import type { PrismaService } from '../../database/prisma.service';
 import type { LoyaltySummaryProvider } from './loyalty-summary.provider';
@@ -331,10 +334,15 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
       customerContextRef: 'account:v1:conta-1',
       name: 'Ana',
       phoneMasked: '+55 98 •••••-0142',
+      phone: '+5598988770142',
+      phone: row.phoneE164,
       since: NOW.toISOString(),
       preferredBranchSlug: 'loja-centro',
       loyalty: null,
       notifications: { whatsapp: false, push: false },
+      recoveryEmailVerified: false,
+      recoveryEmailMasked: null,
+      marketingOptIn: false,
     });
   });
 
@@ -427,10 +435,149 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
  * e a rotina compartilhada com o pedido do titular. Provado aqui com um `tx`
  * de mentira que registra cada escrita.
  */
+describe('preferencia opcional de ofertas', () => {
+  const profile = {
+    name: 'Ana',
+    phoneE164: '+5598988770142',
+    createdAt: NOW,
+    preferredBranchId: null,
+    erasedAt: null,
+  };
+
+  it('DTO aceita apenas booleano verdadeiro/falso ou ausencia, nunca null, texto ou numero', async () => {
+    for (const marketingOptIn of [true, false, undefined]) {
+      expect(
+        await validate(plainToInstance(UpdateMeDto, { marketingOptIn })),
+      ).toEqual([]);
+    }
+    for (const marketingOptIn of [null, 'true', 'false', 0, 1]) {
+      expect(
+        await validate(plainToInstance(UpdateMeDto, { marketingOptIn })),
+      ).not.toEqual([]);
+    }
+  });
+
+  it.each([true, false])(
+    'persiste %s na conta e somente no CRM explicitamente vinculado, preservando outros metadados',
+    async (enabled) => {
+      const customer = {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      };
+      const { prisma, account } = fakePrisma({ customer });
+      account.findFirst.mockResolvedValue({
+        ...profile,
+        marketingOptInAt: enabled ? NOW : null,
+        crmCustomerId: 'crm-explicito',
+        crmCustomer: {
+          branchId: 'filial-do-cadastro',
+          updatedAt: NOW,
+          preferences: {
+            source: 'PUBLIC_CUSTOMER_PASSWORD',
+            phoneVerified: false,
+            favorite: 'peixe',
+          },
+        },
+      });
+      const service = new StoreCustomerAccountService(prisma, config());
+      await expect(
+        service.updateProfile({
+          tenantId: 'tenant-a',
+          accountId: 'conta-1',
+          dto: { marketingOptIn: enabled },
+        }),
+      ).resolves.toMatchObject({ marketingOptIn: enabled });
+      expect(account.updateMany).toHaveBeenCalledWith({
+        where: { tenantId: 'tenant-a', id: 'conta-1', erasedAt: null },
+        data: {
+          marketingOptInAt: enabled ? (expect.any(Date) as unknown) : null,
+        },
+      });
+      expect(customer.updateMany).toHaveBeenCalledWith({
+        where: {
+          tenantId: 'tenant-a',
+          branchId: 'filial-do-cadastro',
+          id: 'crm-explicito',
+          updatedAt: NOW,
+        },
+        data: {
+          preferences: {
+            source: 'PUBLIC_CUSTOMER_PASSWORD',
+            phoneVerified: false,
+            favorite: 'peixe',
+            marketingOptIn: enabled,
+            marketingConsentAt: enabled
+              ? (expect.any(String) as unknown)
+              : null,
+            marketingRevokedAt: enabled
+              ? null
+              : (expect.any(String) as unknown),
+            marketingNoticeVersion: 'store-offers-v1',
+          },
+        },
+      });
+      expect(JSON.stringify(customer.updateMany.mock.calls)).not.toContain(
+        'phoneE164',
+      );
+    },
+  );
+
+  it('conta sem CRM salva preferencia sem procurar nem adotar um contato por telefone', async () => {
+    const customer = { findFirst: jest.fn(), updateMany: jest.fn() };
+    const { prisma, account } = fakePrisma({ customer });
+    account.findFirst.mockResolvedValue({
+      ...profile,
+      marketingOptInAt: null,
+      crmCustomerId: null,
+      crmCustomer: null,
+    });
+    await new StoreCustomerAccountService(prisma, config()).updateProfile({
+      tenantId: 'tenant-a',
+      accountId: 'conta-1',
+      dto: { marketingOptIn: false },
+    });
+    expect(customer.findFirst).not.toHaveBeenCalled();
+    expect(customer.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('conta apagada ou alheia nao atualiza CRM; conflito de metadata falha dentro da mesma transacao', async () => {
+    const customer = { updateMany: jest.fn().mockResolvedValue({ count: 0 }) };
+    const { prisma, account } = fakePrisma({ customer });
+    const service = new StoreCustomerAccountService(prisma, config());
+    account.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.updateProfile({
+        tenantId: 'outro-tenant',
+        accountId: 'conta-1',
+        dto: { marketingOptIn: true },
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(customer.updateMany).not.toHaveBeenCalled();
+    account.findFirst.mockResolvedValue({
+      ...profile,
+      crmCustomerId: 'crm-1',
+      crmCustomer: { branchId: 'branch-1', updatedAt: NOW, preferences: {} },
+    });
+    await expect(
+      service.updateProfile({
+        tenantId: 'tenant-a',
+        accountId: 'conta-1',
+        dto: { marketingOptIn: false },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'CUSTOMER_PREFERENCE_CHANGED' },
+    });
+  });
+});
+
 function fakeTx(
   account: { pointsBalance: number; erasedAt: Date | null } | null,
 ) {
   const mocks = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    storeCustomerAuthToken: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     storeCustomerAccount: {
       findFirst: jest.fn().mockResolvedValue(account),
       updateMany: jest

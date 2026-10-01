@@ -29,6 +29,7 @@ import {
   type IntegrationHttpTransport,
 } from '../integrations/contracts/integration-adapter';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
+import { MercadoPagoWalletClient } from './mercadopago-wallet.client';
 import {
   cardOnlineUnavailable,
   type CardOnlineProvider,
@@ -126,6 +127,29 @@ export class MercadoPagoCardRegistry implements CardOnlineProviderRegistry {
       notificationUrl: this.notificationUrl(),
     };
     return new MercadoPagoCardClient(credential, this.http);
+  }
+
+  async walletFor(scope: CardOnlineScope): Promise<MercadoPagoWalletClient> {
+    const account = await resolverContaDoMercadoPago(
+      { prisma: this.prisma, secrets: this.secrets, refresher: this.refresher },
+      scope,
+    );
+    const environment = ambienteDoToken(account.accessToken);
+    if (
+      !account.publicKey ||
+      ambienteDaChavePublica(account.publicKey) !== environment
+    )
+      throw cardOnlineUnavailable('ENVIRONMENT_MISMATCH');
+    return new MercadoPagoWalletClient(
+      {
+        accessToken: account.accessToken,
+        accountRef: account.accountRef,
+        publicKey: account.publicKey,
+        environment,
+        notificationUrl: this.notificationUrl(),
+      },
+      this.http,
+    );
   }
 
   /**

@@ -1,6 +1,9 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
 export default {
   storefrontV5: {
+    builderGuideTitle: "Pizza, platters and half-and-half builders",
+    builderGuide: "In Menu, create the Size, Halves and side dish option groups. For each size, enter the amount added to the base price and the flavor multiplier. Then choose Build half and half on the product and link the groups. Names, photos and prices come from your menu.",
+    builderGuideLink: "Configure products and options in Menu",
     setup: {
       subtitle:
         "Set up your store in five steps. Start with the basics and open the details when you need them.",
@@ -73,16 +76,16 @@ export default {
       receivingTitle: "How to receive orders",
       receivingHint:
         "Choose pickup, delivery and how incoming orders are accepted.",
-      accountsTitle: "Customer account by SMS",
+      accountsTitle: "Customer account",
       accountsHint:
-        "Customers confirm a code sent to their phone to access the same account and their details on other devices.",
+        "Customers create a password, sign in with phone and password, and add a recovery email. Their account keeps their details across devices.",
       accountsAvailable:
-        "SMS login is available in the public response. During provider testing, validate only with permitted numbers.",
+        "Account access is available in the public response. Check registration, sign-in and recovery on the store link.",
       accountsUnavailable:
-        "SMS login is not publicly available yet. Prepare the configuration and complete service activation; during testing, use only numbers allowed by the provider.",
+        "Accounts are not publicly available yet. Prepare the configuration and complete access service activation. The store can continue accepting guest orders.",
       accountsUnknown:
-        "SMS login has not been checked on the public link yet. Typing a phone number alone does not grant account access.",
-      accountLimits: "SMS sending limit",
+        "Account access has not been checked on the public link yet. Typing a phone number alone does not grant access to someone else's details.",
+      accountLimits: "Optional SMS: limit for future activation",
       scheduleDetails: "Scheduling and free delivery",
     },
     admin: {
@@ -156,7 +159,7 @@ export default {
         "Points come from delivered orders, on products minus discounts, excluding delivery fees. Orders paid on delivery mature after 24 hours; cancellations and refunds reverse points.",
       pointsRate: "{{points}} points per R$ 1",
       verifiedPrerequisite:
-        "Enabling loyalty requires verified-phone login available on the server. A local phone profile does not prove possession or grant access to synchronized accounts.",
+        "Enabling loyalty requires phone-and-password accounts available on the server. Entering a phone number alone does not grant access to points or another account's data.",
       pointsPerReal: "Points per R$ 1",
       ratingBonusPoints: "Review bonus",
       maxPointsPerDay: "Maximum points per customer per day",
@@ -233,7 +236,7 @@ export default {
       accountScope:
         "Exact phone search across the network verified accounts. Results remain on this screen only. Exports and deletions are logged by the server.",
       localProfileBoundary:
-        "Details saved only on the customer's device do not appear here as an account. A real account requires confirming the phone with an SMS code.",
+        "Details saved only on the customer's device do not appear here as an account. An account has password-protected access; entering a phone number alone does not retrieve someone else's details.",
       exactPhone: "Account holder exact phone",
       search: "Find account",
       noAccounts: "No verified account found for this phone.",
@@ -325,14 +328,14 @@ export default {
       acceptsDebitOnDelivery: "Accept debit cards on delivery",
       reviewsEnabled: "Accept reviews",
       reviewWindowDays: "Review window in days",
-      customerLoginEnabled: "Allow SMS-verified synchronized accounts",
+      customerLoginEnabled: "Allow customer accounts",
       otpHourlyCap: "Hourly verification code limit",
     },
     hints: {
       reviewsEnabled: "Invite customers to review their order after delivery.",
       reviewWindowDays: "Allow 1 to 30 days after delivery to submit a review.",
       customerLoginEnabled:
-        "Prepares sign-in using an SMS code. Sign-in appears only when the service is available for this store.",
+        "Allows accounts with phone, password and recovery email when the service is available for this store. Does not activate SMS sending.",
       otpHourlyCap:
         "From 1 to 500 sends per hour for this branch. Service security limits still apply.",
       networkName:
@@ -449,7 +452,7 @@ export default {
         welcome: "Welcome coupon",
         reviews: "Reviews",
         loyalty: "Loyalty club",
-        login: "SMS account",
+        login: "Customer account",
       },
     },
     readiness: {
@@ -458,7 +461,7 @@ export default {
       feature: "Function",
       configured: "Configuration",
       observed: "Public lookup",
-      login: "SMS account",
+      login: "Customer account",
       reviews: "Reviews",
       table: "Table ordering",
       coupons: "Coupons",
@@ -474,7 +477,7 @@ export default {
         "The store must be published and have an address to check public availability.",
       loading: "Checking availability…",
       deviceProfile:
-        "Accounts, private addresses, history and balances require SMS confirmation. Typing a phone number alone does not grant account access.",
+        "Accounts, private addresses, history and balances require authentication. Typing a phone number alone does not grant account access.",
       tablePolicy:
         "If payment policy requires prepayment, table ordering may be unavailable. Do not change charging rules to bypass this condition.",
       tracking:

@@ -55,7 +55,7 @@ export const ProductCard = memo(function ProductCard({
   item: MenuItem;
   currency: string;
   locale: string;
-  /** Quanto já existe na sacola — vira o seletor no lugar do "+". */
+  /** Soma das linhas deste produto, inclusive configurações diferentes. */
   quantityInOrder: number;
   /** Loja fechada: dá para olhar, não dá para pedir. */
   disabled: boolean;
@@ -87,6 +87,7 @@ export const ProductCard = memo(function ProductCard({
    * site quebrou. A explicação nasce onde o dedo tocou.
    */
   const [explained, setExplained] = useState(false);
+  const tags = item.tags?.length || item.isNew || featured ? <span className="shop-card__tags">{(item.tags ?? []).map((tag) => <span key={tag}>{tag}</span>)}{item.isNew ? <span>{ta.home.new}</span> : featured && !item.tags?.length ? <span>{ta.home.popular}</span> : null}</span> : null;
 
   return (
     <article
@@ -118,7 +119,7 @@ export const ProductCard = memo(function ProductCard({
         }
       >
         <span className="shop-card__body">
-          {item.tags?.length || item.isNew || featured ? <span className="shop-card__tags">{(item.tags ?? []).map((tag) => <span key={tag}>{tag}</span>)}{item.isNew ? <span>{ta.home.new}</span> : featured && !item.tags?.length ? <span>{ta.home.popular}</span> : null}</span> : null}
+          {!featured ? tags : null}
           <span className="shop-card__name" id={titleId}>
             {item.name}
           </span>
@@ -163,26 +164,21 @@ export const ProductCard = memo(function ProductCard({
           </span>
         </span>
 
-        {/*
-          O ENVELOPE DA THUMB (Onda Paridade): e nele que o chip "N no pedido"
-          ancora — no canto superior-esquerdo DA FOTO, -8px alem da borda,
-          exatamente o .qty-chip da Tela 01. O chip mudou de casa (era irmao
-          do card) porque ancorar no canto da thumb por coordenadas do CARD
-          quebrava com qualquer descricao mais longa. Ele e um span inerte
-          (pointer-events: none) e pode viver dentro do botao do card.
-        */}
+        {/* A quantidade acompanha a foto e soma todas as configurações do
+            produto. Fechar a loja não apaga os itens que já estão na sacola. */}
         <span className="shop-card__media">
           <ProductImage
             key={JSON.stringify(productImageUrls(item))}
             item={item}
           />
+          {featured ? tags : null}
           {productVideoSource(item.videoUrl) ? (
             <span className="shop-card__video">
               <Icon name="play" /> Vídeo
             </span>
           ) : null}
-          {!blocked && quantityInOrder > 0 ? (
-            <span className="shop-card__inorder" aria-live="polite">
+          {quantityInOrder > 0 ? (
+            <span key={quantityInOrder} className="shop-card__inorder" aria-live="polite">
               {t.item.inOrder(quantityInOrder)}
             </span>
           ) : null}

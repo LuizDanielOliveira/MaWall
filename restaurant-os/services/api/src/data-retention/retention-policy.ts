@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-09-29.v15';
+export const RETENTION_POLICY_VERSION = '2026-09-30.v16';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -1285,6 +1285,20 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Endereco salvo pelo cliente logado, copiado de uma cotacao verificada: rua, numero, complemento, CEP, coordenada e ponto de referencia — a casa de uma pessoa. 180 dias de INATIVIDADE DA CONTA (o predicado le lastLoginAt da conta dona) e da ultima edicao: quem nao voltou em seis meses nao precisa que a loja lembre onde mora. PERSONAL_INTAKE e nao PERSONAL_REGISTRY pela mecanica de classesPurgaveis(): aqui o DELETE roda; la ele ficaria escrito e parado.',
   },
   {
+    key: 'store-customer-auth-token',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'StoreCustomerAuthToken',
+    table: 'StoreCustomerAuthToken',
+    timestampColumn: 'createdAt',
+    retentionDays: 2,
+    disposition: 'DELETE',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    rationale:
+      'Prova de posse do e-mail e recuperacao de senha: so digest de token aleatorio, vinculado a conta e finalidade. Validade maxima de 24 horas; eliminado apos dois dias, e imediatamente na anonimizacao da conta.',
+  },
+  {
     key: 'store-customer-session',
     dataClass: 'TECHNICAL_TRANSIENT',
     model: 'StoreCustomerSession',
@@ -1311,6 +1325,20 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     branchScoped: false,
     rationale:
       'A conta do cliente final da loja publica: telefone verificado e nome. ARCHIVE_ONLY pelo mesmo motivo mecanico do Customer (a classe do cadastro nao pode virar purgavel) e por um motivo proprio: a conta NUNCA pode ser apagada — PublicOrderTicket, Coupon e LoyaltyLedgerEntry apontam para ela com RESTRICT, porque pedido, cupom emitido e razao de pontos sao evidencia. A saida e a ANONIMIZACAO: 730 dias (24 meses) sem lastLoginAt — que, ao contrario do createdAt do Customer, mede ATIVIDADE — o servico de contas troca o telefone por lapide, apaga nome e enderecos, revoga sessoes e zera o saldo com um lancamento EXPIRE, gravando erasedAt. O mesmo acontece a pedido do titular e no encerramento da conta do restaurante (tenant-offboarding-plan.ts). O prazo esta declarado aqui para o dryRun contar as linhas paradas e para a data ser UMA, escrita, e nao um numero no servico.',
+  },
+  {
+    key: 'store-customer-payment-profile',
+    dataClass: 'PERSONAL_REGISTRY',
+    model: 'StoreCustomerPaymentProfile',
+    table: 'StoreCustomerPaymentProfile',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    rationale:
+      'Referencia PSP e consentimento, sem PAN/CVV. A anonimizacao da conta impede uso; o monitor diario elimina o customer no PSP antes da referencia local. Falha/revogacao do merchant conserva a referencia para retentativa, nunca declara purga externa concluida.',
   },
   {
     key: 'loyalty-ledger-entry',
@@ -1678,7 +1706,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
   {
     model: 'StoreCustomerAccount',
     subject: 'CUSTOMER',
-    fields: ['phoneE164', 'name'],
+    fields: ['phoneE164', 'name', 'recoveryEmail', 'passwordHash'],
     retentionKey: 'store-customer-account',
     // A anonimizacao por inatividade (730 d sem lastLoginAt) e escrita da
     // Wave 1b / B2, e este e o nome que ela tem de honrar. Ver `executor`.
@@ -1694,6 +1722,24 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     fields: ['phoneE164', 'sourceIpHash'],
     retentionKey: 'store-customer-otp',
     note: 'Art. 7 IX (seguranca do login). 1 dia por createdAt. O codigo nunca e gravado (so o HMAC); o IP so como hash com sal.',
+  },
+  {
+    model: 'StoreCustomerAuthToken',
+    subject: 'CUSTOMER',
+    fields: ['accountId', 'tokenHash'],
+    retentionKey: 'store-customer-auth-token',
+    note: 'Credencial de uso unico: digest SHA-256 de 256 bits aleatorios, nunca o token; maximo dois dias. Nao integra exportacao nem logs.',
+  },
+  {
+    model: 'StoreCustomerPaymentProfile',
+    subject: 'CUSTOMER',
+    fields: ['accountId', 'providerCustomerId'],
+    retentionKey: 'store-customer-payment-profile',
+    executor: {
+      module: 'public-store/customer/store-customer-wallet.service.ts',
+      symbol: 'purgeErasedProfiles',
+    },
+    note: 'Referencia do customer PSP por merchant e ambiente, sem dados de cartao. Apos account.erasedAt o monitor diario remove no PSP e so entao apaga a linha; falha e contada e repetida, mesmo com wallet OFF.',
   },
   {
     model: 'StoreCustomerAddress',

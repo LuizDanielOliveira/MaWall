@@ -78,6 +78,12 @@ const LAYER_OF = {
   "shop-coupons.css": "screens",
   "shop-orders.css": "screens",
   "shop-table.css": "screens",
+  "shop-account-address.css": "screens",
+  "shop-wallet.css": "screens",
+  "shop-bank-confirmation.css": "screens",
+  "shop-address-choices.css": "screens",
+  "shop-loyalty-account.css": "screens",
+  "shop-stories.css": "screens",
   "shop-accessibility.css": "a11y",
 };
 
@@ -185,6 +191,13 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
+    const componentOwner = { "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer" }[sheet];
+    if (componentOwner) {
+      const source = readFileSync(join(SRC, 'components/' + componentOwner + '.tsx'), 'utf8');
+      assert.ok(source.includes('../' + sheet), sheet + ' must be imported by its component');
+      assert.equal(imports.includes(sheet), false, sheet + ' belongs to its lazy component');
+      continue;
+    }
     const lazyOwner = { "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen" }[sheet];
     if (lazyOwner) {
       // This screen is loaded on demand. The token layer order is already fixed
@@ -261,6 +274,12 @@ const IMPORTANT_BUDGET = {
   "shop-coupons.css": 0,
   "shop-orders.css": 0,
   "shop-table.css": 0,
+  "shop-account-address.css": 0,
+  "shop-wallet.css": 0,
+  "shop-bank-confirmation.css": 0,
+  "shop-address-choices.css": 0,
+  "shop-loyalty-account.css": 0,
+  "shop-stories.css": 0,
   "shop-accessibility.css": 5,
 };
 
@@ -396,6 +415,9 @@ test("texto respeita piso de 14px; papeis usam escala ou displays exatos do canv
   // Excecoes visuais nomeadas do canvas v5, sem alterar a escala de leitura.
   // Valor exato impede que qualquer papel novo escape pelo nome desta lista.
   const canvasDisplays = new Map([
+    // Canvas 1j: section headings measured in the live original on 2026-09-30.
+    ["--store-text-checkout-title", "1.0625rem"],
+    ["--store-text-loyalty-points", "3.25rem"],
     ["--store-text-order-amount", "3.125rem"],
     ["--store-text-order-eta", "clamp(3rem, 20vw, 4.875rem)"],
     ["--store-text-order-heading", "1.9375rem"],

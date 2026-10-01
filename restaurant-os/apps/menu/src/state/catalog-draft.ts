@@ -20,6 +20,17 @@ export function builderGroups(item: MenuItem): {
   halves: ModifierGroup; size: ModifierGroup | null; side: ModifierGroup | null; rest: ModifierGroup[];
 } | null {
   if (item.builderKind !== 'HALF_AND_HALF') return null;
+  const explicit = item.modifierGroups.some(group => group.builderRole === 'SIZE' || group.builderRole === 'HALVES');
+  if (explicit) {
+    const halvesGroups = item.modifierGroups.filter(group => group.builderRole === 'HALVES');
+    const sizeGroups = item.modifierGroups.filter(group => group.builderRole === 'SIZE');
+    if (halvesGroups.length !== 1 || sizeGroups.length > 1) return null;
+    const halves = halvesGroups[0]; const size = sizeGroups[0] ?? null;
+    if (halves.pricingMode !== 'MAX_OF_SELECTED' || halves.minSelected !== 1 || halves.maxSelected !== 2) return null;
+    if (size && (size.pricingMode !== 'ADDITIVE' || !size.required || size.minSelected !== 1 || size.maxSelected !== 1)) return null;
+    const rest = item.modifierGroups.filter(group => group !== halves && group !== size);
+    return { halves, size, side: null, rest };
+  }
   const maxGroups = item.modifierGroups.filter((group) => group.pricingMode === 'MAX_OF_SELECTED');
   if (maxGroups.length !== 1 || maxGroups[0].maxSelected !== 2) return null;
   const halves = maxGroups[0];

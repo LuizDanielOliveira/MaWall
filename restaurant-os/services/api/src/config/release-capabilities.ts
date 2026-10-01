@@ -97,6 +97,11 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
     scope: 'global',
     safeDefault: false,
   },
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: {
+    kind: 'boolean',
+    scope: 'global',
+    safeDefault: false,
+  },
   PUBLIC_TABLE: { kind: 'boolean', scope: 'global', safeDefault: false },
 } as const;
 
@@ -126,6 +131,7 @@ export type ReleaseCapabilities = {
   PUBLIC_ADDRESS_MAP: boolean;
   COURIER_LINK: boolean;
   PUBLIC_CUSTOMER_LOGIN: boolean;
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN?: boolean;
   PUBLIC_TABLE: boolean;
 };
 
@@ -659,6 +665,10 @@ export function resolveReleaseCapabilities(
       configuredBoolean(values.PUBLIC_CUSTOMER_LOGIN, false) &&
       storefront &&
       customerLoginPrerequisitesMet(values),
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN:
+      configuredBoolean(values.PUBLIC_CUSTOMER_PASSWORD_LOGIN, false) &&
+      storefront &&
+      captchaActiveFor(values),
     PUBLIC_TABLE: configuredBoolean(values.PUBLIC_TABLE, false) && storefront,
   };
 
@@ -705,6 +715,8 @@ export function resolveReleaseCapabilities(
   resolved.COURIER_LINK = resolved.COURIER_LINK && resolved.DELIVERY_ENABLED;
   resolved.PUBLIC_CUSTOMER_LOGIN =
     resolved.PUBLIC_CUSTOMER_LOGIN && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_CUSTOMER_PASSWORD_LOGIN =
+    resolved.PUBLIC_CUSTOMER_PASSWORD_LOGIN && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_TABLE = resolved.PUBLIC_TABLE && resolved.PUBLIC_STOREFRONT;
 
   return resolved;
@@ -849,6 +861,24 @@ export function releaseCapabilityIssues(
   if (flags.PUBLIC_TABLE && !flags.PUBLIC_STOREFRONT) {
     addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_TABLE');
   }
+  if (flags.PUBLIC_CUSTOMER_PASSWORD_LOGIN && !flags.PUBLIC_STOREFRONT) {
+    addIssue(
+      issues,
+      'PUBLIC_STOREFRONT_REQUIRED',
+      'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+    );
+  }
+  if (
+    flags.PUBLIC_CUSTOMER_PASSWORD_LOGIN &&
+    servesAnonymousRoutes(values) &&
+    !captchaActiveFor(values)
+  ) {
+    addIssue(
+      issues,
+      'PUBLIC_CUSTOMER_PASSWORD_CAPTCHA_REQUIRED',
+      'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+    );
+  }
   if (flags.IFOOD_ENABLED && !flags.INTEGRATION_WRITES_ENABLED) {
     addIssue(issues, 'INTEGRATION_WRITES_REQUIRED', 'IFOOD_ENABLED');
   }
@@ -927,6 +957,10 @@ function requestedReleaseCapabilities(
     COURIER_LINK: configuredBoolean(values.COURIER_LINK, false),
     PUBLIC_CUSTOMER_LOGIN: configuredBoolean(
       values.PUBLIC_CUSTOMER_LOGIN,
+      false,
+    ),
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: configuredBoolean(
+      values.PUBLIC_CUSTOMER_PASSWORD_LOGIN,
       false,
     ),
     PUBLIC_TABLE: configuredBoolean(values.PUBLIC_TABLE, false),

@@ -8,6 +8,7 @@ import { beginReviewAttempt, emptyReviewDraft, rateDraft, reviewTagsFor, toggleR
 import { completeReviewAttempt, pendingReviewAttempt, rememberReviewAttempt } from '../state/review-attempt-memory';
 import type { OrderScreenProps } from '../state/order-view';
 import { useShopShell } from '../state/shop-shell';
+import { useCatalogFooter } from '../state/catalog-footer';
 import { to } from '../strings-order';
 import '../shop-order.css';
 
@@ -33,6 +34,7 @@ function ScopedRateScreen({ view }: OrderScreenProps) {
   const recoveryRead = useRef<AbortController | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const available = canReviewOrder(view.store, view.step);
+  const { footerRef, footerInFlow } = useCatalogFooter(available && !receipt && !initialRead && eligible === true);
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, [receipt]);
   useEffect(() => {
     alive.current = true;
@@ -45,7 +47,7 @@ function ScopedRateScreen({ view }: OrderScreenProps) {
       if (!live) return;
       if (result.review) {
         completeReviewAttempt(view.slug, view.token);
-        setReceipt({ rating: result.review.rating, tags: [], thanksPoints: 0 });
+        setReceipt({ rating: result.review.rating, tags: [], thanksPoints: result.review.thanksPoints ?? 0 });
       } else setEligible(result.canReview);
     }).catch((caught) => {
       if (!live) return;
@@ -77,7 +79,7 @@ function ScopedRateScreen({ view }: OrderScreenProps) {
       if (!alive.current) return;
       if (admission.review) {
         completeReviewAttempt(view.slug, view.token);
-        setReceipt({ rating: admission.review.rating, tags: [], thanksPoints: 0 }); view.onReviewed();
+        setReceipt({ rating: admission.review.rating, tags: [], thanksPoints: admission.review.thanksPoints ?? 0 }); view.onReviewed();
         return;
       }
       if (!admission.canReview) { setEligible(false); setError(to.rate.unavailable); return; }
@@ -105,9 +107,10 @@ function ScopedRateScreen({ view }: OrderScreenProps) {
   };
   const labels = [to.rate.choose, to.rate.one, to.rate.two, to.rate.three, to.rate.four, to.rate.five];
   const subtitle = [view.displayCode ? to.common.order(view.displayCode) : to.common.sent, view.store.name].join(' · ');
-  return <main className="shop shop-order shop-order--rate" id="conteudo-principal" data-screen="rate">
+  return <main className="shop shop-order shop-order--rate" id="conteudo-principal" data-screen="rate" data-footer-flow={footerInFlow ? 'true' : undefined}>
     <OrderHeader title={to.rate.title} subtitle={subtitle} onBack={view.onBackFromRate} />
     {receipt ? <section className="shop-rate__thanks"><span className="shop-rate__seal" aria-hidden="true"><Icon name="check" /></span><h2 ref={title} tabIndex={-1}>{to.rate.thanks}</h2><p>{to.rate.received(view.store.name)}</p>
+      <div className="shop-rate__receipt" role="img" aria-label={to.rate.recorded(receipt.rating)}>{[1, 2, 3, 4, 5].map((rating) => <span key={rating} className={rating <= receipt.rating ? 'is-selected' : undefined} aria-hidden="true"><Icon name="star" /></span>)}</div>
       {shell.account && receipt.thanksPoints > 0 ? <p className="shop-rate__points">{to.rate.points(receipt.thanksPoints)}</p> : null}
       <button type="button" className="shop-order__cta is-ink" onClick={view.onHome}>{to.common.home}</button></section> : !available ? <section className="shop-order__ending"><h2 ref={title} tabIndex={-1}>{view.store.capabilities.reviews ? to.rate.notDelivered : to.rate.unavailable}</h2><button type="button" className="shop-order__cta is-ink" onClick={view.onBackFromRate}>{to.common.back}</button></section> : initialRead ? <section className="shop-order__ending"><h2 ref={title} tabIndex={-1}>{to.common.checking}</h2><p role="status">{to.common.checking}</p></section> : eligible !== true ? <section className="shop-order__ending"><h2 ref={title} tabIndex={-1}>{to.rate.unavailable}</h2>{error ? <p role="alert">{error}</p> : null}{eligible === null ? <button type="button" className="shop-order__cta is-ink" disabled={!view.online} onClick={() => setReadTick((value) => value + 1)}>{to.common.retry}</button> : null}<button type="button" className="shop-order__cancel" onClick={view.onBackFromRate}>{to.common.back}</button></section> : <form onSubmit={(event) => { void submit(event); }}>
       <section className="shop-rate__intro"><h2 ref={title} tabIndex={-1}>{to.rate.questionOne}<br />{to.rate.questionTwo}</h2><p>{to.rate.kitchen(view.store.name)}</p></section>
@@ -119,7 +122,7 @@ function ScopedRateScreen({ view }: OrderScreenProps) {
       {locked ? <p className="shop-rate__status">{to.rate.locked}</p> : null}
       {!view.online ? <p role="status" className="shop-rate__status">{to.common.offline}</p> : null}
       {error ? <p role="alert" className="shop-rate__error">{retryAfter !== null && retryAfter > 0 ? to.rate.rateLimit(retryAfter) : error}</p> : null}
-      <footer className="shop-order__footer"><button type="submit" className="shop-order__cta" disabled={!draft.rating || busy || initialRead || !view.online || (retryAfter !== null && retryAfter > 0)}>{busy ? to.rate.submitting : locked ? to.rate.retry : to.rate.submit}</button></footer>
+      <footer ref={footerRef} className="shop-order__footer"><button type="submit" className="shop-order__cta" disabled={!draft.rating || busy || initialRead || !view.online || (retryAfter !== null && retryAfter > 0)}>{busy ? to.rate.submitting : locked ? to.rate.retry : to.rate.submit}</button></footer>
     </form>}
   </main>;
 }

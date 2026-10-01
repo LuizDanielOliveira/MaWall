@@ -4,7 +4,7 @@ import test from 'node:test';
 import { trackedOrderResponseV1 } from './public-response-schemas.ts';
 import type { JourneyStep, Store, TrackedOrder } from './api.ts';
 import type { OrderViewModel } from './state/order-view.ts';
-import { loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
+import { act, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
 
 const { TrackingScreen } = loadComponent(fileURLToPath(new URL('./screens/TrackingScreen.tsx', import.meta.url)), {
   '../api-review': { reviewApi: { receivedEligibility: () => { throw Error('Reviews are disabled in this fixture'); } } },
@@ -15,6 +15,7 @@ const store = { slug: 'table-proof', name: 'Filial de prova', locale: 'pt-BR', c
   addressLabel: 'Retire no balcão da Rua 12', contactPhone: null, capabilities: { reviews: false },
   tracking: { showsItems: true, showsCourier: true, showsMap: true } } as Store;
 const noop = () => {};
+window.matchMedia = (media: string) => ({ media, matches: true, onchange: null, addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop, dispatchEvent: () => true });
 function parseFresh(step: JourneyStep, tableLabel: string | null = 'Mesa 12'): TrackedOrder {
   // Same additive DTO emitted for DINE_IN: legacy fulfillment stays PICKUP.
   // Parsing a fresh JSON document models the response after in-memory state is lost.
@@ -123,4 +124,18 @@ test('tracking displays the received payment method without claiming payment or 
   const reopened = await mount(TrackingScreen, { view: viewOf(parseFresh('PENDING_REVIEW')) });
   try { assert.equal(reopened.element.querySelector('.shop-order__payment'), null, 'fresh server DTO has no payment intent'); }
   finally { await reopened.unmount(); }
+});
+
+
+test('approval presentation appears only after authoritative PAID and dismissing it never mutates payment', async () => {
+  const tracked = parseFresh('PENDING_REVIEW'); const view = { ...viewOf(tracked), onlineMethod: 'CARD', paymentStatus: 'PENDING', totalCents: 3200 };
+  const screen = await mount(TrackingScreen, { view, celebratePayment: true });
+  try {
+    assert.equal(screen.element.querySelector('.shop-payment-approved'), null);
+    await screen.render({ view: { ...view, paymentStatus: 'PAID' }, celebratePayment: true });
+    assert.match(screen.element.textContent!, /Pagamento aprovado/); assert.match(screen.element.textContent!, /32,00/);
+    const continueButton = [...screen.element.querySelectorAll('button')].find(button => button.textContent?.includes('Acompanhar pedido'))!;
+    await act(async () => continueButton.click());
+    assert.equal(screen.element.querySelector('.shop-payment-approved'), null); assert.ok(screen.element.querySelector('.shop-order__timeline'));
+  } finally { await screen.unmount(); }
 });

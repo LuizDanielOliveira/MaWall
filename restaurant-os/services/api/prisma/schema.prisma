@@ -807,6 +807,8 @@ model Tenant {
   /// sao da REDE (tenant), nao de uma filial — a pessoa que pede no Centro e a
   /// mesma que pede na Zona Sul, e os pontos dela tambem.
   storeCustomerAccounts   StoreCustomerAccount[]
+  storeCustomerAuthTokens StoreCustomerAuthToken[]
+  storeCustomerPaymentProfiles StoreCustomerPaymentProfile[]
   loyaltyProgram          LoyaltyProgram?
 
   @@index([lifecycleStatus])
@@ -1485,6 +1487,7 @@ model Coupon {
   /// `resolveForQuote`/`resolveForOrder` recusam sem a sessao dela (S-13).
   /// Nulo = cupom comum. RESTRICT: a conta nunca e apagada, e anonimizada.
   storeCustomerAccountId String?
+  rewardProductId String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1493,6 +1496,7 @@ model Coupon {
   tickets     PublicOrderTicket[]
   redemptions CouponRedemption[]
   storeCustomerAccount StoreCustomerAccount? @relation(fields: [tenantId, storeCustomerAccountId], references: [tenantId, id], onDelete: Restrict, map: "Coupon_account_scope_fkey")
+  rewardProduct Product? @relation("CouponRewardProduct", fields: [tenantId, branchId, rewardProductId], references: [tenantId, branchId, id], onDelete: Restrict, map: "Coupon_reward_product_scope_fkey")
 
   @@unique([tenantId, branchId, code])
   @@unique([tenantId, branchId, id], map: "Coupon_tenantId_branchId_id_key")
@@ -2601,7 +2605,9 @@ model Customer {
   tableSessions   TableSession[]
   reservations    Reservation[]
   waitlistEntries WaitlistEntry[]
+  storeAccounts StoreCustomerAccount[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, branchId])
   @@index([phone])
   @@index([email])
@@ -3977,6 +3983,7 @@ model KitchenStation {
 }
 
 model Product {
+  rewardCoupons Coupon[] @relation("CouponRewardProduct")
   id                     String      @id @default(uuid())
   tenantId               String
   branchId               String
@@ -4079,8 +4086,10 @@ model ModifierGroup {
   /// existentes. `MAX_OF_SELECTED` cobra so o MAIOR preco entre as opcoes
   /// marcadas: e a pizza meio a meio ("paga o sabor mais caro"). Honrado em
   /// `orders/modifier-selection.ts` (resolveModifiers) e no cardapio publico.
-  /// TEXT com CHECK, sem enum. O multiplicador de tamanho NAO e modelado.
+  /// TEXT com CHECK, sem enum. O papel explicito controla a escala do montador.
   pricingMode String   @default("ADDITIVE")
+  /// STANDARD preserves legacy pricing; SIZE/HALVES define an explicit builder.
+  builderRole String   @default("STANDARD")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -4105,6 +4114,8 @@ model Modifier {
   name            String
   description     String?
   priceCents      Int      @default(0)
+  /// 10000 = 1x. Only a SIZE choice scales the HALVES surcharge, never the base.
+  priceMultiplierBps Int @default(10000)
   isActive        Boolean  @default(true)
   sortOrder       Int      @default(0)
   /// FOTO DA OPCAO (Loja App v5, 29/09/2026) — a miniatura do sabor no
@@ -8661,6 +8672,11 @@ model StoreCustomerAccount {
 
   phoneE164            String    @db.VarChar(16)
   name                 String?   @db.VarChar(60)
+  passwordHash         String?   @db.VarChar(256)
+  recoveryEmail        String?   @db.VarChar(254)
+  recoveryEmailVerifiedAt DateTime?
+  passwordChangedAt    DateTime?
+  crmCustomerId        String?
   /// A filial que o app abre por padrao para esta pessoa. E preferencia, e
   /// uma filial despublicada so faz o app cair na primeira — mas a FK
   /// composta (tenantId, preferredBranchId) garante que a preferencia nunca
@@ -8688,11 +8704,47 @@ model StoreCustomerAccount {
   tickets       PublicOrderTicket[]
   coupons       Coupon[]
   ledgerEntries LoyaltyLedgerEntry[]
+  authTokens StoreCustomerAuthToken[]
+  paymentProfiles StoreCustomerPaymentProfile[]
+  crmCustomer Customer? @relation(fields: [tenantId, crmCustomerId], references: [tenantId, id], onDelete: Restrict, map: "StoreCustomerAccount_crm_scope_fkey")
 
   @@unique([tenantId, phoneE164])
   /// Alvo das FKs compostas (sessao, endereco, ticket, cupom, razao).
   @@unique([tenantId, id])
   @@index([tenantId, lastLoginAt])
+}
+
+/// Only SHA-256 digests of high entropy tokens; purpose, tenant and account bound.
+model StoreCustomerPaymentProfile {
+  id String @id @default(uuid())
+  tenantId String
+  accountId String
+  merchantAccountRef String @db.VarChar(128)
+  environment String @db.VarChar(12)
+  providerCustomerId String? @db.VarChar(128)
+  consentAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerPaymentProfile_account_scope_fkey")
+  @@unique([tenantId, accountId, merchantAccountRef, environment], map: "StoreCustomerPaymentProfile_owner_merchant_key")
+  @@index([tenantId, accountId])
+}
+
+model StoreCustomerAuthToken {
+  id String @id @default(uuid())
+  tenantId String
+  accountId String
+  kind String @db.VarChar(20)
+  tokenHash String @db.Char(64)
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerAuthToken_account_scope_fkey")
+  @@unique([tenantId, tokenHash])
+  @@index([tenantId, accountId, kind])
+  @@index([expiresAt])
 }
 
 /// O DESAFIO DE LOGIN (D8): um codigo de 6 digitos enviado ao telefone.

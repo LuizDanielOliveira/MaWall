@@ -92,6 +92,8 @@ export type VitrinePayload = {
   /** As seis chaves novas de `capabilities`, resolvidas release × settings. */
   capabilities: {
     customerLogin: boolean;
+    customerPasswordLogin: boolean;
+    customerOtpLogin: boolean;
     reviews: boolean;
     loyalty: boolean;
     branches: boolean;
@@ -132,7 +134,10 @@ export class PublicStoreVitrineService {
     settings: VitrineSettings | null,
     release: Pick<
       ReleaseCapabilities,
-      'PUBLIC_CUSTOMER_LOGIN' | 'PUBLIC_TABLE' | 'PUBLIC_COUPON'
+      | 'PUBLIC_CUSTOMER_LOGIN'
+      | 'PUBLIC_CUSTOMER_PASSWORD_LOGIN'
+      | 'PUBLIC_TABLE'
+      | 'PUBLIC_COUPON'
     >,
     now = new Date(),
   ): Promise<VitrinePayload> {
@@ -281,7 +286,8 @@ export class PublicStoreVitrineService {
     const acceptsTable =
       release.PUBLIC_TABLE && (settings?.publicOrderAcceptsTable ?? false);
     const customerLogin =
-      release.PUBLIC_CUSTOMER_LOGIN &&
+      (release.PUBLIC_CUSTOMER_LOGIN ||
+        release.PUBLIC_CUSTOMER_PASSWORD_LOGIN === true) &&
       (settings?.publicCustomerLoginEnabled ?? false);
 
     return {
@@ -369,6 +375,9 @@ export class PublicStoreVitrineService {
           : null,
       capabilities: {
         customerLogin,
+        customerPasswordLogin:
+          customerLogin && release.PUBLIC_CUSTOMER_PASSWORD_LOGIN === true,
+        customerOtpLogin: customerLogin && release.PUBLIC_CUSTOMER_LOGIN,
         reviews: settings?.publicReviewsEnabled ?? false,
         loyalty: loyaltyProgram !== null && customerLogin,
         // O seletor so faz sentido com DUAS filiais publicando; desligar aqui
@@ -411,6 +420,8 @@ export const VITRINE_OFF: VitrinePayload = {
   welcomeCoupon: null,
   capabilities: {
     customerLogin: false,
+    customerPasswordLogin: false,
+    customerOtpLogin: false,
     reviews: false,
     loyalty: false,
     branches: false,

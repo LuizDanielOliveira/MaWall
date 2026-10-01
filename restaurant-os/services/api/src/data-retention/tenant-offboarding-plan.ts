@@ -337,7 +337,7 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
     model: 'StoreCustomerAccount',
     disposition: 'REDACT',
-    fields: ['phoneE164', 'name'],
+    fields: ['phoneE164', 'name', 'recoveryEmail', 'passwordHash'],
     rationale:
       'REDACT e nao DELETE porque PublicOrderTicket, Coupon e LoyaltyLedgerEntry apontam para a conta com RESTRICT: o pedido, o cupom emitido e o razao de pontos sao evidencia e ficam. O telefone vira uma lapide unica por linha (`#` + 15 hex do id, a unica forma que o CHECK do banco aceita fora do E.164, e so com erasedAt preenchido) — um marcador repetido colidiria na unicidade (tenantId, phoneE164) no segundo cliente. O nome sai; erasedAt e carimbado.',
   },
@@ -347,6 +347,21 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
     fields: ['phoneE164', 'sourceIpHash'],
     rationale:
       'Desafio de login: telefone, HMAC do codigo e hash do IP. Vale minutos e ja tem prazo de 1 dia no relogio; no encerramento a linha inteira sai, porque nao ha o que preservar de um codigo que ninguem mais pode usar.',
+  },
+  {
+    model: 'StoreCustomerAuthToken',
+    disposition: 'DELETE',
+    fields: ['accountId', 'tokenHash'],
+    rationale:
+      'Provas de e-mail e recuperacao sao credenciais efemeras, sem finalidade depois do encerramento da conta do restaurante.',
+  },
+  {
+    model: 'StoreCustomerPaymentProfile',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: ['accountId', 'providerCustomerId'],
+    rationale:
+      'Conservar somente a referencia PSP ate o monitor purgeErasedProfiles confirmar exclusao externa. A conta anonimizada bloqueia seu uso imediatamente; o monitor abrange tenants encerrados e registra pendencia se o merchant foi revogado. Apagar antes perderia a autoridade para excluir os cartoes no provedor.',
   },
   {
     model: 'StoreCustomerAddress',

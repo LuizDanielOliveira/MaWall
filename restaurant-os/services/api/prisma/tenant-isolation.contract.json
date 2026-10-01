@@ -1,5 +1,5 @@
 {
-  "version": 15,
+  "version": 16,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -38,6 +38,8 @@
       "AiChatTenantSlot",
       "AiChatUserRateLimit",
       "StoreCustomerAccount",
+      "StoreCustomerAuthToken",
+      "StoreCustomerPaymentProfile",
       "StoreCustomerSession",
       "StoreCustomerAddress",
       "LoyaltyProgram",
@@ -1482,6 +1484,38 @@
       "constraint": "StoreCustomerSession_account_scope_fkey"
     },
     {
+      "model": "StoreCustomerPaymentProfile",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": ["tenantId", "accountId"],
+      "references": ["tenantId", "id"],
+      "constraint": "StoreCustomerPaymentProfile_account_scope_fkey"
+    },
+    {
+      "model": "StoreCustomerAuthToken",
+      "field": "account",
+      "target": "StoreCustomerAccount",
+      "fields": ["tenantId", "accountId"],
+      "references": ["tenantId", "id"],
+      "constraint": "StoreCustomerAuthToken_account_scope_fkey"
+    },
+    {
+      "model": "StoreCustomerAccount",
+      "field": "crmCustomer",
+      "target": "Customer",
+      "fields": ["tenantId", "crmCustomerId"],
+      "references": ["tenantId", "id"],
+      "constraint": "StoreCustomerAccount_crm_scope_fkey"
+    },
+    {
+      "model": "Coupon",
+      "field": "rewardProduct",
+      "target": "Product",
+      "fields": ["tenantId", "branchId", "rewardProductId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "Coupon_reward_product_scope_fkey"
+    },
+    {
       "model": "StoreCustomerAddress",
       "field": "account",
       "target": "StoreCustomerAccount",
@@ -1735,6 +1769,19 @@
     "StorefrontBanner_tenantId_branchId_fkey",
     "StorefrontStory_tenantId_branchId_fkey",
     "StoreCustomerAccount_tenantId_fkey",
+    "StoreCustomerAccount_crm_scope_fkey",
+    "StoreCustomerAccount_password_shape_check",
+    "StoreCustomerAuthToken_tenantId_fkey",
+    "StoreCustomerAuthToken_account_scope_fkey",
+    "StoreCustomerAuthToken_kind_check",
+    "StoreCustomerPaymentProfile_tenantId_fkey",
+    "StoreCustomerPaymentProfile_account_scope_fkey",
+    "StoreCustomerPaymentProfile_environment_check",
+    "Coupon_reward_product_scope_fkey",
+    "Coupon_reward_product_shape_check",
+    "ModifierGroup_builder_role_check",
+    "ModifierGroup_builder_shape_check",
+    "Modifier_builder_multiplier_check",
     "StoreCustomerAccount_preferred_branch_fkey",
     "StoreCustomerOtp_tenantId_branchId_fkey",
     "StoreCustomerSession_account_scope_fkey",

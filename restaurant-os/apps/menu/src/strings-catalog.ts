@@ -27,7 +27,7 @@ export const tp = {
     minutes: (n: number) => `${n} min`, from: 'A partir de ', selected: (n: number, max: number) => max > 0 ? `${n}/${max}` : `${n} escolhidas`,
   },
   builder: {
-    title: (name: string) => `Monte ${name}`, subtitle: 'Meio a meio · vale o preço da metade mais cara',
+    title: (name: string) => /^monte\b/i.test(name.trim()) ? name : `Monte ${name}`, subtitle: 'Meio a meio · vale o preço da metade mais cara',
     halves: 'Escolha as metades', first: '1ª metade', second: '2ª metade',
     emptyHint: 'Escolha as metades para montar seu pedido.', oneHint: (name: string) => `Inteira de ${name} — ou escolha a 2ª metade`,
     twoHint: (a: string, b: string) => `${a} + ${b}`, replacement: 'Ao escolher uma terceira opção, ela substitui a 2ª metade.',
