@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-09-13-1-garcom-saidas-operacionais`
+Release: `2026-10-01-1-inspetor-cardapio-responsivo`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -61,6 +61,11 @@ the API on 2026-08-07.
   ambiente parecer producao.
 
 ## Historico de gatilhos
+
+- 2026-10-01: o inspetor de produtos reserva o espaco da navegacao lateral e
+  inferior em janelas pequenas. Os controles de grupos, tamanhos e sabores
+  permanecem acessiveis por clique. Este marcador mantem as sete aplicacoes
+  no mesmo SHA durante a correcao de layout.
 
 - 2026-09-13: release trigger — o modo Garçom passa a ordenar necessidades
   simultâneas com tempos verificáveis, protege rascunhos durante escritas e
