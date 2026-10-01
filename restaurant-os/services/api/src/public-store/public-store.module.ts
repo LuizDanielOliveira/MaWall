@@ -1,4 +1,9 @@
 import { Module } from '@nestjs/common';
+import { MailModule } from '../mail/mail.module';
+import { PublicCustomerPasswordController } from './customer/public-customer-password.controller';
+import { StoreCustomerPasswordService } from './customer/store-customer-password.service';
+import { PublicCustomerWalletController } from './customer/public-customer-wallet.controller';
+import { StoreCustomerWalletService } from './customer/store-customer-wallet.service';
 import { ConfigService } from '@nestjs/config';
 import { AntifraudModule } from '../antifraud/antifraud.module';
 import { AuditModule } from '../audit/audit.module';
@@ -84,6 +89,7 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
  */
 @Module({
   imports: [
+    MailModule,
     DatabaseModule,
     RealtimeModule,
     OrdersModule,
@@ -121,6 +127,8 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
     CustomersModule,
   ],
   controllers: [
+    PublicCustomerPasswordController,
+    PublicCustomerWalletController,
     PublicStoreController,
     PublicOrderReceiptController,
     PublicOrderInboxController,
@@ -146,6 +154,8 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
     TableQrAdminController,
   ],
   providers: [
+    StoreCustomerPasswordService,
+    StoreCustomerWalletService,
     PublicStoreResolverService,
     PublicOrderProtocolGuard,
     PublicOrderContextService,

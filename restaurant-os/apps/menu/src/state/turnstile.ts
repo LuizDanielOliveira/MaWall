@@ -1,6 +1,6 @@
 export type CaptchaDescriptor = { provider: 'turnstile' | 'recaptcha'; siteKey: string };
 type WidgetOptions = {
-  sitekey: string; action: 'checkout'; theme: 'auto'; size: 'flexible';
+  sitekey: string; action: 'checkout' | 'customer-login'; theme: 'auto'; size: 'flexible';
   'response-field': false;
   callback: (token: string) => void;
   'error-callback': () => void;

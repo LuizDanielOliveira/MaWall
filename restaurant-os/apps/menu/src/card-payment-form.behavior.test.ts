@@ -19,7 +19,8 @@ async function preparedForm() {
       '../state/card-tokenization': {
         loadCardSdk: async () => class LocalSdk {},
         createCardSdk: () => ({}),
-        mountSecureFields: () => {
+        mountSecureFields: (_sdk, _placeholders, _onBin, onFeedback) => {
+          for (const kind of ["cardNumber", "expirationDate", "securityCode"]) onFeedback?.(kind, { valid: true });
           mounts += 1;
           return { bin: () => '411111', destroy: () => { destroys += 1; } };
         },
@@ -87,4 +88,56 @@ test('token preparado apresenta espera neutra, sem anunciar aprovação financei
   } finally {
     await screen.unmount();
   }
+});
+
+
+test('card choices follow the header and precede the 3D form without remounting secure fields', async () => {
+  const { screen, props, counts } = await preparedForm();
+  const choices = React.createElement('div', { 'data-card-choices': true }, 'Visa ···· 4821');
+  const footer = React.createElement('div', { 'data-card-footer': true }, 'Salvar cartão');
+  try {
+    await screen.render({ ...props, disabled: false, experience: true, cardPage: true, cardChoices: choices, cardFooter: footer });
+    const nodes = [...screen.element.querySelector('.shop-cardpay').children];
+    assert.ok(nodes.findIndex(node => node.matches('.shop-cardpay__page-head')) < nodes.findIndex(node => node.matches('[data-card-choices]')));
+    assert.ok(nodes.findIndex(node => node.matches('[data-card-choices]')) < nodes.findIndex(node => node.matches('.shop-cardpay__editor')));
+    const footerElement = screen.element.querySelector('[data-card-footer]');
+    assert.ok(footerElement.compareDocumentPosition(screen.element.querySelector('.shop-cardpay__secure')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(screen.element.querySelector('.shop-cardpay__secure').compareDocumentPosition(screen.element.querySelector('.shop-cardpay__confirm')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(screen.element.querySelector('input[autocomplete="cc-name"]').value, 'Cliente Teste');
+    await screen.render({ ...props, disabled: false, experience: true, cardPage: false, cardChoices: choices });
+    assert.equal(screen.element.querySelector('[data-card-choices]'), null);
+    assert.deepEqual(counts(), { preparations: 1, mounts: 1, destroys: 0 });
+  } finally { await screen.unmount(); }
+});
+
+
+test('new card requires all provider fields; status projection and CVV focus never tokenize', async () => {
+  let feedback; let preparations = 0; let mounts = 0; const ready: boolean[] = [];
+  const { CardPaymentForm } = loadComponent(fileURLToPath(new URL('./components/CardPaymentForm.tsx', import.meta.url)), {
+    '../state/card-tokenization': {
+      loadCardSdk: async () => class {}, createCardSdk: () => ({}),
+      mountSecureFields: (_sdk, _p, _bin, notify) => { feedback = notify; mounts++; return { bin: () => '411111', destroy() {} }; },
+      resolvePaymentMethod: async () => null, prepareCardPayment: async () => { preparations++; return { ok: true, sealed }; },
+      SECURE_FIELD_IDS: {cardNumber:'feedback-number',expirationDate:'feedback-expiry',securityCode:'feedback-cvv'},
+    },
+  });
+  const props = { policy: {offered:true,provider:'mercadopago',publicKey:'TEST',maxInstallments:1,minInstallmentCents:0}, totalCents:1000,currency:'BRL',locale:'pt-BR',experience:true,cardPage:true,onPreparedChange:value=>ready.push(value),onCardPageChange() {} };
+  const screen = await mount(CardPaymentForm, props);
+  try {
+    await input(screen.element.querySelector('input[autocomplete="cc-name"]'), 'Cliente Teste');
+    await input(screen.element.querySelector('input[inputmode="numeric"]'), '11144477735');
+    const confirm = screen.element.querySelector('.shop-cardpay__confirm') as HTMLButtonElement;
+    assert.equal(confirm.disabled,true);
+    await act(async () => { feedback('cardNumber',{valid:true}); feedback('expirationDate',{valid:true}); });
+    assert.equal(confirm.disabled,true,'CVV still missing');
+    await act(async () => { feedback('securityCode',{valid:true,focused:true}); });
+    assert.equal(confirm.disabled,false); assert.equal(screen.element.querySelector('.shop-cardpay__preview-card').getAttribute('aria-pressed'),'true');
+    assert.match(screen.element.querySelector('.shop-cardpay__preview-expiry').textContent,/••\/••/);
+    const holder=screen.element.querySelector('input[autocomplete="cc-name"]');
+    assert.ok(holder.compareDocumentPosition(screen.element.querySelector('#feedback-expiry')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    await act(async () => { confirm.click(); }); assert.equal(ready.at(-1),true);
+    await act(async () => { feedback('cardNumber',{valid:false}); }); assert.equal(ready.at(-1),false);
+    assert.equal(confirm.disabled,true); assert.equal(preparations,0); assert.equal(mounts,1);
+    assert.equal(screen.element.textContent.includes('411111'),false);
+  } finally { await screen.unmount(); }
 });

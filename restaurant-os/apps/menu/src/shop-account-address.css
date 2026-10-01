@@ -1,0 +1,3 @@
+@layer screens {
+  .shop .shop-account-address-editor { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+}

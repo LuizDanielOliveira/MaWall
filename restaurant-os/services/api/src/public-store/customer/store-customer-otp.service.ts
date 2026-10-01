@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   createHmac,
+  randomBytes,
   randomInt,
   randomUUID,
   timingSafeEqual,
@@ -13,6 +14,9 @@ import {
 } from '../../antifraud/captcha.service';
 import type { QuoteQuotaStore } from '../../common/quota-window.store';
 import { PrismaService } from '../../database/prisma.service';
+import type { StoreCustomerOtp } from '@prisma/client';
+import { customerOtpTrialAllowsPhone } from '../../config/release-capabilities';
+import { TwilioVerifyService } from '../../messaging/twilio-verify.service';
 import {
   MESSAGING_PORT,
   type MessagingChannel,
@@ -139,6 +143,7 @@ export class StoreCustomerOtpService {
     @Optional()
     @Inject(MESSAGING_PORT)
     private readonly messenger?: MessengerPort,
+    @Optional() private readonly verifyProvider?: TwilioVerifyService,
   ) {}
 
   async request(
@@ -150,12 +155,13 @@ export class StoreCustomerOtpService {
 
     const phoneE164 = normalizeBrazilianMobile(input.phone);
     if (!phoneE164) return this.decoy(scope, 'invalid_phone');
+    if (!this.trialAllows(phoneE164)) return this.decoy(scope, 'invalid_phone');
 
     /*
      * CAPTCHA ESTRITO, E MAIS QUE ESTRITO. `captchaAdmission(verdict, {strict})`
      * do checkout deixa `skipped` passar (captcha desligado = decisao do
      * operador de vender sem ele). Aqui NAO: um pedido de codigo sem captcha e
-     * uma maquina de mandar WhatsApp para qualquer numero do Brasil com a
+     * uma maquina de mandar codigos para qualquer numero do Brasil com a
      * marca do restaurante. So `passed` envia; `skipped`, `failed` e
      * `unavailable` recebem o mesmo 202 sem envio.
      */
@@ -261,12 +267,27 @@ export class StoreCustomerOtpService {
       return this.decoy(scope, 'tenant_budget');
     }
 
-    if (!this.messenger) return this.decoy(scope, 'no_messenger');
+    const useVerify =
+      this.channel() === 'sms' &&
+      this.config.get<string>('CUSTOMER_OTP_SMS_PROVIDER') === 'twilio-verify';
+    if (useVerify ? !this.verifyProvider : !this.messenger)
+      return this.decoy(scope, 'no_messenger');
+    let providerServiceSid: string | null = null;
+    if (useVerify) {
+      try {
+        providerServiceSid = this.verifyProvider!.serviceSid();
+      } catch {
+        return this.decoy(scope, 'no_messenger');
+      }
+    }
 
     const challengeId = randomUUID();
-    const code = randomInt(0, 10 ** OTP_CODE_LENGTH)
-      .toString()
-      .padStart(OTP_CODE_LENGTH, '0');
+    // Verify owns its code. The initial hash is unguessable even to an old binary.
+    const code = useVerify
+      ? randomBytes(32).toString('hex')
+      : randomInt(0, 10 ** OTP_CODE_LENGTH)
+          .toString()
+          .padStart(OTP_CODE_LENGTH, '0');
     const keyring = publicStoreTokenKeyring(this.config);
     const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
     const channel = this.channel();
@@ -305,6 +326,9 @@ export class StoreCustomerOtpService {
           branchId: store.branchId,
           phoneE164,
           codeHash: hashOtpCode(keyring.current, challengeId, code),
+          ...(useVerify
+            ? { verificationProvider: 'TWILIO_VERIFY', providerServiceSid }
+            : {}),
           channel: storedChannelOf(channel),
           expiresAt,
           sourceIpHash: ipHash,
@@ -314,14 +338,34 @@ export class StoreCustomerOtpService {
     });
 
     try {
-      await this.messenger.sendOtp({
-        toE164: phoneE164,
-        code,
-        networkName,
-        expiresInMinutes: Math.round(OTP_TTL_MS / 60_000),
-        idempotencyKey: challengeId,
-        signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
-      });
+      if (useVerify) {
+        const receipt = await this.verifyProvider!.start(
+          phoneE164,
+          AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+        );
+        // A concurrent resend may have replaced this challenge while Twilio replied.
+        await this.prisma.storeCustomerOtp.updateMany({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: challengeId,
+            verificationProvider: 'TWILIO_VERIFY',
+            providerServiceSid: receipt.serviceSid,
+            providerVerificationSid: null,
+            consumedAt: null,
+            supersededAt: null,
+          },
+          data: { providerVerificationSid: receipt.verificationSid },
+        });
+      } else
+        await this.messenger!.sendOtp({
+          toE164: phoneE164,
+          code,
+          networkName,
+          expiresInMinutes: Math.round(OTP_TTL_MS / 60_000),
+          idempotencyKey: challengeId,
+          signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+        });
     } catch (error) {
       // O desafio fica no banco (vence em 5 min) e a resposta e a MESMA: o
       // cliente ve "codigo enviado" e nao recebe nada — pede de novo. Um 503
@@ -363,6 +407,10 @@ export class StoreCustomerOtpService {
         id: true,
         phoneE164: true,
         codeHash: true,
+        verificationProvider: true,
+        providerServiceSid: true,
+        providerVerificationSid: true,
+        providerApprovedAt: true,
         expiresAt: true,
         attempts: true,
         consumedAt: true,
@@ -378,6 +426,7 @@ export class StoreCustomerOtpService {
     ) {
       throw otpInvalid();
     }
+    if (!this.trialAllows(challenge.phoneE164)) throw otpInvalid();
 
     /*
      * A CATRACA E ATOMICA E VEM ANTES DA COMPARACAO (revisao adversarial 1b,
@@ -407,12 +456,21 @@ export class StoreCustomerOtpService {
     if (taken.count !== 1) throw otpInvalid();
 
     const keyring = publicStoreTokenKeyring(this.config);
-    const matches = keyring.verification.some((secret) =>
-      hashesMatch(
-        hashOtpCode(secret, challenge.id, input.code),
-        challenge.codeHash,
-      ),
-    );
+    const matchesLocal = () =>
+      keyring.verification.some((secret) =>
+        hashesMatch(
+          hashOtpCode(secret, challenge.id, input.code),
+          challenge.codeHash,
+        ),
+      );
+    const matches =
+      challenge.verificationProvider === 'TWILIO_VERIFY'
+        ? challenge.providerApprovedAt !== null
+          ? matchesLocal()
+          : await this.verifyExternalCode(store, challenge, input.code, now)
+        : (challenge.verificationProvider === 'LOCAL' ||
+            challenge.verificationProvider === undefined) &&
+          matchesLocal();
 
     if (!matches) {
       /*
@@ -480,6 +538,73 @@ export class StoreCustomerOtpService {
   }
 
   // ---------------------------------------------------------------------------
+
+  private trialAllows(phoneE164: string): boolean {
+    return customerOtpTrialAllowsPhone(
+      {
+        CUSTOMER_OTP_TRIAL_MODE: this.config.get('CUSTOMER_OTP_TRIAL_MODE'),
+        CUSTOMER_OTP_TRIAL_ALLOWED_PHONES: this.config.get(
+          'CUSTOMER_OTP_TRIAL_ALLOWED_PHONES',
+        ),
+      },
+      phoneE164,
+    );
+  }
+
+  private async verifyExternalCode(
+    store: ResolvedStore,
+    challenge: Pick<
+      StoreCustomerOtp,
+      'id' | 'phoneE164' | 'providerServiceSid' | 'providerVerificationSid'
+    >,
+    code: string,
+    now: Date,
+  ): Promise<boolean> {
+    if (
+      !this.verifyProvider ||
+      !challenge.providerServiceSid ||
+      !challenge.providerVerificationSid
+    )
+      return false;
+    try {
+      const approved = await this.verifyProvider.check({
+        toE164: challenge.phoneE164,
+        serviceSid: challenge.providerServiceSid,
+        verificationSid: challenge.providerVerificationSid,
+        code,
+        signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+      });
+      if (!approved) return false;
+      // Keep a HMAC of the approved code, never the code itself. This permits an
+      // explicit privacy-notice retry after Verify has consumed its OTP. Local CAS
+      // still governs issuance of exactly one session, including concurrent checks.
+      const cached = await this.prisma.storeCustomerOtp.updateMany({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: challenge.id,
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: challenge.providerServiceSid,
+          providerVerificationSid: challenge.providerVerificationSid,
+          providerApprovedAt: null,
+          consumedAt: null,
+          supersededAt: null,
+          expiresAt: { gt: now },
+        },
+        data: {
+          providerApprovedAt: now,
+          codeHash: hashOtpCode(
+            publicStoreTokenKeyring(this.config).current,
+            challenge.id,
+            code,
+          ),
+        },
+      });
+      return cached.count === 1;
+    } catch {
+      return false;
+    }
+  }
 
   private async reserve(
     suffix: string,

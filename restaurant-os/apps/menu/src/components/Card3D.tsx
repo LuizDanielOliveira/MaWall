@@ -3,12 +3,16 @@ import { tc } from "../card-strings";
 import type { CardPreviewField } from "../state/card-preview-focus";
 
 /** Decorative projection. This interface cannot receive card credentials. */
-export function Card3D({ holder, brand, installments, disabled = false, focusedBack = null, focusedField = null }: {
+export function Card3D({ holder, brand, installments, disabled = false, focusedBack = null, focusedField = null, completed, saved }: {
   holder: string; brand: string | null; installments: number; disabled?: boolean; focusedBack?: boolean | null; focusedField?: CardPreviewField | null;
+  completed?: { number: boolean; expiry: boolean; cvc: boolean };
+  saved?: { last4: string; expirationMonth: number; expirationYear: number };
 }) {
+  const suffix = saved && /^\d{4}$/.test(saved.last4) ? saved.last4 : null;
+  const expiry = saved && Number.isInteger(saved.expirationMonth) && saved.expirationMonth >= 1 && saved.expirationMonth <= 12 && Number.isInteger(saved.expirationYear) ? String(saved.expirationMonth).padStart(2, '0') + '/' + String(saved.expirationYear).slice(-2) : null;
   const [back, setBack] = useState(false);
   const projection = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (focusedBack !== null) setBack(focusedBack); }, [focusedBack]);
+  useEffect(() => { if (focusedBack !== null) setBack(focusedBack); }, [focusedBack, focusedField]);
   useLayoutEffect(() => {
     const root = projection.current;
     if (!root) return;
@@ -39,16 +43,16 @@ export function Card3D({ holder, brand, installments, disabled = false, focusedB
     if (face) observer?.observe(face);
     window.addEventListener('resize', measure);
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); clear(); };
-  }, [focusedField, holder, brand, installments]);
+  }, [focusedField, holder, brand, installments, suffix, expiry, completed?.expiry]);
   return <div ref={projection} className="shop-cardpay__preview">
     <button type="button" className={back ? "shop-cardpay__preview-card is-back" : "shop-cardpay__preview-card"}
       data-brand={brand ?? "unknown"} disabled={disabled} aria-pressed={back}
       aria-label={tc.preview.flip} onClick={() => setBack(value => !value)}
       onPointerMove={event => {
-        if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         const box = event.currentTarget.getBoundingClientRect();
         event.currentTarget.style.setProperty("--card-tilt", `${((event.clientX - box.left) / box.width - 0.5) * 5}deg`);
-      }} onPointerLeave={event => event.currentTarget.style.removeProperty("--card-tilt")}
+      }} onPointerLeave={event => event.currentTarget.style.removeProperty("--card-tilt")} onPointerUp={event => event.currentTarget.style.removeProperty("--card-tilt")} onPointerCancel={event => event.currentTarget.style.removeProperty("--card-tilt")}
       style={{ "--card-tilt": "0deg" } as CSSProperties}>
       <span className="shop-cardpay__preview-face shop-cardpay__preview-front" aria-hidden={back}>
         <span className="shop-cardpay__preview-decoration" aria-hidden="true" />
@@ -56,20 +60,20 @@ export function Card3D({ holder, brand, installments, disabled = false, focusedB
         <span className="shop-cardpay__preview-top"><i className="shop-cardpay__preview-chip" aria-hidden="true" />
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5a6 6 0 0 1 0 9M12 5a9.5 9.5 0 0 1 0 14M15.5 3a13 13 0 0 1 0 18" /></svg>
           <strong>{brand ? tc.preview.brand(brand) : tc.preview.generic}</strong></span>
-        <span className="shop-cardpay__preview-number" aria-hidden="true">•••• •••• •••• ••••</span>
+        <span className="shop-cardpay__preview-number" data-complete={completed?.number || Boolean(suffix) || undefined} aria-hidden="true">{suffix ? `•••• •••• •••• ${suffix}` : "•••• •••• •••• ••••"}</span>
         <span className="shop-cardpay__preview-bottom"><span className="shop-cardpay__preview-holder"><small>{tc.preview.holder}</small>
           <strong>{holder.trim().toUpperCase() || tc.preview.namePlaceholder}</strong></span>
-          <span className="shop-cardpay__preview-expiry"><small>{tc.expiryLabel}</small><strong aria-hidden="true">MM/AA</strong></span>
-          <span><small>{tc.preview.installments}</small><strong>{installments}x</strong></span></span>
+          <span className="shop-cardpay__preview-expiry" data-complete={completed?.expiry || Boolean(expiry) || undefined}><small>{tc.expiryLabel}</small><strong aria-hidden="true">{expiry ?? (completed?.expiry ? "••/••" : "MM/AA")}</strong></span>
+          </span>
         <span className="shop-cardpay__preview-frame" aria-hidden="true" />
       </span>
       <span className="shop-cardpay__preview-face shop-cardpay__preview-back" aria-hidden={!back}>
         <span className="shop-cardpay__preview-stripe" aria-hidden="true" />
-        <span className="shop-cardpay__preview-cvc"><small>{tc.cvcLabel}</small><strong aria-hidden="true">•••</strong></span>
+        <span className="shop-cardpay__preview-cvc" data-complete={completed?.cvc || undefined}><small>{tc.cvcLabel}</small><strong aria-hidden="true">•••</strong></span>
         <span className="shop-cardpay__preview-back-hint">{tc.preview.backHint}</span>
         <span className="shop-cardpay__preview-frame" aria-hidden="true" />
       </span>
     </button>
-    <p className="shop-cardpay__preview-hint">{tc.preview.hint}</p>
+    <p className="shop-cardpay__preview-hint">{back ? tc.preview.backHint : tc.preview.hint}</p>
   </div>;
 }

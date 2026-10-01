@@ -49,6 +49,7 @@ registerHooks({
     }
   },
   load(url, context, nextLoad) {
+    if (url.endsWith(".css")) return { format: "module", source: "export {};", shortCircuit: true };
     if (url.endsWith(".tsx")) {
       const file = fileURLToPath(url);
       const { code } = esbuild.transformSync(readFileSync(file, "utf8"), {

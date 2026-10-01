@@ -70,8 +70,24 @@ describe('computeConfigFingerprint', () => {
 
   it('a propria allowlist nao contem chave com cara de segredo', () => {
     for (const key of CONFIG_FINGERPRINT_KEYS) {
+      // A capacidade e um booleano publico, nunca uma senha ou referencia de cofre.
+      if (key === 'PUBLIC_CUSTOMER_PASSWORD_LOGIN') continue;
       expect(key).not.toMatch(/SECRET|TOKEN|KEY|PASSWORD|URL|PEPPER/);
     }
+  });
+
+  it('identifica a capacidade de senha sem incluir credenciais de clientes', () => {
+    const disabled = { ...baseline, PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'false' };
+    const enabled = { ...baseline, PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true' };
+    expect(computeConfigFingerprint(enabled)).not.toBe(
+      computeConfigFingerprint(disabled),
+    );
+    expect(
+      computeConfigFingerprint({
+        ...enabled,
+        CUSTOMER_PASSWORD: 'never-public',
+      }),
+    ).toBe(computeConfigFingerprint(enabled));
   });
 
   it('alinha valor coagido pelo zod com valor cru do process.env', () => {

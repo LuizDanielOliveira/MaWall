@@ -3868,6 +3868,7 @@ export type Product = {
 };
 
 export type Modifier = {
+  priceMultiplierBps?: number;
   imageUrl?: string | null;
   id: string;
   tenantId: string;
@@ -3883,6 +3884,7 @@ export type Modifier = {
 };
 
 export type ModifierGroup = {
+  builderRole?: "STANDARD" | "SIZE" | "HALVES";
   pricingMode?: "ADDITIVE" | "MAX_OF_SELECTED";
   id: string;
   tenantId: string;
@@ -3915,6 +3917,7 @@ export type ProductModifierGroup = {
 };
 
 export type ModifierGroupInput = {
+  builderRole?: "STANDARD" | "SIZE" | "HALVES";
   pricingMode?: "ADDITIVE" | "MAX_OF_SELECTED";
   name: string;
   description?: string | null;
@@ -3926,6 +3929,7 @@ export type ModifierGroupInput = {
 };
 
 export type ModifierInput = {
+  priceMultiplierBps?: number;
   imageUrl?: string | null;
   name: string;
   description?: string | null;

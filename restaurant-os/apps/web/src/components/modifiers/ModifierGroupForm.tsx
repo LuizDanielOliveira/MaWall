@@ -24,6 +24,9 @@ export function ModifierGroupForm({
   const [isRequired, setIsRequired] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [sortOrder, setSortOrder] = useState(0);
+  const [builderRole, setBuilderRole] = useState<
+    "STANDARD" | "SIZE" | "HALVES"
+  >("STANDARD");
   const [pricingMode, setPricingMode] = useState<
     "ADDITIVE" | "MAX_OF_SELECTED"
   >("ADDITIVE");
@@ -37,6 +40,7 @@ export function ModifierGroupForm({
     setIsRequired(group?.isRequired ?? false);
     setIsActive(group?.isActive ?? true);
     setSortOrder(group?.sortOrder ?? 0);
+    setBuilderRole(group?.builderRole ?? "STANDARD");
     setPricingMode(group?.pricingMode ?? "ADDITIVE");
     setError(null);
   }, [group]);
@@ -72,6 +76,7 @@ export function ModifierGroupForm({
       isActive,
       sortOrder,
       pricingMode,
+      builderRole,
     });
 
     if (saved) onCancel();
@@ -117,10 +122,38 @@ export function ModifierGroupForm({
 
       <div className="modifier-form-grid">
         <label className="is-wide">
+          {t("menu.storefrontFields.builderRole")}
+          <select
+            value={builderRole}
+            disabled={saving}
+            onChange={(event) => {
+              const role = event.target.value as typeof builderRole;
+              setBuilderRole(role);
+              if (role !== "STANDARD") {
+                setIsRequired(true);
+                setMinSelected(1);
+                setMaxSelected(role === "SIZE" ? 1 : 2);
+                setPricingMode(
+                  role === "SIZE" ? "ADDITIVE" : "MAX_OF_SELECTED",
+                );
+              }
+            }}
+          >
+            <option value="STANDARD">
+              {t("menu.storefrontFields.roleStandard")}
+            </option>
+            <option value="SIZE">{t("menu.storefrontFields.roleSize")}</option>
+            <option value="HALVES">
+              {t("menu.storefrontFields.roleHalves")}
+            </option>
+          </select>
+          <small>{t("menu.storefrontFields.roleHint")}</small>
+        </label>
+        <label className="is-wide">
           {t("menu.storefrontFields.pricingMode")}
           <select
             value={pricingMode}
-            disabled={saving}
+            disabled={saving || builderRole !== "STANDARD"}
             onChange={(event) =>
               setPricingMode(
                 event.target.value as "ADDITIVE" | "MAX_OF_SELECTED",
@@ -142,6 +175,7 @@ export function ModifierGroupForm({
             type="number"
             min={0}
             value={minSelected}
+            disabled={saving || builderRole !== "STANDARD"}
             onChange={(event) => setMinSelected(Number(event.target.value))}
           />
         </label>
@@ -151,6 +185,7 @@ export function ModifierGroupForm({
             type="number"
             min={1}
             value={maxSelected}
+            disabled={saving || builderRole !== "STANDARD"}
             onChange={(event) => setMaxSelected(Number(event.target.value))}
           />
         </label>
@@ -170,6 +205,7 @@ export function ModifierGroupForm({
           <input
             type="checkbox"
             checked={isRequired}
+            disabled={saving || builderRole !== "STANDARD"}
             onChange={(event) => {
               setIsRequired(event.target.checked);
               if (event.target.checked && minSelected < 1) setMinSelected(1);

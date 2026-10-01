@@ -67,6 +67,7 @@ export const DICTIONARIES = Object.freeze([
   Object.freeze({ file: "src/strings-orders.ts", name: "th" }),
   Object.freeze({ file: "src/strings-table.ts", name: "tt" }),
   Object.freeze({ file: "src/strings-captcha.ts", name: "tcap" }),
+  Object.freeze({ file: "src/strings-stories.ts", name: "tsr" }),
 ]);
 
 /**

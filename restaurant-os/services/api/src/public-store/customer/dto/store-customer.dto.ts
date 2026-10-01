@@ -1,10 +1,12 @@
 import {
+  IsBoolean,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 /**
@@ -57,6 +59,11 @@ export class OtpVerifyDto {
 }
 
 export class UpdateMeDto {
+  /** Separate, reversible consent. null and string booleans are never consent. */
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsBoolean()
+  marketingOptIn?: boolean;
+
   @IsOptional()
   @IsString()
   @MaxLength(60)

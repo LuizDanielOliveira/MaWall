@@ -16,7 +16,8 @@ export function StorefrontReadinessBlock({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  const observed = failed ? undefined : published;
+  const observed =
+    failed || !data.enabled || !data.slug ? undefined : published;
   const rows = [
     {
       id: "login",

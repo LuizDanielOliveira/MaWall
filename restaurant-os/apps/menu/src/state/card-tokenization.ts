@@ -228,7 +228,7 @@ export type CardSdkField = {
    */
   on?(
     event: string,
-    handler: (payload: { bin?: string | null } | null) => void,
+    handler: (payload: { bin?: string | null; errorMessages?: readonly unknown[] } | null) => void,
   ): unknown;
 };
 
@@ -465,6 +465,9 @@ export function createCardSdk(
   });
 }
 
+/** Only non-sensitive SDK status reaches the decorative projection. */
+export type SecureFieldFeedback = { valid?: boolean; focused?: boolean; edited?: boolean };
+
 export type SecureFieldsHandle = {
   /**
    * O BIN mais recente, ou `null` enquanto o cliente não digitou o suficiente.
@@ -496,9 +499,12 @@ export function mountSecureFields(
    * devolve: a tela nunca ve nada alem dos 6-8 digitos do prefixo publico.
    */
   onBin?: (bin: string | null) => void,
+  onFeedback?: (kind: SecureFieldKind, state: SecureFieldFeedback) => void,
 ): SecureFieldsHandle | null {
   const created: CardSdkField[] = [];
   let bin: string | null = null;
+  let active = true;
+  const notify = (kind: SecureFieldKind, state: SecureFieldFeedback) => { if (active) { try { onFeedback?.(kind, state); } catch { /* Presentation cannot interrupt the provider. */ } } };
   try {
     for (const kind of ['cardNumber', 'expirationDate', 'securityCode'] as const) {
       const field = sdk.fields.create(kind, {
@@ -506,6 +512,14 @@ export function mountSecureFields(
       });
       field.mount(SECURE_FIELD_IDS[kind]);
       created.push(field);
+      // SDK documented events contain validation status, never field values.
+      // https://github.com/mercadopago/sdk-js/blob/main/docs/fields.md
+      if (onFeedback && typeof field.on === 'function') {
+        field.on('validityChange', payload => notify(kind, { valid: Array.isArray(payload?.errorMessages) && payload.errorMessages.length === 0 }));
+        field.on('change', () => notify(kind, { edited: true }));
+        field.on('focus', () => notify(kind, { focused: true }));
+        field.on('blur', () => notify(kind, { focused: false }));
+      }
       if (kind === 'cardNumber' && typeof field.on === 'function') {
         field.on('binChange', (payload) => {
           const value = payload?.bin ?? null;
@@ -524,12 +538,14 @@ export function mountSecureFields(
       }
     }
   } catch {
+    active = false;
     for (const field of created) field.unmount?.();
     return null;
   }
   return {
     bin: () => bin,
     destroy: () => {
+      active = false;
       for (const field of created) {
         try {
           field.unmount?.();

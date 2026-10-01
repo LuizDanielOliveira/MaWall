@@ -35,6 +35,7 @@ export const to = {
     courier: 'Seu entregador', items: (count: number) => `${count} ${count === 1 ? 'item' : 'itens'}`,
     rate: 'Avaliar pedido', reviewed: 'Ver avaliação', deliveryCode: 'Código de entrega',
     deliveryCodeHint: 'Informe ao entregador quando receber seu pedido.',
+    notices: 'Avisos do pedido', noticesHint: 'A cada mudança, enquanto esta loja estiver aberta neste navegador.',
   },
   rate: {
     title: 'Avaliar pedido', questionOne: 'Como estava', questionTwo: 'a comida?',
@@ -47,6 +48,7 @@ export const to = {
     locked: 'Mantivemos a avaliação enviada para repetir a mesma tentativa com segurança.',
     thanks: 'Obrigado!', received: (branch: string) => `A equipe da filial ${branch} recebeu sua avaliação.`,
     points: (points: number) => `+${points} pontos no Clube`,
+    recorded: (rating: number) => `Sua avaliação: ${rating} de 5 estrelas`,
     unavailable: 'A avaliação não está disponível para este pedido.',
     notDelivered: 'Você pode avaliar quando a loja concluir seu pedido.',
     closed: 'O prazo para avaliar este pedido terminou.', busy: 'A loja recebe muitas avaliações agora. Tente novamente em alguns minutos.',

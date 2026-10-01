@@ -92,6 +92,20 @@ export function ProductModifierGroupsPanel({
   const selectedGroups = selectedIds
     .map((id) => groups.find((group) => group.id === id))
     .filter((group): group is NonNullable<typeof group> => Boolean(group));
+  const shownGroups = (
+    editing ? selectedGroups : associations.map((link) => link.modifierGroup)
+  ).filter((group) => group.isActive);
+  const explicitBuilder = shownGroups.some(
+    (group) => group.builderRole && group.builderRole !== "STANDARD",
+  );
+  const builderReady =
+    shownGroups.filter((group) => group.builderRole === "HALVES").length ===
+      1 &&
+    shownGroups.filter((group) => group.builderRole === "SIZE").length <= 1 &&
+    shownGroups.every(
+      (group) =>
+        !group.isRequired || group.modifiers.some((option) => option.isActive),
+    );
 
   return (
     <section className="product-modifier-panel">
@@ -118,6 +132,13 @@ export function ProductModifierGroupsPanel({
           </button>
         )}
       </header>
+      {product.builderKind === "HALF_AND_HALF" && (
+        <p className="product-modifier-message" role="status">
+          {t(
+            `menu.storefrontFields.${!explicitBuilder ? "builderLegacy" : builderReady ? "builderGroupsReady" : "builderGroupsMissing"}`,
+          )}
+        </p>
+      )}
 
       {!editing ? (
         <div className="product-modifier-summary">
@@ -157,6 +178,12 @@ export function ProductModifierGroupsPanel({
                   <span>
                     <strong>{group.name}</strong>
                     <small>
+                      {group.builderRole === "SIZE"
+                        ? t("menu.storefrontFields.roleSize")
+                        : group.builderRole === "HALVES"
+                          ? t("menu.storefrontFields.roleHalves")
+                          : t("menu.storefrontFields.roleStandard")}
+                      {" · "}
                       {group.isRequired
                         ? t("modifiers.productPanel.required")
                         : t("modifiers.productPanel.optional")}
@@ -190,7 +217,12 @@ export function ProductModifierGroupsPanel({
           <button
             type="button"
             className="product-modifier-save"
-            disabled={saving}
+            disabled={
+              saving ||
+              (product.builderKind === "HALF_AND_HALF" &&
+                explicitBuilder &&
+                !builderReady)
+            }
             onClick={() => void save()}
           >
             <Check size={15} />

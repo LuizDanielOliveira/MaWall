@@ -1,4 +1,5 @@
 import type { ReplayOrderTransaction } from './public-order-transaction.ts';
+import type { CustomerSession } from '../api-customer.ts';
 import { isTableToken, tableSnapshotOf, type ResolvedTableContext, type TableContextRef, type TableReceiptPresence } from './table-order.ts';
 
 export type TableProof = Readonly<{token:string;contextRef:TableContextRef}>;
@@ -26,11 +27,11 @@ export async function resolveTableContext(slug:string,token:string,expectedRef?:
 
 /** Old original QR may still authorize only its original UUID even after closure/rotation.
  * Do not require GET resolve to succeed before asking the read-only receipt endpoint. */
-export async function inspectTableReceipt(slug:string,transaction:ReplayOrderTransaction,token:string|null,signal?:AbortSignal):Promise<TableReceiptPresence> {
+export async function inspectTableReceipt(slug:string,transaction:ReplayOrderTransaction,token:string|null,signal?:AbortSignal,account?:CustomerSession|null):Promise<TableReceiptPresence> {
   const proof=tableReceiptProof(transaction,token);
   if(!proof)throw new TypeError('table:receipt-proof-unavailable');
   const {apiOrderContext}=await import('../api-order-context.ts');
-  return apiOrderContext.receipt(slug,transaction,proof,signal);
+  return apiOrderContext.receipt(slug,transaction,proof,signal,account);
 }
 
 /** A view may offer an explicit SAME-UUID retry after absence/unknown; never during an active execution.

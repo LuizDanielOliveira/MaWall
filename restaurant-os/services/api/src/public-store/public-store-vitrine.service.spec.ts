@@ -246,6 +246,8 @@ describe('PublicStoreVitrineService.build', () => {
     });
     expect(vitrine.capabilities).toEqual({
       customerLogin: true,
+      customerOtpLogin: true,
+      customerPasswordLogin: false,
       reviews: true,
       loyalty: true,
       branches: true,
@@ -261,6 +263,8 @@ describe('PublicStoreVitrineService.build', () => {
     const vitrine = await service.build(STORE, SETTINGS_ON, RELEASE_OFF, AGORA);
     expect(vitrine.capabilities).toEqual({
       customerLogin: false,
+      customerOtpLogin: false,
+      customerPasswordLogin: false,
       reviews: true,
       loyalty: false,
       branches: true,

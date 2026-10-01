@@ -65,6 +65,26 @@ describe('PublicReviewController read contract', () => {
     );
     expect(reviews.submit).not.toHaveBeenCalled();
     expect(kernel.runTransactional).not.toHaveBeenCalled();
+    await controller.eligibility(
+      store as never,
+      'opaque-tracking-token',
+      'points',
+    );
+    expect(reviews.eligibility).toHaveBeenLastCalledWith(
+      store,
+      hashTrackingToken('opaque-tracking-token'),
+      undefined,
+      true,
+    );
+    await controller.eligibility(
+      store as never,
+      'opaque-tracking-token',
+      'unknown',
+    );
+    expect(reviews.eligibility).toHaveBeenLastCalledWith(
+      store,
+      hashTrackingToken('opaque-tracking-token'),
+    );
   });
 });
 

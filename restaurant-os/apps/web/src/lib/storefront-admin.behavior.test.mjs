@@ -828,13 +828,17 @@ test("MAX pricing cannot save with only one selectable option", async () => {
     onCancel() {},
   });
   try {
-    await input(app.element.querySelector("select"), "MAX_OF_SELECTED");
+    const pricingSelect = app.element
+      .querySelector('option[value="MAX_OF_SELECTED"]')
+      .closest("select");
+    await input(pricingSelect, "MAX_OF_SELECTED");
     await submit(app.element.querySelector("form"));
     assert.equal(saves.length, 0);
     await input(app.element.querySelectorAll('input[type="number"]')[1], "2");
     await submit(app.element.querySelector("form"));
     assert.equal(saves[0].pricingMode, "MAX_OF_SELECTED");
     assert.equal(saves[0].maxSelected, 2);
+    assert.equal(saves[0].builderRole, "STANDARD");
   } finally {
     await app.unmount();
   }

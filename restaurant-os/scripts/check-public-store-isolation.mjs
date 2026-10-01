@@ -422,6 +422,39 @@ const TENANT_WIDE_ALLOWLIST = [
       "(e confere que esta ativo, no cadastro e no resgate).",
   },
   // --- Loja App v5, onda 1b / B2 — a conta do cliente (`customer/**`). ---
+  ...[
+    ["StoreCustomerAccount", "findFirst", ["id"], "Revalida a conta autenticada por tenantId + id, inclusive erasedAt e e-mail confirmado, antes de operar a carteira; nao procura pessoa por telefone ou e-mail."],
+    ["StoreCustomerPaymentProfile", "findFirst", ["accountId"], "A carteira acompanha a conta na rede, mas a busca mantem tenantId + accountId + merchantAccountRef + environment; nunca cruza conta recebedora ou ambiente."],
+    ["StoreCustomerPaymentProfile", "upsert", ["accountId"], "Perfil unico por tenant, conta autenticada, recebedor e ambiente; a criacao conserva accountId sob trava da conta ativa. A chave composta e o create tem o mesmo escopo."],
+    ["StoreCustomerPaymentProfile", "updateMany", ["accountId", "id"], "Confirma somente o perfil id + accountId do mesmo tenant; conserva o identificador externo apos anonimizacao. A rotacao interna da purga atualiza apenas os ids do lote de ate100 perfis com account.erasedAt, sem mudar dados do PSP."],
+    ["StoreCustomerPaymentProfile", "findMany", ["account"], "Varredura interna e limitada a 100 perfis do tenant cujo account.erasedAt nao e nulo; executa exclusao externa por perfil, inclusive entre filiais e apos encerramento do tenant. Nao serve dados a rota publica."],
+    ["StoreCustomerPaymentProfile", "deleteMany", ["accountId"], "Elimina somente id + accountId + tenantId de conta anonimizada depois da confirmacao de exclusao no PSP; falha externa preserva o vinculo para reconciliacao."],
+    ["PaymentProviderAccount", "findFirst", ["externalAccountRef"], "A purga escolhe credencial ativa do mesmo tenant, recebedor congelado e ambiente do perfil; retorna apenas branchId e revalida accountRef/ambiente no cliente PSP antes de remover o cliente externo."],
+  ].map(([model, operation, identityKeys, reason]) => ({
+    file: "services/api/src/public-store/customer/store-customer-wallet.service.ts",
+    model, operation, identityKeys, reason,
+  })),
+  ...[
+    ["StoreCustomerAccount", "create", ["phoneE164"]],
+    ["StoreCustomerAccount", "findFirst", ["id", "phoneE164"]],
+    ["StoreCustomerAccount", "updateMany", ["id"]],
+    ["StoreCustomerSession", "create", ["accountId"]],
+    ["StoreCustomerSession", "updateMany", ["accountId"]],
+    ["StoreCustomerAuthToken", "findFirst", ["tokenHash"]],
+    ["StoreCustomerAuthToken", "create", ["accountId"]],
+    ["StoreCustomerAuthToken", "updateMany", ["accountId"]],
+  ].map(([model, operation, identityKeys]) => ({
+    file: "services/api/src/public-store/customer/store-customer-password.service.ts",
+    model, operation, identityKeys,
+    reason: "Conta por tenant e telefone normalizado; senha Argon2id e sessoes opacas. Recuperacao usa digest unico com validade e consumo atomico. Cada leitura/escrita conserva tenantId literal e chave da pessoa/sessao/token; nenhuma busca global nem ligacao de historico por telefone livre.",
+  })),
+  {
+    file: "services/api/src/public-store/customer/store-customer-address.service.ts",
+    model: "StoreCustomerAddress",
+    operation: "updateMany",
+    identityKeys: ["accountId"],
+    reason: "Edicao de endereco da conta autenticada no tenant, restrita tambem pelo id do endereco e quote assinado com accountId. Enderecos acompanham a pessoa entre filiais; taxa sempre recotada.",
+  },
   // Modelos `tenant`-class (conta, sessao, endereco) e a leitura dos tickets
   // pelo vinculo da conta. Cada entrada nomeia a coluna que prende a consulta
   // a UMA pessoa/sessao/conta. `StoreCustomerOtp` e por filial e segue a

@@ -21,6 +21,7 @@ import {
   type CardSdk,
   type SealFailureReason,
   type SecureFieldsHandle,
+  type SecureFieldKind,
 } from '../state/card-tokenization';
 import type { OnlineCardPolicy } from '../state/online-payment';
 import { Card3D } from './Card3D';
@@ -59,7 +60,7 @@ import { useCardPreviewFocus, type CardPreviewField } from '../state/card-previe
  */
 
 export type CardFormHandle = {
-  /** Checks only our holder fields, without asking the provider for a token. */
+  /** Checks holder fields and provider validity, without creating a token. */
   validateHolder(): boolean;
   /**
    * Resolve a bandeira, pede o token ao provedor e devolve o pacote.
@@ -81,7 +82,10 @@ export function CardPaymentForm({
   experience = false,
   cardPage = false,
   onCardPageChange,
+  onPreparedChange,
   branchLabel,
+  cardChoices,
+  cardFooter,
   ref,
 }: {
   policy: OnlineCardPolicy;
@@ -92,7 +96,10 @@ export function CardPaymentForm({
   experience?: boolean;
   cardPage?: boolean;
   onCardPageChange?: (open: boolean) => void;
+  onPreparedChange?: (ready: boolean) => void;
   branchLabel?: string;
+  cardChoices?: React.ReactNode;
+  cardFooter?: React.ReactNode;
   ref?: React.Ref<CardFormHandle>;
 }) {
   const [fields, setFields] = useState<CardHolderFields>(
@@ -100,6 +107,15 @@ export function CardPaymentForm({
   );
   const [installments, setInstallments] = useState(1);
   const [confirmed, setConfirmed] = useState(false);
+  const [secureValid, setSecureValid] = useState<Partial<Record<SecureFieldKind, boolean>>>({});
+  const [secureTouched, setSecureTouched] = useState(false);
+  const [secureVisited, setSecureVisited] = useState<Partial<Record<SecureFieldKind, boolean>>>({});
+  const [providerBack, setProviderBack] = useState<boolean | null>(null);
+  const [providerFocus, setProviderFocus] = useState<CardPreviewField | null>(null);
+  const secureValidity = useRef<Partial<Record<SecureFieldKind, boolean>>>({});
+  const secureReady = () => ['cardNumber', 'expirationDate', 'securityCode'].every(kind => secureValidity.current[kind as SecureFieldKind] === true);
+  function validateSecure() { const ready = secureReady(); setSecureTouched(!ready); if (!ready) onCardPageChange?.(true); return ready; }
+  useEffect(() => { onPreparedChange?.(confirmed); }, [confirmed, onPreparedChange]);
   const [phase, setPhase] = useState<Phase>('loading');
   const [invalid, setInvalid] = useState<{
     field: CardHolderField;
@@ -163,6 +179,7 @@ export function CardPaymentForm({
   useEffect(() => {
     let alive = true;
     setPhase('loading');
+    secureValidity.current = {}; setSecureValid({}); setSecureTouched(false); setConfirmed(false); setProviderFocus(null); setProviderBack(null); setSecureVisited({});
     void loadCardSdk()
       .then((Sdk) => {
         if (!alive) return;
@@ -186,6 +203,18 @@ export function CardPaymentForm({
               if (!alive || seq !== brandSeq.current) return;
               setBrand(pm?.paymentMethodId ?? null);
             });
+          },
+          (kind, state) => {
+            if (!alive) return;
+            if (state.valid !== undefined) {
+              secureValidity.current = { ...secureValidity.current, [kind]: state.valid };
+              setSecureValid(secureValidity.current);
+              if (!state.valid) setConfirmed(false);
+            }
+            if (state.edited) setConfirmed(false);
+            const projected: CardPreviewField = kind === 'cardNumber' ? 'number' : kind === 'expirationDate' ? 'expiry' : 'cvc';
+            if (state.focused === true) { setProviderFocus(projected); setProviderBack(projected === 'cvc'); }
+            if (state.focused === false) { setProviderFocus(current => current === projected ? null : current); setProviderBack(false); setSecureVisited(current => ({...current, [kind]: true})); }
           },
         );
         if (!alive) {
@@ -243,14 +272,15 @@ export function CardPaymentForm({
       validateHolder() {
         const problem = holderFieldError(fields, policy.publicKey);
         setInvalid(problem);
-        if (problem) inputs.current[problem.field]?.focus();
-        return problem === null;
+        if (problem) { onCardPageChange?.(true); requestAnimationFrame(() => inputs.current[problem.field]?.focus()); }
+        return problem === null && validateSecure();
       },
       async seal() {
         const problem = holderFieldError(fields, policy.publicKey);
         if (problem) {
           setInvalid(problem);
-          inputs.current[problem.field]?.focus();
+          onCardPageChange?.(true);
+          requestAnimationFrame(() => inputs.current[problem.field]?.focus());
           return null;
         }
         setInvalid(null);
@@ -265,10 +295,12 @@ export function CardPaymentForm({
          */
         if (!sdk) {
           setFailure('sdk');
+          onCardPageChange?.(true);
           return null;
         }
         if (!secure) {
           setFailure('fields');
+          onCardPageChange?.(true);
           return null;
         }
         setPhase('preparing');
@@ -295,13 +327,14 @@ export function CardPaymentForm({
         if (!prepared.ok) {
           setPhase('idle');
           setFailure(prepared.reason);
+          onCardPageChange?.(true);
           return null;
         }
         setPhase('approved');
         return prepared.sealed;
       },
     }),
-    [fields, chosen],
+    [fields, chosen, onCardPageChange],
   );
 
   const busy = phase === 'loading' || phase === 'preparing';
@@ -321,19 +354,22 @@ export function CardPaymentForm({
           <div><h2 id="card-title" ref={pageTitleRef} tabIndex={-1} data-step-title="card">{tc.preview.title}</h2>
             <p>{tc.preview.terms(plan.length)}{branchLabel ? ` · ${branchLabel}` : ''}</p></div>
         </header> : null}
-        {confirmed ? <div className="shop-cardpay__confirmed" role="status">
-          <strong>{tc.preview.ready}</strong><span>{fields.holder.trim()} · {chosen}x</span>
+        {confirmed && !cardPage ? <div className="shop-cardpay__confirmed" role="status">
+          <span className="shop-cardpay__mini" aria-hidden="true">{brand ? BRAND_LABEL[brand] ?? brand : 'Crédito'}</span>
+          <div><strong>{tc.preview.ready}</strong><span>{fields.holder.trim()} · {chosen}x</span></div>
           <button type="button" disabled={locked} onClick={() => {
             setConfirmed(false); onCardPageChange?.(true);
             inputs.current.holder?.focus();
           }}>{tc.preview.change}</button>
         </div> : null}
-        <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={focusedBack} focusedField={focusedField} />
+        {!cardPage && onCardPageChange && !confirmed ? <button type="button" className="shop-cardpay__open" disabled={locked}
+          onClick={() => onCardPageChange(true)}>Adicionar cartão</button> : null}
       </> : null}
-      <p className="shop-cardpay__secure">
-        <LockGlyph />
-        {tc.secure}
-      </p>
+      {cardPage ? cardChoices : null}
+      {/* Keep the same provider-owned iframes mounted when returning to review. */}
+      <div className="shop-cardpay__editor" hidden={experience && Boolean(onCardPageChange) && !cardPage}>
+      {experience ? <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={providerFocus ? providerBack : focusedField === "holder" ? false : providerBack ?? focusedBack} focusedField={providerFocus ?? focusedField} completed={{ number: secureValid.cardNumber === true, expiry: secureValid.expirationDate === true, cvc: secureValid.securityCode === true }} /> : null}
+
 
       {/*
         OS TRÊS RETÂNGULOS EMPRESTADOS.
@@ -361,6 +397,8 @@ export function CardPaymentForm({
         <div
           className="shop-cardpay__secure-field"
           id={SECURE_FIELD_IDS.cardNumber}
+          data-valid={secureValid.cardNumber === true || undefined}
+          aria-invalid={(secureTouched || secureVisited.cardNumber) && secureValid.cardNumber !== true || undefined}
           aria-labelledby="card-number-label"
         />
         {brand ? (
@@ -370,38 +408,6 @@ export function CardPaymentForm({
         ) : null}
       </div>
 
-      <div className="shop-cardpay__row">
-        <div className="shop-field">
-          <span className="shop-field__label" id="card-expiry-label">
-            {tc.expiryLabel}
-          </span>
-          <div
-            className="shop-cardpay__secure-field"
-            id={SECURE_FIELD_IDS.expirationDate}
-            aria-labelledby="card-expiry-label"
-          />
-        </div>
-
-        <div className="shop-field">
-          <span className="shop-field__label" id="card-cvc-label">
-            {tc.cvcLabel}
-          </span>
-          <div
-            className="shop-cardpay__secure-field"
-            id={SECURE_FIELD_IDS.securityCode}
-            aria-labelledby="card-cvc-label"
-            aria-describedby="card-cvc-hint"
-          />
-        </div>
-      </div>
-      {/* A ajuda do CVV em LARGURA CHEIA, abaixo da fileira: dentro da coluna
-          do campo ela quebrava numa tira estreita ao lado do proprio campo
-          (veredito 28/08). Nao ha controle proprio para ancorar — o campo e
-          um iframe do provedor — entao o vinculo e por aria-describedby. */}
-      <span className="shop-field__hint" id="card-cvc-hint">
-        {tc.cvcHint}
-      </span>
-
       <label className="shop-field">
         <span className="shop-field__label">{tc.holderLabel}</span>
         <input
@@ -410,6 +416,7 @@ export function CardPaymentForm({
           }}
           value={fields.holder}
           onChange={(event) => change('holder', event.target.value)}
+          onBlur={() => { const problem = holderFieldError(fields, policy.publicKey); if (problem?.field === 'holder') setInvalid(problem); }}
           autoComplete="cc-name"
           autoCapitalize="characters"
           placeholder={tc.holderPlaceholder}
@@ -424,6 +431,42 @@ export function CardPaymentForm({
         ) : null}
       </label>
 
+      <div className="shop-cardpay__row">
+        <div className="shop-field">
+          <span className="shop-field__label" id="card-expiry-label">
+            {tc.expiryLabel}
+          </span>
+          <div
+            className="shop-cardpay__secure-field"
+            id={SECURE_FIELD_IDS.expirationDate}
+          data-valid={secureValid.expirationDate === true || undefined}
+          aria-invalid={(secureTouched || secureVisited.expirationDate) && secureValid.expirationDate !== true || undefined}
+            aria-labelledby="card-expiry-label"
+          />
+        </div>
+
+        <div className="shop-field">
+          <span className="shop-field__label" id="card-cvc-label">
+            {tc.cvcLabel}
+          </span>
+          <div
+            className="shop-cardpay__secure-field"
+            id={SECURE_FIELD_IDS.securityCode}
+          data-valid={secureValid.securityCode === true || undefined}
+          aria-invalid={(secureTouched || secureVisited.securityCode) && secureValid.securityCode !== true || undefined}
+            aria-labelledby="card-cvc-label"
+            aria-describedby="card-cvc-hint"
+          />
+        </div>
+      </div>
+      {/* A ajuda do CVV em LARGURA CHEIA, abaixo da fileira: dentro da coluna
+          do campo ela quebrava numa tira estreita ao lado do proprio campo
+          (veredito 28/08). Nao ha controle proprio para ancorar — o campo e
+          um iframe do provedor — entao o vinculo e por aria-describedby. */}
+      <span className="shop-field__hint" id="card-cvc-hint">
+        {tc.cvcHint}
+      </span>
+
       <label className="shop-field">
         <span className="shop-field__label">{tc.taxIdLabel}</span>
         <input
@@ -432,6 +475,7 @@ export function CardPaymentForm({
           }}
           value={fields.taxId}
           onChange={(event) => change('taxId', event.target.value)}
+          onBlur={() => { const problem = holderFieldError(fields, policy.publicKey); if (problem?.field === 'taxId') setInvalid(problem); }}
           inputMode="numeric"
           // Sem `autoComplete` de documento: não existe token padrão para CPF,
           // e reaproveitar um genérico faz o navegador oferecer o campo errado.
@@ -447,7 +491,7 @@ export function CardPaymentForm({
             {errorOf('taxId')}
           </span>
         ) : (
-          <span className="shop-field__hint" id="card-taxid-hint">
+          <span className={experience ? "shop-cardpay__sr" : "shop-field__hint"} id="card-taxid-hint">
             {tc.taxIdHint}
           </span>
         )}
@@ -470,6 +514,7 @@ export function CardPaymentForm({
           }}
           value={fields.email}
           onChange={(event) => change('email', event.target.value)}
+          onBlur={() => { const problem = holderFieldError(fields, policy.publicKey); if (problem?.field === 'email') setInvalid(problem); }}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -487,11 +532,16 @@ export function CardPaymentForm({
             {errorOf('email')}
           </span>
         ) : (
-          <span className="shop-field__hint" id="card-email-hint">
+          <span className={experience ? "shop-cardpay__sr" : "shop-field__hint"} id="card-email-hint">
             {tc.emailHint}
           </span>
         )}
       </label>
+
+      {experience ? <details className="shop-cardpay__holder-help">
+        <summary>{tc.holderHelp}</summary>
+        <p>{tc.taxIdHint}</p><p>{tc.emailHint}</p>
+      </details> : null}
 
       {/* O parcelamento só existe onde a filial permitiu mais de uma parcela —
           um seletor com uma opção só é um campo que pede decisão sem oferecer
@@ -592,15 +642,23 @@ export function CardPaymentForm({
           </span>
         </p>
       ) : null}
+      {(secureTouched && !secureReady() || Object.keys(secureVisited).some(kind => secureVisited[kind as SecureFieldKind] && secureValid[kind as SecureFieldKind] !== true)) ? <p className="shop-field__error" role="alert">{tc.errorSecureIncomplete}</p> : null}
+      {cardFooter}
+      <p className="shop-cardpay__secure">
+        <LockGlyph />
+        {tc.secure}
+      </p>
       {experience ? <div className="shop-cardpay__confirmation">
-        <button type="button" className="shop-cardpay__confirm" disabled={locked} onClick={() => {
+        <button type="button" className="shop-cardpay__confirm" disabled={locked || !secureReady() || holderFieldError(fields, policy.publicKey) !== null} onClick={() => {
           const problem = holderFieldError(fields, policy.publicKey);
           setInvalid(problem);
           if (problem) { inputs.current[problem.field]?.focus(); return; }
+          if (!validateSecure()) return;
           setConfirmed(true); onCardPageChange?.(false);
         }}>{tc.preview.confirm}<span>{tc.preview.confirmInstallment(chosen, money(plan.find(option => option.count === chosen)?.amountCents ?? totalCents, { currency, locale }))}</span></button>
         <p>{tc.preview.confirmHint}</p>
       </div> : null}
+      </div>
     </div>
   );
 }

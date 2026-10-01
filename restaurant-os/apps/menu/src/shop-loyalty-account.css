@@ -1,0 +1,38 @@
+@layer screens {
+.shop-club { margin: 1.25rem 0; }
+.shop-club__card { position: relative; overflow: hidden; padding: 1.25rem; border-radius: 1.5rem; background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--store-brand) 75%, transparent), transparent 72%), var(--store-hero-a); color: var(--store-hero-on); }
+.shop-club__card > :not(.shop-club__mark) { position: relative; }
+.shop-club__mark { position: absolute; right: -.08em; bottom: -.22em; opacity: .12; font: 900 13rem/1 var(--store-font-display); pointer-events: none; }
+.shop-club__eyebrow { margin: 0; text-transform: uppercase; letter-spacing: .04em; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--store-hero-on) 60%, var(--store-brand)); }
+.shop-club .shop-club__card h2 { margin: .75rem 0 1rem; font: 700 var(--store-text-loyalty-points)/1 var(--store-font-display); letter-spacing: -.05em; overflow-wrap: anywhere; }
+.shop-club .shop-club__card h2 span { font-size: var(--store-text-body); letter-spacing: 0; }
+.shop-club__card p:not(.shop-club__eyebrow) { font-size: var(--store-text-label); margin: .5rem 0 0; }
+.shop-club__card progress { display: block; appearance: none; -webkit-appearance: none; width: 100%; height: .5rem; border: 0; border-radius: 1rem; overflow: hidden; background: color-mix(in srgb, var(--store-hero-on) 18%, transparent); }
+.shop-club__card progress::-webkit-progress-bar { border-radius: 1rem; background: color-mix(in srgb, var(--store-hero-on) 18%, transparent); }
+.shop-club__card progress::-webkit-progress-value { border-radius: 1rem; background: linear-gradient(90deg, var(--store-brand), color-mix(in srgb, var(--store-brand) 55%, var(--store-hero-on))); }
+.shop-club__card progress::-moz-progress-bar { border-radius: 1rem; background: var(--store-brand); }
+.shop-club__progress-caption { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.shop-club__progress-caption small { flex: none; font-size: var(--store-text-label); }
+.shop-club__heading { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin: 1.5rem 0 .75rem; }
+.shop-club h3 { margin: 0; font: 700 var(--store-text-item)/1.3 var(--store-font-display); }
+.shop-club__heading > span { color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-club__rewards { display: flex; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scrollbar-width: none; gap: .625rem; padding-bottom: .25rem; }
+.shop-club__rewards::-webkit-scrollbar { display: none; }
+.shop-club__reward { display: flex; flex: 0 0 43.5%; scroll-snap-align: start; flex-direction: column; align-items: flex-start; gap: .375rem; min-width: 8rem; max-width: 11rem; padding: .875rem; border-radius: 1.125rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop-club__art { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; font-size: var(--store-text-title); }
+.shop-club__art img { width: 100%; height: 100%; object-fit: cover; border-radius: .875rem; }
+.shop-club__reward strong { overflow-wrap: anywhere; font-size: var(--store-text-support); }
+.shop-club__reward > span:not(.shop-club__art) { color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-club__reward button { margin-top: auto; width: 100%; min-height: 2.75rem; padding: .5rem .25rem; border: 0; border-radius: 999px; background: var(--store-brand-strong); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-weight: 800; }
+.shop-club__reward button:disabled { background: var(--store-bg); color: var(--store-text-muted); }
+.shop-club__pending, .shop-club__coupons { margin-top: 1rem; }
+.shop-club__coupon { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; padding: 1rem; background: var(--store-surface); border: 1px solid var(--store-border); border-radius: 1.25rem; }
+.shop-club__coupon > div { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.shop-club__coupon p { margin: .25rem 0; color: var(--store-text-muted); font-size: var(--store-text-support); }
+.shop-club__coupon button { min-height: 2.75rem; padding: .5rem .75rem; border: 0; border-radius: 999px; background: var(--store-brand-strong); color: var(--store-brand-contrast); font-weight: 700; }
+.shop-club__confirmation { display: grid; gap: 1rem; }
+.shop-club__confirmation p { margin: 0; }
+.shop-club__receipt { overflow-wrap: anywhere; letter-spacing: .06em; font-size: var(--store-text-title); }
+@media (max-width: 22rem) { .shop-club__card { padding: 1.125rem; } }
+@media (forced-colors: active) { .shop-club__card, .shop-club__reward, .shop-club__reward button, .shop-club__coupon { border: 1px solid CanvasText; } .shop-club__mark { display: none; } }
+}

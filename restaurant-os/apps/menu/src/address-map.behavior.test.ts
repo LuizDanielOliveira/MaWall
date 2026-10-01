@@ -507,3 +507,18 @@ test("an approximate point can zoom out over a kilometer without spending a deli
     assert.ok(Math.abs(pin.latitude - center.latitude) < 1e-8);
   } finally { await app.unmount(); }
 });
+
+
+test('saved addresses arriving after mount show choices first, and New address explicitly reveals the form', async () => {
+  const props = { slug: 'test', currency: 'BRL', locale: 'pt-BR', allowMap: false, initial: null, memory: { quote: async () => quote(null) }, onConfirm: noop, onPickup: noop, onBack: noop, onSelectAddress: noop, onNewAddress: noop, savedAddresses: [] };
+  const app = await mount(AddressStep, props);
+  try {
+    assert.equal(required(app.element, '.shop-co__block').hidden, false);
+    await app.render({ ...props, savedAddresses: [{ id: 'home', label: 'Casa', postalCode: '18070230', number: '111', street: 'Rua Local', district: 'Centro', city: 'Sorocaba', state: 'SP', complement: '', reference: '' }] });
+    assert.equal(required(app.element, '.shop-co__block').hidden, true);
+    assert.equal(required(app.element, '.shop-bar').hidden, true);
+    await click([...app.element.querySelectorAll('button')].find(node => node.textContent?.includes('Novo endereço')));
+    assert.equal(required(app.element, '.shop-co__block').hidden, false);
+    assert.equal(required(app.element, '.shop-bar').hidden, false);
+  } finally { await app.unmount(); }
+});

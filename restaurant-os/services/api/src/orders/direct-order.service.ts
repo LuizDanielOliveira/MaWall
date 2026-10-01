@@ -182,6 +182,7 @@ export class DirectOrderService {
             modifierGroupId: true,
             name: true,
             priceCents: true,
+            priceMultiplierBps: true,
             isActive: true,
           },
         })
@@ -240,6 +241,7 @@ export class DirectOrderService {
        */
       const resolution = resolveModifiers({
         productName: product.name,
+        builderKind: product.builderKind,
         groups: product.modifierGroups.map(
           ({ modifierGroup }) => modifierGroup,
         ),

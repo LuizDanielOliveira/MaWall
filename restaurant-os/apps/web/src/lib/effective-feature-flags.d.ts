@@ -60,12 +60,13 @@ export type ReleaseCapabilities = Readonly<{
    */
   COURIER_LINK: boolean;
   /**
-   * Loja App v5 (29/09/2026). A conta do cliente da loja publica por codigo
-   * no celular: resolve `false` sem captcha ativo, canal real e credencial do
-   * cofre — o painel so mostra a secao "Conta e login" como ligavel quando
-   * isto for `true`.
+   * Optional customer login by phone verification code. It resolves false
+   * without a configured challenge and delivery provider; password login is
+   * a separate capability and does not implicitly enable SMS.
    */
   PUBLIC_CUSTOMER_LOGIN: boolean;
+  /** Password-backed customer accounts; independent from the optional SMS capability. */
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: boolean;
   /** Pedido na mesa pelo QR (D5); a filial ainda decide por `publicOrderAcceptsTable`. */
   PUBLIC_TABLE: boolean;
 }>;

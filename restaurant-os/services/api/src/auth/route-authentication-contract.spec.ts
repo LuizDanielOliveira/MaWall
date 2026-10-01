@@ -327,13 +327,28 @@ const EXPECTED_PUBLIC_ROUTES = [
   // Nenhuma delas le `customerPhone` como chave (S-09).
   'POST /public/v1/s/:storeSlug/auth/otp/request',
   'POST /public/v1/s/:storeSlug/auth/otp/verify',
+  // Password identity is tenant-scoped, guarded by its own default-OFF flag,
+  // strict CAPTCHA and quotas. Recovery tokens are hashed, scoped and single-use.
+  'POST /public/v1/s/:storeSlug/auth/password/register',
+  'POST /public/v1/s/:storeSlug/auth/password/login',
+  'POST /public/v1/s/:storeSlug/auth/password/forgot',
+  'POST /public/v1/s/:storeSlug/auth/password/reset',
+  'POST /public/v1/s/:storeSlug/auth/email/verify',
+  'POST /public/v1/s/:storeSlug/auth/email/resend',
   'POST /public/v1/s/:storeSlug/auth/logout',
   'GET /public/v1/s/:storeSlug/me',
   'GET /public/v1/s/:storeSlug/me/addresses/:id',
   'GET /public/v1/s/:storeSlug/me/orders',
   'PUT /public/v1/s/:storeSlug/me',
   'PUT /public/v1/s/:storeSlug/me/addresses',
+  'PUT /public/v1/s/:storeSlug/me/addresses/:id',
   'DELETE /public/v1/s/:storeSlug/me/addresses/:id',
+  // All account resources require the private customer Bearer plus branch and
+  // release guards. Wallet additionally verifies email and PSP ownership; no PAN/CVV.
+  'GET /public/v1/s/:storeSlug/me/loyalty',
+  'GET /public/v1/s/:storeSlug/me/cards',
+  'POST /public/v1/s/:storeSlug/me/cards',
+  'DELETE /public/v1/s/:storeSlug/me/cards/:id',
 ] as const;
 
 describe('contrato de autenticação das rotas', () => {

@@ -57,6 +57,7 @@ describe('production deploy preflight', () => {
     PUBLIC_ADDRESS_MAP: 'false',
     COURIER_LINK: 'false',
     PUBLIC_CUSTOMER_LOGIN: 'false',
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'false',
     PUBLIC_TABLE: 'false',
     // 29/08/2026 — o prazo de guarda exige DECISAO, e nao concordancia com um
     // default. `'false'` aqui e um contrato completo: significa "o dono sabe

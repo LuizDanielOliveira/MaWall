@@ -16,6 +16,7 @@ const enUSSettings = {
   settings: {
     kicker: "Branch settings",
     title: "Settings",
+    changeSection: "Change section",
     subtitle: "Tune the restaurant's operating rules without touching code.",
     usersTab: "Users and roles",
     noPermission: "You don't have permission to access settings.",
@@ -405,6 +406,7 @@ const enUSSettings = {
       },
       new: "New promotion",
       save: "Create promotion",
+      update: "Save promotion",
       cancel: "Cancel",
       pause: "Pause",
       resume: "Resume",
@@ -471,7 +473,7 @@ const enUSSettings = {
       },
       published: {
         label: "Link published",
-        on: "Your customers can open the link and order right now.",
+        on: "The link is published. Check hours, fulfillment and payment before sharing it.",
         off: "The link answers as if it did not exist. Nobody can order.",
       },
       pickup: {

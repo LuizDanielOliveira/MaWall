@@ -256,9 +256,13 @@
     width: 100%;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-width: none;
     overscroll-behavior-y: contain;
     scroll-padding-block: 1rem;
   }
+
+  .shop-co > .shop-co__grid::-webkit-scrollbar,
+  .shop-address > .shop-address__body::-webkit-scrollbar { display: none; }
 
   .shop-co > .shop-co__grid {
     align-content: start;

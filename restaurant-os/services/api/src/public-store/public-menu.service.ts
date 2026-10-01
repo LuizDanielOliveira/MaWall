@@ -8,11 +8,17 @@ import {
 } from '../orders/modifier-selection';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { isNewProduct } from './storefront-vitrine';
+import {
+  checkedScaleCentsByBps,
+  MAX_PUBLIC_ORDER_CENTS,
+} from '@restaurant-os/money-core';
+import { builderConfiguration } from '../orders/builder-pricing';
 
 export type PublicModifierOption = {
   id: string;
   name: string;
   priceCents: number;
+  priceMultiplierBps?: number;
   available: boolean;
   /**
    * A foto da opcao (Loja App v5, linha 50 do canvas): o sabor da meia a meia
@@ -38,6 +44,7 @@ export type PublicModifierGroup = {
    * `resolveModifiers` precifica o envio.
    */
   pricingMode: ModifierPricingMode;
+  builderRole?: string;
   options: PublicModifierOption[];
 };
 
@@ -250,10 +257,47 @@ export function isMaxOfSelected(group: { pricingMode?: string }): boolean {
 export function priceFromCentsOf(
   basePriceCents: number,
   groups: readonly PublicModifierGroup[],
+  builderKind?: string,
 ): number {
   let floorCents = basePriceCents;
+  const builder = builderConfiguration(
+    builderKind,
+    groups.map((group) => ({
+      ...group,
+      isRequired: group.required,
+      isActive: true,
+    })),
+  );
+  if (builder.kind === 'invalid') return Number.NaN;
+  if (builder.kind === 'explicit') {
+    const halves = builder.halves.options.filter((option) => option.available);
+    const sizes = builder.size?.options.filter(
+      (option) => option.available,
+    ) ?? [{ priceCents: 0, priceMultiplierBps: 10000 }];
+    if (halves.length === 0 || sizes.length === 0) return Number.NaN;
+    const cheapestHalf = Math.min(...halves.map((option) => option.priceCents));
+    try {
+      floorCents += Math.min(
+        ...sizes.map(
+          (size) =>
+            size.priceCents +
+            checkedScaleCentsByBps(
+              cheapestHalf,
+              size.priceMultiplierBps ?? 10000,
+            ),
+        ),
+      );
+    } catch {
+      return Number.NaN;
+    }
+  }
 
   for (const group of groups) {
+    if (
+      builder.kind === 'explicit' &&
+      (group.id === builder.halves.id || group.id === builder.size?.id)
+    )
+      continue;
     const units = requiredUnitsOf(group);
     if (units === 0) continue;
 
@@ -269,7 +313,10 @@ export function priceFromCentsOf(
     floorCents += isMaxOfSelected(group) ? cheapest : units * cheapest;
   }
 
-  return floorCents;
+  return builder.kind === 'explicit' &&
+    (!Number.isSafeInteger(floorCents) || floorCents > MAX_PUBLIC_ORDER_CENTS)
+    ? Number.NaN
+    : floorCents;
 }
 
 /**
@@ -315,7 +362,9 @@ export class PublicMenuService {
     { expiresAt: number; rows: Promise<SoldRow[]> }
   >();
 
-  async build(store: ResolvedStore): Promise<PublicMenu> {
+  async build(
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
+  ): Promise<PublicMenu> {
     /*
      * Disparada ANTES das outras e aguardada no fim: na expiração do cache ela
      * corre junto das consultas de catálogo em vez de somar a própria latência à
@@ -451,7 +500,6 @@ export class PublicMenuService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
-        isActive: true,
       },
       select: {
         id: true,
@@ -460,8 +508,10 @@ export class PublicMenuService {
         minSelected: true,
         maxSelected: true,
         isRequired: true,
+        isActive: true,
         sortOrder: true,
         pricingMode: true,
+        builderRole: true,
       },
       orderBy: { sortOrder: 'asc' },
     });
@@ -491,6 +541,7 @@ export class PublicMenuService {
             modifierGroupId: true,
             name: true,
             priceCents: true,
+            priceMultiplierBps: true,
             isActive: true,
             sortOrder: true,
             imageUrl: true,
@@ -517,7 +568,7 @@ export class PublicMenuService {
     const groupsByProduct = new Map<string, PublicModifierGroup[]>();
     for (const link of links) {
       const group = groupById.get(link.modifierGroupId);
-      if (!group) continue;
+      if (!group || group.isActive === false) continue;
       const bucket = groupsByProduct.get(link.productId) ?? [];
       bucket.push({
         id: group.id,
@@ -538,10 +589,12 @@ export class PublicMenuService {
         )
           ? (group.pricingMode as ModifierPricingMode)
           : 'ADDITIVE',
+        builderRole: group.builderRole ?? 'STANDARD',
         options: (optionsByGroup.get(group.id) ?? []).map((option) => ({
           id: option.id,
           name: option.name,
           priceCents: option.priceCents,
+          priceMultiplierBps: option.priceMultiplierBps ?? 10000,
           // Opção esgotada aparece DESABILITADA, não some: o cliente precisa
           // entender o cardápio, e um item que desaparece parece erro do site.
           available: option.isActive,
@@ -554,6 +607,22 @@ export class PublicMenuService {
     const byCategory = new Map<string, PublicMenuItem[]>();
     for (const product of products) {
       const productGroups = groupsByProduct.get(product.id) ?? [];
+      const priceFrom = priceFromCentsOf(
+        product.priceCents,
+        productGroups,
+        product.builderKind,
+      );
+      const configuration = builderConfiguration(
+        product.builderKind,
+        links
+          .filter((link) => link.productId === product.id)
+          .flatMap((link) => {
+            const group = groupById.get(link.modifierGroupId);
+            return group
+              ? [{ ...group, isActive: group.isActive !== false }]
+              : [];
+          }),
+      );
       /**
        * Grupo OBRIGATÓRIO sem nenhuma opção disponível trava a venda: não há
        * escolha válida possível, e deixar adicionar produziria um pedido que o
@@ -577,13 +646,19 @@ export class PublicMenuService {
         name: product.name,
         description: product.description,
         priceCents: product.priceCents,
-        priceFromCents: priceFromCentsOf(product.priceCents, productGroups),
+        priceFromCents: Number.isFinite(priceFrom)
+          ? priceFrom
+          : product.priceCents,
         imageUrl: product.imageUrl,
         videoUrl: product.videoUrl ?? null,
         galleryImageUrls: product.galleryImageUrls ?? [],
         // Esgotado aparece DESABILITADO, não some. Um item que desaparece
         // parece erro do site; um item riscado comunica a verdade da operação.
-        available: product.isAvailable && !unsellable,
+        available:
+          product.isAvailable &&
+          !unsellable &&
+          Number.isFinite(priceFrom) &&
+          configuration.kind !== 'invalid',
         prepMinutes: product.preparationTimeMinutes,
         // Preenchido logo abaixo, quando a apuração da filial chega e já se sabe
         // quais produtos a vitrine mostra.
@@ -666,7 +741,9 @@ export class PublicMenuService {
    * expiração: cem visitantes simultâneos no minuto seguinte ao vencimento
    * compartilham uma agregação, não disparam cem.
    */
-  private soldRecently(store: ResolvedStore): Promise<SoldRow[]> {
+  private soldRecently(
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
+  ): Promise<SoldRow[]> {
     const key = `${store.tenantId}:${store.branchId}`;
     const now = Date.now();
 

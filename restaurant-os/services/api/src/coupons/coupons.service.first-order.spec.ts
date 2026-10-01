@@ -44,6 +44,7 @@ function montar(linha: Record<string, unknown>, contagens: number[] = []) {
     },
     couponRedemption: { count: jest.fn().mockResolvedValue(0) },
     publicOrderTicket: { count },
+    product: { findFirst: jest.fn().mockResolvedValue({ priceCents: 800 }) },
   };
   return { prisma, service: new CouponsService(prisma as never) };
 }
@@ -59,6 +60,75 @@ const pedido = (patch: Record<string, unknown> = {}) => ({
 });
 
 describe('cupom preso a uma conta (S-13)', () => {
+  const reward = () =>
+    cupom({
+      type: CouponType.FIXED,
+      percentOff: null,
+      amountOffCents: 1200,
+      storeCustomerAccountId: 'conta-a',
+      rewardProductId: 'produto-recompensa',
+    });
+
+  it('reward requires its product and caps one base unit at the current server price', async () => {
+    const h = montar(reward());
+    const input = pedido({
+      accountId: 'conta-a',
+      items: [{ productId: 'produto-recompensa', quantity: 3 }],
+    });
+    await expect(
+      h.service.resolveForOrder(ESCOPO, input),
+    ).resolves.toMatchObject({ discountCents: 800 });
+    await expect(
+      h.service.resolveForQuote(ESCOPO, { ...input, code: 'PRIMEIRA10' }),
+    ).resolves.toMatchObject({
+      discountCents: 800,
+      rule: { amountOffCents: 800, rewardProductId: 'produto-recompensa' },
+    });
+    expect(h.prisma.product.findFirst).toHaveBeenCalledWith({
+      where: {
+        ...ESCOPO,
+        id: 'produto-recompensa',
+        isActive: true,
+        isAvailable: true,
+      },
+      select: { priceCents: true },
+    });
+  });
+
+  it.each([
+    undefined,
+    [],
+    [{ productId: 'outro-produto', quantity: 1 }],
+    [{ productId: 'produto-recompensa', quantity: 0 }],
+  ])(
+    'reward without the required product refuses quote and order: %s',
+    async (items) => {
+      const h = montar(reward());
+      const input = pedido({ accountId: 'conta-a', items });
+      await expect(
+        h.service.resolveForQuote(ESCOPO, { ...input, code: 'PRIMEIRA10' }),
+      ).resolves.toBeNull();
+      await expect(
+        h.service.resolveForOrder(ESCOPO, input),
+      ).rejects.toBeInstanceOf(CouponUnavailableException);
+      expect(h.prisma.product.findFirst).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reward product unavailable in this branch cannot discount another product', async () => {
+    const h = montar(reward());
+    h.prisma.product.findFirst.mockResolvedValue(null);
+    await expect(
+      h.service.resolveForOrder(
+        ESCOPO,
+        pedido({
+          accountId: 'conta-a',
+          items: [{ productId: 'produto-recompensa', quantity: 1 }],
+        }),
+      ),
+    ).rejects.toBeInstanceOf(CouponUnavailableException);
+  });
+
   it('sem sessao, ou com a sessao de outra conta, e recusado com a frase generica', async () => {
     const h = montar(cupom({ storeCustomerAccountId: 'conta-a' }));
     await expect(

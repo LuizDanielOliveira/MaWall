@@ -22,6 +22,8 @@ export type ModifierOption = {
   name: string;
   priceCents: number;
   available: boolean;
+  /** Size multiplier for the published HALF_AND_HALF contract. Missing = 1x. */
+  priceMultiplierBps?: number;
   /**
    * Foto da opcao (Loja App v5, D22): o montador meio a meio mostra a foto de
    * cada sabor. Opcional pelas tres formas da porta — API anterior nao manda
@@ -49,6 +51,8 @@ export type ModifierGroup = {
    * sendo o servidor (`resolveModifiers`). Ausente = `SUM`.
    */
   pricingMode?: string | null;
+  /** Explicit builder semantics; legacy groups remain STANDARD. */
+  builderRole?: 'STANDARD' | 'SIZE' | 'HALVES' | null;
 };
 
 export type MenuItem = {
@@ -211,6 +215,8 @@ export type Store = {
     coupon: boolean;
     addressMap: boolean;
     customerLogin?: boolean;
+    customerPasswordLogin?: boolean;
+    customerOtpLogin?: boolean;
     reviews?: boolean;
     loyalty?: boolean;
     branches?: boolean;
@@ -513,6 +519,8 @@ export type OnlineCardPayment = {
  * (`services/api/src/payments/card-online-provider.port.ts`).
  */
 export type SealedCard = {
+  /** PSP reference verified against the authenticated account by the server. */
+  savedCardId?: string;
   /** Token de uso unico emitido pelo SDK do provedor, dentro do navegador. */
   token: string;
   /** Parcelas escolhidas. `1` = a vista. */
@@ -851,6 +859,8 @@ export type QuoteRequest = {
    * desconto que vale e recalculado no envio, contra o cardapio, item a item.
    */
   subtotalCents?: number;
+  /** Product quantities bind product-specific rewards; prices remain server-authoritative. */
+  items?: Array<{ productId: string; quantity: number }>;
 };
 
 /** A regra do cupom, para a tela recalcular o desconto sem gastar cotacao. */
@@ -859,6 +869,7 @@ export type CouponRule = {
   percentOff: number | null;
   amountOffCents: number | null;
   minSubtotalCents: number;
+  rewardProductId?: string;
 };
 
 /**
@@ -923,6 +934,8 @@ export type Quote = {
 };
 
 export type PlaceOrderPayload = {
+  orderProtocol?: 'v5';
+  customerContextRef?: string;
   clientRequestId: string;
   customerName: string;
   customerPhone: string;

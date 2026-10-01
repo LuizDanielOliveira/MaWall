@@ -78,6 +78,10 @@
   color: var(--ros-brand-action);
 }
 
+.set-nav-items { display: contents; }
+.set-nav .set-nav-switch { display: none; }
+.set-nav button:focus-visible { outline: 2px solid var(--ros-focus-color); outline-offset: 2px; }
+
 .set-body {
   min-width: 0;
 }
@@ -434,8 +438,26 @@
   }
   .set-nav {
     position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
+    flex-direction: column;
+  }
+  .set-nav .set-nav-switch {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    color: var(--ros-text);
+  }
+  .set-nav-switch > span { display: grid; gap: 2px; }
+  .set-nav-switch strong { font: inherit; }
+  .set-nav-switch small { color: var(--ros-text-muted); font-weight: 500; }
+  .set-nav-switch[aria-expanded="true"] > svg { transform: rotate(180deg); }
+  .set-nav-items { display: none; }
+  .set-nav-items.is-expanded {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(65dvh, 32rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .set-row {
     flex-direction: column;

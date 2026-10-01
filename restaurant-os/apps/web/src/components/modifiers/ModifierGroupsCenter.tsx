@@ -490,6 +490,7 @@ export function ModifierGroupsCenter({
         >
           <ModifierForm
             modifier={editingModifier.modifier}
+            builderRole={editingModifier.group.builderRole}
             saving={saving}
             onSave={saveModifier}
             onCancel={() => setEditingModifier(null)}

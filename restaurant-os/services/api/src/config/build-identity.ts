@@ -190,8 +190,13 @@ export const CONFIG_FINGERPRINT_KEYS: readonly string[] = [
   // Loja App v5 (29/09/2026): as duas capacidades novas e os tres modos nao
   // secretos do login do cliente. A referencia do cofre e o sal NAO entram.
   'PUBLIC_CUSTOMER_LOGIN',
+  'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+  'CUSTOMER_ACCOUNT_PUBLIC_ORIGIN',
+  'CUSTOMER_SAVED_CARDS_ENABLED',
   'PUBLIC_TABLE',
   'CUSTOMER_OTP_CHANNEL',
+  'CUSTOMER_OTP_SMS_PROVIDER',
+  'CUSTOMER_OTP_TRIAL_MODE',
   'CUSTOMER_OTP_DAILY_BUDGET',
   'CUSTOMER_SESSION_DAYS',
   'PUBLIC_CARD_ONLINE',

@@ -2,20 +2,7 @@ import { operatorErrorMessage } from "../../lib/operator-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  Link2,
-  TriangleAlert,
-  House,
-  Palette,
-  LayoutGrid,
-  CalendarClock,
-  MapPin,
-  CreditCard,
-  Shield,
-} from "lucide-react";
+import { Check, Copy, ExternalLink, Link2, TriangleAlert } from "lucide-react";
 import {
   api,
   type StorefrontConfig,
@@ -48,13 +35,19 @@ import {
 } from "../../lib/authentication-transition";
 import {
   StorefrontToggleField,
+  StorefrontNumberField,
   type StorefrontFieldState,
 } from "./storefront-v5-fields";
 import {
   acknowledgeStorefrontDraft,
   writableStorefrontPatch,
-  storefrontChecklist,
 } from "../../lib/storefront-v5-state";
+import {
+  STOREFRONT_SETUP_STEPS,
+  storefrontSetupStep,
+  storefrontTaskSection,
+  type StorefrontTaskId,
+} from "../../lib/storefront-setup";
 import {
   sectionAllowsAction,
   sectionAllowsQuery,
@@ -99,40 +92,6 @@ function linkFor(slug: string) {
 /** Mesma forma canonica que o backend aceita. Validar aqui evita ida a rede. */
 const SLUG_SHAPE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
 
-/** Somente secoes com conteudo real; A2/A3 adicionam seus editores depois. */
-const SECTIONS = [
-  { id: "visao", label: "settings.storefront.nav.overview", icon: House },
-  {
-    id: "aparencia",
-    label: "settings.storefront.nav.appearance",
-    icon: Palette,
-  },
-  { id: "vitrine", label: "storefrontV5.sections.vitrine", icon: LayoutGrid },
-  { id: "clube", label: "storefrontV5.admin.loyalty", icon: House },
-  { id: "avaliacoes", label: "storefrontV5.admin.reviews", icon: LayoutGrid },
-  { id: "cupons", label: "storefrontV5.admin.coupons", icon: LayoutGrid },
-  { id: "mesas", label: "storefrontV5.admin.tables", icon: LayoutGrid },
-  { id: "contas", label: "storefrontV5.admin.accounts", icon: Shield },
-  {
-    id: "atendimento",
-    label: "settings.storefront.nav.service",
-    icon: CalendarClock,
-  },
-  {
-    id: "acompanhamento",
-    label: "storefrontV5.sections.tracking",
-    icon: MapPin,
-  },
-  {
-    id: "pagamento",
-    label: "settings.storefront.nav.payment",
-    icon: CreditCard,
-  },
-  { id: "capacidade", label: "settings.storefront.nav.capacity", icon: Shield },
-] as const;
-
-type SectionId = (typeof SECTIONS)[number]["id"];
-
 function normalize(raw: string) {
   return (
     raw
@@ -158,7 +117,8 @@ export function StorefrontPanel({
   const canManage = authorizedToManage && !transition.blocked;
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [section, setSection] = useState<SectionId>("visao");
+  const [task, setTask] = useState<StorefrontTaskId>("aparencia");
+  const section = storefrontTaskSection(task);
   const [slugDraft, setSlugDraft] = useState("");
   const [copied, setCopied] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -548,6 +508,8 @@ export function StorefrontPanel({
   };
   const configured = {
     loyalty: loyaltyState.data?.enabled,
+    catalog:
+      canViewCatalog && catalog.data ? catalog.data.length > 0 : undefined,
     welcome: couponState.data
       ? couponState.data.data.some(
           (coupon) => coupon.isWelcome && coupon.active,
@@ -558,20 +520,37 @@ export function StorefrontPanel({
           : undefined
       : undefined,
   };
-  const checklist = storefrontChecklist(
-    data,
-    hours.data,
-    published.data,
-    configured,
-  );
-  function jump(next: SectionId) {
-    setSection(next);
+  const stepIndex = storefrontSetupStep(task);
+  const step = STOREFRONT_SETUP_STEPS[stepIndex];
+  const hasDraft =
+    Object.keys(draft).length > 0 ||
+    Object.keys(mediaPreview).length > 0 ||
+    (campaignPreview.identity === saveIdentity &&
+      Boolean(campaignPreview.banner || campaignPreview.story));
+  const saveStatus = transition.blocked
+    ? "session"
+    : failure
+      ? "error"
+      : saveMutation.isPending
+        ? "saving"
+        : hasDraft
+          ? "draft"
+          : Object.values(states).some((state) => state?.state === "saved")
+            ? "saved"
+            : "loaded";
+  function jump(next: StorefrontTaskId) {
+    setTask(next);
     requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(
-          '.sfv__content > [data-sfp-section="' + next + '"]',
+      (
+        shellRef.current?.querySelector<HTMLElement>(
+          '.sfv__content > [data-sfp-task="' + next + '"]',
+        ) ??
+        shellRef.current?.querySelector<HTMLElement>(
+          '.sfv__content > [data-sfp-section="' +
+            storefrontTaskSection(next) +
+            '"]',
         )
-        ?.scrollIntoView({ block: "nearest" }),
+      )?.scrollIntoView({ block: "nearest" }),
     );
   }
 
@@ -587,40 +566,65 @@ export function StorefrontPanel({
   }
 
   return (
-    <div className="sfp sfv-shell" data-sfp-active={section} ref={shellRef}>
+    <div
+      className="sfp sfv-shell"
+      data-sfp-active={section}
+      data-sfp-task={task}
+      ref={shellRef}
+    >
       <header className="sfp__head">
         <h3>{t("settings.storefront.title")}</h3>
-        <p>{t("settings.storefront.subtitle")}</p>
+        <p>{t("storefrontV5.setup.subtitle")}</p>
       </header>
 
       <nav className="sfp__nav" aria-label={t("settings.storefront.nav.label")}>
-        {SECTIONS.map((item) => (
+        {STOREFRONT_SETUP_STEPS.map((item, index) => (
           <button
             key={item.id}
             type="button"
             className={
-              section === item.id ? "sfp__nav-item is-active" : "sfp__nav-item"
+              stepIndex === index ? "sfp__nav-item is-active" : "sfp__nav-item"
             }
-            aria-current={section === item.id ? "true" : undefined}
-            onClick={() => jump(item.id)}
+            aria-current={stepIndex === index ? "step" : undefined}
+            data-sfp-step={item.id}
+            onClick={() => jump(item.tasks[0])}
           >
-            <item.icon size={16} aria-hidden="true" />
-            {t(item.label)}
-            {checklist.some((entry) => entry.section === item.id) ? (
-              <span
-                className={
-                  checklist
-                    .filter((entry) => entry.section === item.id)
-                    .every((entry) => entry.configured === true)
-                    ? "sfv__completion is-ready"
-                    : "sfv__completion"
-                }
-                aria-hidden="true"
-              />
-            ) : null}
+            <span className="sfv__step-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            {t(`storefrontV5.setup.steps.${item.id}`)}
           </button>
         ))}
       </nav>
+      <div className="sfv__setup-heading">
+        <div>
+          <h4>{t(`storefrontV5.setup.steps.${step.id}`)}</h4>
+          <p className="sfv__hint">
+            {t(`storefrontV5.setup.stepHints.${step.id}`)}
+          </p>
+        </div>
+        <p className={`sfv__save-summary is-${saveStatus}`} role="status">
+          {t(`storefrontV5.setup.status.${saveStatus}`)}
+        </p>
+      </div>
+      <nav
+        className="sfv__tasks"
+        aria-label={t("storefrontV5.setup.tasksLabel")}
+      >
+        {step.tasks.map((item) => (
+          <button
+            type="button"
+            key={item}
+            data-sfp-task-link={item}
+            aria-current={task === item ? "true" : undefined}
+            className={task === item ? "is-active" : ""}
+            onClick={() => jump(item)}
+          >
+            {t(`storefrontV5.setup.tasks.${item}`)}
+          </button>
+        ))}
+      </nav>
+      <p className="sfv__hint">{t("storefrontV5.setup.saveHint")}</p>
 
       {failure ? (
         <p className="sfp__failure" role="alert">
@@ -628,13 +632,6 @@ export function StorefrontPanel({
         </p>
       ) : null}
 
-      <StorefrontChecklist
-        data={data}
-        hours={hours.data}
-        published={published.data}
-        configured={configured}
-        onJump={jump}
-      />
       <button
         className="sfv__preview-toggle"
         type="button"
@@ -653,6 +650,15 @@ export function StorefrontPanel({
           <p role="status">{t("storefrontV5.admin.authTransition")}</p>
         ) : (
           <div className="sfv__content" key={saveIdentity}>
+            <div data-sfp-section="publicacao">
+              <StorefrontChecklist
+                data={data}
+                hours={hours.data}
+                published={published.isError ? undefined : published.data}
+                configured={configured}
+                onJump={jump}
+              />
+            </div>
             <section data-sfp-section="visao" className="sfp__block">
               <label className="sfp__field">
                 <span className="sfp__label">
@@ -697,7 +703,7 @@ export function StorefrontPanel({
 
             {data.slug ? (
               <section
-                data-sfp-section="visao"
+                data-sfp-section="publicacao"
                 className="sfp__block sfp__block--link"
               >
                 <div className="sfp__linkrow">
@@ -776,7 +782,7 @@ export function StorefrontPanel({
         atendimento, pagamento e capacidade, que nao dependem de funil nenhum.
       */}
             {data.funnel ? (
-              <section data-sfp-section="visao" className="sfp__block">
+              <section data-sfp-section="publicacao" className="sfp__block">
                 <div className="sfp__section-head">
                   <h4>{t("settings.storefront.funnel.title")}</h4>
                   <p className="sfp__hint">
@@ -1098,7 +1104,8 @@ export function StorefrontPanel({
               />
             </div>
 
-            <section data-sfp-section="visao" className="sfp__block">
+            <section data-sfp-section="publicacao" className="sfp__block">
+              <h4>{t("storefrontV5.setup.publicationTitle")}</h4>
               <Toggle
                 label={t("settings.storefront.published.label")}
                 hint={
@@ -1110,6 +1117,39 @@ export function StorefrontPanel({
                 disabled={!canManage || !data.slug}
                 onChange={(enabled) => update.mutate({ enabled })}
               />
+              <p
+                className={published.isError ? "sfv__error" : "sfv__hint"}
+                role="status"
+              >
+                {t(
+                  !data.enabled || !data.slug
+                    ? "storefrontV5.setup.publicationOff"
+                    : published.isError
+                      ? "storefrontV5.setup.publicationFailed"
+                      : published.isFetching
+                        ? "storefrontV5.setup.publicationChecking"
+                        : published.data
+                          ? "storefrontV5.setup.publicationRead"
+                          : "storefrontV5.setup.publicationUnknown",
+                )}
+              </p>
+              {published.isError ? (
+                <button
+                  type="button"
+                  className="sfp__btn sfp__btn--ghost"
+                  disabled={published.isFetching || transition.blocked}
+                  onClick={() => void published.refetch()}
+                >
+                  {t("common.retry")}
+                </button>
+              ) : null}
+            </section>
+
+            <section data-sfp-section="atendimento" className="sfp__block">
+              <h4>{t("storefrontV5.setup.receivingTitle")}</h4>
+              <p className="sfv__hint">
+                {t("storefrontV5.setup.receivingHint")}
+              </p>
 
               {/* As duas modalidades decidem o que o cliente ve na primeira tela do
             link. Elas moram no banco desde o comeco, mas nao tinham como ser
@@ -1272,7 +1312,7 @@ export function StorefrontPanel({
           com `branch.manage` — a mesma permissao que este painel inteiro exige,
           e por isso `canManage` serve sem prop nova. */}
             <CouponsBlock token={token} canManage={canManage} />
-            <div data-sfp-section="vitrine">
+            <div data-sfp-section="vitrine" data-sfp-task="banners">
               <StorefrontCampaignsBlock
                 token={token}
                 canManage={canManage}
@@ -1280,6 +1320,8 @@ export function StorefrontPanel({
                 storageConfigured={data.imageStorageActive}
                 onPreview={onCampaignPreview}
               />
+            </div>
+            <div data-sfp-section="vitrine" data-sfp-task="stories">
               <StorefrontCampaignsBlock
                 token={token}
                 canManage={canManage}
@@ -1310,6 +1352,37 @@ export function StorefrontPanel({
               />
             </div>
             <div data-sfp-section="contas">
+              <section className="sfp__block sfv__block">
+                <h4>{t("storefrontV5.setup.accountsTitle")}</h4>
+                <p className="sfv__hint">
+                  {t("storefrontV5.setup.accountsHint")}
+                </p>
+                <StorefrontToggleField
+                  {...blockProps}
+                  field="customerLoginEnabled"
+                />
+                <p className="sfv__notice" role="status">
+                  {t(
+                    published.isError ||
+                      !published.data ||
+                      !data.enabled ||
+                      !data.slug
+                      ? "storefrontV5.setup.accountsUnknown"
+                      : published.data.capabilities.customerLogin
+                        ? "storefrontV5.setup.accountsAvailable"
+                        : "storefrontV5.setup.accountsUnavailable",
+                  )}
+                </p>
+                <details className="sfv__advanced">
+                  <summary>{t("storefrontV5.setup.accountLimits")}</summary>
+                  <StorefrontNumberField
+                    {...blockProps}
+                    field="otpHourlyCap"
+                    min={1}
+                    max={500}
+                  />
+                </details>
+              </section>
               <StorefrontAccountsBlock
                 token={token}
                 canManage={canManageCustomers}
@@ -1324,7 +1397,7 @@ export function StorefrontPanel({
                 onMediaPreview={onMediaPreview}
               />
             </div>
-            <div data-sfp-section="vitrine">
+            <div data-sfp-section="vitrine" data-sfp-task="vitrine">
               <StorefrontVitrineBlock
                 {...blockProps}
                 token={token}
@@ -1418,6 +1491,37 @@ export function StorefrontPanel({
           />
         </div>
       </div>
+      <nav
+        className="sfv__step-actions"
+        aria-label={t("storefrontV5.setup.stepActions")}
+      >
+        {stepIndex > 0 ? (
+          <button
+            type="button"
+            className="sfp__btn sfp__btn--ghost"
+            onClick={() => jump(STOREFRONT_SETUP_STEPS[stepIndex - 1].tasks[0])}
+          >
+            {t("storefrontV5.setup.previousStep", {
+              name: t(
+                `storefrontV5.setup.steps.${STOREFRONT_SETUP_STEPS[stepIndex - 1].id}`,
+              ),
+            })}
+          </button>
+        ) : null}
+        {stepIndex < STOREFRONT_SETUP_STEPS.length - 1 ? (
+          <button
+            type="button"
+            className="sfp__btn sfp__btn--primary"
+            onClick={() => jump(STOREFRONT_SETUP_STEPS[stepIndex + 1].tasks[0])}
+          >
+            {t("storefrontV5.setup.nextStep", {
+              name: t(
+                `storefrontV5.setup.steps.${STOREFRONT_SETUP_STEPS[stepIndex + 1].id}`,
+              ),
+            })}
+          </button>
+        ) : null}
+      </nav>
     </div>
   );
 }

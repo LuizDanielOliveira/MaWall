@@ -1,9 +1,9 @@
 /** Copy used only by lazy account/entry surfaces. Phone entry is device-local. */
 export const tu = {
   profile: {
-    title: 'Seu perfil', device: 'Neste aparelho', guest: 'Sua conta',
-    intro: 'Entre com seu telefone para preencher seus próximos pedidos com mais facilidade.',
-    entry: 'Entrar com telefone', edit: 'Editar perfil', name: 'Seu nome', nameHint: 'Como você quer ser chamado',
+    title: 'Seus dados', device: 'Neste aparelho', guest: 'Sua conta',
+    intro: 'O login por SMS ainda não está disponível. Você pode pedir como visitante e salvar seus dados neste aparelho.',
+    entry: 'Preencher meus dados', edit: 'Editar dados neste aparelho', name: 'Seu nome', nameHint: 'Como você quer ser chamado',
     phone: 'Celular', phoneHint: 'DDD e número', invalidPhone: 'Informe um celular com DDD e 11 dígitos.',
     save: 'Salvar', cancel: 'Cancelar', saved: 'Perfil atualizado neste aparelho.',
     local: 'Seu telefone fica neste aparelho. Ele não recupera contas de outros celulares.',
@@ -15,8 +15,8 @@ export const tu = {
     logout: 'Sair deste perfil', back: 'Voltar',
   },
   login: {
-    title: 'Entre e peça em 3 toques', question: 'Qual seu celular?',
-    subtitle: 'Use seu número, sem senha e sem código.', enter: 'Entrar', guest: 'Continuar sem perfil',
+    title: 'Facilite seu próximo pedido', question: 'Qual seu celular?',
+    subtitle: 'Preencha seus dados neste aparelho para facilitar o pedido. O acesso à conta por SMS ainda não está disponível nesta loja.', enter: 'Salvar neste aparelho', guest: 'Continuar sem perfil',
     device: 'Perfil neste aparelho', address: 'Endereços salvos neste aparelho', history: 'Histórico e pedir de novo neste aparelho',
     privacy: 'Seus dados e privacidade', changed: 'Usar outro telefone?',
     changedBody: 'Os dados de perfil e endereços deste aparelho serão substituídos. Digitar um número não recupera uma conta existente.',

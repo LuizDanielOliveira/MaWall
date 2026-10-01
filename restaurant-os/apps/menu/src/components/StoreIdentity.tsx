@@ -254,10 +254,21 @@ export function StoreBar({
   onOpenOrder: () => void;
 }) {
   const open = availability.state === 'open';
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = bar.current; const root = node?.closest<HTMLElement>('.shop-app');
+    if (!node || !root) return;
+    const measure = () => root.style.setProperty('--shop-compact-height', `${compact ? node.getBoundingClientRect().height : 0}px`);
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(node); window.addEventListener('resize', measure);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measure); root.style.removeProperty('--shop-compact-height'); };
+  }, [compact]);
 
   return (
     <>
       <div
+        ref={bar}
         className={compact ? 'shop-sticky is-visible' : 'shop-sticky'}
         aria-hidden={!compact}
       >

@@ -17,6 +17,9 @@ const { ProductMedia } = component("./components/ProductMedia.tsx");
 const { ProductCard } = component("./components/ProductCard.tsx");
 const { MenuScreen } = component("./screens/MenuScreen.tsx");
 const { useMenuFavorites } = component("./components/useMenuFavorites.ts");
+const { useCart } = loadComponent(fileURLToPath(new URL("./state/cart.ts", import.meta.url)), {
+  "../telemetry.ts": { reachedFunnelRung() {} },
+});
 
 const noop = () => {};
 const mediaPrototype = window.HTMLMediaElement.prototype;
@@ -912,4 +915,44 @@ test("the same product in a collection and category keeps distinct native labels
   } finally {
     await app.unmount();
   }
+});
+
+test("catalog badges follow the real basket through repeated adds, configured lines, edits, removal and undo", async () => {
+  const originalComputedStyle = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+  const product = item("p1", { popularity: 1, videoUrl: null });
+  const props = menuProps("quantity-parity");
+  let basket: ReturnType<typeof useCart>;
+  const line = { productId: product.id, name: product.name, priceCents: product.priceCents, note: null };
+  function Probe() {
+    basket = useCart("quantity-parity");
+    return React.createElement(MenuScreen, {
+      ...props,
+      categories: [{ id: "pratos", name: "Pratos", items: [product, item("p2", { popularity: 2 }), item("p3", { popularity: 3 })] }],
+      cart: basket,
+      onQuickAdd: () => { basket.add(line); return true; },
+    });
+  }
+  const app = await mount(Probe);
+  const badges = () => [...app.element.querySelectorAll('[data-product-id="p1"] .shop-card__inorder')].map(node => node.textContent);
+  const check = (quantity: number) => {
+    assert.equal(basket.count, quantity);
+    assert.equal(basket.subtotalCents, quantity * product.priceCents);
+    const copies = app.element.querySelectorAll('[data-product-id="p1"]').length;
+    assert.equal(copies, 2, "the featured and category cards must both be present");
+    assert.deepEqual(badges(), quantity ? Array(copies).fill(`${quantity} na sacola`) : []);
+  };
+  try {
+    check(0);
+    const add = required<HTMLButtonElement>(app.element, '[data-product-id="p1"] .shop-card__add');
+    await click(add); check(1);
+    await act(async () => { add.click(); add.click(); }); check(3);
+    await act(async () => basket.add({ ...line, note: "Sem cebola" }, 2)); check(5);
+    assert.equal(basket.lines.length, 2, "different preparations stay separate in the bag");
+    await act(async () => basket.replace(1, { ...line, note: "Sem cebola" }, 1)); check(4);
+    let removed: ReturnType<typeof basket.removeAt>;
+    await act(async () => { removed = basket.removeAt(0); }); check(1);
+    await act(async () => basket.restore(removed!.index, removed!.line)); check(4);
+    await act(async () => basket.clear()); check(0);
+  } finally { await app.unmount(); globalThis.getComputedStyle = originalComputedStyle; }
 });

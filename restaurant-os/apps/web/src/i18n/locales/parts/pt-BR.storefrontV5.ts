@@ -1,6 +1,94 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
 export default {
   storefrontV5: {
+    builderGuideTitle: "Pizza, travessa e montagem meio a meio",
+    builderGuide: "No Cardápio, crie os grupos de opções: Tamanho, Metades e acompanhamentos. Em cada tamanho, informe o acréscimo ao preço-base e o multiplicador dos sabores. Depois, no produto, escolha Montar meio a meio e vincule os grupos. Os nomes, fotos e valores são os do seu cardápio.",
+    builderGuideLink: "Configurar produtos e opções no Cardápio",
+    setup: {
+      subtitle:
+        "Prepare sua loja em cinco passos. Comece pelo básico e abra os detalhes quando precisar.",
+      steps: {
+        store: "Sua loja",
+        display: "Vitrine",
+        service: "Atendimento",
+        customers: "Promoções e clientes",
+        share: "Conferir e compartilhar",
+      },
+      stepHints: {
+        store:
+          "Apresente sua marca com fotos, uma frase e os contatos da loja.",
+        display:
+          "Escolha a entrada do cardápio e crie banners e stories para seus produtos.",
+        service:
+          "Defina como, quando e onde o cliente recebe o pedido e como pode pagar.",
+        customers:
+          "Organize cupons, avaliações e contas. Ative o Clube quando sua loja estiver pronta.",
+        share:
+          "Confira o cadastro, abra a loja e teste o pedido antes de divulgar seu link.",
+      },
+      tasksLabel: "O que configurar neste passo",
+      tasks: {
+        aparencia: "Fotos e marca",
+        visao: "Endereço do link",
+        vitrine: "Cardápio",
+        banners: "Banners",
+        stories: "Stories",
+        atendimento: "Pedidos e horários",
+        pagamento: "Pagamento",
+        mesas: "Mesas e QR",
+        acompanhamento: "Acompanhamento",
+        cupons: "Cupons",
+        avaliacoes: "Avaliações",
+        clube: "Clube de pontos",
+        contas: "Contas e privacidade",
+        publicacao: "Link e conferência",
+        capacidade: "Diagnóstico e proteção",
+      },
+      status: {
+        session: "Atualizando seu acesso…",
+        error: "Há uma alteração que não foi salva",
+        saving: "Salvando configuração…",
+        draft: "Há alterações em edição",
+        saved: "Última alteração de configuração salva",
+        loaded: "Configuração carregada",
+      },
+      saveHint:
+        "Os campos simples salvam ao sair deles. Em imagens, horários e campanhas, confirme pelo botão do próprio formulário. Trocar de passo preserva o que você está editando.",
+      stepActions: "Navegar entre os passos",
+      previousStep: "Voltar: {{name}}",
+      nextStep: "Continuar: {{name}}",
+      optional: "opcional",
+      optionalTools: "Recursos opcionais",
+      optionalHint:
+        "Escolha o que faz sentido para sua loja. Esses recursos não diminuem o progresso do cadastro básico.",
+      identityDetails: "Nomes, tema e contato pelo WhatsApp",
+      displayDetails: "Mais opções do cardápio",
+      displayDetailsHint:
+        "Personalize a abertura dos produtos, as etapas do pedido e os detalhes exibidos ao cliente.",
+      publicationTitle: "Publicar sua loja",
+      publicationOff: "Publique a loja para conferir o link público.",
+      publicationFailed:
+        "Não conseguimos abrir os dados da loja agora. Tente novamente antes de divulgar o link.",
+      publicationChecking: "Conferindo o link público…",
+      publicationRead:
+        "Os dados da loja responderam à consulta. Abra o link e confira um pedido completo antes de divulgar.",
+      publicationUnknown:
+        "A consulta ao link público ainda não foi confirmada.",
+      receivingTitle: "Como receber os pedidos",
+      receivingHint:
+        "Escolha retirada, entrega e a forma de aceitar os pedidos recebidos.",
+      accountsTitle: "Conta do cliente",
+      accountsHint:
+        "O cliente cria uma senha, entra com telefone e senha e cadastra um email para recuperar o acesso. A conta mantém seus dados em outros aparelhos.",
+      accountsAvailable:
+        "A entrada na conta está disponível na consulta pública. Confira o cadastro, o acesso e a recuperação no link da loja.",
+      accountsUnavailable:
+        "A conta ainda não está disponível no link público. Prepare a configuração e conclua a ativação do serviço de acesso. A loja pode continuar recebendo pedidos de visitantes.",
+      accountsUnknown:
+        "Ainda não foi possível conferir a entrada na conta no link público. Digitar apenas o telefone não dá acesso aos dados de outra pessoa.",
+      accountLimits: "SMS opcional: limite para ativação futura",
+      scheduleDetails: "Agendamento e frete grátis",
+    },
     admin: {
       destinationSearch: "Buscar destino",
       savedDestination: "Destino salvo indisponível na lista",
@@ -72,7 +160,7 @@ export default {
         "Os pontos nascem em pedidos entregues, sobre produtos menos descontos, sem frete. Pedidos pagos na entrega amadurecem após 24 horas; cancelamentos e estornos revertem os pontos.",
       pointsRate: "{{points}} pontos por R$ 1",
       verifiedPrerequisite:
-        "Ativar o Clube exige login com telefone verificado disponível no servidor. O perfil local por telefone não prova posse nem dá acesso a contas sincronizadas.",
+        "Ativar o Clube exige a conta com telefone e senha disponível no servidor. Digitar apenas um telefone não dá acesso aos pontos nem aos dados de outra conta.",
       pointsPerReal: "Pontos por R$ 1",
       ratingBonusPoints: "Bônus por avaliação",
       maxPointsPerDay: "Máximo de pontos por cliente por dia",
@@ -149,7 +237,7 @@ export default {
       accountScope:
         "Busca exata por telefone, nas contas verificadas da rede. Os resultados ficam apenas nesta tela. Exportações e exclusões são registradas pelo servidor.",
       localProfileBoundary:
-        "O perfil temporário por telefone fica no aparelho do cliente e não aparece como conta verificada aqui. SMS e contas sincronizadas dependem do provedor pronto.",
+        "Dados guardados apenas no aparelho do cliente não aparecem aqui como conta. Uma conta possui acesso protegido por senha; digitar apenas um telefone não recupera os dados de outra pessoa.",
       exactPhone: "Telefone exato do titular",
       search: "Buscar conta",
       noAccounts: "Nenhuma conta verificada encontrada para esse telefone.",
@@ -242,7 +330,7 @@ export default {
       acceptsDebitOnDelivery: "Aceitar débito na entrega",
       reviewsEnabled: "Receber avaliações",
       reviewWindowDays: "Dias para avaliar",
-      customerLoginEnabled: "Permitir conta sincronizada por SMS",
+      customerLoginEnabled: "Permitir conta do cliente",
       otpHourlyCap: "Limite de códigos por hora",
     },
     hints: {
@@ -292,6 +380,14 @@ export default {
         "De 0 a 100.000 consultas. Zero desativa as consultas ao mapa.",
       acceptsDebitOnDelivery:
         "Informa ao cliente que a maquininha aceita débito. Não muda cobrança, reserva ou regras de pagamento online.",
+      reviewsEnabled:
+        "Convide o cliente a avaliar depois que o pedido for entregue.",
+      reviewWindowDays:
+        "De 1 a 30 dias após a entrega para enviar a avaliação.",
+      customerLoginEnabled:
+        "Permite conta com telefone, senha e email de recuperação quando o serviço estiver disponível para esta loja. Não ativa envio de SMS.",
+      otpHourlyCap:
+        "De 1 a 500 envios por hora na filial. Os limites de segurança do serviço também continuam valendo.",
     },
     options: {
       "15": "15 minutos",
@@ -338,14 +434,17 @@ export default {
       hide: "Recolher prévia",
     },
     checklist: {
-      title: "Checklist da loja",
-      progress: "{{ready}} de {{total}} configurados",
-      hint: "Progresso do cadastro. Funções disponíveis e fornecedores precisam ser conferidos separadamente. Toque num item para conferir sua seção.",
+      title: "Confira o básico",
+      progress: "{{ready}} de {{total}} itens básicos configurados",
+      hint: "Toque num item para conferir. O cadastro completo não substitui um teste de pedido no link público.",
       jump: "{{item}}: {{state}}. Conferir seção.",
       unknown: "não consultado",
       configured: "configurado",
       pending: "pendente",
       items: {
+        address: "Endereço do link",
+        service: "Como receber",
+        catalog: "Produtos no cardápio",
         logo: "Logo",
         cover: "Capa",
         hours: "Horário",
@@ -355,7 +454,7 @@ export default {
         welcome: "Boas-vindas",
         reviews: "Avaliações",
         loyalty: "Clube",
-        login: "Conta por SMS",
+        login: "Conta do cliente",
       },
     },
     readiness: {
@@ -364,7 +463,7 @@ export default {
       feature: "Função",
       configured: "Configuração",
       observed: "Consulta pública",
-      login: "Conta por SMS",
+      login: "Conta do cliente",
       reviews: "Avaliações",
       table: "Pedido na mesa",
       coupons: "Cupons",
@@ -380,7 +479,7 @@ export default {
         "A loja precisa estar publicada e ter endereço para conferir a disponibilidade pública.",
       loading: "Consultando disponibilidade…",
       deviceProfile:
-        "Nesta etapa, informar o telefone cria apenas um perfil neste aparelho. Conta sincronizada, endereços, histórico e saldo privados exigem verificação por SMS.",
+        "Contas, endereços, histórico e saldo privados exigem autenticação. Digitar um telefone, sozinho, não permite acessar a conta.",
       tablePolicy:
         "Se a política de pagamento exigir pagamento antecipado, o pedido na mesa pode ficar indisponível. Não altere as regras de cobrança para contornar essa condição.",
       tracking:
@@ -399,8 +498,7 @@ export default {
         "JPEG, PNG, WebP ou AVIF; origem até 20 MB. Preparada em WebP com até {{pixels}} px e {{megabytes}} MB.",
       unavailable:
         "A hospedagem de imagens não está configurada. Você pode remover a imagem atual; enviar ou trocar exige a hospedagem.",
-      configured:
-        "A hospedagem tem configuração cadastrada. A disponibilidade do envio será confirmada ao enviar uma imagem.",
+      configured: "Escolha uma imagem para enviar à biblioteca da loja.",
       cropX: "Recorte horizontal",
       cropY: "Recorte vertical",
       cropHint:

@@ -162,8 +162,8 @@ test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall"
   );
   assert.match(
     app,
-    /const catalogVisible = step === "menu" \|\| \(step === "product" && \(wideViewport \|\| store\?\.variants\?\.product !== "PAGE"\)\);/,
-    'somente cardapio e produto em folha conservam o fundo da vitrine; produto PAGE, builder e fechamento tem o cabecalho deles',
+    /const catalogVisible = step === "menu" \|\| \(step === "address" && addressReturnStep\.current === "menu"\) \|\| \(step === "product" && \(wideViewport \|\| store\?\.variants\?\.product !== "PAGE"\)\);/,
+    'cardapio, sua folha de endereco e produto em folha conservam o fundo da vitrine; produto PAGE, builder e fechamento tem o cabecalho deles',
   );
   assert.match(app, /\{catalogVisible \? \([\s\S]{0,400}<StoreHero/, "o hero obedece a mesma visibilidade comprovada do catalogo");
   const bar = identity.slice(identity.indexOf("export function StoreBar"));
@@ -275,9 +275,10 @@ test("rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido"
   // um contrato de acessibilidade que morre por causa de uma quebra de linha
   // afirma o formatador, e nao o skip link.
   assert.match(main, /className="shop-skip"\s+href="#conteudo-principal"/);
-  for (const source of [menu, address, checkout, done, boundary]) {
+  for (const source of [menu, checkout, done, boundary]) {
     assert.match(source, /id="conteudo-principal"/);
   }
+  assert.match(address, /id=\{embedded \? undefined : "conteudo-principal"\}/);
   assert.match(
     boundary,
     /Seu pedido e os dados já preenchidos continuam guardados/,
@@ -304,7 +305,8 @@ test("total visual e anunciado nasce da mesma string autoritativa", () => {
     source,
     /<output aria-live="polite" aria-atomic="true">[\s\S]*formattedTotal/,
   );
-  assert.match(source, /shop-co__toggle[\s\S]*formattedTotal/);
+  assert.match(source, /const summaryTotals = [\s\S]*formattedTotal/);
+  assert.match(source, /shop-checkout-receipt[\s\S]*\{summaryTotals\}/);
   assert.match(source, /type="submit"[\s\S]*formattedTotal/);
 });
 

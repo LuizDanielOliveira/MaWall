@@ -108,6 +108,7 @@ function buildWorld(seed: {
   delivery?: DeliveryRow | null;
   reviews?: ReviewRow[];
   raceOnCreate?: boolean;
+  bonusPoints?: number;
 }) {
   const settings: SettingsRow | null =
     seed.settings === null
@@ -213,7 +214,14 @@ function buildWorld(seed: {
       findFirst: jest.fn((args: ReviewFindArgs) => {
         const hit = reviews.find((r) => r.ticketId === args.where.ticketId);
         return Promise.resolve(
-          hit ? { rating: hit.rating, tags: hit.tags } : null,
+          hit
+            ? {
+                id: hit.id,
+                accountId: hit.accountId ?? null,
+                rating: hit.rating,
+                tags: hit.tags,
+              }
+            : null,
         );
       }),
       groupBy: jest.fn((args: ReviewGroupByArgs) => {
@@ -248,7 +256,29 @@ function buildWorld(seed: {
       }),
       count: tx.storeOrderReview.count,
     },
-    $transaction: jest.fn((cb: (t: typeof tx) => Promise<unknown>) => cb(tx)),
+    loyaltyLedgerEntry: {
+      findFirst: jest.fn(() =>
+        Promise.resolve(
+          seed.bonusPoints ? { deltaPoints: seed.bonusPoints } : null,
+        ),
+      ),
+    },
+    $transaction: jest.fn(async (cb: (t: typeof tx) => Promise<unknown>) => {
+      const before = reviews.length;
+      const sum = settings?.publicRatingSum;
+      const count = settings?.publicRatingCount;
+      try {
+        return await cb(tx);
+      } catch (error) {
+        // The race fixture's winner belongs to a different committed TX.
+        if (!seed.raceOnCreate) reviews.splice(before);
+        if (settings) {
+          settings.publicRatingSum = sum ?? 0;
+          settings.publicRatingCount = count ?? 0;
+        }
+        throw error;
+      }
+    }),
   };
   return {
     prisma: prisma as unknown as PrismaService,
@@ -345,8 +375,9 @@ describe('StoreOrderReviewService.eligibility (read only)', () => {
     expect(world.mocks.$transaction).not.toHaveBeenCalled();
   });
 
-  it('projects only the existing rating, without private comment, tags, bonus or account', async () => {
+  it('legacy read projects only rating; opt-in receipt exposes only the committed review bonus', async () => {
     const world = buildWorld({
+      bonusPoints: 17,
       reviews: [
         {
           ...STORE,
@@ -368,7 +399,29 @@ describe('StoreOrderReviewService.eligibility (read only)', () => {
     expect(result).toEqual({ canReview: false, review: { rating: 4 } });
     expect(world.mocks.storeOrderReview.findFirst).toHaveBeenCalledWith({
       where: { ...STORE, ticketId: 'tk-1' },
-      select: { rating: true },
+      select: { id: true, accountId: true, rating: true },
+    });
+    expect(world.mocks.loyaltyLedgerEntry.findFirst).not.toHaveBeenCalled();
+    expect(
+      await new StoreOrderReviewService(world.prisma).eligibility(
+        STORE,
+        HASH,
+        AGORA,
+        true,
+      ),
+    ).toEqual({
+      canReview: false,
+      review: { rating: 4, thanksPoints: 17 },
+    });
+    expect(world.mocks.loyaltyLedgerEntry.findFirst).toHaveBeenCalledWith({
+      where: {
+        ...STORE,
+        accountId: 'private-account',
+        ticketId: 'tk-1',
+        reviewId: 'review-a',
+        kind: 'EARN_REVIEW',
+      },
+      select: { deltaPoints: true },
     });
     const select = world.mocks.publicOrderTicket.findFirst.mock
       .calls[0][0] as unknown as { select: Record<string, unknown> };
@@ -411,7 +464,10 @@ describe('StoreOrderReviewService.eligibility (read only)', () => {
 describe('StoreOrderReviewService.submit', () => {
   it('grava a avaliacao de um pedido ENTREGUE e materializa a nota na MESMA transacao', async () => {
     const world = buildWorld({});
-    const loyalty = { creditReviewBonus: jest.fn(() => Promise.resolve(20)) };
+    const loyalty = {
+      lockReviewAccount: jest.fn(() => Promise.resolve('acc-1')),
+      creditReviewBonus: jest.fn(() => Promise.resolve(20)),
+    };
     const svc = new StoreOrderReviewService(world.prisma, loyalty as never);
     const recibo = await svc.submit(STORE, HASH, dto, AGORA);
     expect(recibo).toEqual({
@@ -440,6 +496,10 @@ describe('StoreOrderReviewService.submit', () => {
         accountId: 'acc-1',
         customerPhone: '11987654321',
       }),
+      world.tx,
+    );
+    expect(loyalty.lockReviewAccount.mock.invocationCallOrder[0]).toBeLessThan(
+      world.tx.storeOrderReview.create.mock.invocationCallOrder[0],
     );
   });
 
@@ -641,17 +701,62 @@ describe('StoreOrderReviewService.submit', () => {
     });
   });
 
-  it('o bonus do clube falhar NAO desfaz a avaliacao', async () => {
+  it('falha tecnica no bonus desfaz review e agregado; retry grava tudo uma vez', async () => {
     const world = buildWorld({});
     const loyalty = {
-      creditReviewBonus: jest.fn(() => Promise.reject(new Error('clube fora'))),
+      lockReviewAccount: jest.fn(() => Promise.resolve('acc-1')),
+      creditReviewBonus: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('clube fora'))
+        .mockResolvedValue(20),
     };
-    const recibo = await new StoreOrderReviewService(
-      world.prisma,
-      loyalty as never,
-    ).submit(STORE, HASH, dto, AGORA);
-    expect(recibo).toMatchObject({ rating: 5, thanksPoints: 0 });
+    const service = new StoreOrderReviewService(world.prisma, loyalty as never);
+    await expect(service.submit(STORE, HASH, dto, AGORA)).rejects.toThrow(
+      'clube fora',
+    );
+    expect(world.reviews).toHaveLength(0);
+    expect(world.settings).toMatchObject({
+      publicRatingSum: 0,
+      publicRatingCount: 0,
+    });
+    expect(await service.submit(STORE, HASH, dto, AGORA)).toMatchObject({
+      rating: 5,
+      thanksPoints: 20,
+    });
+    expect(await service.submit(STORE, HASH, dto, AGORA)).toMatchObject({
+      rating: 5,
+      thanksPoints: 0,
+    });
     expect(world.reviews).toHaveLength(1);
+    expect(world.settings).toMatchObject({
+      publicRatingSum: 5,
+      publicRatingCount: 1,
+    });
+    expect(loyalty.creditReviewBonus).toHaveBeenCalledTimes(2);
+  });
+
+  it('recibo ja salvo nao recalcula bonus quando o programa muda', async () => {
+    const world = buildWorld({});
+    await new StoreOrderReviewService(world.prisma).submit(
+      STORE,
+      HASH,
+      dto,
+      AGORA,
+    );
+    const loyalty = {
+      lockReviewAccount: jest.fn(),
+      creditReviewBonus: jest.fn().mockResolvedValue(99),
+    };
+    const service = new StoreOrderReviewService(world.prisma, loyalty as never);
+    expect(await service.submit(STORE, HASH, dto, AGORA)).toMatchObject({
+      thanksPoints: 0,
+    });
+    expect(await service.eligibility(STORE, HASH, AGORA)).toEqual({
+      canReview: false,
+      review: { rating: 5 },
+    });
+    expect(loyalty.creditReviewBonus).not.toHaveBeenCalled();
+    expect(loyalty.lockReviewAccount).not.toHaveBeenCalled();
   });
 });
 

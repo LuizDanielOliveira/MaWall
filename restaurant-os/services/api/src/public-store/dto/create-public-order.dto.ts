@@ -87,6 +87,10 @@ export class PublicOrderItemDto {
  * pedido que mudou de identidade a cada tentativa colidiria na idempotência.
  */
 export class PublicOrderCardDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{1,128}$/)
+  savedCardId?: string;
   /**
    * O TOKEN DE USO UNICO, emitido pelo SDK do provedor dentro do navegador.
    *

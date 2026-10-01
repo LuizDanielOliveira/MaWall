@@ -5,12 +5,15 @@ import { authenticationTransitionPending } from "../../lib/authorization-session
 import type { Modifier, ModifierInput } from "../../lib/api";
 import { moneyInputValue, parseMenuMoney } from "../menu/menu.utils";
 import { ProductMediaUpload } from "../menu/ProductMediaUpload";
+import { parseBuilderMultiplier } from "./builder-multiplier";
 
-type ModifierFormError = "MEDIA_WAIT" | "NAME_REQUIRED" | "PRICE_INVALID";
+type ModifierFormError =
+  "MEDIA_WAIT" | "NAME_REQUIRED" | "PRICE_INVALID" | "MULTIPLIER_INVALID";
 const errorMessageKeys: Record<ModifierFormError, string> = {
   MEDIA_WAIT: "menu.productForm.upload.wait",
   NAME_REQUIRED: "modifiers.optionForm.errors.nameRequired",
   PRICE_INVALID: "modifiers.optionForm.errors.priceInvalid",
+  MULTIPLIER_INVALID: "menu.storefrontFields.multiplierInvalid",
 };
 
 export function ModifierForm({
@@ -20,6 +23,7 @@ export function ModifierForm({
   onCancel,
   formId,
   chromeless = false,
+  builderRole = "STANDARD",
 }: {
   modifier: Modifier | null;
   saving: boolean;
@@ -27,6 +31,7 @@ export function ModifierForm({
   onCancel: () => void;
   formId?: string;
   chromeless?: boolean;
+  builderRole?: "STANDARD" | "SIZE" | "HALVES";
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
@@ -36,6 +41,7 @@ export function ModifierForm({
   const [isActive, setIsActive] = useState(true);
   const [imageUrl, setImageUrl] = useState("");
   const [mediaBusy, setMediaBusy] = useState(false);
+  const [multiplier, setMultiplier] = useState("1");
   const [error, setError] = useState<ModifierFormError | null>(null);
 
   useEffect(() => {
@@ -51,6 +57,7 @@ export function ModifierForm({
     setSortOrder(modifier?.sortOrder ?? 0);
     setIsActive(modifier?.isActive ?? true);
     setImageUrl(modifier?.imageUrl ?? "");
+    setMultiplier(String((modifier?.priceMultiplierBps ?? 10000) / 10000));
     setMediaBusy(false);
     setError(null);
   }, [modifier]);
@@ -74,6 +81,12 @@ export function ModifierForm({
       return;
     }
 
+    const priceMultiplierBps =
+      builderRole === "SIZE" ? parseBuilderMultiplier(multiplier) : 10000;
+    if (priceMultiplierBps === null) {
+      setError("MULTIPLIER_INVALID");
+      return;
+    }
     const saved = await onSave({
       name: name.trim(),
       description: description.trim() || null,
@@ -81,6 +94,7 @@ export function ModifierForm({
       sortOrder,
       isActive,
       imageUrl: imageUrl.trim() || null,
+      ...(builderRole === "SIZE" ? { priceMultiplierBps } : {}),
     });
 
     if (saved) onCancel();
@@ -110,6 +124,19 @@ export function ModifierForm({
       )}
 
       <div className="modifier-option-form-grid">
+        {builderRole === "SIZE" && (
+          <label>
+            {t("menu.storefrontFields.multiplier")}
+            <input
+              inputMode="decimal"
+              value={multiplier}
+              disabled={saving}
+              aria-invalid={parseBuilderMultiplier(multiplier) === null}
+              onChange={(event) => setMultiplier(event.target.value)}
+            />
+            <small>{t("menu.storefrontFields.multiplierHint")}</small>
+          </label>
+        )}
         <label>
           {t("menu.storefrontFields.modifierImage")}
           <input

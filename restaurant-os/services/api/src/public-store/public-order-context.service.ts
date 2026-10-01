@@ -110,7 +110,11 @@ export class PublicOrderContextService {
     const release = resolveReleaseCapabilitiesFrom((key) =>
       this.config.get(key),
     );
-    if (!release.PUBLIC_CUSTOMER_LOGIN) throw customerLoginUnavailable();
+    if (
+      !release.PUBLIC_CUSTOMER_LOGIN &&
+      !release.PUBLIC_CUSTOMER_PASSWORD_LOGIN
+    )
+      throw customerLoginUnavailable();
     await this.prisma.$transaction(async (tx) => {
       // A eliminacao/rotacao atualiza Account antes de Session. A mesma ordem
       // evita Session SHARE -> FK Account contra Account UPDATE -> Session.
@@ -172,7 +176,11 @@ export class PublicOrderContextService {
       const release = resolveReleaseCapabilitiesFrom((key) =>
         this.config.get(key),
       );
-      if (!release.PUBLIC_CUSTOMER_LOGIN) throw customerLoginUnavailable();
+      if (
+        !release.PUBLIC_CUSTOMER_LOGIN &&
+        !release.PUBLIC_CUSTOMER_PASSWORD_LOGIN
+      )
+        throw customerLoginUnavailable();
       const settings = await this.prisma.branchSettings.findFirst({
         where: { tenantId: store.tenantId, branchId: store.branchId },
         select: { publicCustomerLoginEnabled: true },

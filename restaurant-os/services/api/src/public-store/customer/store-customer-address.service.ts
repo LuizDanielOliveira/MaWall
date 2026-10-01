@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { DeliveryQuoteService } from '../delivery-quote.service';
 import type { ResolvedStore } from '../public-store-resolver.service';
@@ -115,6 +115,7 @@ export class StoreCustomerAddressService {
     store: ResolvedStore;
     accountId: string;
     dto: AddAddressDto;
+    addressId?: string;
   }): Promise<void> {
     const payload = this.quotes.verifyQuoteToken(
       input.dto.quoteToken,
@@ -125,6 +126,7 @@ export class StoreCustomerAddressService {
     // salvando — para este, a saida e sempre "confirme o endereco de novo".
     if (
       !payload ||
+      payload.accountId !== input.accountId ||
       payload.fulfillment === 'PICKUP' ||
       payload.latitude === null ||
       payload.longitude === null ||
@@ -152,25 +154,47 @@ export class StoreCustomerAddressService {
       const count = await tx.storeCustomerAddress.count({
         where: { tenantId: input.store.tenantId, accountId: input.accountId },
       });
-      if (count >= MAX_SAVED_ADDRESSES) {
+      if (!input.addressId && count >= MAX_SAVED_ADDRESSES) {
         throw addressLimitReached(MAX_SAVED_ADDRESSES);
+      }
+      const data = {
+        tenantId: input.store.tenantId,
+        accountId: input.accountId,
+        label: label.length > 0 ? label : 'Endereco',
+        postalCode,
+        street: address.street.slice(0, 120),
+        number: address.number.slice(0, 12),
+        complement: address.complement?.slice(0, 60) ?? null,
+        district: address.district.slice(0, 80),
+        city: address.city.slice(0, 80),
+        state,
+        reference: address.reference?.slice(0, 140) ?? null,
+        latitude: payload.latitude as number,
+        longitude: payload.longitude as number,
+        precision: payload.precisionSource as string,
+      };
+      if (input.addressId) {
+        const updated = await tx.storeCustomerAddress.updateMany({
+          where: {
+            tenantId: input.store.tenantId,
+            accountId: input.accountId,
+            id: input.addressId,
+          },
+          data: {
+            ...data,
+            tenantId: input.store.tenantId,
+            accountId: input.accountId,
+          },
+        });
+        if (updated.count !== 1)
+          throw new NotFoundException('Endereco nao encontrado.');
+        return;
       }
       await tx.storeCustomerAddress.create({
         data: {
+          ...data,
           tenantId: input.store.tenantId,
           accountId: input.accountId,
-          label: label.length > 0 ? label : 'Endereco',
-          postalCode,
-          street: address.street.slice(0, 120),
-          number: address.number.slice(0, 12),
-          complement: address.complement?.slice(0, 60) ?? null,
-          district: address.district.slice(0, 80),
-          city: address.city.slice(0, 80),
-          state,
-          reference: address.reference?.slice(0, 140) ?? null,
-          latitude: payload.latitude as number,
-          longitude: payload.longitude as number,
-          precision: payload.precisionSource as string,
           sortOrder: count,
         },
         select: { id: true },

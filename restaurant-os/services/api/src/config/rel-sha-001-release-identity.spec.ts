@@ -502,6 +502,7 @@ function productionEnvironment(
     PUBLIC_ADDRESS_MAP: 'false',
     COURIER_LINK: 'false',
     PUBLIC_CUSTOMER_LOGIN: 'false',
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'false',
     PUBLIC_TABLE: 'false',
     // 29/08/2026 — o preflight passou a exigir DECISAO escrita sobre o prazo de
     // guarda (`checkRetentionDecision`). `'false'` e uma decisao completa; a

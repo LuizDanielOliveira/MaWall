@@ -4,6 +4,7 @@ import {
   assertCents,
   checkedAddCents,
   checkedMultiplyCents,
+  checkedScaleCentsByBps,
   formatDateTime,
   formatMoney,
   localDateKey,
@@ -39,6 +40,22 @@ function cents(input: string, locale: string, currency: string): number {
   if (!parsed.ok) throw new Error(`${input} was rejected with ${parsed.code}`);
   return parsed.cents;
 }
+
+assert(checkedScaleCentsByBps(1800, 16000) === 2880, "builder size scaling");
+assert(checkedScaleCentsByBps(1, 15000) === 2, "builder half-up rounding");
+assert(checkedScaleCentsByBps(1, 14999) === 1, "builder below half rounding");
+for (const invalid of [2499, 100001, 10000.5, NaN, Infinity]) {
+  assertThrows(
+    () => checkedScaleCentsByBps(1, invalid),
+    MoneyInvariantError,
+    "invalid builder multiplier",
+  );
+}
+assertThrows(
+  () => checkedScaleCentsByBps(10000000, 100000),
+  MoneyInvariantError,
+  "builder monetary cap",
+);
 
 function rejected(
   input: string,
@@ -403,13 +420,76 @@ assert(canonicalDate === "08/10/2026", "caller overrode the branch time zone");
   const primeiro = { locale: "pt-BR", currency: "BRL" };
   const antes = formatMoney(9_999, primeiro);
   const codigos = [
-    "AED", "ARS", "AUD", "BGN", "BOB", "CAD", "CHF", "CLP", "CNY", "COP", "CZK",
-    "DKK", "EGP", "GBP", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "KRW", "KWD",
-    "MXN", "MYR", "NOK", "NZD", "PEN", "PHP", "PLN", "QAR", "RON", "RSD", "SAR",
-    "SEK", "SGD", "THB", "TRY", "TWD", "UAH", "UYU", "VND", "ZAR", "BHD", "BND",
-    "CRC", "DOP", "GTQ", "HNL", "JMD", "JOD", "KES", "KZT", "LKR", "MAD", "NGN",
-    "OMR", "PKR", "PYG", "TND", "TZS", "UGX", "XAF", "XOF", "ZMW", "GEL", "AZN",
-    "AMD", "BAM", "MKD", "MDL",
+    "AED",
+    "ARS",
+    "AUD",
+    "BGN",
+    "BOB",
+    "CAD",
+    "CHF",
+    "CLP",
+    "CNY",
+    "COP",
+    "CZK",
+    "DKK",
+    "EGP",
+    "GBP",
+    "HKD",
+    "HUF",
+    "IDR",
+    "ILS",
+    "INR",
+    "ISK",
+    "KRW",
+    "KWD",
+    "MXN",
+    "MYR",
+    "NOK",
+    "NZD",
+    "PEN",
+    "PHP",
+    "PLN",
+    "QAR",
+    "RON",
+    "RSD",
+    "SAR",
+    "SEK",
+    "SGD",
+    "THB",
+    "TRY",
+    "TWD",
+    "UAH",
+    "UYU",
+    "VND",
+    "ZAR",
+    "BHD",
+    "BND",
+    "CRC",
+    "DOP",
+    "GTQ",
+    "HNL",
+    "JMD",
+    "JOD",
+    "KES",
+    "KZT",
+    "LKR",
+    "MAD",
+    "NGN",
+    "OMR",
+    "PKR",
+    "PYG",
+    "TND",
+    "TZS",
+    "UGX",
+    "XAF",
+    "XOF",
+    "ZMW",
+    "GEL",
+    "AZN",
+    "AMD",
+    "BAM",
+    "MKD",
+    "MDL",
   ];
   const ultimos: Array<[string, string]> = [];
   for (const currency of codigos) {

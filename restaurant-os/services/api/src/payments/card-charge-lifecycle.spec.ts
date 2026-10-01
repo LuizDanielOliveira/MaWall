@@ -243,6 +243,60 @@ describe('cobranca de cartao — a fase 1 diante de uma cobranca contestada', ()
 });
 
 describe('cobranca de cartao — a fase 2 fora da transacao', () => {
+  it('wallet recheck failure after reservation cannot pretend that a prior attempt was declined', async () => {
+    const { service, emissorDeCartao } = buildService({});
+    const resolveSavedCustomer = jest
+      .fn()
+      .mockRejectedValue(new Error('wallet unavailable'));
+    await expect(
+      service.chargeReservedCard({ ...CARTAO, resolveSavedCustomer }),
+    ).resolves.toEqual({ outcome: 'unknown', chargeId: 'ch-card' });
+    expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
+  });
+  it('saved wallet proof must match the frozen issuer and is never resolved again after payment', async () => {
+    const { service, emissorDeCartao } = buildService({});
+    const resolveSavedCustomer = jest.fn().mockResolvedValue({
+      customerId: 'psp-customer',
+      accountRef: 'another-merchant',
+      environment: 'sandbox',
+      payerEmail: 'own@example.test',
+      paymentMethodId: 'visa',
+      issuerId: null,
+    });
+    await expect(
+      service.chargeReservedCard({ ...CARTAO, resolveSavedCustomer }),
+    ).rejects.toThrow();
+    expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
+    const paid = buildService({ charge: { status: 'PAID' } });
+    resolveSavedCustomer.mockClear();
+    await expect(
+      paid.service.chargeReservedCard({ ...CARTAO, resolveSavedCustomer }),
+    ).resolves.toEqual({ outcome: 'paid', chargeId: 'ch-card' });
+    expect(resolveSavedCustomer).not.toHaveBeenCalled();
+  });
+  it('sends trusted wallet metadata through the existing charge key, never the browser payer override', async () => {
+    const { service, emissorDeCartao } = buildService({});
+    const resolveSavedCustomer = jest.fn().mockResolvedValue({
+      customerId: 'psp-customer',
+      accountRef: CONTA_DA_FILIAL,
+      environment: 'sandbox',
+      payerEmail: 'verified@example.test',
+      paymentMethodId: 'visa',
+      issuerId: '1',
+    });
+    await service.chargeReservedCard({
+      ...CARTAO,
+      resolveSavedCustomer,
+      payerEmail: 'untrusted@example.test',
+    });
+    expect(emissorDeCartao.createCardCharge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payerCustomerId: 'psp-customer',
+        payerEmail: 'verified@example.test',
+        idempotencyKey: 'ch-card',
+      }),
+    );
+  });
   it('recusa partir de dentro de uma unidade de trabalho aberta', async () => {
     const { service, emissorDeCartao, cardRegistry } = buildService({
       ambientTransaction: true,

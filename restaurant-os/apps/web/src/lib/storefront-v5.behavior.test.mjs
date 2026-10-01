@@ -42,6 +42,9 @@ test("both lazy catalogs have identical keys and every upload error has a readab
   const pt = loadComponent('i18n/locales/parts/pt-BR.storefrontV5.ts').default; const en = loadComponent('i18n/locales/parts/en-US.storefrontV5.ts').default;
   function keys(value, prefix = '') { return Object.entries(value).flatMap(([key, item]) => typeof item === 'object' ? keys(item, prefix + key + '.') : [prefix + key]).sort(); }
   assert.deepEqual(keys(pt), keys(en));
+  for (const field of ['reviewsEnabled', 'reviewWindowDays', 'customerLoginEnabled', 'otpHourlyCap']) {
+    assert.ok(pt.storefrontV5.hints[field]); assert.ok(en.storefrontV5.hints[field]);
+  }
   for (const code of ['type', 'size', 'image', 'configuration', 'permission', 'rate', 'upload', 'timeout', 'origin']) { assert.ok(pt.storefrontV5.media.errors[code]); assert.ok(en.storefrontV5.media.errors[code]); }
 });
 test("public availability lookup omits operator credentials and wires cancellation into the HTTP contract", async () => {
@@ -122,14 +125,82 @@ async function blur(element) { await act(async () => element.dispatchEvent(new w
 test("shell nav/checklist jumps and mobile preview expansion do not write config", async () => {
   const app = await panel(); const previous = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = () => {};
   try {
-    assert.equal(app.element.querySelectorAll('.sfp__nav button').length, 12);
-    await click([...app.element.querySelectorAll('.sfp__nav button')].find((node) => node.textContent.includes('storefrontV5.sections.vitrine')));
+    assert.equal(app.element.querySelectorAll('.sfp__nav button').length, 5);
+    await click(app.element.querySelector('[data-sfp-step="display"]'));
     assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'vitrine');
+    await click(app.element.querySelector('[data-sfp-task-link="banners"]'));
+    assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpTask, 'banners');
+    await click(app.element.querySelector('[data-sfp-step="share"]'));
     await click(app.element.querySelector('.sfv-checklist__items button'));
-    assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'aparencia');
+    assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'visao');
+    assert.equal(app.element.querySelector('[data-sfp-step="store"]').getAttribute('aria-current'), 'step');
     const toggle = app.element.querySelector('.sfv__preview-toggle'); await click(toggle); assert.equal(app.element.querySelector('#sfv-preview-column').classList.contains('is-collapsed'), false);
     assert.equal(app.calls.length, 0);
   } finally { await app.unmount(); HTMLElement.prototype.scrollIntoView = previous; }
+});
+test("required setup progress keeps unknown catalog reads pending and leaves SMS and loyalty optional", async () => {
+  const { StorefrontChecklist } = loadComponent('components/settings/StorefrontChecklist.tsx', commonStubs);
+  const app = await mount(StorefrontChecklist, { data: config(), onJump: () => {} });
+  try {
+    const progress = app.element.querySelector('progress');
+    assert.equal(progress.max, 4);
+    assert.equal(progress.value, 3);
+    const optional = app.element.querySelector('details');
+    assert.equal(optional.open, false);
+    assert.ok(optional.textContent.includes('storefrontV5.checklist.items.login'));
+    assert.ok(optional.textContent.includes('storefrontV5.checklist.items.loyalty'));
+    await app.render({ data: config(), configured: { catalog: true }, onJump: () => {} });
+    assert.equal(progress.max, 4);
+    assert.equal(progress.value, 4);
+  } finally { await app.unmount(); }
+});
+test("switching setup steps preserves a campaign draft without publishing it", async () => {
+  const app = await panel({ realCampaigns: true });
+  const previous = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = () => {};
+  try {
+    await click(app.element.querySelector('[data-sfp-step="display"]'));
+    await click(app.element.querySelector('[data-sfp-task-link="banners"]'));
+    const block = app.element.querySelector('.sfv__content > [data-sfp-task="banners"]');
+    await click([...block.querySelectorAll('button')].find(e => e.textContent === 'storefrontV5.admin.add'));
+    const title = [...block.querySelectorAll('label')].find(e => e.querySelector('span')?.textContent === 'storefrontV5.admin.title')?.querySelector('input');
+    await input(title, 'Campanha em edição');
+    await click(app.element.querySelector('[data-sfp-step="service"]'));
+    await click(app.element.querySelector('[data-sfp-step="display"]'));
+    await click(app.element.querySelector('[data-sfp-task-link="banners"]'));
+    assert.equal(title.value, 'Campanha em edição');
+    assert.equal(app.campaignWrites.length, 0);
+  } finally { await app.unmount(); HTMLElement.prototype.scrollIntoView = previous; }
+});
+test("SMS setup remains unavailable after configuration alone and rejects a limit outside the server range", async () => {
+  const app = await panel();
+  try {
+    await click(field(app.element, 'customerLoginEnabled'));
+    await waitFor(() => app.calls.length === 1 && app.client.isMutating() === 0);
+    assert.deepEqual(app.calls[0], { customerLoginEnabled: true });
+    assert.ok(app.element.textContent.includes('storefrontV5.setup.accountsUnavailable'));
+    assert.equal(app.element.textContent.includes('storefrontV5.setup.accountsAvailable'), false);
+    const limit = field(app.element, 'otpHourlyCap');
+    await input(limit, '501'); await blur(limit);
+    assert.equal(app.calls.length, 1);
+    assert.equal(limit.getAttribute('aria-invalid'), 'true');
+    await input(limit, '10'); await blur(limit);
+    await waitFor(() => app.calls.length === 2);
+    assert.deepEqual(app.calls[1], { otpHourlyCap: 10 });
+  } finally { await app.unmount(); }
+});
+test("unpublishing or a failed lookup does not reuse cached feature availability", async () => {
+  const { StorefrontReadinessBlock } = loadComponent('components/settings/StorefrontReadinessBlock.tsx', commonStubs);
+  const available = { ...publicState, capabilities: { ...publicState.capabilities, customerLogin: true } };
+  const props = { data: config(), published: available, failed: false, pending: false, onRetry: () => {} };
+  const app = await mount(StorefrontReadinessBlock, props);
+  try {
+    const login = () => app.element.querySelector('tbody tr');
+    assert.ok(login().textContent.includes('storefrontV5.readiness.available'));
+    await app.render({ ...props, data: { ...props.data, enabled: false } });
+    assert.ok(login().textContent.includes('storefrontV5.readiness.unknown'));
+    await app.render({ ...props, failed: true });
+    assert.ok(login().textContent.includes('storefrontV5.readiness.unknown'));
+  } finally { await app.unmount(); }
 });
 test("typing updates the phone draft; blur saves and failed saves stay visibly unsaved", async () => {
   const gate = deferred(); let fail = false; const app = await panel({ save: async () => { await gate.promise; if (fail) throw Error('400 rejected'); } });

@@ -2538,6 +2538,15 @@ export class PaymentChargesService {
     issuerId?: string | null;
     /** E-mail do pagador, quando o cliente informou. */
     payerEmail?: string | null;
+    /** Proven wallet ownership, bound again to the charge's frozen merchant. */
+    resolveSavedCustomer?: () => Promise<{
+      customerId: string;
+      accountRef: string;
+      environment: 'sandbox' | 'production';
+      payerEmail: string;
+      paymentMethodId: string;
+      issuerId: string | null;
+    }>;
     /** CPF do titular, so digitos, quando informado. */
     payerDocument?: string | null;
     /**
@@ -2667,12 +2676,22 @@ export class PaymentChargesService {
 
     let result;
     try {
+      const savedCustomer = await input.resolveSavedCustomer?.();
+      if (
+        savedCustomer &&
+        (savedCustomer.accountRef !== emissor.accountRef ||
+          savedCustomer.environment !== emissor.environment)
+      )
+        throw new PaymentAccountMismatchError();
       result = await emissor.createCardCharge({
         referenceId: charge.id,
         amountCents: charge.amountCents,
         cardToken: input.cardToken,
-        paymentMethodId: input.paymentMethodId,
-        issuerId: input.issuerId ?? null,
+        paymentMethodId:
+          savedCustomer?.paymentMethodId ?? input.paymentMethodId,
+        issuerId: savedCustomer
+          ? savedCustomer.issuerId
+          : (input.issuerId ?? null),
         installments: charge.installments ?? 1,
         /*
          * O E-MAIL DO PAGADOR, e o que fazer quando nao ha um.
@@ -2685,7 +2704,10 @@ export class PaymentChargesService {
          * existem e polui a reputacao do dominio. Constante e honesto: nao
          * afirma nada sobre o cliente.
          */
-        payerEmail: input.payerEmail?.trim() || PAGADOR_SEM_EMAIL,
+        payerEmail:
+          savedCustomer?.payerEmail ??
+          (input.payerEmail?.trim() || PAGADOR_SEM_EMAIL),
+        ...(savedCustomer ? { payerCustomerId: savedCustomer.customerId } : {}),
         payerDocument: input.payerDocument ?? null,
         buyerName: input.buyerName ?? null,
         buyerPhone: input.buyerPhone ?? null,

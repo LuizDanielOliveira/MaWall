@@ -20,6 +20,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
 import type { RoutingProvider } from '../../delivery/routing-provider';
 import { FakeMessenger } from '../../messaging/fake.messenger';
+import type { TwilioVerifyService } from '../../messaging/twilio-verify.service';
 import type { PublicStorefrontSignalsService } from '../../observability/public-storefront-signals.service';
 import type { RealtimeService } from '../../realtime/realtime.service';
 import { BrowserOriginPolicy } from '../../security/browser-origin-policy';
@@ -33,6 +34,11 @@ import { StoreCustomerAccountService } from './store-customer-account.service';
 import { StoreCustomerAddressService } from './store-customer-address.service';
 import { StoreCustomerOrdersService } from './store-customer-orders.service';
 import { StoreCustomerOtpService } from './store-customer-otp.service';
+import { StoreCustomerPasswordService } from './store-customer-password.service';
+import type {
+  MailService,
+  SendTransactionalMailInput,
+} from '../../mail/mail.service';
 import { STORE_CUSTOMER_CODES } from './store-customer.errors';
 import {
   hashSessionToken,
@@ -152,6 +158,602 @@ describe('conta do cliente da loja (integracao)', () => {
       realtime,
     );
   });
+
+  function passwordService(mailEnabled = true) {
+    const sent: SendTransactionalMailInput[] = [];
+    const values: Record<string, unknown> = {
+      MAIL_PROVIDER: 'resend',
+      MAIL_PROVIDER_SECRET_REF: 'sealed:v1:test',
+      CUSTOMER_ACCOUNT_PUBLIC_ORIGIN: 'https://loja.example.test',
+    };
+    const passwordConfig = {
+      get: (key: string, fallback?: unknown) =>
+        key in values ? values[key] : config.get<unknown>(key, fallback),
+    } as ConfigService;
+    const captcha = { verify: jest.fn().mockResolvedValue('passed') };
+    const mail = {
+      isEnabled: () => mailEnabled,
+      send: jest.fn((input: SendTransactionalMailInput) => {
+        sent.push(input);
+        return Promise.resolve({ status: 'SENT' });
+      }),
+    };
+    const service = new StoreCustomerPasswordService(
+      prisma,
+      passwordConfig,
+      new MemoryQuoteQuotaStore(),
+      captcha as unknown as CaptchaService,
+      accounts,
+      mail as unknown as MailService,
+    );
+    return { service, sent, captcha, mail };
+  }
+
+  const signup = (phone = '(11) 98888-7070') => ({
+    phone,
+    name: 'Cliente Real',
+    email: 'cliente@example.test',
+    password: 'Senha forte de teste 2026!',
+    privacyNoticeVersion: '2026-09-02',
+    marketingOptIn: false,
+    captchaToken: 'captcha',
+  });
+  const emailToken = (input: SendTransactionalMailInput) => {
+    if (
+      input.template !== 'customer-email-verification' &&
+      input.template !== 'password-recovery'
+    )
+      throw new Error('Unexpected template');
+    const link = new URL(input.data.actionUrl);
+    expect(link.search).toBe('');
+    return new URLSearchParams(link.hash.slice(1)).get('token')!;
+  };
+
+  ti(
+    'Password: two devices and normalized phones share one account, CRM contact and durable sessions',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-devices');
+      const { service, sent } = passwordService();
+      const first = await service.register(store, signup(), '203.0.113.10');
+      const second = await service.login(
+        store,
+        { ...signup('+5511988887070') },
+        '203.0.113.11',
+      );
+      expect(second.account.customerContextRef).toBe(
+        first.account.customerContextRef,
+      );
+      expect(second.account.isNew).toBe(false);
+      expect(first.recoveryEmailVerified).toBe(false);
+      expect(sent).toHaveLength(1);
+      const binding = await sessions.resolve(
+        store,
+        `Bearer ${first.sessionToken}`,
+      );
+      expect(binding).not.toBeNull();
+      expect(
+        await sessions.resolve(store, `Bearer ${second.sessionToken}`),
+      ).toMatchObject({ accountId: binding!.accountId });
+      const account = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding!.accountId },
+      });
+      expect(account.passwordHash).toMatch(/^\$argon2id\$/);
+      expect(account.passwordHash).not.toContain(signup().password);
+      expect(account.marketingOptInAt).toBeNull();
+      const contact = await prisma.customer.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: account.crmCustomerId!,
+        },
+      });
+      expect(contact.preferences).toMatchObject({
+        phoneVerified: false,
+        marketingOptIn: false,
+      });
+      expect(
+        await prisma.storeCustomerSession.count({
+          where: { tenantId: store.tenantId, accountId: account.id },
+        }),
+      ).toBe(2);
+    },
+  );
+
+  ti(
+    'Password: duplicate registration races roll back CRM and cannot claim an existing OTP account',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-unique');
+      const { service } = passwordService(false);
+      const results = await Promise.allSettled([
+        service.register(store, signup(), '203.0.113.10'),
+        service.register(store, signup('+5511988887070'), '203.0.113.11'),
+      ]);
+      expect(
+        results.filter((entry) => entry.status === 'fulfilled'),
+      ).toHaveLength(1);
+      expect(
+        results.filter((entry) => entry.status === 'rejected'),
+      ).toHaveLength(1);
+      expect(
+        await prisma.customer.count({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+        }),
+      ).toBe(1);
+      const otpAccount = await accounts.loginVerified({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        phoneE164: '+5511988887071',
+        privacyNoticeVersion: '2026-09-02',
+      });
+      await expect(
+        service.register(store, signup('+5511988887071'), '203.0.113.12'),
+      ).rejects.toMatchObject({
+        response: { code: 'REGISTRATION_UNAVAILABLE' },
+      });
+      await expect(
+        service.login(store, signup('+5511988887071'), '203.0.113.12'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+      });
+      expect(
+        await sessions.resolve(store, `Bearer ${otpAccount.sessionToken}`),
+      ).not.toBeNull();
+    },
+  );
+
+  ti(
+    'Password: offers consent survives another device and revocation touches only the explicitly bound CRM contact',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-marketing');
+      const { service } = passwordService(false);
+      const first = await service.register(store, signup(), '203.0.113.10');
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${first.sessionToken}`,
+      ))!;
+      const scope = { tenantId: store.tenantId, accountId: binding.accountId };
+      const account = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+      });
+      const unrelated = await prisma.customer.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          name: 'Contato independente',
+          phone: account.phoneE164,
+          preferences: { marketingOptIn: true, ownerNote: 'preservar' },
+        },
+      });
+      await expect(
+        accounts.updateProfile({ ...scope, dto: { marketingOptIn: true } }),
+      ).resolves.toMatchObject({ marketingOptIn: true });
+      const second = await service.login(
+        store,
+        signup('+5511988887070'),
+        '203.0.113.11',
+      );
+      expect(
+        (await sessions.resolve(store, `Bearer ${second.sessionToken}`))
+          ?.accountId,
+      ).toBe(binding.accountId);
+      await expect(accounts.profile(scope)).resolves.toMatchObject({
+        marketingOptIn: true,
+      });
+      await expect(
+        accounts.updateProfile({ ...scope, dto: { marketingOptIn: false } }),
+      ).resolves.toMatchObject({ marketingOptIn: false });
+      const contact = await prisma.customer.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: account.crmCustomerId!,
+        },
+      });
+      expect(contact.preferences).toMatchObject({
+        source: 'PUBLIC_CUSTOMER_PASSWORD',
+        phoneVerified: false,
+        marketingOptIn: false,
+        marketingConsentAt: null,
+        marketingRevokedAt: expect.any(String) as unknown,
+        marketingNoticeVersion: 'store-offers-v1',
+      });
+      const other = await prisma.customer.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: unrelated.id,
+        },
+      });
+      expect(other.preferences).toEqual({
+        marketingOptIn: true,
+        ownerNote: 'preservar',
+      });
+      const stored = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+      });
+      expect(stored.marketingOptInAt).toBeNull();
+      const otherTenant = randomUUID();
+      await expect(
+        tenantContext.runWithTenant(otherTenant, () =>
+          accounts.updateProfile({
+            tenantId: otherTenant,
+            accountId: binding.accountId,
+            dto: { marketingOptIn: true },
+          }),
+        ),
+      ).rejects.toMatchObject({ status: 401 });
+    },
+  );
+
+  ti(
+    'Password: proof of email then single-use reset revokes every session and accepts only the new password',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-recovery');
+      const { service, sent } = passwordService();
+      const first = await service.register(store, signup(), '203.0.113.10');
+      const second = await service.login(store, signup(), '203.0.113.11');
+      await service.forgot(store, signup(), '203.0.113.10');
+      expect(sent).toHaveLength(1); // An unverified recovery address cannot authorize resets.
+      const verification = emailToken(sent[0]);
+      await expect(
+        service.consumeLink(
+          store,
+          verification,
+          'PASSWORD_RESET',
+          'Outra senha segura 2026!',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+      await service.consumeLink(store, verification, 'VERIFY_EMAIL');
+      await expect(
+        service.consumeLink(store, verification, 'VERIFY_EMAIL'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+      await service.forgot(store, signup(), '203.0.113.10');
+      expect(sent).toHaveLength(2);
+      const reset = emailToken(sent[1]);
+      const results = await Promise.allSettled([
+        service.consumeLink(
+          store,
+          reset,
+          'PASSWORD_RESET',
+          'Outra senha segura 2026!',
+        ),
+        service.consumeLink(
+          store,
+          reset,
+          'PASSWORD_RESET',
+          'Outra senha segura 2026!',
+        ),
+      ]);
+      expect(
+        results.filter((entry) => entry.status === 'fulfilled'),
+      ).toHaveLength(1);
+      expect(
+        await sessions.resolve(store, `Bearer ${first.sessionToken}`),
+      ).toBeNull();
+      expect(
+        await sessions.resolve(store, `Bearer ${second.sessionToken}`),
+      ).toBeNull();
+      await expect(
+        service.login(store, signup(), '203.0.113.10'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+      });
+      const fresh = await service.login(
+        store,
+        { ...signup(), password: 'Outra senha segura 2026!' },
+        '203.0.113.10',
+      );
+      expect(fresh.recoveryEmailVerified).toBe(true);
+      expect(fresh.account.customerContextRef).toBe(
+        first.account.customerContextRef,
+      );
+      const stored = await prisma.storeCustomerAuthToken.findMany({
+        where: { tenantId: store.tenantId },
+      });
+      expect(JSON.stringify(stored)).not.toContain(reset);
+      expect(JSON.stringify(stored)).not.toContain(verification);
+    },
+  );
+
+  ti(
+    'Password: provider off and captcha failure remain honest and cannot create credentials',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-disabled-mail');
+      const { service, sent, captcha } = passwordService(false);
+      const result = await service.register(
+        store,
+        { ...signup(), marketingOptIn: true },
+        '203.0.113.10',
+      );
+      expect(result.recoveryEmailDelivery).toBe('UNAVAILABLE');
+      expect(sent).toHaveLength(0);
+      await expect(
+        service.forgot(store, signup(), '203.0.113.10'),
+      ).rejects.toMatchObject({ response: { code: 'MAIL_UNAVAILABLE' } });
+      await expect(
+        service.forgot(store, signup('+5511988887072'), '203.0.113.10'),
+      ).rejects.toMatchObject({ response: { code: 'MAIL_UNAVAILABLE' } });
+      captcha.verify.mockResolvedValue('skipped');
+      await expect(
+        service.register(store, signup('+5511988887072'), '203.0.113.10'),
+      ).rejects.toMatchObject({ response: { code: 'CAPTCHA_FAILED' } });
+      expect(
+        await prisma.storeCustomerAccount.count({
+          where: { tenantId: store.tenantId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'Password: expiration, tenant boundary and account erasure invalidate email proof and CRM data',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-token-boundary');
+      const { service, sent } = passwordService();
+      const login = await service.register(store, signup(), '203.0.113.10');
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!;
+      const token = emailToken(sent[0]);
+      await prisma.storeCustomerAuthToken.updateMany({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+        data: { expiresAt: new Date(0) },
+      });
+      await expect(
+        service.consumeLink(store, token, 'VERIFY_EMAIL'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+      await service.resend(store, binding.accountId);
+      const next = emailToken(sent[1]);
+      const secondTenantId = randomUUID();
+      await tenantContext.runWithTenant(secondTenantId, async () => {
+        const other = await seedAccountStore(prisma, 'password-other-tenant');
+        await expect(
+          service.consumeLink(other, next, 'VERIFY_EMAIL'),
+        ).rejects.toMatchObject({
+          response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+        });
+        await expect(
+          service.login(other, signup(), '203.0.113.10'),
+        ).rejects.toMatchObject({
+          response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+        });
+        expect(
+          await sessions.resolve(other, `Bearer ${login.sessionToken}`),
+        ).toBeNull();
+      });
+      const account = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+      });
+      await prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(tx, {
+          tenantId: store.tenantId,
+          accountId: binding.accountId,
+          now: new Date(),
+          ledgerKind: 'EXPIRE',
+        }),
+      );
+      await expect(
+        service.consumeLink(store, next, 'VERIFY_EMAIL'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+      expect(
+        await sessions.resolve(store, `Bearer ${login.sessionToken}`),
+      ).toBeNull();
+      expect(
+        await prisma.storeCustomerAuthToken.count({
+          where: { tenantId: store.tenantId, accountId: binding.accountId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.storeCustomerAccount.findFirstOrThrow({
+          where: { tenantId: store.tenantId, id: binding.accountId },
+        }),
+      ).toMatchObject({
+        passwordHash: null,
+        recoveryEmail: null,
+        crmCustomerId: null,
+      });
+      expect(
+        await prisma.customer.findFirstOrThrow({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: account.crmCustomerId!,
+          },
+        }),
+      ).toMatchObject({
+        name: 'Cliente anonimizado',
+        phone: null,
+        preferences: null,
+      });
+    },
+  );
+
+  ti(
+    'Password: failed provider does not claim email delivery; phone limits survive IP changes',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-limits');
+      const { service, mail } = passwordService();
+      mail.send.mockRejectedValue(new Error('provider failed'));
+      const login = await service.register(store, signup(), '203.0.113.10');
+      expect(login.recoveryEmailDelivery).toBe('FAILED');
+      for (let i = 0; i < 10; i++) {
+        await expect(
+          service.login(
+            store,
+            { ...signup(), password: 'Senha errada de teste!' },
+            `203.0.113.${i}`,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+        });
+      }
+      await expect(
+        service.login(store, signup(), '203.0.113.99'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CREDENTIALS_INVALID' },
+      });
+      const binding = await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      );
+      expect(binding).not.toBeNull();
+      expect(
+        await prisma.storeCustomerSession.count({
+          where: { tenantId: store.tenantId, accountId: binding!.accountId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'Verify: two devices confirm the same normalized phone into one durable account and two sessions',
+    async () => {
+      const store = await seedAccountStore(prisma, 'verify-two-devices');
+      const phone = '+5511988887070';
+      const values: Record<string, unknown> = {
+        CUSTOMER_OTP_CHANNEL: 'sms',
+        CUSTOMER_OTP_SMS_PROVIDER: 'twilio-verify',
+        CUSTOMER_OTP_TRIAL_MODE: 'true',
+        CUSTOMER_OTP_TRIAL_ALLOWED_PHONES: phone,
+      };
+      const verifyConfig = {
+        get: (key: string, fallback?: unknown) =>
+          key in values ? values[key] : config.get<unknown>(key, fallback),
+      } as ConfigService;
+      const provider = {
+        serviceSid: () => `VA${'a'.repeat(32)}`,
+        start: jest.fn().mockResolvedValue({
+          serviceSid: `VA${'a'.repeat(32)}`,
+          verificationSid: `VE${'b'.repeat(32)}`,
+        }),
+        check: jest.fn().mockResolvedValue(true),
+      };
+      const verifyOtp = new StoreCustomerOtpService(
+        prisma,
+        verifyConfig,
+        new MemoryQuoteQuotaStore(),
+        {
+          customerOtpBudgetExhausted: jest.fn(),
+        } as unknown as PublicStorefrontSignalsService,
+        accounts,
+        sessions,
+        {
+          verify: jest.fn().mockResolvedValue('passed'),
+        } as unknown as CaptchaService,
+        undefined,
+        provider as unknown as TwilioVerifyService,
+      );
+      const first = await verifyOtp.request(store, {
+        phone: '(11) 98888-7070',
+        captchaToken: 'captcha',
+        ip: '203.0.113.1',
+      });
+      const loginA = await verifyOtp.verify(store, {
+        challengeId: first.challengeId,
+        code: '123456',
+        privacyNoticeVersion: '2026-09-02',
+      });
+      const second = await verifyOtp.request(store, {
+        phone,
+        captchaToken: 'captcha',
+        ip: '203.0.113.2',
+      });
+      const loginB = await verifyOtp.verify(store, {
+        challengeId: second.challengeId,
+        code: '654321',
+      });
+      expect(loginA.account.isNew).toBe(true);
+      expect(loginB.account.isNew).toBe(false);
+      expect(loginA.account.customerContextRef).toBe(
+        loginB.account.customerContextRef,
+      );
+      expect(loginA.sessionToken).not.toBe(loginB.sessionToken);
+      const bindingA = await sessions.resolve(
+        store,
+        `Bearer ${loginA.sessionToken}`,
+      );
+      const bindingB = await sessions.resolve(
+        store,
+        `Bearer ${loginB.sessionToken}`,
+      );
+      expect(bindingA!.accountId).toBe(bindingB!.accountId);
+      expect(
+        await prisma.storeCustomerAccount.count({
+          where: { tenantId: store.tenantId, phoneE164: phone },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.storeCustomerSession.count({
+          where: { tenantId: store.tenantId, accountId: bindingA!.accountId },
+        }),
+      ).toBe(2);
+      await accounts.updateProfile({
+        tenantId: store.tenantId,
+        accountId: bindingA!.accountId,
+        dto: { name: 'Cliente verificado' },
+      });
+      expect(
+        await accounts.profile({
+          tenantId: store.tenantId,
+          accountId: bindingB!.accountId,
+        }),
+      ).toMatchObject({ name: 'Cliente verificado' });
+      expect(provider.check).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  ti(
+    'Verify migration CHECK rejects incomplete or mixed provider bindings',
+    async () => {
+      const store = await seedAccountStore(prisma, 'verify-checks');
+      for (const patch of [
+        {
+          verificationProvider: 'LOCAL',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+        },
+        { verificationProvider: 'TWILIO_VERIFY', providerServiceSid: null },
+        {
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+          channel: 'FAKE',
+        },
+        {
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+          providerVerificationSid: 'invalid',
+        },
+        {
+          verificationProvider: 'TWILIO_VERIFY',
+          providerServiceSid: `VA${'a'.repeat(32)}`,
+          providerApprovedAt: new Date(),
+        },
+      ]) {
+        await expect(
+          prisma.storeCustomerOtp.create({
+            data: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              phoneE164: '+5511988887070',
+              codeHash: 'a'.repeat(64),
+              channel: 'SMS',
+              expiresAt: new Date(Date.now() + 300000),
+              sourceIpHash: 'b'.repeat(64),
+              ...patch,
+            },
+          }),
+        ).rejects.toThrow();
+      }
+    },
+  );
 
   ti(
     'v5 receipt is read-only; authorized read may finish after logout, following request denies before inspection',
@@ -426,10 +1028,12 @@ describe('conta do cliente da loja (integracao)', () => {
         }, []),
       );
       await executionLocked.promise;
-      const updateRequested = deferred();
+      const accountLockRequested = deferred();
       const erasure = prisma.$transaction((tx) =>
         anonymizeStoreCustomerAccount(
-          observeAccountUpdate(tx, () => updateRequested.resolve()),
+          observeAccountUpdate(tx, undefined, undefined, () =>
+            accountLockRequested.resolve(),
+          ),
           {
             tenantId: store.tenantId,
             accountId: bound!.accountId,
@@ -438,8 +1042,13 @@ describe('conta do cliente da loja (integracao)', () => {
           },
         ),
       );
-      await updateRequested.promise;
-      releaseExecution.resolve();
+      // Erasure now locks before reading the balance. Waiting for UPDATE
+      // would deadlock this test barrier behind the execution's account lock.
+      try {
+        await Promise.race([accountLockRequested.promise, erasure]);
+      } finally {
+        releaseExecution.resolve();
+      }
       await execution;
       await expect(erasure).resolves.toMatchObject({
         skipped: false,
@@ -640,6 +1249,7 @@ describe('conta do cliente da loja (integracao)', () => {
         // 6. Endereco copiado de um token de cotacao DESTA loja; mascarado na
         //    lista, inteiro no "mostrar".
         const quoteToken = quotes.issueQuoteToken({
+          accountId: account!.id,
           tenantId: store.tenantId,
           branchId: store.branchId,
           latitude: -2.5307,
@@ -1482,6 +2092,7 @@ describe('conta do cliente da loja (integracao)', () => {
         );
         const accountId = binding!.accountId;
         const quoteToken = quotes.issueQuoteToken({
+          accountId,
           tenantId: store.tenantId,
           branchId: store.branchId,
           latitude: -2.5307,
@@ -1678,6 +2289,7 @@ function observeAccountUpdate(
   tx: Prisma.TransactionClient,
   before?: () => void | Promise<void>,
   after?: () => void | Promise<void>,
+  beforeAccountLock?: () => void,
 ): Prisma.TransactionClient {
   const account = new Proxy(tx.storeCustomerAccount, {
     get(target, property, receiver) {
@@ -1698,6 +2310,17 @@ function observeAccountUpdate(
   return new Proxy(tx, {
     get(target, property, receiver) {
       if (property === 'storeCustomerAccount') return account;
+      if (property === '$queryRaw' && beforeAccountLock) {
+        return (query: TemplateStringsArray, ...values: unknown[]) => {
+          const statement = query.join('');
+          if (
+            statement.includes('StoreCustomerAccount') &&
+            statement.includes('FOR UPDATE')
+          )
+            beforeAccountLock();
+          return target.$queryRaw(query, ...values);
+        };
+      }
       const value: unknown = Reflect.get(target, property, receiver);
       return typeof value === 'function'
         ? (value as (...args: unknown[]) => unknown).bind(target)

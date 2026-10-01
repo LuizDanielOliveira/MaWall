@@ -6,13 +6,19 @@ import {
   IsString,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import {
   MODIFIER_PRICING_MODES,
   type ModifierPricingMode,
 } from '../../orders/modifier-selection';
+import { BUILDER_ROLES, type BuilderRole } from '../../orders/builder-pricing';
 
 export class UpdateModifierGroupDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(BUILDER_ROLES)
+  builderRole?: BuilderRole;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

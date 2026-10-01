@@ -13,6 +13,8 @@ import { Icon } from "../components/Icon";
 import { PriceTicker } from "../components/PriceTicker";
 import { t } from "../strings";
 import { BlockedArrow } from "./CheckoutScreen";
+import { SavedAddressChoices } from '../components/SavedAddressChoices';
+import type { SavedAddress } from '../state/customer';
 
 // O rascunho do endereco mora em `state/address-form.ts`. Ele e um VALOR que o
 // `App` usa no estado inicial, e enquanto vivia aqui o import estatico dele
@@ -39,7 +41,7 @@ function maskPostalCode(raw: string) {
  */
 function payloadOf(
   form: AddressForm,
-  cart?: { subtotalCents: number; couponCode: string | null },
+  cart?: { subtotalCents: number; couponCode: string | null; items?: Array<{ productId: string; quantity: number }> },
   allowMap = true,
 ): QuoteAsk {
   return {
@@ -51,6 +53,7 @@ function payloadOf(
     pin: allowMap ? (form.pin ?? undefined) : undefined,
     gps: allowMap ? (form.gps ?? undefined) : undefined,
     subtotalCents: cart?.subtotalCents,
+    items: cart?.items,
     couponCode: cart?.couponCode || undefined,
   };
 }
@@ -88,6 +91,7 @@ function addressComplete(form: AddressForm) {
 }
 
 export function AddressStep({
+  account = null,
   slug,
   currency,
   locale,
@@ -96,10 +100,16 @@ export function AddressStep({
   cart,
   allowMap,
   allowPickup = true,
+  embedded = false,
+  confirmLabel,
+  savedAddresses = [],
+  onSelectAddress,
+  onNewAddress,
   onConfirm,
   onPickup,
   onBack,
 }: {
+  account?: import('../api-customer').CustomerSession | null;
   slug: string;
   currency: string;
   locale: string;
@@ -120,10 +130,15 @@ export function AddressStep({
    * `subtotalCents` e o servidor nao aplica cupom — que e exatamente o
    * comportamento certo para uma tela que nao teria como mostrar o desconto.
    */
-  cart?: { subtotalCents: number; couponCode: string | null };
+  cart?: { subtotalCents: number; couponCode: string | null; items?: Array<{ productId: string; quantity: number }> };
   /** Kill switch autoritativo; sem ele nem GPS, pino ou imagem externa montam. */
   allowMap: boolean;
   allowPickup?: boolean;
+  embedded?: boolean;
+  confirmLabel?: string;
+  savedAddresses?: SavedAddress[];
+  onSelectAddress?: (address: SavedAddress) => void;
+  onNewAddress?: () => void;
   onConfirm: (form: AddressForm, quote: Quote) => void;
   onPickup: () => void;
   onBack: () => void;
@@ -132,6 +147,9 @@ export function AddressStep({
     ...(initial ?? EMPTY_ADDRESS_FORM),
     postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8),
   }));
+  const [editingAddress, setEditingAddress] = useState(false);
+  const pickingAddress = savedAddresses.length > 0 && !editingAddress;
+  useEffect(() => { setForm({ ...(initial ?? EMPTY_ADDRESS_FORM), postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8) }); }, [initial]);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedKey, setQuotedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -168,6 +186,10 @@ export function AddressStep({
   // E o que impede o blur de repetir a mesma cotacao: sem isso, sair e voltar
   // ao campo do numero queimaria uma consulta paga por toque.
   const askedRef = useRef<string | null>(null);
+  useEffect(() => {
+    attempt.current += 1; askedRef.current = null;
+    setQuote(null); setQuotedKey(null); setError(null); setLoading(false);
+  }, [account?.customerContextRef, account?.token, memory]);
   const postalRef = useRef<HTMLInputElement | null>(null);
   const numberRef = useRef<HTMLInputElement | null>(null);
   const outOfRangeRef = useRef<HTMLDivElement | null>(null);
@@ -247,7 +269,7 @@ export function AddressStep({
       setLoading(true);
       try {
         const result = await memory.quote(
-          (request) => api.quote(slug, request),
+          (request) => account ? import('../api-customer').then(({ apiCustomer }) => apiCustomer.quote(slug, account, request)) : api.quote(slug, request),
           payloadOf(current, cartRef.current, allowMap),
         );
         if (mine !== attempt.current) return null;
@@ -340,7 +362,7 @@ export function AddressStep({
     // `memory` e o MESMO objeto por toda a sessao (o App o cria uma vez),
     // entao `runQuote` continua estavel — o efeito de disparo automatico
     // depende disso para nao re-cotar a cada render.
-    [slug, memory, allowMap],
+    [slug, memory, allowMap, account],
   );
 
   /**
@@ -470,10 +492,11 @@ export function AddressStep({
 
   return (
     <form
-      id="conteudo-principal"
-      role="main"
-      aria-labelledby="address-title"
-      className="shop-wrap shop-address"
+      id={embedded ? undefined : "conteudo-principal"}
+      role={embedded ? undefined : "main"}
+      aria-labelledby={embedded ? undefined : "address-title"}
+      aria-label={embedded ? t.address.title : undefined}
+      className={`shop-wrap shop-address${embedded ? " shop-address--sheet" : ""}`}
       onSubmit={handleSubmit}
       noValidate
     >
@@ -485,7 +508,7 @@ export function AddressStep({
         saida. `h1`, e nao `h2`: e o titulo DESTE passo, e e para ele que o
         foco vai na troca de tela.
       */}
-      <header className="shop-co__head">
+      <header className="shop-co__head" hidden={embedded}>
         <button
           type="button"
           className="shop-co__back"
@@ -505,9 +528,11 @@ export function AddressStep({
       </header>
 
       <div className="shop-address__body">
+        {savedAddresses.length && onSelectAddress && onNewAddress ? <SavedAddressChoices addresses={savedAddresses} selected={initial} disabled={loading} onSelect={address => { setEditingAddress(false); onSelectAddress(address); }} onNew={() => { setEditingAddress(true); onNewAddress(); }} /> : null}
+        {pickingAddress && initial ? <button type="button" className="shop-account__edit" onClick={() => setEditingAddress(true)}>Editar este endereço</button> : null}
         {/* Os campos como bloco-cartao (B-05): a mesma superficie dos blocos
             do fechamento — o passo deixa de ser uma lista solta na pagina. */}
-        <section className="shop-co__block">
+        <section className="shop-co__block" hidden={pickingAddress}>
         <h2 className="shop-co__blocktitle">
           <Icon name="pin" />
           {t.checkout.addressTitle}
@@ -625,7 +650,7 @@ export function AddressStep({
             mapa dentro dele so aparece quando ha coordenada — sem ela, o mapa
             mentiria. */}
         {allowMap ? (
-          <section className="shop-co__block">
+          <section className="shop-co__block" hidden={pickingAddress}>
             <h2 className="shop-co__blocktitle">
               <Icon name="navigation" />
               {t.address.pinTitle}
@@ -795,7 +820,7 @@ export function AddressStep({
         ) : null}
       </div>
 
-      <div className="shop-bar">
+      <div className="shop-bar" hidden={pickingAddress && !initial}>
         <div className="shop-bar__inner">
           {/*
             Bloqueio EXPLICADO, no mesmo padrao do pedido minimo: o slot do CTA
@@ -843,7 +868,7 @@ export function AddressStep({
               className="shop-btn shop-btn--primary"
               disabled={loading}
             >
-              {loading ? t.address.confirming : t.address.confirm}
+              {loading ? t.address.confirming : confirmLabel ?? t.address.confirm}
               {quote && inSync && withinRange ? (
                 <>
                   <span className="shop-btn__spacer" />

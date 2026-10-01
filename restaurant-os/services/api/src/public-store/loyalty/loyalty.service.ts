@@ -31,6 +31,7 @@ import type {
   LoyaltySummaryProvider,
 } from '../customer/loyalty-summary.provider';
 import { journeyStepOf } from '../public-order-tracking';
+import { PublicMenuService } from '../public-menu.service';
 import { sanitizePhone, sanitizeText } from '../sanitize';
 import { normalizeImageUrlInput } from '../storefront-image-url';
 import { storefrontEmojiProblem } from '../storefront-vitrine';
@@ -288,6 +289,18 @@ function lockKey(tenantId: string, accountId: string): string {
 }
 
 type Tx = Prisma.TransactionClient;
+type CreditInput = {
+  tenantId: string;
+  branchId: string;
+  accountId: string;
+  kind: 'EARN_ORDER' | 'EARN_REVIEW';
+  points: number;
+  maxPointsPerDay: number;
+  availableAt: Date;
+  ticketId: string;
+  reviewId: string | null;
+  now: Date;
+};
 
 @Injectable()
 export class LoyaltyService implements LoyaltySummaryProvider {
@@ -297,6 +310,8 @@ export class LoyaltyService implements LoyaltySummaryProvider {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     @Optional() private readonly audit?: AuditLogService,
+    @Optional()
+    private readonly menu: PublicMenuService = new PublicMenuService(prisma),
   ) {}
 
   /* ------------------------------ programa ------------------------------ */
@@ -400,105 +415,83 @@ export class LoyaltyService implements LoyaltySummaryProvider {
     });
   }
 
-  /**
-   * +`ratingBonusPoints` pela avaliacao do PROPRIO pedido (ticket vinculado a
-   * conta, telefone casando). Idempotente por (conta, EARN_REVIEW, ticket).
-   * Vale na hora: a avaliacao so existe em pedido ENTREGUE.
-   */
-  async creditReviewBonus(input: {
-    tenantId: string;
-    branchId: string;
-    ticketId: string;
-    reviewId: string;
-    accountId: string | null;
-    customerPhone: string;
-    now?: Date;
-  }): Promise<number> {
+  /** Serialize review credit with account erasure before any review write. */
+  async lockReviewAccount(
+    tx: Tx,
+    tenantId: string,
+    accountId: string | null,
+  ): Promise<string | null> {
+    if (!accountId) return null;
+    // Before the review/FK/aggregate writes: erase takes the account row first.
+    await this.lockAccount(tx, tenantId, accountId);
+    const rows = await tx.$queryRaw<
+      Array<{ id: string; erasedAt: Date | null }>
+    >`
+      SELECT "id", "erasedAt" FROM "StoreCustomerAccount"
+      WHERE "tenantId" = ${tenantId} AND "id" = ${accountId} FOR UPDATE`;
+    return rows[0]?.erasedAt === null ? rows[0].id : null;
+  }
+
+  /** Bonus for a new review; a supplied transaction owns the entire receipt. */
+  async creditReviewBonus(
+    input: {
+      tenantId: string;
+      branchId: string;
+      ticketId: string;
+      reviewId: string;
+      accountId: string | null;
+      customerPhone: string;
+      now?: Date;
+    },
+    tx?: Tx,
+  ): Promise<number> {
     if (!input.accountId) return 0;
     const now = input.now ?? new Date();
-    const program = await this.enabledProgram(input.tenantId);
+    const db = tx ?? this.prisma;
+    const program = tx
+      ? await tx.loyaltyProgram.findFirst({
+          where: { tenantId: input.tenantId, enabled: true },
+          select: PROGRAM_SELECT,
+        })
+      : await this.enabledProgram(input.tenantId);
     if (!program || program.ratingBonusPoints <= 0) return 0;
 
-    const account = await this.prisma.storeCustomerAccount.findFirst({
+    const account = await db.storeCustomerAccount.findFirst({
       where: { tenantId: input.tenantId, id: input.accountId },
       select: { id: true, phoneE164: true, erasedAt: true },
     });
     if (!account || account.erasedAt) return 0;
     if (!phonesMatch(input.customerPhone, account.phoneE164)) return 0;
 
-    return this.creditWithinLock({
-      tenantId: input.tenantId,
-      branchId: input.branchId,
-      accountId: account.id,
-      kind: LOYALTY_KIND.EARN_REVIEW,
-      points: program.ratingBonusPoints,
-      maxPointsPerDay: program.maxPointsPerDay,
-      availableAt: now,
-      ticketId: input.ticketId,
-      reviewId: input.reviewId,
-      now,
-    });
+    return this.creditWithinLock(
+      {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        accountId: account.id,
+        kind: LOYALTY_KIND.EARN_REVIEW,
+        points: program.ratingBonusPoints,
+        maxPointsPerDay: program.maxPointsPerDay,
+        availableAt: now,
+        ticketId: input.ticketId,
+        reviewId: input.reviewId,
+        now,
+      },
+      tx,
+    );
   }
 
   /**
    * Trava por conta -> teto do dia -> lancamento + saldo na mesma transacao.
    * P2002 no indice parcial = ja creditado antes: devolve 0 sem erro.
    */
-  private async creditWithinLock(input: {
-    tenantId: string;
-    branchId: string;
-    accountId: string;
-    kind: 'EARN_ORDER' | 'EARN_REVIEW';
-    points: number;
-    maxPointsPerDay: number;
-    availableAt: Date;
-    ticketId: string;
-    reviewId: string | null;
-    now: Date;
-  }): Promise<number> {
+  private async creditWithinLock(input: CreditInput, tx?: Tx): Promise<number> {
+    // Caller owns commit/rollback. In particular, never swallow a P2002 in an
+    // aborted shared transaction or commit a ledger before its review exists.
+    if (tx) return this.creditInTransaction(tx, input);
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        await this.lockAccount(tx, input.tenantId, input.accountId);
-
-        const noDia = await tx.loyaltyLedgerEntry.aggregate({
-          where: {
-            tenantId: input.tenantId,
-            accountId: input.accountId,
-            kind: { in: [LOYALTY_KIND.EARN_ORDER, LOYALTY_KIND.EARN_REVIEW] },
-            createdAt: {
-              gte: new Date(input.now.getTime() - DAILY_CAP_WINDOW_MS),
-            },
-          },
-          _sum: { deltaPoints: true },
-        });
-        const jaGanhou = noDia._sum.deltaPoints ?? 0;
-        const restante = Math.max(0, input.maxPointsPerDay - jaGanhou);
-        const pontos = Math.min(input.points, restante);
-        if (pontos <= 0) return 0;
-
-        await tx.loyaltyLedgerEntry.create({
-          data: {
-            tenantId: input.tenantId,
-            branchId: input.branchId,
-            accountId: input.accountId,
-            deltaPoints: pontos,
-            kind: input.kind,
-            availableAt: input.availableAt,
-            ticketId: input.ticketId,
-            reviewId: input.reviewId,
-            createdAt: input.now,
-          },
-          select: { id: true },
-        });
-        const saldo = await tx.storeCustomerAccount.updateMany({
-          where: { tenantId: input.tenantId, id: input.accountId },
-          data: { pointsBalance: { increment: pontos } },
-        });
-        if (saldo.count !== 1) {
-          throw new Error('Conta do clube ausente ao creditar pontos');
-        }
-        return pontos;
-      });
+      return await this.prisma.$transaction((ownedTx) =>
+        this.creditInTransaction(ownedTx, input),
+      );
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -508,6 +501,58 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       }
       throw error;
     }
+  }
+
+  private async creditInTransaction(
+    tx: Tx,
+    input: CreditInput,
+  ): Promise<number> {
+    await this.lockAccount(tx, input.tenantId, input.accountId);
+    // Erasure may have committed while the caller waited for this lock.
+    const active = await tx.storeCustomerAccount.findFirst({
+      where: { tenantId: input.tenantId, id: input.accountId, erasedAt: null },
+      select: { id: true },
+    });
+    if (!active) return 0;
+
+    const noDia = await tx.loyaltyLedgerEntry.aggregate({
+      where: {
+        tenantId: input.tenantId,
+        accountId: input.accountId,
+        kind: { in: [LOYALTY_KIND.EARN_ORDER, LOYALTY_KIND.EARN_REVIEW] },
+        createdAt: {
+          gte: new Date(input.now.getTime() - DAILY_CAP_WINDOW_MS),
+        },
+      },
+      _sum: { deltaPoints: true },
+    });
+    const jaGanhou = noDia._sum.deltaPoints ?? 0;
+    const restante = Math.max(0, input.maxPointsPerDay - jaGanhou);
+    const pontos = Math.min(input.points, restante);
+    if (pontos <= 0) return 0;
+
+    await tx.loyaltyLedgerEntry.create({
+      data: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        accountId: input.accountId,
+        deltaPoints: pontos,
+        kind: input.kind,
+        availableAt: input.availableAt,
+        ticketId: input.ticketId,
+        reviewId: input.reviewId,
+        createdAt: input.now,
+      },
+      select: { id: true },
+    });
+    const saldo = await tx.storeCustomerAccount.updateMany({
+      where: { tenantId: input.tenantId, id: input.accountId, erasedAt: null },
+      data: { pointsBalance: { increment: pontos } },
+    });
+    if (saldo.count !== 1) {
+      throw new Error('Conta do clube ausente ao creditar pontos');
+    }
+    return pontos;
   }
 
   private async lockAccount(tx: Tx, tenantId: string, accountId: string) {
@@ -569,28 +614,167 @@ export class LoyaltyService implements LoyaltySummaryProvider {
 
   /* ------------------------------ resgate ------------------------------- */
 
+  /** Account-private rewards available in this branch, including saved receipts. */
+  async catalogFor(
+    store: { tenantId: string; branchId: string },
+    accountId: string,
+    now = new Date(),
+  ) {
+    const program = await this.enabledProgram(store.tenantId);
+    let summary = await this.summaryFor({
+      tenantId: store.tenantId,
+      accountId,
+      now,
+    });
+    if (!summary) {
+      const account = await this.prisma.storeCustomerAccount.findFirst({
+        where: { tenantId: store.tenantId, id: accountId, erasedAt: null },
+        select: { pointsBalance: true },
+      });
+      if (!account) return null;
+      const immature = await this.immaturePoints(
+        this.prisma,
+        store.tenantId,
+        accountId,
+        now,
+      );
+      summary = {
+        points: Math.max(0, account.pointsBalance - immature),
+        level: null,
+        nextReward: null,
+      };
+    }
+    const candidates = program
+      ? await this.prisma.loyaltyReward.findMany({
+          where: { tenantId: store.tenantId, active: true },
+          select: REWARD_SELECT,
+          orderBy: [{ sortOrder: 'asc' }, { costPoints: 'asc' }],
+          take: 100,
+        })
+      : [];
+    // Use the same sellability as the public catalog: required options, hidden
+    // categories and an invalid/paused builder must not consume points either.
+    const products = candidates.length
+      ? (await this.menu.build(store)).categories.flatMap(
+          (category) => category.items,
+        )
+      : [];
+    const couponEnabled = this.couponResolved();
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const rewards = candidates.flatMap((reward) => {
+      const product = byId.get(reward.productId);
+      if (!product || product.priceCents <= 0) return [];
+      return [
+        {
+          id: reward.id,
+          name: reward.name,
+          emoji: reward.emoji,
+          imageUrl: reward.imageUrl,
+          costPoints: reward.costPoints,
+          productId: reward.productId,
+          amountOffCents: product.priceCents,
+          available: product.available,
+          canRedeem:
+            couponEnabled &&
+            product.available &&
+            summary.points >= reward.costPoints,
+        },
+      ];
+    });
+    const saved = await this.prisma.coupon.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        storeCustomerAccountId: accountId,
+        active: true,
+        redeemedCount: 0,
+        rewardProductId: { not: null },
+        startsAt: { lte: now },
+        endsAt: { gt: now },
+      },
+      select: {
+        code: true,
+        headline: true,
+        rewardProductId: true,
+        amountOffCents: true,
+        minSubtotalCents: true,
+        endsAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const next = rewards
+      .filter(
+        (reward) => reward.available && reward.costPoints > summary.points,
+      )
+      .sort((a, b) => a.costPoints - b.costPoints)[0];
+    // Disabling the program stops new rewards, never hides benefits already
+    // paid for with points. The saved coupon remains bound to this account.
+    if (!program && saved.length === 0) return null;
+    return {
+      enabled: Boolean(program),
+      name: program?.name ?? 'Suas recompensas',
+      points: summary.points,
+      pointsPerReal: program?.pointsPerReal ?? 0,
+      level: summary.level,
+      nextReward: next
+        ? { name: next.name, costPoints: next.costPoints }
+        : null,
+      rewards,
+      coupons: saved.flatMap((coupon) =>
+        coupon.rewardProductId &&
+        coupon.endsAt &&
+        (coupon.amountOffCents ?? 0) > 0
+          ? [
+              {
+                code: coupon.code,
+                headline: coupon.headline ?? 'Recompensa do clube',
+                productId: coupon.rewardProductId,
+                amountOffCents: coupon.amountOffCents!,
+                minSubtotalCents: coupon.minSubtotalCents,
+                expiresAt: coupon.endsAt.toISOString(),
+              },
+            ]
+          : [],
+      ),
+    };
+  }
+
   async redeem(
     store: { tenantId: string; branchId: string },
     account: { accountId: string },
     rewardId: string,
     now: Date = new Date(),
   ): Promise<RedeemResult> {
+    if (!this.couponResolved()) {
+      throw new ConflictException({
+        code: 'LOYALTY_REDEEM_DISABLED',
+        message:
+          'Os resgates estao temporariamente indisponiveis. Seus pontos continuam salvos.',
+      });
+    }
     const program = await this.enabledProgram(store.tenantId);
-    if (!program) throw new NotFoundException('Clube indisponivel nesta loja');
+    if (!program)
+      throw new NotFoundException({
+        code: 'LOYALTY_REWARD_UNAVAILABLE',
+        message: 'Clube indisponivel nesta loja',
+      });
 
     const reward = await this.prisma.loyaltyReward.findFirst({
       where: { tenantId: store.tenantId, id: rewardId, active: true },
       select: REWARD_SELECT,
     });
-    if (!reward) throw new NotFoundException('Recompensa indisponivel');
+    if (!reward)
+      throw new NotFoundException({
+        code: 'LOYALTY_REWARD_UNAVAILABLE',
+        message: 'Recompensa indisponivel',
+      });
 
-    // O produto da recompensa diz a FILIAL e o PRECO do cupom. Produto e por
-    // filial; a recompensa e da rede — por isso a busca e tenant-wide por id.
-    const product = await this.prisma.product.findFirst({
-      where: { tenantId: store.tenantId, id: reward.productId },
-      select: { id: true, branchId: true, priceCents: true, isActive: true },
-    });
-    if (!product || !product.isActive) {
+    // Redeem only the actual menu product of the branch the customer is using.
+    const product = (await this.menu.build(store)).categories
+      .flatMap((category) => category.items)
+      .find((item) => item.id === reward.productId);
+    if (!product || !product.available || product.priceCents <= 0) {
       throw new ConflictException({
         code: 'LOYALTY_REWARD_UNAVAILABLE',
         message: 'Esta recompensa nao esta disponivel no momento.',
@@ -627,9 +811,10 @@ export class LoyaltyService implements LoyaltySummaryProvider {
 
       const coupon = await this.createRewardCoupon(tx, {
         tenantId: store.tenantId,
-        branchId: product.branchId,
+        branchId: store.branchId,
         accountId: account.accountId,
         rewardName: reward.name,
+        productId: product.id,
         amountOffCents: product.priceCents,
         now,
         expiresAt,
@@ -638,7 +823,7 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       await tx.loyaltyLedgerEntry.create({
         data: {
           tenantId: store.tenantId,
-          branchId: product.branchId,
+          branchId: store.branchId,
           accountId: account.accountId,
           deltaPoints: -reward.costPoints,
           kind: LOYALTY_KIND.REDEEM,
@@ -663,10 +848,14 @@ export class LoyaltyService implements LoyaltySummaryProvider {
     });
   }
 
+  private couponResolved(): boolean {
+    return resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+      .PUBLIC_COUPON;
+  }
+
   /**
-   * O cupom FIXED de uso unico preso a conta. `minSubtotalCents` = preco do
-   * produto: o motor de cupom nao sabe exigir "o produto X na sacola", entao
-   * o piso garante ao menos que o desconto nunca supera a compra. Codigo
+   * Cupom FIXED de uso unico preso a conta e ao produto escolhido no resgate.
+   * O motor exige esse produto e limita o desconto a uma unidade sem adicionais. Codigo
    * unico por (tenant, filial) — colisao (P2002) sorteia de novo.
    */
   private async createRewardCoupon(
@@ -676,6 +865,7 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       branchId: string;
       accountId: string;
       rewardName: string;
+      productId: string;
       amountOffCents: number;
       now: Date;
       expiresAt: Date;
@@ -692,7 +882,7 @@ export class LoyaltyService implements LoyaltySummaryProvider {
             type: CouponType.FIXED,
             active: true,
             amountOffCents: input.amountOffCents,
-            minSubtotalCents: input.amountOffCents,
+            minSubtotalCents: 0,
             startsAt: input.now,
             endsAt: input.expiresAt,
             maxRedemptions: 1,
@@ -709,6 +899,7 @@ export class LoyaltyService implements LoyaltySummaryProvider {
               120,
             ),
             storeCustomerAccountId: input.accountId,
+            rewardProductId: input.productId,
           },
           select: { id: true, code: true },
         });
@@ -1139,8 +1330,13 @@ export class LoyaltyService implements LoyaltySummaryProvider {
   /* ------------------------------- admin -------------------------------- */
 
   private customerLoginResolved(): boolean {
-    return resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
-      .PUBLIC_CUSTOMER_LOGIN;
+    const capabilities = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    return (
+      capabilities.PUBLIC_CUSTOMER_LOGIN ||
+      capabilities.PUBLIC_CUSTOMER_PASSWORD_LOGIN === true
+    );
   }
 
   /**
@@ -1178,8 +1374,7 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       throw new UnprocessableEntityException({
         code: 'LOYALTY_REQUIRES_CUSTOMER_LOGIN',
         message:
-          'O clube de pontos exige o login do cliente ativo (captcha e canal de ' +
-          'codigo configurados). Ative o login antes de ligar o clube.',
+          'O clube de pontos exige a conta do cliente ativa. Ative o acesso por senha ou código antes de ligar o clube.',
       });
     }
 

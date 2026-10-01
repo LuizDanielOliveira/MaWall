@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   Header,
   Headers,
   HttpCode,
@@ -11,6 +12,10 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { PublicRoute } from '../../auth/decorators/public-route.decorator';
+import {
+  ReleaseCapabilityGuard,
+  RequireReleaseCapability,
+} from '../../config/release-capability.guard';
 import { runCriticalPublicCommand } from '../../domain-events/critical-command';
 import { IdempotencyService } from '../../domain-events/idempotency.service';
 import { RequireIdempotency } from '../../domain-events/require-idempotency.decorator';
@@ -55,7 +60,9 @@ const REDEEM_IDEMPOTENCY = { scope: 'loyalty.redeem' } as const;
     'o codigo do cupom preso a conta e a validade — nunca dados de outra conta.',
 )
 @ApiExcludeController()
+@RequireReleaseCapability('PUBLIC_CUSTOMER_ACCOUNT')
 @UseGuards(
+  ReleaseCapabilityGuard,
   PublicStoreGuard,
   StoreCustomerGuard,
   StoreCustomerAccountThrottleGuard,
@@ -66,6 +73,21 @@ export class PublicLoyaltyController {
     private readonly loyalty: LoyaltyService,
     @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
+
+  @Get('s/:storeSlug/me/loyalty')
+  @RequireCustomerSession()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @AccountThrottle({ limit: 60, ttlMs: 60_000 })
+  @RateLimitFailClosed()
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  @Header('Referrer-Policy', 'no-referrer')
+  catalog(
+    @CurrentStore() store: ResolvedStore,
+    @CurrentCustomer() account: CustomerAccountBinding,
+  ) {
+    return this.loyalty.catalogFor(store, account.accountId);
+  }
 
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   @AccountThrottle({ limit: 10, ttlMs: 600_000 })

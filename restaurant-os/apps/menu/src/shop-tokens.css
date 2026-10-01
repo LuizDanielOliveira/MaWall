@@ -110,6 +110,7 @@
   --store-glyph-offer: clamp(12.25rem, 7rem + 28vw, 17.5rem);
   --store-text-title: clamp(1.375rem, 1.1rem + 1.6vw, 1.75rem);
   --store-text-item: 1.125rem;
+  --store-text-checkout-title: 1.0625rem;
   --store-text-body: 1rem;
   --store-text-support: 0.9375rem;
   /*
@@ -128,6 +129,7 @@
   --store-text-label: 0.875rem;
   /* Order screen display roles from the approved canvas; body keeps its floor. */
   --store-text-order-amount: 3.125rem;
+  --store-text-loyalty-points: 3.25rem;
   --store-text-order-eta: clamp(3rem, 20vw, 4.875rem);
   --store-text-order-heading: 1.9375rem;
   --store-text-order-header: 1.3125rem;
@@ -149,6 +151,7 @@
   --store-glyph-cover: clamp(2rem, 8vw, 5rem);
   --store-glyph-clock: clamp(3.5rem, 19.5vw, 4.75rem);
   --store-glyph-hero: 2.5rem;
+  --store-glyph-story-hero: 7.5rem;
 
   /*
    * ── Ritmo vertical e entreletra (Rodada 2) ──────────────────────────
@@ -557,6 +560,7 @@
   --store-ink-surface: #1c1917; --store-ink-on: #f7f3ed;
   --store-tabbar-bg: #ffffff; --store-tabbar-border: rgba(28,25,23,.08);
   --store-promo-bg: #fbe7cc; --store-promo-ink: #6b3408;
+  --store-banner-scrim: linear-gradient(110deg, rgba(0,0,0,.78), rgba(0,0,0,.66));
   --store-hero-solid: var(--store-brand-strong); --store-hero-a: #2a120b; --store-hero-b: #c63817; --store-hero-on: #ffffff;
   --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
   --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;

@@ -74,6 +74,7 @@ import { MfaSecurityPanel } from "./MfaSecurityPanel";
 import { PaymentAccountPanel } from "./PaymentAccountPanel";
 import { PointTerminalPanel } from "./PointTerminalPanel";
 import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
+import { SettingsSectionNavigation } from "./SettingsSectionNavigation";
 
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -319,8 +320,10 @@ export function SettingsCenter({
   function navButton(panel: string, icon: ReactNode, label: string) {
     return (
       <button
+        type="button"
         key={panel}
         className={active === panel ? "is-active" : ""}
+        aria-current={active === panel ? "page" : undefined}
         onClick={() => selectPanel(panel)}
       >
         {icon}
@@ -333,6 +336,15 @@ export function SettingsCenter({
       </button>
     );
   }
+
+  const activeLabelKey = ({
+    "personal-security": "settings.personalSecurityTab",
+    "alert-delivery": "settings.tabs.alertDelivery",
+    "payment-account": "settings.tabs.paymentAccount",
+    "sinapse-arrival": "settings.tabs.sinapseArrival",
+    users: "settings.usersTab",
+    subscription: "settings.subscriptionTab",
+  } as Record<string, string>)[active] ?? `settings.tabs.${active}`;
 
   return (
     <div className="set-page">
@@ -347,7 +359,8 @@ export function SettingsCenter({
       </header>
 
       <div className="set-shell">
-        <nav className="set-nav">
+        <SettingsSectionNavigation title={t("settings.title")}
+          sectionLabel={t(activeLabelKey)} changeLabel={t("settings.changeSection")}>
           {navButton(
             "personal-security",
             <ShieldCheck size={16} />,
@@ -420,7 +433,7 @@ export function SettingsCenter({
               <CreditCard size={16} />,
               t("settings.subscriptionTab"),
             )}
-        </nav>
+        </SettingsSectionNavigation>
 
         <div className="set-body">
           {active === "storefront" && canManageStorefront ? (

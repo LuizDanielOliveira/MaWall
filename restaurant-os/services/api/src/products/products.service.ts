@@ -29,6 +29,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-groups.dto';
 import { normalizeProductVideoUrl } from './product-video';
 import { normalizeProductGalleryImageUrls } from './product-gallery';
+import { builderConfiguration } from '../orders/builder-pricing';
 
 @Injectable()
 export class ProductsService {
@@ -805,7 +806,15 @@ export class ProductsService {
           tenantId: user.tenantId,
           branchId,
         },
-        select: { id: true },
+        select: {
+          id: true,
+          builderRole: true,
+          pricingMode: true,
+          minSelected: true,
+          maxSelected: true,
+          isRequired: true,
+          isActive: true,
+        },
       });
 
       if (validGroups.length !== groupIds.length) {
@@ -813,6 +822,12 @@ export class ProductsService {
           'Um ou mais grupos de modificadores não pertencem a esta filial',
         );
       }
+      const composition = builderConfiguration(
+        product.builderKind,
+        validGroups,
+      );
+      if (composition.kind === 'invalid')
+        throw new BadRequestException(composition.error);
     }
 
     await this.prisma.$transaction(async (tx) => {

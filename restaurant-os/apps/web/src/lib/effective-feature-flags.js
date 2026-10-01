@@ -41,6 +41,7 @@ export const CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE = Object.freeze({
     PUBLIC_ADDRESS_MAP: false,
     COURIER_LINK: false,
     PUBLIC_CUSTOMER_LOGIN: false,
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: false,
     PUBLIC_TABLE: false,
   }),
 });
@@ -94,6 +95,7 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     "COURIER_LINK",
     // Loja App v5 (29/09/2026): a conta do cliente e a mesa pelo QR.
     "PUBLIC_CUSTOMER_LOGIN",
+    "PUBLIC_CUSTOMER_PASSWORD_LOGIN",
     "PUBLIC_TABLE",
   ];
   const releaseCapabilities = Object.freeze({

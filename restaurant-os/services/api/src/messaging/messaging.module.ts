@@ -9,6 +9,7 @@ import { MESSAGING_PORT } from './messaging.port';
 import { NoopMessenger } from './noop.messenger';
 import { WhatsAppMessenger } from './whatsapp.messenger';
 import { TwilioMessenger } from './twilio.messenger';
+import { TwilioVerifyService } from './twilio-verify.service';
 
 /**
  * Loja App v5 (B2) — modulo de mensagem curta para o cliente da loja,
@@ -29,6 +30,7 @@ import { TwilioMessenger } from './twilio.messenger';
     MessagingProviderCredentialsService,
     WhatsAppMessenger,
     TwilioMessenger,
+    TwilioVerifyService,
     {
       provide: MESSAGING_PORT,
       inject: [
@@ -53,6 +55,11 @@ import { TwilioMessenger } from './twilio.messenger';
         }),
     },
   ],
-  exports: [MESSAGING_PORT, MessagingProviderCredentialsService, FakeMessenger],
+  exports: [
+    MESSAGING_PORT,
+    MessagingProviderCredentialsService,
+    FakeMessenger,
+    TwilioVerifyService,
+  ],
 })
 export class MessagingModule {}

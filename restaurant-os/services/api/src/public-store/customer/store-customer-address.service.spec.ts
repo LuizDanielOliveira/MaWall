@@ -49,6 +49,7 @@ const payload: QuoteTokenPayload = {
   },
   exp: Date.now() + 60_000,
   fulfillment: 'DELIVERY',
+  accountId: 'conta-1',
 };
 
 function fake(count = 0, rows: Array<Record<string, unknown>> = []) {
@@ -58,6 +59,7 @@ function fake(count = 0, rows: Array<Record<string, unknown>> = []) {
     count: jest.fn().mockResolvedValue(count),
     create: jest.fn().mockResolvedValue({ id: 'end-novo' }),
     deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   };
   const prisma = {
     storeCustomerAddress: address,
@@ -141,6 +143,49 @@ describe('StoreCustomerAddressService.add (S-17: so do token)', () => {
       status: 409,
       response: { code: STORE_CUSTOMER_CODES.ADDRESS_LIMIT },
     });
+    expect(address.create).not.toHaveBeenCalled();
+  });
+
+  it('editing preserves the ID and works at the five-address limit; other account tokens are rejected', async () => {
+    const { service, address, verifyQuoteToken } = fake(MAX_SAVED_ADDRESSES);
+    await service.add({
+      store: STORE,
+      accountId: 'conta-1',
+      addressId: 'end-1',
+      dto,
+    });
+    expect(address.create).not.toHaveBeenCalled();
+    expect(address.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: STORE.tenantId, accountId: 'conta-1', id: 'end-1' },
+        data: expect.objectContaining({ label: 'Casa' }) as unknown,
+      }),
+    );
+    verifyQuoteToken.mockReturnValue({ ...payload, accountId: 'conta-2' });
+    await expect(
+      service.add({
+        store: STORE,
+        accountId: 'conta-1',
+        addressId: 'end-1',
+        dto,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: STORE_CUSTOMER_CODES.ADDRESS_QUOTE_INVALID },
+    });
+    expect(address.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('an address ID from another account cannot be edited', async () => {
+    const { service, address } = fake();
+    address.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.add({
+        store: STORE,
+        accountId: 'conta-1',
+        addressId: 'foreign',
+        dto,
+      }),
+    ).rejects.toMatchObject({ status: 404 });
     expect(address.create).not.toHaveBeenCalled();
   });
 });

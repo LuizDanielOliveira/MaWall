@@ -46,6 +46,9 @@ export type QuoteAddress = {
 export type QuoteTokenPayload = {
   tenantId: string;
   branchId: string;
+  /** Verified session that requested the address; never taken from the body. */
+  accountId?: string | null;
+  rewardProductId?: string | null;
   latitude: number | null;
   longitude: number | null;
   precisionSource: GeocodePrecisionSource | null;
@@ -173,6 +176,7 @@ export type PublicDeliveryQuote = {
 };
 
 export type QuoteRequest = {
+  items?: { productId: string; quantity: number }[];
   address: BrazilianAddress | null;
   number: string;
   complement: string | null;
@@ -387,6 +391,7 @@ export class DeliveryQuoteService {
             // conta e recusado na cotacao, e a tela nao promete um desconto
             // que o envio vai negar.
             accountId: request.accountId ?? null,
+            items: request.items,
           })
         : null;
     const discountCents = coupon?.discountCents ?? 0;
@@ -394,6 +399,8 @@ export class DeliveryQuoteService {
     const payload: QuoteTokenPayload = {
       tenantId: store.tenantId,
       branchId: store.branchId,
+      accountId: request.accountId ?? null,
+      rewardProductId: coupon?.rule.rewardProductId ?? null,
       latitude: destination?.latitude ?? null,
       longitude: destination?.longitude ?? null,
       precisionSource: destination?.source ?? null,
@@ -472,6 +479,7 @@ export class DeliveryQuoteService {
     store: ResolvedStore,
     request: {
       couponCode?: string | null;
+      items?: { productId: string; quantity: number }[];
       subtotalCents?: number;
       /** TABLE previews retain their subtotal but must never resolve a coupon. */
       allowCoupons?: boolean;
@@ -494,6 +502,7 @@ export class DeliveryQuoteService {
             // Mesma regra da entrega: a conta do Bearer opcional decide se um
             // cupom preso a conta pode ser cotado (S-13).
             accountId: request.accountId ?? null,
+            items: request.items,
           })
         : null;
     const discountCents = coupon?.discountCents ?? 0;
@@ -513,6 +522,8 @@ export class DeliveryQuoteService {
       tenantId: store.tenantId,
       branchId: store.branchId,
       latitude: null,
+      accountId: request.accountId ?? null,
+      rewardProductId: coupon?.rule.rewardProductId ?? null,
       longitude: null,
       precisionSource: null,
       precisionMeters: null,
@@ -604,9 +615,14 @@ export class DeliveryQuoteService {
     inputsFingerprint: string,
     text: { complement: string | null; reference: string | null },
     couponsEnabled = true,
+    accountId: string | null = null,
   ): PublicDeliveryQuote | null {
     const payload = this.verifyQuoteToken(token, store);
     if (!payload?.inputsFingerprint) return null;
+    if ((payload.accountId ?? null) !== accountId) return null;
+    // A reward preview also depends on the basket. Recalculate instead of
+    // replaying a discount after its product was removed or changed.
+    if (payload.rewardProductId) return null;
     if (!safeEquals(payload.inputsFingerprint, inputsFingerprint)) return null;
     // Versoes antigas assinavam `withinRange: false` tambem quando o geocoder
     // falhava. Nao perpetue esse negativo sem distancia pelo caminho de quota.

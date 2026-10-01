@@ -152,7 +152,104 @@ describe('Onda 3 preflight: cobertura de assinatura do tenant', () => {
     expect(report.findings).toEqual([]);
   });
 
+  /** Verify startup barrier, using the actual CLI and transaction-local DDL. */
+  it('blocks every process before the Verify migration is authoritative, even with its columns installed', async () => {
+    await expect(preflight()).resolves.toMatchObject({ exitCode: 0 });
+    await client.query(
+      'DELETE FROM "_prisma_migrations" WHERE migration_name = $1',
+      ['20260930230000_customer_verify_provider'],
+    );
+    const { exitCode, report } = await preflight();
+    expect(exitCode).toBe(2);
+    expect(report.findings).toContainEqual({
+      edge: 'migration.20260930230000_customer_verify_provider.authoritative',
+      violations: 1,
+    });
+  });
+
+  it.each([
+    'verificationProvider',
+    'providerServiceSid',
+    'providerVerificationSid',
+    'providerApprovedAt',
+  ])(
+    'blocks missing Verify runtime column %s despite a complete ledger',
+    async (column) => {
+      await expect(preflight()).resolves.toMatchObject({ exitCode: 0 });
+      // Closed fixture-only identifier list; transaction rollback restores DDL.
+      await client.query(
+        `ALTER TABLE "StoreCustomerOtp" DROP COLUMN "${column}" CASCADE`,
+      );
+      const { exitCode, report } = await preflight();
+      expect(exitCode).toBe(2);
+      expect(report.findings).toContainEqual({
+        edge: `catalog.column.StoreCustomerOtp.${column}`,
+        violations: 1,
+      });
+    },
+  );
+
+  it('blocks missing Verify CHECK even with the table, columns and exact migration present', async () => {
+    await expect(preflight()).resolves.toMatchObject({ exitCode: 0 });
+    await client.query(
+      'ALTER TABLE "StoreCustomerOtp" DROP CONSTRAINT "StoreCustomerOtp_verify_provider_check"',
+    );
+    const { exitCode, report } = await preflight();
+    expect(exitCode).toBe(2);
+    expect(report.findings).toContainEqual({
+      edge: 'catalog.constraint.StoreCustomerOtp_verify_provider_check',
+      violations: 1,
+    });
+  });
+
   /** O CLI de producao, lendo dentro da transacao descartavel. */
+  it.each([
+    '20261001000500_customer_password_auth',
+    '20261001002000_builder_size_pricing',
+    '20261001003000_loyalty_reward_product',
+    '20261001004000_customer_payment_profile',
+  ])(
+    'blocks startup when newly required migration %s is not authoritative',
+    async (name) => {
+      await expect(preflight()).resolves.toMatchObject({ exitCode: 0 });
+      await client.query(
+        'DELETE FROM "_prisma_migrations" WHERE migration_name = $1',
+        [name],
+      );
+      const { exitCode, report } = await preflight();
+      expect(exitCode).toBe(2);
+      expect(report.findings).toContainEqual({
+        edge: `migration.${name}.authoritative`,
+        violations: 1,
+      });
+    },
+  );
+
+  it.each([
+    ['StoreCustomerAccount', 'passwordHash'],
+    ['StoreCustomerAccount', 'recoveryEmailVerifiedAt'],
+    ['StoreCustomerAuthToken', 'tokenHash'],
+    ['ModifierGroup', 'builderRole'],
+    ['Modifier', 'priceMultiplierBps'],
+    ['Coupon', 'rewardProductId'],
+    ['StoreCustomerPaymentProfile', 'providerCustomerId'],
+    ['StoreCustomerPaymentProfile', 'merchantAccountRef'],
+  ])(
+    'blocks startup without %s.%s despite the migration ledger',
+    async (table, column) => {
+      await expect(preflight()).resolves.toMatchObject({ exitCode: 0 });
+      await client.query(
+        `ALTER TABLE "${table}" DROP COLUMN "${column}" CASCADE`,
+      );
+      const { exitCode, report } = await preflight();
+      expect(exitCode).toBe(2);
+      expect(report.findings).toContainEqual({
+        edge: `catalog.column.${table}.${column}`,
+        violations: 1,
+      });
+    },
+  );
+
   async function preflight(): Promise<{
     exitCode: 0 | 1 | 2;
     report: Onda3SchemaPreflightResult;

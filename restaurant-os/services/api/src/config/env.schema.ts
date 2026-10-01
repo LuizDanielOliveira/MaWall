@@ -12,6 +12,7 @@ import {
 } from './outbox-database-timeout';
 import { parseTenantGuardCanaryConfig } from '../database/tenant-guard.policy';
 import { IFOOD_WEBHOOK_DEFAULT_ALLOWED_IPS } from '../webhooks/ifood-webhook-ip-allowlist';
+import { customerOtpTrialConfigured } from './release-capabilities';
 
 const optionalMfaEncryptionKey = z.preprocess(
   (value) => (value === '' ? undefined : value),
@@ -208,6 +209,9 @@ export const envSchema = z
     // (release-capabilities.ts). A mesa pelo QR: resolve `false` sem
     // PUBLIC_STOREFRONT. As duas nascem `false` nos cinco servicos.
     PUBLIC_CUSTOMER_LOGIN: z.enum(['true', 'false']).optional(),
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: z.enum(['true', 'false']).optional(),
+    CUSTOMER_ACCOUNT_PUBLIC_ORIGIN: optionalHttpsUrl,
+    CUSTOMER_SAVED_CARDS_ENABLED: z.enum(['true', 'false']).optional(),
     PUBLIC_TABLE: z.enum(['true', 'false']).optional(),
     /*
      * SINAPSE CHEGADA — o TETO do ambiente (Entregas V3 8.3). OFF e o
@@ -303,6 +307,15 @@ export const envSchema = z
       .max(100_000)
       .default(500),
     CUSTOMER_SESSION_DAYS: z.coerce.number().int().min(7).max(365).default(90),
+    CUSTOMER_OTP_SMS_PROVIDER: z
+      .enum(['twilio-messaging', 'twilio-verify'])
+      .default('twilio-messaging'),
+    CUSTOMER_OTP_TRIAL_MODE: z.enum(['true', 'false']).default('false'),
+    CUSTOMER_OTP_TRIAL_ALLOWED_PHONES: z.string().max(100).optional(),
+    MESSAGING_TWILIO_VERIFY_SERVICE_SID: z
+      .string()
+      .regex(/^VA[0-9a-fA-F]{32}$/)
+      .optional(),
     MESSAGING_PROVIDER_SECRET_REF: z
       .string()
       .regex(
@@ -1617,6 +1630,14 @@ export const envSchema = z
       .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
+    if (!customerOtpTrialConfigured(env)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CUSTOMER_OTP_TRIAL_ALLOWED_PHONES'],
+        message:
+          'Trial exige de 1 a 5 celulares brasileiros distintos no formato +55DD9XXXXXXXX.',
+      });
+    }
     // ── Login do cliente da loja publica (Loja App v5) ─────────────────────
     // `fake` engole o codigo em memoria: em producao seria um login que nunca
     // chega a ninguem, com a tela dizendo "enviamos". Canal real sem a

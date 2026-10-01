@@ -13,7 +13,8 @@ const sealed = { token: "component-test-token", paymentMethodId: "visa", install
 const { CardPaymentForm } = loadComponent(fileURLToPath(new URL("./components/CardPaymentForm.tsx", import.meta.url)), {
   "../state/card-tokenization": {
     loadCardSdk: async () => class TestSdk {}, createCardSdk: () => ({}),
-    mountSecureFields: () => { mounts += 1; return { bin: () => "411111", destroy: () => { destroys += 1; } }; },
+    mountSecureFields: (_sdk, _placeholders, _onBin, onFeedback) => {
+          for (const kind of ["cardNumber", "expirationDate", "securityCode"]) onFeedback?.(kind, { valid: true }); mounts += 1; return { bin: () => "411111", destroy: () => { destroys += 1; } }; },
     resolvePaymentMethod: async () => null,
     prepareCardPayment: async () => { preparations += 1; return { ok: true, sealed }; },
     SECURE_FIELD_IDS: { cardNumber: "test-v5-number", expirationDate: "test-v5-expiry", securityCode: "test-v5-cvc" },
@@ -56,10 +57,12 @@ test("STEPS never submits early, validates receive/payment and requires affirmat
     assert.equal(screen.element.querySelector('form')?.getAttribute('data-checkout-step'), "2");
     const guest = screen.element.querySelector('[aria-labelledby="checkout-contact-title"]')!;
     const review = screen.element.querySelector('.shop-checkout-review')!;
-    assert.equal(guest.compareDocumentPosition(review) & window.Node.DOCUMENT_POSITION_FOLLOWING, window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(review.compareDocumentPosition(guest) & window.Node.DOCUMENT_POSITION_FOLLOWING, window.Node.DOCUMENT_POSITION_FOLLOWING);
     assert.equal((screen.element.querySelector('.shop-co__consent input') as HTMLInputElement).checked, false);
     await click(screen.element.querySelector('button[type="submit"]'));
-    assert.equal(submitted, 0); assert.match(screen.element.querySelector('.shop-error')?.textContent ?? '', /privacidade/);
+    assert.equal(submitted, 0); assert.match(screen.element.querySelector('#checkout-privacy-error')?.textContent ?? '', /privacidade/);
+    assert.equal(document.activeElement, screen.element.querySelector('.shop-co__consent input'));
+    assert.equal(screen.element.querySelector('[role="dialog"]'), null);
     await click(screen.element.querySelector('.shop-co__consent input'));
     await click(screen.element.querySelector('button[type="submit"]')); assert.equal(submitted, 1);
   } finally { await screen.unmount(); }
@@ -101,7 +104,7 @@ test("card presentation/steps retain holder and SDK containers; visual confirmat
     assert.equal(preparations, 0); assert.equal(mounts, 1);
     await screen.render({ ...props, cardPage: false, checkoutStep: 2 });
     assert.equal(screen.element.querySelector('input[autocomplete="cc-name"]'), holder);
-    assert.equal(screen.element.querySelector('#test-v5-number')?.closest('[hidden]'), null);
+    assert.equal(Boolean(screen.element.querySelector('#test-v5-number')?.closest('[hidden]')), true);
     assert.equal(holder.value, 'Cliente Titular');
     assert.deepEqual({ mounts, destroys, preparations }, { mounts: 1, destroys: 0, preparations: 0 });
     await click(screen.element.querySelector('.shop-co__consent input'));
@@ -117,10 +120,10 @@ test("delivery step cannot proceed with a saved address until a fresh quote is c
     savedAddresses: [{ id: 'local-address', label: 'Casa', postalCode: '01001000', number: '42', complement: '', reference: '' }],
     onSelectAddress: () => { selected += 1; } });
   try {
-    await click(screen.element.querySelector('input[name="checkout-address"]')); assert.equal(selected, 1);
+    await click(screen.element.querySelector('input[name="saved-delivery-address"]')); assert.equal(selected, 1);
     await click(screen.element.querySelector('.shop-bar button'));
     assert.equal(screen.element.querySelector('form')?.getAttribute('data-checkout-step'), '0');
-    assert.equal(screen.element.querySelector('.shop-checkout-addresses')?.textContent?.includes('Rua inventada'), false);
+    assert.equal(screen.element.querySelector('.shop-saved-addresses')?.textContent?.includes('Rua inventada'), false);
   } finally { await screen.unmount(); }
 });
 
@@ -204,4 +207,45 @@ test("STEPS cannot skip holder validation while the lazy card form has no mounte
     assert.deepEqual(changes, []);
     assert.match(screen.element.querySelector('.shop-error')?.textContent ?? '', /campos seguros/);
   } finally { await screen.unmount(); }
+});
+
+
+test('SINGLE guest adds the card then pays; review shares profile, item lines and totals', async () => {
+  let cardPage=false;
+  const props={...base,store:{...base.store,variants:{checkout:'SINGLE'}},onCardPageChange:(open:boolean)=>{cardPage=open;}};
+  const screen=await mount(CheckoutScreen,props);
+  try {
+    await click(screen.element.querySelector('input[value="CARD_ONLINE"]'));
+    await act(async()=>{await Promise.resolve();});
+    assert.match(screen.element.querySelector('.shop-bar button').textContent,/Adicionar cartão/);
+    await screen.render({...props,cardPage:true});
+    await input(screen.element.querySelector('input[autocomplete="cc-name"]'),'Cliente Teste');
+    await input(screen.element.querySelector('.shop-cardpay input[inputmode="numeric"]'),'11144477735');
+    await click(screen.element.querySelector('.shop-cardpay__confirm'));assert.equal(cardPage,false);
+    await screen.render({...props,cardPage:false});
+    assert.match(screen.element.querySelector('.shop-bar button').textContent,/Pagar com cartão/);
+    const receipt=screen.element.querySelector('[aria-labelledby="checkout-contact-title"]');
+    assert.ok(receipt.querySelector('.shop-checkout-receipt__line'));
+    assert.match(receipt.textContent,/Subtotal/);assert.equal(screen.element.querySelector('.shop-co__mobilesummary'),null);
+  } finally {await screen.unmount();}
+});
+
+
+test('native Continuar click cannot reuse the node to submit review or retain an old scroll position', async () => {
+  let submits=0;const screen=await mount(CheckoutScreen,{...base,onSubmit:async()=>{submits++;}});
+  try{
+    const grid=screen.element.querySelector('.shop-co__grid') as HTMLElement;
+    await act(async()=>{(screen.element.querySelector('.shop-bar button') as HTMLButtonElement).click();});
+    await act(async()=>{(screen.element.querySelector('input[value="PIX_ONLINE"]') as HTMLInputElement).click();});
+    grid.scrollTop=618; let nativeClick: MouseEvent | null = null;
+    const continueButton = screen.element.querySelector('.shop-bar button') as HTMLButtonElement;
+    continueButton.addEventListener('click', event => { nativeClick = event; }, { once: true });
+    await act(async()=>{continueButton.click();});
+    assert.equal(nativeClick?.defaultPrevented,true,'cancel native activation before this same DOM node becomes submit');
+    assert.equal(screen.element.querySelector('form').getAttribute('data-checkout-step'),'2');
+    assert.equal(submits,0);assert.equal(screen.element.querySelector('#checkout-privacy-error'),null);
+    assert.equal(grid.scrollTop,0);assert.equal(screen.element.querySelector('.shop-co__consent input').checked,false);
+    grid.scrollTop=400;await screen.render({...base,checkoutStep:2,cardPage:true});grid.scrollTop=618;
+    await screen.render({...base,checkoutStep:2,cardPage:false});assert.equal(grid.scrollTop,0);
+  }finally{await screen.unmount();}
 });

@@ -97,6 +97,11 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
     scope: 'global',
     safeDefault: false,
   },
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: {
+    kind: 'boolean',
+    scope: 'global',
+    safeDefault: false,
+  },
   PUBLIC_TABLE: { kind: 'boolean', scope: 'global', safeDefault: false },
 } as const;
 
@@ -126,6 +131,7 @@ export type ReleaseCapabilities = {
   PUBLIC_ADDRESS_MAP: boolean;
   COURIER_LINK: boolean;
   PUBLIC_CUSTOMER_LOGIN: boolean;
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN?: boolean;
   PUBLIC_TABLE: boolean;
 };
 
@@ -432,7 +438,42 @@ export function customerLoginPrerequisitesMet(
   const secretRef = values.MESSAGING_PROVIDER_SECRET_REF;
   if (typeof secretRef !== 'string' || !VAULT_SECRET_REF.test(secretRef))
     return false;
+  if (!customerOtpTrialConfigured(values)) return false;
   return channel !== 'sms' || smsTransportConfigured(values);
+}
+
+/** Trial recipients stay server-side and never enter a public capability payload. */
+export function customerOtpTrialConfigured(
+  values: Record<string, unknown>,
+): boolean {
+  const mode = values.CUSTOMER_OTP_TRIAL_MODE;
+  if (mode === undefined || mode === 'false') return true;
+  if (
+    mode !== 'true' ||
+    typeof values.CUSTOMER_OTP_TRIAL_ALLOWED_PHONES !== 'string'
+  )
+    return false;
+  const phones = values.CUSTOMER_OTP_TRIAL_ALLOWED_PHONES.split(',').map(
+    (phone) => phone.trim(),
+  );
+  return (
+    phones.length >= 1 &&
+    phones.length <= 5 &&
+    new Set(phones).size === phones.length &&
+    phones.every((phone) => /^\+55[1-9]\d9\d{8}$/.test(phone))
+  );
+}
+
+export function customerOtpTrialAllowsPhone(
+  values: Record<string, unknown>,
+  phone: string,
+): boolean {
+  if (!customerOtpTrialConfigured(values)) return false;
+  if (values.CUSTOMER_OTP_TRIAL_MODE !== 'true') return true;
+  return (values.CUSTOMER_OTP_TRIAL_ALLOWED_PHONES as string)
+    .split(',')
+    .map((value) => value.trim())
+    .includes(phone);
 }
 
 /** Metadados do adapter Twilio. Não lê, resolve ou publica a credencial. */
@@ -445,6 +486,15 @@ export function smsTransportConfigured(
   };
   const from = read('MESSAGING_TWILIO_FROM');
   const service = read('MESSAGING_TWILIO_MESSAGING_SERVICE_SID');
+  const provider = read('CUSTOMER_OTP_SMS_PROVIDER') || 'twilio-messaging';
+  if (provider === 'twilio-verify') {
+    return (
+      /^AC[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_ACCOUNT_SID')) &&
+      /^SK[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_API_KEY_SID')) &&
+      /^VA[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_VERIFY_SERVICE_SID'))
+    );
+  }
+  if (provider !== 'twilio-messaging') return false;
   return (
     /^AC[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_ACCOUNT_SID')) &&
     /^SK[0-9a-fA-F]{32}$/.test(read('MESSAGING_TWILIO_API_KEY_SID')) &&
@@ -615,6 +665,10 @@ export function resolveReleaseCapabilities(
       configuredBoolean(values.PUBLIC_CUSTOMER_LOGIN, false) &&
       storefront &&
       customerLoginPrerequisitesMet(values),
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN:
+      configuredBoolean(values.PUBLIC_CUSTOMER_PASSWORD_LOGIN, false) &&
+      storefront &&
+      captchaActiveFor(values),
     PUBLIC_TABLE: configuredBoolean(values.PUBLIC_TABLE, false) && storefront,
   };
 
@@ -661,6 +715,8 @@ export function resolveReleaseCapabilities(
   resolved.COURIER_LINK = resolved.COURIER_LINK && resolved.DELIVERY_ENABLED;
   resolved.PUBLIC_CUSTOMER_LOGIN =
     resolved.PUBLIC_CUSTOMER_LOGIN && resolved.PUBLIC_STOREFRONT;
+  resolved.PUBLIC_CUSTOMER_PASSWORD_LOGIN =
+    resolved.PUBLIC_CUSTOMER_PASSWORD_LOGIN && resolved.PUBLIC_STOREFRONT;
   resolved.PUBLIC_TABLE = resolved.PUBLIC_TABLE && resolved.PUBLIC_STOREFRONT;
 
   return resolved;
@@ -690,11 +746,15 @@ export function resolveReleaseCapabilitiesFrom(
     'PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY',
     'PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES',
     'CUSTOMER_OTP_CHANNEL',
+    'CUSTOMER_OTP_SMS_PROVIDER',
+    'CUSTOMER_OTP_TRIAL_MODE',
+    'CUSTOMER_OTP_TRIAL_ALLOWED_PHONES',
     'MESSAGING_PROVIDER_SECRET_REF',
     'MESSAGING_TWILIO_ACCOUNT_SID',
     'MESSAGING_TWILIO_API_KEY_SID',
     'MESSAGING_TWILIO_FROM',
     'MESSAGING_TWILIO_MESSAGING_SERVICE_SID',
+    'MESSAGING_TWILIO_VERIFY_SERVICE_SID',
   ]) {
     values[dependency] = getValue(dependency);
   }
@@ -801,6 +861,24 @@ export function releaseCapabilityIssues(
   if (flags.PUBLIC_TABLE && !flags.PUBLIC_STOREFRONT) {
     addIssue(issues, 'PUBLIC_STOREFRONT_REQUIRED', 'PUBLIC_TABLE');
   }
+  if (flags.PUBLIC_CUSTOMER_PASSWORD_LOGIN && !flags.PUBLIC_STOREFRONT) {
+    addIssue(
+      issues,
+      'PUBLIC_STOREFRONT_REQUIRED',
+      'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+    );
+  }
+  if (
+    flags.PUBLIC_CUSTOMER_PASSWORD_LOGIN &&
+    servesAnonymousRoutes(values) &&
+    !captchaActiveFor(values)
+  ) {
+    addIssue(
+      issues,
+      'PUBLIC_CUSTOMER_PASSWORD_CAPTCHA_REQUIRED',
+      'PUBLIC_CUSTOMER_PASSWORD_LOGIN',
+    );
+  }
   if (flags.IFOOD_ENABLED && !flags.INTEGRATION_WRITES_ENABLED) {
     addIssue(issues, 'INTEGRATION_WRITES_REQUIRED', 'IFOOD_ENABLED');
   }
@@ -879,6 +957,10 @@ function requestedReleaseCapabilities(
     COURIER_LINK: configuredBoolean(values.COURIER_LINK, false),
     PUBLIC_CUSTOMER_LOGIN: configuredBoolean(
       values.PUBLIC_CUSTOMER_LOGIN,
+      false,
+    ),
+    PUBLIC_CUSTOMER_PASSWORD_LOGIN: configuredBoolean(
+      values.PUBLIC_CUSTOMER_PASSWORD_LOGIN,
       false,
     ),
     PUBLIC_TABLE: configuredBoolean(values.PUBLIC_TABLE, false),

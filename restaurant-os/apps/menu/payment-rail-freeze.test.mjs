@@ -75,6 +75,37 @@ import test from "node:test";
  * Diff, justificativa, hashes, revisao independente e limites das provas:
  * auditoria/loja-app-v5/ondas/wave2-payment-table-captcha-adjustment.md.
  *
+ * CONTA VERIFICADA REVISADA EM 30/09/2026, sob o esclarecimento direto do
+ * dono acima e o pedido posterior de conta real. SMS permanece DESATIVADO
+ * pela ultima decisao do dono. Tres coordenadores App mudam: sendFrozen,
+ * recoverOrder e submit transportam/conferem a identidade da conta, barram
+ * restauracao incerta e preservam o comando na retomada. Revisao root e
+ * independente, com testes de troca de conta durante CAPTCHA e resposta401
+ * tardia. completePlacement, PSP, valores, cifra, journal e dez arquivos
+ * inteiros protegidos continuam iguais. Hashes/diff/provas e limites em
+ * auditoria/loja-app-v5/ondas/repair-20260930-review.md.
+ *
+ * CARTEIRA E CLUBE REVISADOS EM 30/09/2026, sob a mesma autorizacao direta
+ * de continuidade e o pedido de conta com formas de pagamento funcionais.
+ * api:payment-types acrescenta apenas savedCardId opcional ao token efemero;
+ * submit acrescenta itens da sacola a cotacao para exigir o produto de uma
+ * recompensa. sealCardIntoSnapshot, journal, idempotencia e completePlacement
+ * continuam iguais. Salvar exige consentimento e token SDK exclusivo; cobrar
+ * usa outro token. Root revisou o diff e os testes de corrida/conta. A carteira
+ * permanece OFF ate prova controlada do PSP, sem impedir cartao novo/Pix.
+ * Hashes e limites no documento de revisao citado acima.
+ *
+ * EVENTOS VISUAIS DO CARTAO REVISADOS EM 30/09/2026, sob a mesma autorizacao
+ * de continuidade e o pedido explicito de preencher/virar o cartao ao digitar.
+ * card-tokenization.ts acrescenta somente callbacks SDK de validade, edicao
+ * e foco, protegidos contra erro de apresentacao e eventos apos destroy.
+ * Nao recebe PAN/CVV, nao entra em iframe e nao altera a criacao dos tokens,
+ * cifra, valores ou envio. Root conferiu o diff; revisao independente passou
+ * 56 testes de campos seguros, visitante, carteira e 3DS. Confirmar e apenas
+ * apresentacao; pagamento continua sujeito a tokenizacao e servidor.
+ * O pino antigo 98417c26... passa a 2736ce36..., com recibo e limites em
+ * auditoria/loja-app-v5/ondas/repair-20260930-review.md.
+ *
  * O que fica FORA dos blocos de proposito, e por isso pode mudar: o
  * inicializador de `openedAt` (S-10: boot-clock atravessa o F5 — a conta
  * `performance.now() - openedAt.current` DENTRO de `submit` nao muda), a
@@ -158,18 +189,18 @@ const FROZEN_BLOCKS = {
       "0e23eb0621c997697ced3bd7f3fad1a05d05f209cb0784be1536e3f4a47f36fe",
     // 95 linhas
     sendFrozen:
-      "f785bd5e0da36640848409fc9647030a572706ceb9ca6e745449fe38f5d5add5",
+      "3c59cd38f049c88a770f97a081b85f880fd6acc2024c899b5c084d8ef988e648",
     // 27 linhas
     recoverOrder:
-      "a1e96879848cf40b692536f7837b01be107bbd6a49110fa978efb5c1fe3f184a",
+      "c38947f0a36a0db261c59a75b8970e21c564c2f6dacf462dac812086f8439c26",
     // 238 linhas
-    submit: "2edd727aff269e9ec226034fcaf9f07c485c1d4c5ecaed453e1bc817165a4cf5",
+    submit: "3528b62c315aef644b813b659bc67dff3ec62cbe5ee27918fc660519d5fd3c91",
   },
   "src/api.ts": {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,
     // OnDeliveryPayment, OnlineCharge, PaymentStatus
     "api:payment-types":
-      "7d7c5e2c3307bd818910c33ded3d41f42fb930aab6a7fdd16192cfe8101dde00",
+      "96b4699fe5cc6404decd823ad864f111752518b2e5514698d7dbc5b262f23220",
     // 37 linhas — PlaceOrderResult e CardChallenge
     "api:order-result":
       "34d9dcca799f2aa531943aca720b2b704d3ee8e16e4dcb083d4c14b18a252462",
@@ -209,7 +240,7 @@ const FROZEN_BLOCKS = {
 const FROZEN_FILES = {
   // 808 linhas — cifra do cartao, CSP byte a byte com vite.config.ts
   "src/state/card-tokenization.ts":
-    "98417c26c6e1c1b65fc41ffb26a077eab2eed08c0ca24dc1fbc8311c6f14ad2d",
+    "2736ce36a06896a9eed47f162c374bc3fa1ccd344c4745064e357419839c76e5",
   // 432 linhas — politica das formas online (paymentCardsFor, paymentPolicy)
   "src/state/online-payment.ts":
     "bd38861860a24bcb2d8a009e8c655c97c497ccae82547442cb2f0b47eb9fd528",

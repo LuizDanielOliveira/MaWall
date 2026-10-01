@@ -191,6 +191,7 @@ function validateCoupon(value: unknown, label: string): void {
       moneyCents(rule.amountOffCents, `${label}.rule.amountOffCents`);
     }
     moneyCents(rule.minSubtotalCents, `${label}.rule.minSubtotalCents`);
+    if (rule.rewardProductId !== undefined) string(rule.rewardProductId, `${label}.rule.rewardProductId`);
   }
 }
 
@@ -283,6 +284,9 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
           // modo que este bundle nao conhece cai em SUM na tela, e o total
           // continua sendo do servidor.
           nullableString(group.pricingMode, `${groupLabel}.pricingMode`);
+          if (group.builderRole != null && (typeof group.builderRole !== 'string' || !['STANDARD', 'SIZE', 'HALVES'].includes(group.builderRole))) {
+            throw new Error(`${groupLabel}.builderRole:invalid`);
+          }
           array(group.options, `${groupLabel}.options`).forEach(
             (rawOption, optionIndex) => {
               const optionLabel = `${groupLabel}.options[${optionIndex}]`;
@@ -294,6 +298,9 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
                 `${optionLabel}.priceCents`,
               );
               boolean(option.available, `${optionLabel}.available`);
+              if (option.priceMultiplierBps !== undefined && (!Number.isInteger(option.priceMultiplierBps) || (option.priceMultiplierBps as number) < 2500 || (option.priceMultiplierBps as number) > 100000)) {
+                throw new Error(`${optionLabel}.priceMultiplierBps:invalid`);
+              }
               // Loja App v5 (D22): a foto da opcao no montador.
               nullableString(option.imageUrl, `${optionLabel}.imageUrl`);
             },
@@ -545,6 +552,8 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     optionalBoolean(fulfillment.table, "store.fulfillment.table");
     for (const capability of [
       "customerLogin",
+      "customerPasswordLogin",
+      "customerOtpLogin",
       "reviews",
       "loyalty",
       "branches",

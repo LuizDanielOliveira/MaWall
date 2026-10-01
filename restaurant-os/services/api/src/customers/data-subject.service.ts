@@ -7,7 +7,7 @@ import {
 import {
   BillStatus,
   OrderStatus,
-  type Prisma,
+  Prisma,
   TableSessionStatus,
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -867,6 +867,8 @@ export class DataSubjectService {
         name: account.name,
         preferredBranchId: account.preferredBranchId,
         privacyNoticeVersion: account.privacyNoticeVersion,
+        recoveryEmail: account.recoveryEmail,
+        recoveryEmailVerifiedAt: account.recoveryEmailVerifiedAt,
         privacyConsentAt: account.privacyConsentAt,
         marketingOptInAt: account.marketingOptInAt,
         pointsBalance: account.pointsBalance,
@@ -1031,6 +1033,10 @@ export class DataSubjectService {
       return { ...anonymized, redactedOrders: orders.count };
     });
 
+    const pendingWalletProfiles =
+      await this.prisma.storeCustomerPaymentProfile.count({
+        where: { tenantId: user.tenantId, accountId: account.id },
+      });
     return {
       accountId: account.id,
       erasedAt: now.toISOString(),
@@ -1044,8 +1050,8 @@ export class DataSubjectService {
         Order: result.redactedOrders,
       },
       loyalty: { pointsZeroed: result.pointsZeroed },
-      remainders:
-        remainingTickets > 0
+      remainders: [
+        ...(remainingTickets > 0
           ? [
               {
                 resource: 'PublicOrderTicket',
@@ -1056,7 +1062,20 @@ export class DataSubjectService {
                   'Pedidos do link com este telefone seguem ate o prazo de guarda (public-order-ticket, 180 dias); o vinculo com a conta foi desfeito agora.',
               },
             ]
-          : [],
+          : []),
+        ...(pendingWalletProfiles > 0
+          ? [
+              {
+                resource: 'StoreCustomerPaymentProfile',
+                count: pendingWalletProfiles,
+                basis: 'RETENTION_CLOCK' as const,
+                clearsAt: null,
+                explanation:
+                  'A carteira foi bloqueada. A exclusão das referências no provedor de pagamento está pendente de confirmação; o monitor repete a tentativa e conserva somente o vínculo necessário para concluí-la.',
+              },
+            ]
+          : []),
+      ],
     };
   }
 
@@ -1094,6 +1113,8 @@ export class DataSubjectService {
       select: {
         id: true,
         phoneE164: true,
+        recoveryEmail: true,
+        recoveryEmailVerifiedAt: true,
         name: true,
         preferredBranchId: true,
         privacyNoticeVersion: true,
@@ -1425,9 +1446,20 @@ export async function anonymizeStoreCustomerAccount(
     redactedReviews: 0,
     pointsZeroed: 0,
   };
+  // Same order as loyalty credit/redemption: account advisory lock, then row.
+  // Read the balance only after any in-flight credit commits. Otherwise the
+  // erasure can zero a newer balance while journaling an older, smaller debit.
+  const loyaltyLock = `loyalty-account:${input.tenantId}:${input.accountId}`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${loyaltyLock}, 0)) IS NULL AS "locked"`;
+  await tx.$queryRaw`SELECT "id" FROM "StoreCustomerAccount" WHERE "tenantId" = ${input.tenantId} AND "id" = ${input.accountId} FOR UPDATE`;
   const account = await tx.storeCustomerAccount.findFirst({
     where: { tenantId: input.tenantId, id: input.accountId },
-    select: { pointsBalance: true, erasedAt: true },
+    select: {
+      pointsBalance: true,
+      erasedAt: true,
+      crmCustomerId: true,
+      crmCustomer: { select: { branchId: true } },
+    },
   });
   if (!account || account.erasedAt !== null) return nada;
 
@@ -1440,6 +1472,11 @@ export async function anonymizeStoreCustomerAccount(
     data: {
       phoneE164: tombstone,
       name: null,
+      passwordHash: null,
+      recoveryEmail: null,
+      recoveryEmailVerifiedAt: null,
+      passwordChangedAt: null,
+      crmCustomerId: null,
       marketingOptInAt: null,
       preferredBranchId: null,
       pointsBalance: 0,
@@ -1447,6 +1484,28 @@ export async function anonymizeStoreCustomerAccount(
     },
   });
   if (claimed.count !== 1) return nada;
+
+  if (account.crmCustomerId && account.crmCustomer) {
+    await tx.customer.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: account.crmCustomer.branchId,
+        id: account.crmCustomerId,
+      },
+      data: {
+        name: 'Cliente anonimizado',
+        phone: null,
+        email: null,
+        birthDate: null,
+        privacyConsentAt: null,
+        preferences: Prisma.JsonNull,
+      },
+    });
+  }
+
+  await tx.storeCustomerAuthToken.deleteMany({
+    where: { tenantId: input.tenantId, accountId: input.accountId },
+  });
 
   const sessions = await tx.storeCustomerSession.updateMany({
     where: {
