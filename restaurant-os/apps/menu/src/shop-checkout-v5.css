@@ -43,11 +43,16 @@
   .shop-checkout-addresses button { min-height: var(--store-target-block); border: 1px dashed var(--ros-border); border-radius: .875rem; color: var(--store-brand-strong); font-weight: 800; }
   .shop-schedule-slots { margin-block-start: .875rem; }
   .shop-schedule-slots__days { display: flex; gap: .5rem; overflow-x: auto; padding-block: .25rem; }
+  .shop-schedule-slots__days { scrollbar-width: none; }
+  .shop-schedule-slots__days::-webkit-scrollbar { display: none; }
   .shop-schedule-slots__days button { flex: 0 0 auto; display: flex; flex-direction: column; gap: .125rem; min-height: var(--store-target-block); padding: .625rem .875rem; border-radius: .875rem; border: 1px solid var(--ros-border); font-size: var(--store-text-support); }
   .shop-schedule-slots__times { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: .5rem; margin-block-start: .625rem; }
   .shop-schedule-slots__times button { min-height: var(--store-target-block); border: 1px solid var(--ros-border); border-radius: .75rem; font-family: var(--store-font-display); font-weight: 700; }
-  .shop-schedule-slots button[aria-pressed="true"] { background: var(--store-brand); color: var(--store-brand-contrast); border-color: var(--store-brand); }
+  .shop-schedule-slots button { background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
+  .shop-schedule-slots button[aria-pressed="true"] { background: var(--store-ink-surface); color: var(--store-ink-on); border-color: var(--store-ink-surface); }
   .shop-checkout-review__row { display: flex; align-items: center; gap: .75rem; padding-block: .8125rem; border-block-end: 1px solid var(--ros-border); }
+  .shop-checkout-review__row strong { overflow-wrap: anywhere; font-size: var(--store-text-support); }
+  .shop-co--v5 .shop-co__back { border: 0; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
   .shop-checkout-review__row:last-child { border: 0; }
   .shop-checkout-review__row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
   .shop-checkout-review__row > div > span { color: var(--store-text-muted); font-size: var(--store-text-support); }

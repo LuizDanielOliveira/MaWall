@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { StoreStory } from "../api";
 import { money } from "../format";
 import { resolveHomeTarget } from "../state/home-target";
@@ -34,6 +34,28 @@ export function StoryViewer({
   >(null);
   const story = stories[index];
   const store = shell.store;
+  const previousStory = useRef({ story, index });
+  const [transition, setTransition] = useState<{
+    previous: StoreStory;
+    direction: "next" | "previous";
+  } | null>(null);
+  // Keep only the outgoing artwork during the transition. Controls and focus
+  // remain in the same dialog, and the new story is the only interactive one.
+  useLayoutEffect(() => {
+    const previous = previousStory.current;
+    previousStory.current = { story, index };
+    if (!story || shell.reducedMotion) { setTransition(null); return; }
+    if (previous.story && previous.story.id !== story.id) {
+      setTransition({ previous: previous.story, direction: index > previous.index ? "next" : "previous" });
+    }
+  }, [story?.id, index, shell.reducedMotion]);
+  useEffect(() => {
+    if (!transition) return;
+    // Cleanup also runs when a rapid swipe supersedes this transition.
+    const duration = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue("--store-dur-enter"));
+    const timer = window.setTimeout(() => setTransition(null), Number.isFinite(duration) ? duration : 300);
+    return () => window.clearTimeout(timer);
+  }, [transition]);
   useEffect(() => {
     if (shell.reducedMotion) setPaused(true);
   }, [shell.reducedMotion]);
@@ -46,7 +68,7 @@ export function StoryViewer({
     onSeen(story.id);
   }, [story?.id, onSeen, onClose]);
   useEffect(() => {
-    if (!story || paused || holding || shell.paymentOpen || shell.modal) return;
+    if (!story || paused || holding || transition || shell.paymentOpen || shell.modal) return;
     let frame = 0,
       last = performance.now();
     const tick = (now: number) => {
@@ -63,7 +85,7 @@ export function StoryViewer({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [story?.id, paused, holding, shell.paymentOpen, shell.modal, onStep]);
+  }, [story?.id, paused, holding, transition, shell.paymentOpen, shell.modal, onStep]);
   useEffect(() => {
     if (shell.paymentOpen || shell.modal) onClose();
   }, [shell.paymentOpen, shell.modal, onClose]);
@@ -92,6 +114,8 @@ export function StoryViewer({
     elapsed.current = 0;
     onStep(delta);
   };
+  const outgoingProduct = transition && shell.categories?.flatMap(category => category.items)
+    .find(item => item.id === transition.previous.targetRef);
   return (
     <div
       className="shop-story-viewer"
@@ -126,15 +150,26 @@ export function StoryViewer({
         >
           {paused ? <Icon name="play" /> : <span aria-hidden="true">Ⅱ</span>}
         </button>
-        <CampaignArt
-          className="shop-story-viewer__art"
-          imageUrl={story.imageUrl ?? product?.imageUrl}
-          gradientKey={story.gradientKey}
-          glyph={story.emoji ?? initialsOf(story.label)}
-          width={900}
-          height={1600}
-          eager
-        />
+        <div className={`shop-story-viewer__frames${transition ? ` is-${transition.direction}` : ""}`} aria-hidden="true">
+          {transition ? <CampaignArt
+            key={`outgoing:${transition.previous.id}`}
+            className="shop-story-viewer__art is-leaving"
+            imageUrl={transition.previous.imageUrl ?? outgoingProduct?.imageUrl}
+            gradientKey={transition.previous.gradientKey}
+            glyph={transition.previous.emoji ?? initialsOf(transition.previous.label)}
+            width={900} height={1600} eager
+          /> : null}
+          <CampaignArt
+            key={story.id}
+            className={`shop-story-viewer__art${transition ? " is-arriving" : ""}`}
+            imageUrl={story.imageUrl ?? product?.imageUrl}
+            gradientKey={story.gradientKey}
+            glyph={story.emoji ?? initialsOf(story.label)}
+            width={900}
+            height={1600}
+            eager
+          />
+        </div>
         <div
           className="shop-story-viewer__touch"
           onPointerDown={(event) => {
@@ -201,7 +236,7 @@ export function StoryViewer({
             {tsr.paused}
           </span>
         )}
-        <section className="shop-story-viewer__copy" aria-label={story.label}>
+        <section className={`shop-story-viewer__copy${transition ? " is-changing" : ""}`} aria-label={story.label}>
           <span className="shop-story-viewer__eyebrow">{story.label}</span>
           <h3>{product?.name ?? category?.name ?? story.label}</h3>
           {product?.description && (

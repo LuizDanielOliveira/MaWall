@@ -5,6 +5,14 @@ export function homeEta(store: Store, fulfillment: Fulfillment): { min: number; 
   const extra = fulfillment === "DELIVERY" ? store.delivery?.extraMinutes ?? 0 : 0;
   return { min: store.prepMinutes.min + extra, max: store.prepMinutes.max + extra };
 }
+/** Short home preview only; the full address remains the source for directions and checkout. */
+export function homePickupAddress(label: string | null | undefined): string | null {
+  if (!label) return label ?? null;
+  const withoutCountry = label.replace(/\s*[,;]\s*(?:Brasil|Brazil)\s*$/iu, '');
+  const compact = withoutCountry.replace(/\s*[,;]\s*(?:CEP\s*:?\s*\d{5}-?\d{3}|\d{5}-\d{3})\s*$/iu, '');
+  const withoutPostal = withoutCountry !== label ? compact.replace(/\s*[,;]\s*\d{8}\s*$/u, '') : compact;
+  return withoutPostal.trim() ? withoutPostal : label;
+}
 /** Preview of published benefits, never a second coupon calculation. */
 export function homeNotice(store: Store): string | null {
   if (store.fulfillment.delivery && store.delivery?.freeAboveCents != null)

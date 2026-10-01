@@ -12,6 +12,9 @@ export function PixScreen({ view }: OrderScreenProps) {
   const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
   const [checked, setChecked] = useState(false);
   const expired = view.secondsLeft === 0;
+  const amount = view.totalCents === null ? null : money(view.totalCents, view.store);
+  // Keep the canonical formatted amount intact; only the currency's size changes.
+  const amountParts = amount?.match(/^(\D*)(\d[\s\S]*\d|\d)(\D*)$/);
   const timer = view.secondsLeft === null ? null : `${Math.floor(view.secondsLeft / 60)}:${String(view.secondsLeft % 60).padStart(2, '0')}`;
   const subtotal = [view.displayCode ? to.common.order(view.displayCode) : to.common.sent, view.store.name].join(' · ');
   return <main className="shop shop-order shop-order--pix shop-order--scroll" id="conteudo-principal" data-screen="pix" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
@@ -19,7 +22,7 @@ export function PixScreen({ view }: OrderScreenProps) {
     <OrderHeader title={to.pix.title} subtitle={subtotal} onBack={view.onHome} />
     <OrderFreshness view={view} />
     <div className="shop-order__pix-hero">{timer ? <span className={`shop-order__timer${expired ? ' is-expired' : ''}`}><Icon name="clock" />{expired ? to.pix.expired : to.pix.expires(timer)}</span> : null}
-      {view.totalCents !== null ? <div className="shop-order__amount">{money(view.totalCents, view.store)}</div> : null}
+      {amount !== null ? <div className="shop-order__amount">{amountParts ? <><small>{amountParts[1]}</small>{amountParts[2]}<small>{amountParts[3]}</small></> : amount}</div> : null}
     </div>
     <section className={`shop-order__pix-card${expired ? ' is-expired' : ''}`} aria-label={to.pix.title}>
       {/* QR, copying, and financial state remain owned by the existing engine. */}

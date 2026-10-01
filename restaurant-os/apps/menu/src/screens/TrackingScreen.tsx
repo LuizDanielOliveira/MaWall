@@ -66,9 +66,13 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   const badge = !failed && view.paymentStatus === 'PAID' ? (view.onlineMethod === 'PIX' ? to.tracking.paidPix : view.onlineMethod === 'CARD' ? to.tracking.paidCard : to.tracking.paid) : null;
   const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
   const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
-  if (celebratePayment && !approvalDismissed && view.paymentStatus === "PAID" && !failed && step !== "ENTREGUE") return <PaymentApproved view={view} onContinue={() => setApprovalDismissed(true)} />;
+  const showingApproval = celebratePayment && !approvalDismissed && view.paymentStatus === "PAID" && !failed && step !== "ENTREGUE";
+  function dismissApproval() {
+    setApprovalDismissed(true);
+    requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
+  }
   return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
-    <div className="shop-order__content">
+    <div className="shop-order__content" inert={showingApproval} aria-hidden={showingApproval || undefined}>
     <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : to.common.sent} subtitle={store.name} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
@@ -93,13 +97,13 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}
     {view.shareActions}
     </div>
-    <footer ref={footerRef} className="shop-order__footer">
+    <footer ref={footerRef} className="shop-order__footer" inert={showingApproval} aria-hidden={showingApproval || undefined}>
       {reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}
       {reviewCandidate && reviewReadFailed ? <><p role="status">{to.rate.unavailable}</p><button type="button" className="shop-order__cancel" disabled={!view.online} onClick={() => setReviewReadTick((value) => value + 1)}>{to.common.retry}</button></> : null}
       {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}
       {failed || step === 'ENTREGUE' ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
       {view.newOrderBlocked ? <p className="shop-order__warning">{to.common.blocked}</p> : null}
-    </footer>{view.cancelDialog}<NotificationBanner />
+    </footer>{showingApproval ? <PaymentApproved view={view} onContinue={dismissApproval} /> : <>{view.cancelDialog}<NotificationBanner /></>}
   </main>;
 }
 import { useEffect, useRef, useState } from 'react';

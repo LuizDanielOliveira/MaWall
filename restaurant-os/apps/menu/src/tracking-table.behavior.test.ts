@@ -134,8 +134,17 @@ test('approval presentation appears only after authoritative PAID and dismissing
     assert.equal(screen.element.querySelector('.shop-payment-approved'), null);
     await screen.render({ view: { ...view, paymentStatus: 'PAID' }, celebratePayment: true });
     assert.match(screen.element.textContent!, /Pagamento aprovado/); assert.match(screen.element.textContent!, /32,00/);
+    const approval = screen.element.querySelector('.shop-payment-approved')!;
+    assert.equal(approval.getAttribute('role'), 'dialog');
+    assert.equal(approval.getAttribute('aria-modal'), 'true');
+    assert.ok(screen.element.querySelector('.shop-order__timeline'), 'real tracking remains behind the approval overlay');
+    assert.equal(screen.element.querySelector('.shop-order__content')?.getAttribute('aria-hidden'), 'true');
+    assert.ok(screen.element.querySelector('.shop-order__content')?.hasAttribute('inert'));
+    assert.match(approval.querySelector('#payment-approved-receipt')?.textContent ?? '', /Cartão de crédito/);
+    assert.doesNotMatch(approval.textContent ?? '', /Visa|4242|4821/);
     const continueButton = [...screen.element.querySelectorAll('button')].find(button => button.textContent?.includes('Acompanhar pedido'))!;
     await act(async () => continueButton.click());
     assert.equal(screen.element.querySelector('.shop-payment-approved'), null); assert.ok(screen.element.querySelector('.shop-order__timeline'));
+    assert.equal(screen.element.querySelector('.shop-order__content')?.hasAttribute('inert'), false);
   } finally { await screen.unmount(); }
 });

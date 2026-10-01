@@ -27,6 +27,25 @@ const { LoginScreen } = loadComponent(fileURLToPath(new URL('./screens/LoginScre
 });
 function reset() { shell.customer = { name: 'Cliente local', phone: '11987654321', remembered: false, address: null, addresses: [{ ...address }] }; navigations = 0; }
 
+test('guest Club invitation shows no inferred balance and only opens real account login when enabled', async () => {
+  const initial = shell.store.capabilities;
+  try {
+    for (const customerLogin of [false, true]) {
+      reset(); shell.store.capabilities = { ...initial, customerLogin, loyalty: false } as typeof initial;
+      const screen = await mount(AccountScreen, {});
+      try {
+        const club = screen.element.querySelector('.shop-club')!;
+        assert.match(club.textContent!, /Clube indisponível/);
+        assert.doesNotMatch(club.textContent!, /\b(?:0|340)\s*pontos|Resgatar/);
+        const entry = club.querySelector<HTMLButtonElement>('button');
+        assert.equal(Boolean(entry), customerLogin);
+        if (entry) { await click(entry); assert.equal(navigations, 1); }
+        assert.equal(shell.customer.phone, '11987654321');
+      } finally { await screen.unmount(); }
+    }
+  } finally { shell.store.capabilities = initial; }
+});
+
 test('cancel/save address editor returns focus to still-open Sheet and keeps address identity', async () => {
   reset(); const screen = await mount(AccountScreen, {});
   try {

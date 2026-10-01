@@ -47,7 +47,9 @@ export function FulfillmentPicker({
   blockTitle = false,
   title,
   note,
+  noteCompact = false,
   onChange,
+  onReselectDelivery,
   table,
   onTable,
 }: {
@@ -69,7 +71,10 @@ export function FulfillmentPicker({
    * recebe; ausente, vale o hint padrao da opcao.
    */
   note?: string;
+  /** One-line preview on the home; full checkout hints keep their natural height. */
+  noteCompact?: boolean;
   onChange: (next: Fulfillment) => void;
+  onReselectDelivery?: () => void;
   table?:{available:boolean;selected:boolean;label?:string|null};
   onTable?:()=>void;
 }) {
@@ -103,9 +108,9 @@ export function FulfillmentPicker({
   // JSX vencia os dois.
   if (options.length < 2 && (selected||options.length===0)) {
     return selected ? (
-      <p className="shop-field__hint shop-fulfillment__solo" role="status">
+      <p className={`shop-field__hint shop-fulfillment__solo${noteCompact ? ' shop-fulfillment__note--compact' : ''}`} role="status">
         <Icon name="pin" />
-        {note ?? selected.hint}
+        {noteCompact ? <span className="shop-fulfillment__note-text" title={note ?? selected.hint}>{note ?? selected.hint}</span> : note ?? selected.hint}
       </p>
     ) : null;
   }
@@ -131,6 +136,9 @@ export function FulfillmentPicker({
               name="fulfillment"
               value={option.value}
               checked={selectedValue === option.value}
+              onClick={() => {
+                if (option.value === "DELIVERY" && selectedValue === "DELIVERY") onReselectDelivery?.();
+              }}
               onChange={() => option.value==='TABLE'?onTable?.():onChange(option.value)}
             />
             <span>{option.label}</span>
@@ -142,11 +150,11 @@ export function FulfillmentPicker({
           botao: dois botoes com duas linhas de texto viram um paredao que
           ninguem le no celular. */}
       {selected ? (
-        <p className="shop-field__hint" role="status">
+        <p className={`shop-field__hint${noteCompact ? ' shop-fulfillment__note--compact' : ''}`} role="status">
           {/* O pino da seg-note do mockup: grafismo decorativo ao lado da
               consequencia — o texto continua sendo quem fala. */}
           <Icon name="pin" />
-          {note ?? selected.hint}
+          {noteCompact ? <span className="shop-fulfillment__note-text" title={note ?? selected.hint}>{note ?? selected.hint}</span> : note ?? selected.hint}
         </p>
       ) : null}
     </fieldset>

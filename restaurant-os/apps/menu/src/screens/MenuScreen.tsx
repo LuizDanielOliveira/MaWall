@@ -20,6 +20,7 @@ import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
+import { homePickupAddress } from "../state/home-view";
 import {
   createTrailingDebounce,
   SEARCH_DEBOUNCE_MS,
@@ -117,6 +118,7 @@ export function MenuScreen({
   fulfillment,
   deliveryAddressLabel,
   onFulfillmentChange,
+  onReselectDelivery,
   table,
   onTable,
   onPick,
@@ -150,6 +152,7 @@ export function MenuScreen({
   fulfillment: Fulfillment;
   deliveryAddressLabel?: string | null;
   onFulfillmentChange: (next: Fulfillment) => void;
+  onReselectDelivery?: () => void;
   table?:{available:boolean;selected:boolean;label?:string|null};
   onTable?:()=>void;
   cart: {
@@ -474,8 +477,10 @@ export function MenuScreen({
               available={store.fulfillment}
               disabled={!canOrder}
               onChange={onFulfillmentChange}
+              onReselectDelivery={onReselectDelivery}
               table={table} onTable={onTable}
-              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? store.addressLabel ?? ta.home.pickup : deliveryAddressLabel ?? ta.home.delivery}
+              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? homePickupAddress(store.addressLabel) ?? ta.home.pickup : deliveryAddressLabel ?? ta.home.delivery}
+              noteCompact
             />
           </div>
         )}

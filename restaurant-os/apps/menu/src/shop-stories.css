@@ -7,7 +7,11 @@
 .shop-story-viewer .shop-sheet__head h2 { font-size: var(--store-text-body); }
 .shop-story-viewer .shop-sheet__close { position: absolute; right: .75rem; top: .5rem; pointer-events: auto; background: var(--store-hero-a); color: var(--store-hero-on); }
 .shop-story-viewer .shop-sheet__body { position: relative; padding: 0; overflow: hidden; display: block; }
+.shop-story-viewer__frames { position: absolute; inset: 0; overflow: hidden; --story-direction: 1; }
+.shop-story-viewer__frames.is-previous { --story-direction: -1; }
 .shop-story-viewer__art { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(135deg, var(--store-hero-a), var(--store-hero-b)); }
+.shop-story-viewer__art.is-arriving { z-index: 1; animation: shop-story-enter var(--store-dur-enter) var(--store-ease-enter) both; }
+.shop-story-viewer__art.is-leaving { animation: shop-story-exit var(--store-dur-enter) var(--store-ease-enter) both; }
 .shop-story-viewer__art::before { content: attr(data-glyph); font-size: var(--store-glyph-story-hero); }
 .shop-story-viewer__art[data-glyph=""]::before { content: none; }
 .shop-story-viewer__art img { width: 100%; height: 100%; object-fit: cover; }
@@ -22,6 +26,7 @@
 .shop-story-viewer__touch button:disabled { opacity: 0; }
 .shop-story-viewer__touch button:hover, .shop-story-viewer__touch button:focus-visible { opacity: 1; }
 .shop-story-viewer__copy { position: absolute; bottom: 0; inset-inline: 0; z-index: 3; padding: 1.5rem 1.25rem calc(1rem + env(safe-area-inset-bottom, 0px)); display: flex; align-items: flex-start; flex-direction: column; gap: .625rem; max-height: 48%; overflow-y: auto; overscroll-behavior: contain; background: linear-gradient(transparent, var(--store-hero-a) 32%); }
+.shop-story-viewer__copy.is-changing { animation: shop-story-copy var(--store-dur-enter) var(--store-ease-enter) both; }
 .shop-story-viewer__eyebrow { text-transform: uppercase; font-weight: 800; letter-spacing: .1em; font-size: var(--store-text-label); }
 .shop-story-viewer__copy h3 { font-family: var(--store-font-display); font-size: var(--store-text-display); line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .shop-story-viewer__copy p { margin: 0; }
@@ -31,5 +36,8 @@
 .shop-story-viewer__copy small { align-self: center; text-align: center; font-size: var(--store-text-label); }
 .shop-story-viewer__paused { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 3; padding: .5rem 1rem; border-radius: 2rem; background: var(--store-hero-a); color: var(--store-hero-on); pointer-events: none; }
 @media (min-width: 40rem) { .shop-story-viewer .shop-sheet__panel { height: min(54rem, 96dvh); max-width: 29rem; border-radius: 1.5rem; } }
-@media (prefers-reduced-motion: reduce) { .shop-story-viewer .shop-sheet, .shop-story-viewer .shop-sheet__panel { animation: none; } }
+@keyframes shop-story-enter { from { opacity: 0; transform: translateX(calc(var(--story-direction) * 18%)); } to { opacity: 1; transform: translateX(0); } }
+@keyframes shop-story-exit { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(calc(var(--story-direction) * -12%)); } }
+@keyframes shop-story-copy { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .shop-story-viewer .shop-sheet, .shop-story-viewer .shop-sheet__panel, .shop-story-viewer__art, .shop-story-viewer__copy { animation: none; } .shop-story-viewer__art.is-leaving { display: none; } }
 }

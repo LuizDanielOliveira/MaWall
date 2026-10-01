@@ -32,18 +32,17 @@ export function VerifiedAccountScreen({ account }: { account: CustomerSession })
   const controller = controllerIdentity(store);
   return <main className="shop-account" id="conteudo-principal">
     <header className="shop-account__identity"><span className="shop-account__avatar" aria-hidden="true">{deviceInitials(account.name ?? '')}</span><div>
-      <h1 ref={title} data-step-title="account" tabIndex={-1}>{account.name || 'Sua conta'}</h1><p>{account.phoneMasked} · Sua conta</p>
-      <small>Cliente desde {new Intl.DateTimeFormat(store.locale, { month: 'long', year: 'numeric', timeZone: store.timezone }).format(new Date(account.since))}</small>
+      <h1 ref={title} data-step-title="account" tabIndex={-1}>{account.name || 'Sua conta'}</h1><p>{account.phoneMasked} · Cliente desde {new Intl.DateTimeFormat(store.locale, { year: 'numeric', timeZone: store.timezone }).format(new Date(account.since))}</p>
     </div></header>
-    <button type="button" className="shop-account__edit" onClick={() => { setName(account.name ?? ''); setPanel('profile'); }}>Editar meu nome</button>
     <AccountLoyalty key={`${store.slug}:${account.token}`} account={account} />
     <section className="shop-account__rows" aria-label="Minha conta">
-      <button type="button" className="shop-account__row" onClick={() => shell.goTo({ step: 'orders' })}><span><strong>Meus pedidos</strong><small>Seu histórico nesta rede</small></span><Icon name="chevron-right" /></button>
       <button type="button" className="shop-account__row" onClick={() => { setPanel('addresses'); void run(refresh); }}><span><strong>Meus endereços</strong><small>{account.addresses.length ? account.addresses.map(address => address.label).join(', ') : 'Adicione Casa, Trabalho ou outro endereço'}</small></span><Icon name="chevron-right" /></button>
-      {store.capabilities.customerPasswordLogin ? <button type="button" className="shop-account__row" onClick={() => { setMailFeedback(null); setPanel('recovery'); }}><span><strong>Acesso e recuperação</strong><small>{account.recoveryEmailVerified ? 'E-mail confirmado para recuperar sua senha' : 'Confirme seu e-mail para proteger o acesso'}</small></span><Icon name="chevron-right" /></button> : null}
-      <button type="button" className="shop-account__row" onClick={() => setPanel('wallet')}><span><strong>Formas de pagamento</strong><small>Seus cartões protegidos e prontos para usar</small></span><Icon name="chevron-right" /></button>
-      {store.capabilities.branches ? <button type="button" className="shop-account__row" onClick={() => setPanel('branch')}><span><strong>Filial preferida</strong><small>{account.preferredBranchSlug ?? 'Escolher filial'}</small></span><Icon name="chevron-right" /></button> : null}
+      <button type="button" className="shop-account__row" onClick={() => setPanel('wallet')}><span><strong>Formas de pagamento</strong><small>Consulte a disponibilidade de cartões salvos</small></span><Icon name="chevron-right" /></button>
       <button type="button" className="shop-account__row" onClick={() => { setMarketing(account.marketingOptIn === true); setPanel('marketing'); }}><span><strong>Notificações e novidades</strong><small>{account.marketingOptIn ? 'Você aceitou receber ofertas' : 'Escolha o que quer receber'}</small></span><Icon name="chevron-right" /></button>
+      {store.capabilities.branches ? <button type="button" className="shop-account__row" onClick={() => setPanel('branch')}><span><strong>Filial preferida</strong><small>{account.preferredBranchSlug ?? 'Escolher filial'}</small></span><Icon name="chevron-right" /></button> : null}
+      <button type="button" className="shop-account__row" onClick={() => shell.goTo({ step: 'orders' })}><span><strong>Meus pedidos</strong><small>Seu histórico nesta rede</small></span><Icon name="chevron-right" /></button>
+      <button type="button" className="shop-account__row" onClick={() => { setName(account.name ?? ''); setPanel('profile'); }}><span><strong>Editar meu nome</strong><small>Como você quer ser chamado</small></span><Icon name="chevron-right" /></button>
+      {store.capabilities.customerPasswordLogin ? <button type="button" className="shop-account__row" onClick={() => { setMailFeedback(null); setPanel('recovery'); }}><span><strong>Acesso e recuperação</strong><small>{account.recoveryEmailVerified ? 'E-mail confirmado para recuperar sua senha' : 'Confirme seu e-mail para proteger o acesso'}</small></span><Icon name="chevron-right" /></button> : null}
       <button type="button" className="shop-account__row" onClick={() => setPanel('help')}><span><strong>Ajuda e contato</strong><small>Fale com a loja sobre seu pedido</small></span><Icon name="chevron-right" /></button>
       <button type="button" className="shop-account__row" onClick={() => setPanel('privacy')}><span><strong>Seus dados e privacidade</strong><small>Uso dos dados e contato da loja</small></span><Icon name="chevron-right" /></button>
     </section>

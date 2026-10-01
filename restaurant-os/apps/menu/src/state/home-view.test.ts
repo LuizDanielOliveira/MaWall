@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Store } from '../api.ts';
-import { homeEta, homeNotice } from './home-view.ts';
+import { homeEta, homeNotice, homePickupAddress } from './home-view.ts';
 const store: Store = {
   slug: 'casa', name: 'Casa', logoUrl: null, currency: 'BRL', locale: 'pt-BR',
   accentColor: null, prepMinutes: { min: 20, max: 40 }, notice: 'Aviso da casa',
@@ -21,4 +21,17 @@ test('benefícios publicados têm prioridade sem inventar desconto ou dobrar pon
   assert.equal(homeNotice({ ...club, capabilities: store.capabilities }), 'Aviso da casa');
   assert.equal(homeNotice({ ...store, notice: null }), null);
   assert.equal(homeNotice({ ...store, fulfillment: { pickup: true, delivery: false }, delivery: { extraMinutes: 15, freeAboveCents: 8000 } }), 'Aviso da casa');
+});
+test('home pickup address removes only recognized Brazilian postal and country suffixes', () => {
+  const street = 'Rua Francisco Furlan 111, Sorocaba - São Paulo';
+  assert.equal(homePickupAddress(`${street}, 18070-230, Brasil`), street);
+  assert.equal(homePickupAddress(`${street}; CEP: 18070230; Brazil`), street);
+  assert.equal(homePickupAddress(`${street}, 18070230, Brasil`), street);
+  assert.equal(homePickupAddress(`${street}, 18070-230`), street);
+  assert.equal(homePickupAddress(`${street}, Brasil`), street);
+  for (const label of ['Rua A, 1', 'Rua Brasil', 'Retire na portaria; perto da praça', 'Rua A, 12345678', 'Rua A, 1, 1000-001, Portugal', 'Brasil']) {
+    assert.equal(homePickupAddress(label), label);
+  }
+  assert.equal(homePickupAddress(null), null);
+  assert.equal(homePickupAddress(undefined), null);
 });
