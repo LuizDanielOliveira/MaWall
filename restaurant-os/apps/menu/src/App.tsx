@@ -102,7 +102,9 @@ import {
   BranchSwitcher,
   WelcomeCouponPopup,
   prefetchCheckout,
+  prefetchWelcomeCoupon,
 } from "./state/lazy-screens";
+import { hasSeenWelcomeCoupon, markWelcomeCouponSeen } from './state/welcome-visit';
 import { MenuScreen } from "./screens/MenuScreen";
 import {
   ACCENT_STYLE_ID,
@@ -455,6 +457,9 @@ export function App() {
    */
   const [couponCode, setCouponCode] = useState("");
   const [checkoutDraft, setCheckoutDraft] = useState(createCheckoutDraft);
+  const [checkoutLoginPending, setCheckoutLoginPending] = useState(false);
+  const saveCheckoutAddressForAccount = useRef(false);
+  const accountAddressQuote = useRef<{ token: string; context: string } | null>(null);
   const couponAttempt = useRef(0);
   /**
    * Os pedidos que ESTE APARELHO ja fez nesta loja (D3).
@@ -537,8 +542,8 @@ export function App() {
     phone: initialCustomer.current.phone,
   });
   useEffect(() => {
-    if (!account?.name || submissionLockedRef.current) return;
-    setCustomer(current => ({ name: account.name ?? current.name, phone: account.phone ? account.phone.replace(/^\+55/, "") : current.phone }));
+    if (!account || submissionLockedRef.current) return;
+    setCustomer({ name: account.name ?? "", phone: account.phone ? account.phone.replace(/^\+55/, "") : "" });
   }, [account?.customerContextRef, account?.name, account?.phone]);
   const [rememberCustomer, setRememberCustomer] = useState(
     initialCustomer.current.remembered,
@@ -1312,7 +1317,7 @@ export function App() {
    */
   const applyCoupon = useCallback(
     async (code: string): Promise<boolean> => {
-      if (!slug || tableSelected || !store?.capabilities.coupon) return false;
+      if (!slug || !store || tableSelected || (code && !store.capabilities.coupon)) return false;
       if (fulfillment === "DELIVERY" && !addressForm) return false;
       const attempt = ++couponAttempt.current;
       const context = couponContextRef.current;
@@ -1355,6 +1360,7 @@ export function App() {
       // A cotacao nova vale de qualquer jeito (endereco, taxa e prazo podem ter
       // mudado); so o CODIGO depende de o cupom ter pegado.
       setQuote(fresh);
+      if (accountRef.current) accountAddressQuote.current = { token: fresh.quoteToken, context: accountRef.current.customerContextRef };
       if (!code) {
         setCouponCode("");
         return true;
@@ -1408,8 +1414,17 @@ export function App() {
     tableSelected,
   ]);
   useEffect(() => {
-    if (!quote && couponCode && addressForm && fulfillment === 'DELIVERY' && !tableSelected && (step === 'checkout' || step === 'cart')) void applyCoupon(couponCode);
+    if (!quote && addressForm && fulfillment === 'DELIVERY' && !tableSelected && (step === 'checkout' || step === 'cart')) void applyCoupon(couponCode);
   }, [quote, couponCode, addressForm, fulfillment, tableSelected, step, applyCoupon]);
+  useEffect(() => {
+    if (!slug || !saveCheckoutAddressForAccount.current || !account || !quote || fulfillment !== 'DELIVERY' || accountAddressQuote.current?.token !== quote.quoteToken || accountAddressQuote.current.context !== account.customerContextRef) return;
+    saveCheckoutAddressForAccount.current = false;
+    if (account.addresses.length >= 5 || account.addresses.some(address => address.postalCode.replace(/\D/g, '') === addressForm?.postalCode.replace(/\D/g, '') && address.number === (addressForm?.withoutNumber ? 'S/N' : addressForm?.number))) return;
+    const expected = account.customerContextRef;
+    void apiCustomer.saveAddress(slug, account.token, 'Entrega', quote.quoteToken, crypto.randomUUID())
+      .then(() => apiCustomer.me(slug, account.token)).then(profile => { if (accountRef.current?.customerContextRef === expected) setAccount({ ...accountRef.current, ...profile }); })
+      .catch(() => { showToast('bad', 'Não foi possível salvar este endereço na conta. Ele continua disponível para este pedido.'); });
+  }, [account, quote, fulfillment, slug, addressForm, setAccount]);
   useEffect(()=>{
     if(!slug||!tableSelected||step!=='checkout'||!store?.capabilities.table||!store.fulfillment.table||cart.count===0)return;
     const controller=new AbortController();setQuote(null);
@@ -1758,6 +1773,7 @@ export function App() {
       scheduledFor: string | null;
       /** Versao do aviso aceita no checkout. `null` = nenhum aviso aceito. */
       privacyNoticeVersion: string | null;
+      privacyNoticePresentedVersion?: string | null;
       payment: {
         intent: PaymentIntent;
         tenderedCents: number | null;
@@ -1797,6 +1813,8 @@ export function App() {
         setStore(freshStore);
         setCategories(freshMenu.categories);
         setAvailability(observed);
+        // New commands require the account; unresolved journals above replay their original bytes.
+        if (freshStore.requireCustomerAccountBeforePayment === true && !submittingAccount) throw new ShopError(401, 'Entre na sua conta para continuar ao pagamento.', null, 'auth', 'CUSTOMER_SESSION_REQUIRED');
         let tableExecutionProof:TableProof|null=null;
         let orderQuote=quote;
         if(wantsTable){
@@ -1949,7 +1967,7 @@ export function App() {
             customerName:form.name,customerPhone:form.phone,note:form.note||undefined,
             customerContextRef:submittingAccount?.customerContextRef,
             paymentIntent:form.payment.intent as import('./state/table-order').TableIntent,cashTenderedCents:form.payment.tenderedCents,paymentIntentNote:form.payment.note||undefined,
-            website:form.trap||undefined,privacyNoticeVersion:form.privacyNoticeVersion??undefined,
+            website:form.trap||undefined,privacyNoticeVersion:form.privacyNoticeVersion??undefined,privacyNoticePresentedVersion:form.privacyNoticePresentedVersion??undefined,
             elapsedMs:Math.max(0,Math.round(performance.now()-openedAt.current)),
             items:cart.lines.map(line=>({productId:line.productId,quantity:line.quantity,note:line.note??undefined,modifiers:line.modifiers?.length?[...line.modifiers].sort((a,b)=>a.modifierId.localeCompare(b.modifierId)):undefined})),
           },tableExecutionProof!.contextRef,newClientRequestId()))
@@ -1977,6 +1995,7 @@ export function App() {
               // congela o MESMO corpo de sempre e a impressao digital de
               // idempotencia nao muda por causa de um campo ausente.
               privacyNoticeVersion: form.privacyNoticeVersion ?? undefined,
+              privacyNoticePresentedVersion: form.privacyNoticePresentedVersion ?? undefined,
               // Monotonic e congelado: o retry nunca recalcula elapsedMs.
               elapsedMs: Math.max(
                 0,
@@ -2163,7 +2182,7 @@ export function App() {
   const updateCustomer = useCallback(
     (next: { name: string; phone: string }) => {
       setCustomer(next);
-      writeCustomer(next, undefined, rememberCustomer);
+      if (!accountRef.current) writeCustomer(next, undefined, rememberCustomer);
     },
     [rememberCustomer],
   );
@@ -2221,14 +2240,14 @@ export function App() {
   }, [modal]);
   const dismissWelcome = useCallback(() => {
     welcomeSeen.current = true;
-    try { if (slug) sessionStorage.setItem('shop:welcome-seen:v1:' + slug, '1'); } catch { /* private mode */ }
+    if (slug && storeStateRef.current?.welcomeCoupon) markWelcomeCouponSeen(slug, storeStateRef.current.welcomeCoupon);
     setModalQueue((queue) => removeModal(queue, "welcome"));
   }, [slug]);
   const openSheet = useCallback((id: ShopModal) => {
     if (submissionLockedRef.current) return;
     if (id === "branches") {
       welcomeSeen.current = true;
-      try { if (slug) sessionStorage.setItem('shop:welcome-seen:v1:' + slug, '1'); } catch { /* private mode */ }
+      if (slug && storeStateRef.current?.welcomeCoupon) markWelcomeCouponSeen(slug, storeStateRef.current.welcomeCoupon);
     }
     if (id === "bag") setOrderOpen(true);
     if (id === "info") setInfoOpen(true);
@@ -2245,8 +2264,11 @@ export function App() {
   }, [sheet, orderOpen, infoOpen]);
   useEffect(() => {
     if (!slug || step !== "menu" || modalQueue.length || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
-    try { if (sessionStorage.getItem('shop:welcome-seen:v1:' + slug)) { welcomeSeen.current = true; return; } } catch { /* private mode */ }
-    setModalQueue((queue) => enqueueModal(queue, "welcome"));
+    if (hasSeenWelcomeCoupon(slug, store.welcomeCoupon)) { welcomeSeen.current = true; return; }
+    let cancelled = false;
+    // Keep the menu interactive while the optional campaign chunk loads.
+    void prefetchWelcomeCoupon().then(ready => { if (!cancelled && ready && !welcomeSeen.current) setModalQueue(queue => queue.length ? queue : enqueueModal(queue, 'welcome')); });
+    return () => { cancelled = true; };
   }, [slug, step, modalQueue.length, store?.welcomeCoupon, store?.capabilities.coupon]);
   useEffect(() => {
     if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); setOrderOpen(false); return; }
@@ -2499,9 +2521,9 @@ export function App() {
       {/* A faixa offline global (B-01): fixa no topo, por cima de tudo, e a
           classe `is-offline` acima empurra a página e a pilha sticky. */}
       {!online ? <OfflineBanner /> : null}
-      {accountRestoreIssue ? <section className="shop-account-recovery" role="status"><strong>{accountRestoreIssue === 'expired' ? 'Sua sessão expirou' : 'Não conseguimos restaurar sua conta agora'}</strong><p>Entre na conta para manter este pedido no seu histórico ou escolha comprar como visitante.</p><div>
-        <button type="button" className="shop-action" onClick={() => accountRestoreIssue === 'expired' ? goTo('login') : retryAccountRestore()}>{accountRestoreIssue === 'expired' ? 'Entrar na conta' : 'Tentar novamente'}</button>
-        <button type="button" className="shop-action" disabled={submissionLocked} onClick={continueAsVisitor}>Continuar como visitante</button>
+      {accountRestoreIssue ? <section className="shop-account-recovery" role="status"><strong>{accountRestoreIssue === 'expired' ? 'Sua sessão expirou' : 'Não conseguimos restaurar sua conta agora'}</strong><p>{store?.requireCustomerAccountBeforePayment ? 'Confirme sua conta para continuar ao pagamento. Sua sacola e seu endereço estão preservados.' : 'Entre na conta para manter este pedido no seu histórico ou escolha comprar como visitante.'}</p><div>
+        <button type="button" className="shop-action" onClick={() => { if (accountRestoreIssue === 'expired') { setCheckoutLoginPending(step === 'checkout' || step === 'card'); goTo('login'); } else retryAccountRestore(); }}>{accountRestoreIssue === 'expired' ? 'Entrar na conta' : 'Tentar novamente'}</button>
+        {!store?.requireCustomerAccountBeforePayment ? <button type="button" className="shop-action" disabled={submissionLocked} onClick={continueAsVisitor}>Continuar como visitante</button> : null}
       </div></section> : null}
       {/*
         O TOPO SÓ EXISTE NO CARDÁPIO.
@@ -2706,7 +2728,7 @@ export function App() {
         </Suspense></PublicErrorBoundary>
       ) : step === "product" || step === "builder" ? null : step === "orders" && store ? (
         <PublicErrorBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
-          <OrdersScreen account={account} orders={pastOrders} store={store} activeOrders={activeOrders} disabled={submissionLocked}
+          <OrdersScreen account={account} accountLoading={accountLoading} orders={pastOrders} store={store} activeOrders={activeOrders} disabled={submissionLocked}
             onTrack={trackPastOrder} onOpenActive={(token) => goTo("done", { token })}
             onSettled={settleActiveOrder}
             onRate={(order) => { trackPastOrder(order); window.history.replaceState({ ...window.history.state, rate: true }, "", location.href); setRatingOpen(true); }}
@@ -2718,10 +2740,18 @@ export function App() {
         </Suspense></PublicErrorBoundary>
       ) : (step === "account" || step === "login" || (step === "address" && addressReturnStep.current === "account")) && store ? (
         <PublicErrorBoundary surface={`public-${step}`} resetKey={`${step}:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
-          {step !== "login" ? <AccountScreen /> : <LoginScreen action={customerAction} onActionConsumed={() => setCustomerAction(null)} />}
+          {step !== "login" ? <AccountScreen /> : <LoginScreen action={customerAction} onActionConsumed={() => setCustomerAction(null)} allowVisitor={!checkoutLoginPending} checkoutEntry={checkoutLoginPending} onAuthenticated={() => {
+            if (!checkoutLoginPending) return;
+            setCheckoutLoginPending(false); saveCheckoutAddressForAccount.current = fulfillment === 'DELIVERY' && addressForm !== null;
+            setCheckoutDraft(previous => ({ ...previous, stepIndex: 1 })); goTo('checkout', { replace: true });
+          }} />}
         </Suspense></PublicErrorBoundary>
       ) : step !== "checkout" && step !== "card" && step !== "address" ? (
         <main className="shop-destination" id="conteudo-principal"><h1 data-step-title={step} tabIndex={-1}>{step === "coupons" ? ta.tabs.coupons : step === "account" || step === "login" ? ta.tabs.account : ta.home.screenPending}</h1><p>{step === "coupons" ? ta.home.couponsPending : step === "account" || step === "login" ? ta.home.accountPending : ta.home.screenPending}</p><button type="button" className="shop-action" onClick={() => goTo("menu")}>{ta.home.returnMenu}</button></main>
+      ) : store?.requireCustomerAccountBeforePayment && !account && !accountLoading && !accountRestoreIssue && !submissionLocked && (step === 'card' || (step === 'checkout' && (checkoutDraft.stepIndex > 0 || tableSelected))) ? (
+        <PublicErrorBoundary surface="public-checkout-login" resetKey={`checkout-login:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+          <LoginScreen allowVisitor={false} checkoutEntry={true} onAuthenticated={() => { saveCheckoutAddressForAccount.current = fulfillment === 'DELIVERY' && addressForm !== null; setCheckoutDraft(previous => ({ ...previous, stepIndex: 1 })); goTo('checkout', { replace: true }); }} />
+        </Suspense></PublicErrorBoundary>
       ) : tableSelected&&store ? (
         <PublicErrorBoundary surface="public-table-checkout" resetKey={`table:${slug}`} contactPhone={store.contactPhone}>
           <Suspense fallback={<ScreenLoading/>}>
@@ -2745,6 +2775,8 @@ export function App() {
           <Suspense fallback={<ScreenLoading />}>
           <CheckoutScreen
             customerAccount={account}
+            onBeforePayment={() => { setCheckoutLoginPending(true); goTo('login'); }}
+            accountBusy={accountLoading || accountRestoreIssue !== null}
             store={store}
             cardPage={step === "card"}
             onCardPageChange={(open) => goTo(open ? "card" : "checkout", { replace: true })}

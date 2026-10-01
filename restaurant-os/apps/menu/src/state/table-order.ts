@@ -11,7 +11,7 @@ const QR_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
 export type TableContextRef = `table:v1:${string}:${string}`;
 export type TableIntent = Extract<PaymentIntent, 'CASH_ON_DELIVERY' | 'CARD_ON_DELIVERY' | 'PIX_ON_DELIVERY' | 'VOUCHER_ON_DELIVERY'>;
 export type ResolvedTableContext = { tableLabel: string; sessionOpen: boolean; tableContextRef: TableContextRef | null };
-export type TableOrderDraft = Pick<PlaceOrderPayload, 'customerName' | 'customerPhone' | 'items' | 'note' | 'cashTenderedCents' | 'paymentIntentNote' | 'website' | 'elapsedMs' | 'privacyNoticeVersion' | 'customerContextRef'> & { paymentIntent: TableIntent };
+export type TableOrderDraft = Pick<PlaceOrderPayload, 'customerName' | 'customerPhone' | 'items' | 'note' | 'cashTenderedCents' | 'paymentIntentNote' | 'website' | 'elapsedMs' | 'privacyNoticeVersion' | 'privacyNoticePresentedVersion' | 'customerContextRef'> & { paymentIntent: TableIntent };
 export type TableOrderSnapshot = TableOrderDraft & { clientRequestId: string; fulfillment: 'TABLE'; orderProtocol: 'v5'; tableContextRef: TableContextRef };
 export type TableReceiptPresence = { state: 'IN_PROGRESS' | 'ABSENT' } | { state: 'COMPLETED'; receipt: Pick<PlaceOrderResult, 'trackingToken' | 'status' | 'totalCents' | 'scheduledFor'> };
 

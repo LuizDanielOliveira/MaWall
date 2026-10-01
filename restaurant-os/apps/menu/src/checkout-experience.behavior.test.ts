@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import * as apiModule from "./api.ts";
+import { PRIVACY_NOTICE_VERSION } from "./privacy-notice.ts";
+import { createCheckoutDraft } from "./state/checkout-draft.ts";
 import { React, act, click, input, loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
 
 const noop = () => {};
@@ -42,29 +44,108 @@ const base = {
   onRemoveLine: noop, onForget: noop, customer: { name: "Cliente Teste", phone: "11987654321" }, rememberCustomer: false,
   onCustomerChange: noop, onRememberCustomer: noop, transactionState: "idle", onRecover: async () => {}, onSubmit: async () => {},
 };
+const account = { token: "checkout-session-fixture-proof", customerContextRef: "account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2",
+  name: null, phone: "5511987654321", phoneMasked: "***4321", since: "2026-09-30T12:00:00Z",
+  preferredBranchSlug: null, loyalty: null, addresses: [] };
 
-test("STEPS never submits early, validates receive/payment and requires affirmative consent on review", async () => {
-  let submitted = 0;
-  const screen = await mount(CheckoutScreen, { ...base, onSubmit: async () => { submitted += 1; } });
+let gatedPreparations = 0;
+function GatedCardForm({ ref }: { ref: unknown }) {
+  React.useImperativeHandle(ref, () => ({ validateHolder: () => true, seal: async () => {
+    gatedPreparations += 1; return sealed;
+  } }));
+  return React.createElement("div", { "data-secure-fixture": true });
+}
+const { CheckoutScreen: GatedCheckout } = loadComponent(fileURLToPath(new URL("./screens/CheckoutScreen.tsx", import.meta.url)), {
+  "../api": apiModule, "../api.ts": apiModule,
+  "../state/lazy-screens": { CardPaymentForm: GatedCardForm, prefetchCardForm: noop },
+  "../components/AccountCardPaymentForm": { AccountCardPaymentForm: GatedCardForm },
+});
+
+test("STEPS never submits early and records presentation of the notice without inventing consent", async () => {
+  const submitted: Array<{ privacyNoticeVersion: string | null; privacyNoticePresentedVersion: string | null }> = [];
+  const screen = await mount(CheckoutScreen, { ...base, onSubmit: async (form: typeof submitted[number]) => { submitted.push(form); } });
   try {
     const next = () => screen.element.querySelector(".shop-bar button")!;
     assert.equal(screen.element.querySelector('button[type="submit"]'), null);
     assert.equal((screen.element.querySelector('.shop-checkout-steps li:last-child button') as HTMLButtonElement).disabled, true);
-    await click(next()); assert.equal(submitted, 0);
+    await click(next()); assert.equal(submitted.length, 0);
     assert.equal(screen.element.querySelector('form')?.getAttribute('data-checkout-step'), "1");
     await click(screen.element.querySelector('input[name="payment"][value="PIX_ONLINE"]'));
-    await click(next()); assert.equal(submitted, 0);
+    await click(next()); assert.equal(submitted.length, 0);
     assert.equal(screen.element.querySelector('form')?.getAttribute('data-checkout-step'), "2");
     const guest = screen.element.querySelector('[aria-labelledby="checkout-contact-title"]')!;
     const review = screen.element.querySelector('.shop-checkout-review')!;
     assert.equal(review.compareDocumentPosition(guest) & window.Node.DOCUMENT_POSITION_FOLLOWING, window.Node.DOCUMENT_POSITION_FOLLOWING);
-    assert.equal((screen.element.querySelector('.shop-co__consent input') as HTMLInputElement).checked, false);
-    await click(screen.element.querySelector('button[type="submit"]'));
-    assert.equal(submitted, 0); assert.match(screen.element.querySelector('#checkout-privacy-error')?.textContent ?? '', /privacidade/);
-    assert.equal(document.activeElement, screen.element.querySelector('.shop-co__consent input'));
+    assert.equal(screen.element.querySelector('.shop-co__consent input'), null);
+    assert.match(screen.element.querySelector('.shop-co__privacy-summary')?.textContent ?? '', /concluir o pedido/);
     assert.equal(screen.element.querySelector('[role="dialog"]'), null);
-    await click(screen.element.querySelector('.shop-co__consent input'));
-    await click(screen.element.querySelector('button[type="submit"]')); assert.equal(submitted, 1);
+    await click(screen.element.querySelector('button[type="submit"]'));
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].privacyNoticeVersion, null);
+    assert.equal(submitted[0].privacyNoticePresentedVersion, PRIVACY_NOTICE_VERSION);
+  } finally { await screen.unmount(); }
+});
+
+test("required account gates step changes and synthetic submits before any card preparation or order command", async () => {
+  let authRequests = 0, submitted = 0;
+  gatedPreparations = 0;
+  const props = { ...base, store: { ...base.store, requireCustomerAccountBeforePayment: true, variants: { checkout: "SINGLE" } },
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+    onBeforePayment: () => { authRequests += 1; }, onSubmit: async () => { submitted += 1; } };
+  const screen = await mount(GatedCheckout, props);
+  try {
+    assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "0", "required account always gates the payment step, including SINGLE stores");
+    await click(screen.element.querySelector(".shop-bar button"));
+    assert.equal(authRequests, 1);
+    assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "0");
+    await screen.render({ ...props, checkoutStep: 2 });
+    await click(screen.element.querySelectorAll(".shop-checkout-steps button")[1]);
+    assert.equal(authRequests, 2, "returning to the payment tab cannot bypass the account requirement");
+    await act(async () => { screen.element.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); });
+    assert.equal(authRequests, 3);
+    assert.equal(gatedPreparations, 0);
+    assert.equal(submitted, 0);
+  } finally { await screen.unmount(); }
+});
+
+test("restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields", async () => {
+  gatedPreparations = 0;
+  const submitted: unknown[] = [];
+  const props = { ...base, store: { ...base.store, requireCustomerAccountBeforePayment: true }, customerAccount: account,
+    customer: { name: "", phone: account.phone }, checkoutStep: 2,
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+    onSubmit: async (value: unknown) => { submitted.push(value); } };
+  const screen = await mount(GatedCheckout, { ...props, accountBusy: true });
+  try {
+    assert.equal(screen.element.querySelector("[data-secure-fixture]"), null, "unsettled account identity cannot initialize the PSP form");
+    const submit = screen.element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    assert.equal(submit.disabled, true);
+    assert.ok([...screen.element.querySelectorAll<HTMLButtonElement>(".shop-checkout-steps button")].every(button => button.disabled));
+    await act(async () => { screen.element.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); });
+    assert.equal(gatedPreparations, 0); assert.deepEqual(submitted, []);
+    await screen.render({ ...props, accountBusy: false });
+    assert.ok(screen.element.querySelector("[data-secure-fixture]"), "the authenticated form mounts when the account is ready");
+    await click(screen.element.querySelector('button[type="submit"]'));
+    assert.equal(gatedPreparations, 1); assert.equal(submitted.length, 1);
+  } finally { await screen.unmount(); }
+});
+
+test("a phone/password account without a profile name can order without borrowing a device name or inventing consent", async () => {
+  const submitted: Array<{ name: string; phone: string; privacyNoticeVersion: string | null; privacyNoticePresentedVersion: string | null }> = [];
+  const screen = await mount(CheckoutScreen, { ...base, store: { ...base.store, requireCustomerAccountBeforePayment: true },
+    customerAccount: account, customer: { name: "", phone: account.phone }, checkoutStep: 2,
+    draft: { ...createCheckoutDraft(), intent: "PIX_ONLINE" }, onDraftChange: noop,
+    onSubmit: async (value: typeof submitted[number]) => { submitted.push(value); } });
+  try {
+    assert.equal((screen.element.querySelector('input[autocomplete="name"]') as HTMLInputElement).value, "");
+    assert.equal((screen.element.querySelector('input[type="tel"]') as HTMLInputElement).disabled, true);
+    await click(screen.element.querySelector('button[type="submit"]'));
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].phone, "11987654321");
+    assert.equal(submitted[0].name, "Cliente da loja", "the order uses a neutral display label, never an inherited person");
+    assert.equal(submitted[0].privacyNoticeVersion, null);
+    assert.equal(submitted[0].privacyNoticePresentedVersion, PRIVACY_NOTICE_VERSION);
+    assert.equal(screen.element.querySelector('input[autocomplete="name"]')?.getAttribute("aria-invalid"), null);
   } finally { await screen.unmount(); }
 });
 
@@ -107,7 +188,6 @@ test("card presentation/steps retain holder and SDK containers; visual confirmat
     assert.equal(Boolean(screen.element.querySelector('#test-v5-number')?.closest('[hidden]')), true);
     assert.equal(holder.value, 'Cliente Titular');
     assert.deepEqual({ mounts, destroys, preparations }, { mounts: 1, destroys: 0, preparations: 0 });
-    await click(screen.element.querySelector('.shop-co__consent input'));
     await click(screen.element.querySelector('button[type="submit"]'));
     assert.equal(preparations, 1); assert.equal(submitted, 1);
   } finally { await screen.unmount(); }
@@ -186,7 +266,6 @@ test("physical terminal choice reaches the order note and does not leak to onlin
       if (finalIntent === "PIX_ONLINE") await click(screen.element.querySelector('input[name="payment"][value="PIX_ONLINE"]'));
       await click(screen.element.querySelector('.shop-bar button'));
       if (finalIntent === "CARD_ON_DELIVERY") assert.match(screen.element.querySelector('.shop-checkout-review')?.textContent ?? '', /Débito/);
-      await click(screen.element.querySelector('.shop-co__consent input'));
       await click(screen.element.querySelector('button[type="submit"]'));
       assert.equal(sent.length, 1);
       assert.equal(sent[0].payment.intent, finalIntent);
@@ -244,7 +323,8 @@ test('native Continuar click cannot reuse the node to submit review or retain an
     assert.equal(nativeClick?.defaultPrevented,true,'cancel native activation before this same DOM node becomes submit');
     assert.equal(screen.element.querySelector('form').getAttribute('data-checkout-step'),'2');
     assert.equal(submits,0);assert.equal(screen.element.querySelector('#checkout-privacy-error'),null);
-    assert.equal(grid.scrollTop,0);assert.equal(screen.element.querySelector('.shop-co__consent input').checked,false);
+    assert.equal(grid.scrollTop,0);assert.equal(screen.element.querySelector('.shop-co__consent input'),null);
+    assert.ok(screen.element.querySelector('.shop-co__privacy-link'));
     grid.scrollTop=400;await screen.render({...base,checkoutStep:2,cardPage:true});grid.scrollTop=618;
     await screen.render({...base,checkoutStep:2,cardPage:false});assert.equal(grid.scrollTop,0);
   }finally{await screen.unmount();}

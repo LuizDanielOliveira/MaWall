@@ -1,6 +1,6 @@
 import type { MenuItem } from '../api';
 import type { CartLine } from './cart.ts';
-import { allSatisfied, fromChoices, groupStates } from './modifiers.ts';
+import { allSatisfied, configuredUnitCents, fromChoices, groupStates } from './modifiers.ts';
 
 /**
  * ===========================================================================
@@ -371,16 +371,11 @@ export function rebuildCart(
       continue;
     }
 
-    const extra = modifiers.reduce((total, choice) => {
-      const option = options.get(choice.modifierId);
-      return total + (option?.priceCents ?? 0) * choice.quantity;
-    }, 0);
-
     lines.push({
       productId: item.id,
       // Nome e preco de HOJE, nunca os guardados.
       name: item.name,
-      priceCents: item.priceCents + extra,
+      priceCents: configuredUnitCents(item, fromChoices(modifiers)),
       quantity: line.quantity,
       note: line.note,
       modifiers,

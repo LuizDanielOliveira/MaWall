@@ -568,6 +568,12 @@ export class UpdateStorefrontDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   customerLoginEnabled?: boolean;
+  @IsOptional()
+  @IsBoolean()
+  requireCustomerAccountBeforePayment?: boolean;
+  @IsOptional()
+  @IsBoolean()
+  customerSavedCardsEnabled?: boolean;
 
   @IsOptional()
   @IsInt()

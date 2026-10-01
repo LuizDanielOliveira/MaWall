@@ -79,11 +79,15 @@ export default {
         "Escolha retirada, entrega e a forma de aceitar os pedidos recebidos.",
       accountsTitle: "Conta do cliente",
       accountsHint:
-        "O cliente cria uma senha, entra com telefone e senha e cadastra um email para recuperar o acesso. A conta mantém seus dados em outros aparelhos.",
+        "O cliente cria a conta com telefone e senha. Nome e e-mail opcional podem ser adicionados depois. A conta mantém seus dados em outros aparelhos.",
       accountsAvailable:
         "A entrada na conta está disponível na consulta pública. Confira o cadastro, o acesso e a recuperação no link da loja.",
       accountsUnavailable:
         "A conta ainda não está disponível no link público. Prepare a configuração e conclua a ativação do serviço de acesso. A loja pode continuar recebendo pedidos de visitantes.",
+      accountsRequiredUnavailable:
+        "Você exigiu conta para finalizar, mas a entrada ainda está indisponível no link público. Novos pedidos ficam bloqueados até o acesso funcionar ou você desativar essa exigência.",
+      accountRequiredBeforeDisable:
+        "Primeiro desative a opção de exigir conta antes do pagamento. Assim, você evita bloquear novos pedidos ao desligar a entrada na conta.",
       accountsUnknown:
         "Ainda não foi possível conferir a entrada na conta no link público. Digitar apenas o telefone não dá acesso aos dados de outra pessoa.",
       accountLimits: "SMS opcional: limite para ativação futura",
@@ -331,6 +335,8 @@ export default {
       reviewsEnabled: "Receber avaliações",
       reviewWindowDays: "Dias para avaliar",
       customerLoginEnabled: "Permitir conta do cliente",
+      requireCustomerAccountBeforePayment: "Exigir conta antes do pagamento",
+      customerSavedCardsEnabled: "Permitir cartões salvos nesta filial",
       otpHourlyCap: "Limite de códigos por hora",
     },
     hints: {
@@ -385,7 +391,11 @@ export default {
       reviewWindowDays:
         "De 1 a 30 dias após a entrega para enviar a avaliação.",
       customerLoginEnabled:
-        "Permite conta com telefone, senha e email de recuperação quando o serviço estiver disponível para esta loja. Não ativa envio de SMS.",
+        "Permite conta com telefone e senha quando o serviço estiver disponível para esta loja. O e-mail de recuperação é opcional. Não ativa envio de SMS.",
+      requireCustomerAccountBeforePayment:
+        "Peça ao cliente entrar ou criar uma conta para concluir o pedido. O cardápio continua aberto. Ative Permitir conta do cliente primeiro.",
+      customerSavedCardsEnabled:
+        "Permite salvar e usar cartões na conta quando o serviço e o processador estiverem disponíveis. O cliente precisa confirmar um e-mail opcional para salvar cartões. Desativar impede novos salvamentos e usos; cartões existentes continuam podendo ser removidos.",
       otpHourlyCap:
         "De 1 a 500 envios por hora na filial. Os limites de segurança do serviço também continuam valendo.",
     },

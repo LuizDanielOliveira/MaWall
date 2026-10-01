@@ -191,6 +191,63 @@ function buildController(
 }
 
 describe('PublicStoreController PUB-01 contracts', () => {
+  it('mandatory account blocks only new anonymous commands, preserving an existing legacy receipt', async () => {
+    const probe = buildController();
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+    });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: { code: 'CUSTOMER_SESSION_REQUIRED' },
+    });
+    expect(probe.orders.create).not.toHaveBeenCalled();
+    expect(probe.orders.cobrarCartaoSeNecessario).not.toHaveBeenCalled();
+    const receipt = {
+      ticketId: 'durable-legacy',
+      trackingToken: 'existing-receipt',
+    };
+    probe.runTransactional.mockResolvedValueOnce(receipt);
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).resolves.toEqual(receipt);
+    expect(probe.orders.create).not.toHaveBeenCalled();
+    expect(probe.orders.cobrarCartaoSeNecessario).toHaveBeenCalledTimes(1);
+  });
+
+  it('mandatory account admits the authenticated v5 owner with normal execution revalidation', async () => {
+    const contexts = {
+      authorizePlacement: jest
+        .fn()
+        .mockResolvedValue({ accountId: 'account-1' }),
+      assertCustomerExecution: jest.fn().mockResolvedValue(undefined),
+    };
+    const probe = buildController(
+      {},
+      contexts as unknown as PublicOrderContextService,
+    );
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+    });
+    probe.orders.create.mockResolvedValue({ ticketId: 'owned-ticket' });
+    await expect(
+      probe.controller.create(
+        STORE,
+        {
+          ...request(),
+          orderProtocol: 'v5',
+          customerContextRef: 'account:v1:account-1',
+        },
+        '203.0.113.7',
+        REQUEST_ID,
+        'Bearer proof',
+        'v5',
+      ),
+    ).resolves.toEqual({ ticketId: 'owned-ticket' });
+    expect(contexts.assertCustomerExecution).toHaveBeenCalledTimes(1);
+    expect(probe.orders.create).toHaveBeenCalledTimes(1);
+  });
   it('legacy pickup quote reaches the real handler after transforming its production DTO', async () => {
     const probe = buildController();
     const pipe = new ValidationPipe({
@@ -584,6 +641,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     async (_name, body, message, releaseOverrides) => {
       const { controller, orders, runTransactional } = buildController({
         NODE_ENV: 'production',
+        PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
         ...releaseOverrides,
       });
 
@@ -649,6 +707,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     async (paymentIntent) => {
       const { controller, orders, runTransactional } = buildController({
         NODE_ENV: 'production',
+        PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
         PUBLIC_PIX_ONLINE: 'false',
         PUBLIC_CARD_ONLINE: 'false',
         PUBLIC_VOUCHER_ON_DELIVERY: 'false',
@@ -705,6 +764,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
       get: (key: string) =>
         ({
           NODE_ENV: 'production',
+          PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
           PUBLIC_STORE_ENABLED: 'true',
           PUBLIC_STOREFRONT: 'true',
           PUBLIC_PICKUP: 'true',
@@ -847,6 +907,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
       get: (key: string) =>
         ({
           NODE_ENV: 'production',
+          PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
           PUBLIC_STORE_ENABLED: 'true',
           PUBLIC_STOREFRONT: 'true',
           PUBLIC_PICKUP: 'true',
@@ -902,6 +963,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
       get: (key: string) =>
         ({
           NODE_ENV: 'production',
+          PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
           PUBLIC_STORE_ENABLED: 'true',
           PUBLIC_STOREFRONT: 'true',
           PUBLIC_PICKUP: 'true',
@@ -948,6 +1010,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         get: (key: string) =>
           ({
             NODE_ENV: environment,
+            PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
             PUBLIC_STORE_ENABLED: 'true',
             PUBLIC_STOREFRONT: 'true',
             PUBLIC_VOUCHER_ON_DELIVERY: globalFlag,
@@ -1002,6 +1065,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
           get: (key: string) =>
             ({
               NODE_ENV: 'production',
+              PUBLIC_STORE_TOKEN_SECRET: 'unit-only-public-key',
               PUBLIC_STORE_ENABLED: 'true',
               PUBLIC_STOREFRONT: 'true',
               PUBLIC_VOUCHER_ON_DELIVERY: 'true',

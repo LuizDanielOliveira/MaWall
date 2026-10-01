@@ -1,0 +1,25 @@
+/* Original club artwork and composition, isolated from account navigation. */
+@layer screens {
+  .shop-club__card.shop-club__card--crafted { padding: 1.25rem; border: 1px solid color-mix(in srgb, var(--store-hero-on) 14%, transparent); background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--store-brand) 48%, transparent), transparent 72%), #143f34; color: #fff; box-shadow: 0 .75rem 1.75rem rgba(15, 45, 36, .14); }
+  .shop-club__card--crafted .shop-club__intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5rem, 34%); gap: .5rem; align-items: center; }
+  .shop-club__intro > div { min-width: 0; }
+  .shop-club__card--crafted .shop-club__eyebrow { white-space: normal; overflow: visible; color: #e1efdf; line-height: 1.45; }
+  .shop-club .shop-club__card--crafted h2 { margin: .75rem 0; }
+  .shop-club .shop-club__card--crafted h2 > span { display: block; margin-top: .25rem; color: #e1efdf; }
+  .shop-club__illustration { display: block; width: 100%; height: auto; min-width: 0; aspect-ratio: 1; object-fit: contain; pointer-events: none; user-select: none; }
+  .shop-club__card--crafted progress { margin-top: 1rem; background: rgba(255, 255, 255, .18); }
+  .shop-club__card--crafted .shop-club__progress-caption { align-items: flex-start; margin-top: .5rem; }
+  .shop-club__card--crafted .shop-club__progress-caption p { margin: 0; line-height: 1.5; }
+  .shop-club__card--crafted .shop-club__progress-caption small { padding-top: .0625rem; }
+  .shop-club .shop-club__card--crafted.shop-club__card--invitation h2 { font-size: var(--store-text-item); line-height: 1.25; letter-spacing: var(--store-track-tight); }
+  .shop-club__card--crafted.shop-club__card--invitation > p { max-width: none; margin-top: .625rem; color: #e1efdf; }
+  .shop-club__card--crafted .shop-club__join { width: 100%; border-color: transparent; }
+  .shop-club__rewards .shop-club__reward { padding: .625rem; gap: .5rem; }
+  .shop-club__rewards .shop-club__art { width: 100%; height: auto; aspect-ratio: 1.25; border-radius: .875rem; overflow: hidden; background: var(--store-bg); }
+  .shop-club__rewards .shop-club__art img { border-radius: inherit; }
+  .shop-club__reward > strong, .shop-club__reward > span:not(.shop-club__art) { padding-inline: .25rem; }
+  @media (forced-colors: active) {
+    .shop-club__card.shop-club__card--crafted { background: Canvas; color: CanvasText; border-color: CanvasText; box-shadow: none; }
+    .shop-club__card--crafted .shop-club__eyebrow, .shop-club .shop-club__card--crafted h2 > span, .shop-club__card--crafted.shop-club__card--invitation > p { color: CanvasText; }
+  }
+}

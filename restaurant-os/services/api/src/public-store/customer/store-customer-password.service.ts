@@ -32,6 +32,10 @@ import {
   normalizeBrazilianMobile,
 } from './store-customer-phone';
 import { newSessionToken } from './store-customer.guard';
+import {
+  ensureCustomerBranchContact,
+  lockCustomerStoreIdentity,
+} from './store-customer-crm';
 
 export type CustomerEmailDelivery = 'SENT' | 'UNAVAILABLE' | 'FAILED';
 type TokenKind = 'VERIFY_EMAIL' | 'PASSWORD_RESET';
@@ -79,22 +83,31 @@ export class StoreCustomerPasswordService {
   ): Promise<PasswordLogin> {
     const phone = await this.admit(store, dto, ip, 'register', 5);
     const passwordHash = await this.hashPassword(dto.password);
-    const name = dto.name.replace(/\s+/g, ' ').trim();
-    const email = dto.email.trim().toLowerCase();
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    const name = dto.name?.replace(/\s+/g, ' ').trim() || null;
+    const email = dto.email?.trim().toLowerCase() || null;
+    if (
+      (dto.name !== undefined && !name) ||
+      (dto.email !== undefined &&
+        (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
+    )
       throw new BadRequestException('Confira seu nome e e-mail.');
+    if (!dto.privacyNoticeVersion && !dto.privacyNoticePresentedVersion)
+      throw new BadRequestException(
+        'O aviso de privacidade precisa ser apresentado.',
+      );
     const now = new Date();
     let result: { account: StoreCustomerAccount; login: VerifiedLogin };
     try {
       result = await this.prisma.$transaction(async (tx) => {
+        await lockCustomerStoreIdentity(tx, store.tenantId, store.branchId);
         // Never adopt an OTP account, CRM row or guest order solely from a claimed phone.
         const contact = await tx.customer.create({
           data: {
             tenantId: store.tenantId,
             branchId: store.branchId,
-            name,
+            name: name ?? 'Cliente da loja',
             phone,
-            privacyConsentAt: now,
+            privacyConsentAt: dto.privacyNoticeVersion ? now : null,
             preferences: {
               source: 'PUBLIC_CUSTOMER_PASSWORD',
               phoneVerified: false,
@@ -102,6 +115,10 @@ export class StoreCustomerPasswordService {
               marketingConsentAt:
                 dto.marketingOptIn === true ? now.toISOString() : null,
               privacyNoticeVersion: dto.privacyNoticeVersion,
+              privacyNoticePresentedVersion: dto.privacyNoticePresentedVersion,
+              privacyNoticePresentedAt: dto.privacyNoticePresentedVersion
+                ? now.toISOString()
+                : null,
             },
           },
         });
@@ -116,11 +133,21 @@ export class StoreCustomerPasswordService {
             crmCustomerId: contact.id,
             preferredBranchId: store.branchId,
             privacyNoticeVersion: dto.privacyNoticeVersion,
-            privacyConsentAt: now,
+            privacyConsentAt: dto.privacyNoticeVersion ? now : null,
+            privacyNoticePresentedVersion: dto.privacyNoticePresentedVersion,
+            privacyNoticePresentedAt: dto.privacyNoticePresentedVersion
+              ? now
+              : null,
             marketingOptInAt: dto.marketingOptIn === true ? now : null,
             lastLoginAt: now,
           },
         });
+        await ensureCustomerBranchContact(
+          tx,
+          store.tenantId,
+          store.branchId,
+          account.id,
+        );
         return {
           account,
           login: await this.issueSession(tx, account, true, now),
@@ -139,11 +166,13 @@ export class StoreCustomerPasswordService {
       }
       throw error;
     }
-    const delivery = await this.sendLink(store, result.account, 'VERIFY_EMAIL');
+    const delivery = email
+      ? await this.sendLink(store, result.account, 'VERIFY_EMAIL')
+      : undefined;
     return {
       ...result.login,
       recoveryEmailVerified: false,
-      recoveryEmailDelivery: delivery,
+      ...(delivery ? { recoveryEmailDelivery: delivery } : {}),
     };
   }
 
@@ -166,6 +195,7 @@ export class StoreCustomerPasswordService {
     }
     if (!valid || !account?.passwordHash) throw invalidCredentials();
     return this.prisma.$transaction(async (tx) => {
+      await lockCustomerStoreIdentity(tx, store.tenantId, store.branchId);
       await this.lockAccount(tx, store.tenantId, account.id);
       // Password reset/erasure raced with expensive hashing: the old proof must not issue a session.
       const current = await tx.storeCustomerAccount.findFirst({
@@ -183,6 +213,12 @@ export class StoreCustomerPasswordService {
         data: { lastLoginAt: now },
       });
       if (refreshed.count !== 1) throw invalidCredentials();
+      await ensureCustomerBranchContact(
+        tx,
+        store.tenantId,
+        store.branchId,
+        current.id,
+      );
       return {
         ...(await this.issueSession(tx, current, false, now)),
         recoveryEmailVerified: current.recoveryEmailVerifiedAt !== null,
@@ -232,6 +268,61 @@ export class StoreCustomerPasswordService {
     return {
       accepted: true,
       delivery: await this.sendLink(store, account, 'VERIFY_EMAIL'),
+    };
+  }
+
+  /** Adding recovery is optional and needs the current password; an established address is immutable here. */
+  async addRecoveryEmail(
+    store: ResolvedStore,
+    accountId: string,
+    emailInput: string,
+    password: string,
+  ) {
+    const account = await this.prisma.storeCustomerAccount.findFirst({
+      where: { tenantId: store.tenantId, id: accountId, erasedAt: null },
+    });
+    if (
+      !account?.passwordHash ||
+      !(await argon2.verify(account.passwordHash, password).catch(() => false))
+    )
+      throw invalidCredentials();
+    const email = emailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+      throw new BadRequestException('Confira seu e-mail.');
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.lockAccount(tx, store.tenantId, accountId);
+      const current = await tx.storeCustomerAccount.findFirst({
+        where: {
+          tenantId: store.tenantId,
+          id: accountId,
+          erasedAt: null,
+          passwordHash: account.passwordHash,
+        },
+      });
+      if (!current) throw invalidCredentials();
+      if (current.recoveryEmail && current.recoveryEmail !== email)
+        throw new ConflictException({
+          code: 'CUSTOMER_EMAIL_ALREADY_SET',
+          message:
+            'Este cadastro já possui um e-mail de recuperação. Preserve o endereço existente.',
+        });
+      if (current.recoveryEmailVerifiedAt) return current;
+      await tx.storeCustomerAccount.updateMany({
+        where: {
+          tenantId: store.tenantId,
+          id: accountId,
+          erasedAt: null,
+          recoveryEmail: current.recoveryEmail,
+        },
+        data: { recoveryEmail: email },
+      });
+      return { ...current, recoveryEmail: email };
+    });
+    return {
+      accepted: true as const,
+      delivery: updated.recoveryEmailVerifiedAt
+        ? undefined
+        : await this.sendLink(store, updated, 'VERIFY_EMAIL'),
     };
   }
 
@@ -293,6 +384,18 @@ export class StoreCustomerPasswordService {
             : { passwordHash, passwordChangedAt: now },
       });
       if (kind === 'PASSWORD_RESET') {
+        await tx.storeCustomerDeviceSession.updateMany({
+          where: {
+            tenantId: store.tenantId,
+            accountId: row.accountId,
+            revokedAt: null,
+          },
+          data: {
+            revokedAt: now,
+            rotationSecretRef: null,
+            rotationValidUntil: null,
+          },
+        });
         await tx.storeCustomerSession.updateMany({
           where: {
             tenantId: store.tenantId,
@@ -369,6 +472,7 @@ export class StoreCustomerPasswordService {
   ): Promise<void> {
     const key = `customer-password:${tenantId}:${accountId}`;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0)) IS NULL AS "locked"`;
+    await tx.$queryRaw`SELECT "id" FROM "StoreCustomerAccount" WHERE "tenantId"=${tenantId} AND "id"=${accountId} FOR UPDATE`;
   }
 
   private async issueSession(

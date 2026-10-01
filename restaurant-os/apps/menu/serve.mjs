@@ -11,8 +11,9 @@
  * podia ser embutida num iframe de terceiro e sobreposta para induzir o cliente
  * a confirmar um pedido que ele nao montou.
  *
- * A DIFERENCA para o servidor do admin: aqui NAO existe sessao nem cookie.
- * Entao "Cross-Origin-Resource-Policy" e "cross-origin" — a pagina PRECISA ser
+ * Os recursos publicos usam "Cross-Origin-Resource-Policy: cross-origin";
+ * a sessao do cliente usa apenas as rotas de autenticacao first-party.
+ * A pagina PRECISA ser
  * referenciavel de fora, porque o link circula em WhatsApp e Instagram, que
  * buscam a previa. E "Referrer-Policy" e "origin-when-cross-origin": o caminho
  * completo do pedido — que carrega slug e, no acompanhamento, o token — nunca
@@ -44,6 +45,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { createAssetEncoder } from './serve-assets.mjs';
+import { createCustomerSessionProxy } from './customer-session-proxy.mjs';
 
 const DIST = resolve(process.cwd(), process.env.SPA_DIR ?? 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
@@ -1026,7 +1028,9 @@ function respondJson(request, response, statusCode, payload) {
  */
 export function createSpaServer(distribution = DIST) {
   const encoder = createAssetEncoder();
+  const customerSessionProxy = createCustomerSessionProxy({ upstream: STOREFRONT_API, publicOrigin: PUBLIC_ORIGIN });
   const server = createServer(async (request, response) => {
+    if (await customerSessionProxy(request, response)) return;
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response
         .writeHead(405, { Allow: 'GET, HEAD', ...SECURITY_HEADERS })

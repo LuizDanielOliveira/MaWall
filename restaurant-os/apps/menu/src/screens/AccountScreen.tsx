@@ -32,19 +32,23 @@ export function AccountScreen() {
   const close = () => { setPanel(null); setEditing(undefined); };
   const controller = controllerIdentity(shell.store);
   const phone = maskedDevicePhone(shell.customer.phone);
+  const accountAvailable = shell.store?.capabilities.customerLogin === true;
+  const accountNotice = shell.store?.requireCustomerAccountBeforePayment === true
+    ? 'Seu telefone identifica sua conta nesta rede. Entre com ele e sua senha para acessar pedidos e endereços em qualquer aparelho.'
+    : tu.profile.local;
   const branchScope = shell.store?.tenantRef ?? shell.store?.slug ?? '';
   const preference = readPreferredBranch(branchScope);
   const contactDigits = shell.store?.contactPhone?.replace(/\D/g, '') ?? '';
   const telephone = /^\d{10,13}$/.test(contactDigits) ? `tel:+${contactDigits.startsWith('55') ? contactDigits : '55' + contactDigits}` : null;
   return <main className="shop-account" id="conteudo-principal">
-    <header className="shop-account__identity"><span className="shop-account__avatar" aria-hidden="true">{deviceInitials(shell.customer.name)}</span><div>
-      <h1 ref={title} data-step-title="account" tabIndex={-1}>{shell.customer.name || (phone ? tu.profile.title : tu.profile.guest)}</h1>
-      <p>{phone || tu.login.device}<span> · {tu.profile.device}</span></p>
+    <header className="shop-account__identity"><span className="shop-account__avatar" aria-hidden="true">{accountAvailable ? <Icon name="person" /> : deviceInitials(shell.customer.name)}</span><div>
+      <h1 ref={title} data-step-title="account" tabIndex={-1}>{accountAvailable ? 'Minha conta' : shell.customer.name || (phone ? tu.profile.title : tu.profile.guest)}</h1>
+      <p>{accountAvailable ? 'Entre para acessar seus pedidos e endereços.' : <>{phone || tu.login.device}<span> · {tu.profile.device}</span></>}</p>
     </div></header>
     <section className="shop-club" aria-label="Clube de pontos"><AccountClubInvitation name={shell.store?.loyalty?.name ?? 'Clube de pontos'} mark={shell.store?.name.slice(0, 1) ?? ''} enabled={shell.store?.capabilities.loyalty === true} canLogin={shell.store?.capabilities.customerLogin === true} onLogin={() => shell.goTo({ step: 'login' })} /></section>
     {!shell.store?.capabilities.customerLogin ? !phone ? <section className="shop-account__entry"><p>{tu.profile.intro}</p><button type="button" className="shop-action" onClick={() => shell.goTo({ step: 'login' })}>{tu.profile.entry}</button></section>
       : <button type="button" className="shop-account__edit" onClick={() => setPanel('profile')}>{tu.profile.edit}</button> : null}
-    <p className="shop-account__notice">{tu.profile.local}</p>
+    <p className="shop-account__notice">{accountNotice}</p>
     <section className="shop-account__rows" aria-label={tu.profile.title}>
       <Row title={tu.addresses.title} hint={shell.customer.addresses.length ? shell.customer.addresses.map((address) => address.label).join(', ') : tu.addresses.empty} onClick={() => setPanel('addresses')} />
       <Row title={tu.options.payment} hint={tu.options.paymentHint} onClick={() => setPanel('payment')} />

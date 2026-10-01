@@ -1,0 +1,31 @@
+# Round 3: persistent customer identity and checkout
+
+Authorized by the user's request on 2026-10-01: phone/password signup, no signup email, account required before payment, persistent device access until logout, explicit customer ownership per restaurant/branch, retained account data, saved-card controls, and the additional home/Club/card design corrections. SMS stays disabled.
+
+## Reviewed payment boundary
+
+The only protected frontend block changed is `App.submit`. Its account requirement applies to new commands after checking the unresolved order journal. The existing replay path retains its original snapshot and request id. The new `privacyNoticePresentedVersion` records presentation separately from the old affirmative `privacyNoticeVersion`; it does not invent consent. Absent new fields remain absent in legacy snapshots. PSP sealing, canonical journal, retry identity and `completePlacement` remain unchanged.
+
+The independent storefront reviewer approved this specific delta after executing the real extracted guard with an unresolved journal and a new accountless command. `checkout-account-gate.adversarial.test.mjs` records the regression. Approved normalized LF SHA-256 for the submit block: `f5a22d4db0d382566278ba857f10256250d686bf4d6e332fbd19b6e7c41f402c`.
+
+## Reviewed first-party session bridge
+
+Independent scope review approved the additive `serve.mjs` delta authorized by persistent customer login: import the dedicated bridge, construct it from configured upstream/public origin, and admit its authentication routes before the existing static method check. The bridge cannot forward orders, payments, PSP routes, staff authorization or staff cookies. The existing static headers, tracking pages, CSP, metadata and payment assets retain their behavior. Approved whole-file normalized LF SHA-256 for `apps/menu/serve.mjs`: `0bc6cb585d01353582e92fc67615702e47b617fd2e3156234fbbeaa1bec41d35`.
+
+The reviewed bridge requires the exact configured storefront origin, the customer transport header, JSON and named POST authentication routes; requests are capped at 16 KiB. Upstream redirects and non-JSON responses are refused. Responses are read incrementally with a 64 KiB cap and cancellation, including when Content-Length is absent or understates the body. Only named customer refresh/CSRF cookies with the correct path and SameSite=Lax can cross; cookies bearing the `__Secure-` prefix must also include Secure, and refresh requires HttpOnly. Quota identity only trusts X-Real-IP from the same private/CGNAT peer boundary as the existing Caddy deployment, never client XFF. Production public CORS remains uncredentialed.
+
+`customer-session-proxy.test.mjs`: 6/6 passed, including staff/cookie isolation, origin/route/method/body refusal before upstream side effects, invalid upstream configuration, redirect/non-JSON/oversized declared response refusal, and bounded chunked cancellation. Approved normalized LF SHA-256: proxy `1d615da388f25f76c66a16999a56ef69c16a37e8e802ccd2b429ec9378bcb208`; proxy tests `ffc6baacacd53c3fabfb8a53bcbe1c29cab703cb03959cccd7487a02948f7d62`. Pins are updated by the release owner after this approval; this reviewer did not alter them.
+
+The schema/scope review confirmed composite tenant/account/device and tenant/branch/customer foreign keys, explicit CRM associations and the additive migration. Tenant offboarding drains tenant admission before account writers, removes persistent authority and branch mappings before tombstoning accounts, and preserves only the encrypted PSP recovery reference while external deletion remains unresolved. The safe personal-data export includes presented-notice metadata and explicit branch contact IDs, while excluding credential hashes and sealed references. Inventory/offboarding/runtime coverage passed 96/96 unit checks; the export/offboarding focused cohort passed 74/74 (overlapping cohorts, not additive). Static tenant isolation, public-store query isolation and deployment contracts also passed.
+
+The independent reviewer checked `work/customer-persistent-round3-final2.json` and its log at 2026-10-01 06:25 UTC: disposable local PostgreSQL, 292 migrations applied, 3 suites and 63/63 tests passed (42 account/auth, 10 wallet, 11 vault), suite/cluster-stop exit codes both zero. The account suite asserts strict readiness with zero findings against the actual schema and migration checksums; it includes admin revocation and an admitted signup held until tenant closure. Current migration `20261001005000_customer_persistent_identity/migration.sql` SHA-256 matches `60c2174c566abf359939b8bb3bdd620895fa4814296c83614e2e032f68e3ca80`. This is local database proof; SMS and external PSP operations use test doubles.
+
+## Account and wallet boundaries
+
+Refresh authority is an opaque revocable HttpOnly first-party cookie. The public-customer bridge only admits named authentication routes and excludes staff cookies, authorization headers, redirects and arbitrary upstream targets. Origin and CSRF are checked at the API. Short access proofs and private profiles remain in memory; legacy tab proofs are supported without adopting device orders by telephone. Logout must confirm server revocation before clearing persistent access. Password reset, admin revocation and erasure also revoke device authority.
+
+Saved-card eligibility retains the platform and merchant gates and adds a branch control. Existing cards remain visible for removal when enrollment is disabled. Customer creation in the PSP records an encrypted recovery intent before dispatch and is not blindly repeated after ambiguous outcomes. Recovery and purge require matching account profile, merchant and environment. No PAN/CVV is persisted. Email is optional after signup and required only when the person opts into the PSP wallet; marketing and card retention choices remain explicit.
+
+## Validation and limits
+
+Evidence is recorded outside the checkout under `work/repair-final-release/ui-round3` and per-agent round-3 receipts. PostgreSQL tests use disposable local databases. Unit/DOM proofs do not establish real PSP certification, a production migration, publication, or physical-device keyboard behavior. Those are tracked separately in the final release receipt. The prior round-2 release receipt is historical and must not be reused to certify this source.

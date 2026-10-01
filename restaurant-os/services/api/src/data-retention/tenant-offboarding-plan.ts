@@ -356,12 +356,23 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'Provas de e-mail e recuperacao sao credenciais efemeras, sem finalidade depois do encerramento da conta do restaurante.',
   },
   {
+    model: 'StoreCustomerBranchContact',
+    disposition: 'DELETE',
+    fields: ['accountId', 'customerId'],
+    rationale:
+      'Associacao explicita entre conta, filial e contato CRM. O contato e anonimizado pelo passo Customer; o vinculo sai no mesmo encerramento, depois de drenar as escritas da conta. Nenhum pedido ou lancamento financeiro depende desta associacao.',
+  },
+  {
     model: 'StoreCustomerPaymentProfile',
     disposition: 'PRESERVE',
     fields: [],
-    preservedFields: ['accountId', 'providerCustomerId'],
+    preservedFields: [
+      'accountId',
+      'providerCustomerId',
+      'providerRecoveryEmailRef',
+    ],
     rationale:
-      'Conservar somente a referencia PSP ate o monitor purgeErasedProfiles confirmar exclusao externa. A conta anonimizada bloqueia seu uso imediatamente; o monitor abrange tenants encerrados e registra pendencia se o merchant foi revogado. Apagar antes perderia a autoridade para excluir os cartoes no provedor.',
+      'Conservar somente a referencia PSP e o envelope cifrado de recuperacao de uma criacao incerta ate o monitor purgeErasedProfiles confirmar exclusao externa. A conta anonimizada bloqueia seu uso imediatamente; o monitor abrange tenants encerrados e registra pendencia se o merchant foi revogado. Apagar antes perderia a autoridade para localizar e excluir os cartoes no provedor. O envelope nunca e exportado em claro nem entra em logs.',
   },
   {
     model: 'StoreCustomerAddress',

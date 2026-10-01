@@ -7,6 +7,7 @@ import { createCardSdk, esperarPerfilDeDispositivo, loadCardSdk, type CardSdk, t
 import type { OnlineCardPolicy } from '../state/online-payment';
 import { money } from '../format';
 import { Card3D } from './Card3D';
+import { PaymentBrand } from './PaymentBrand';
 
 export function SavedCardPaymentForm({ card, policy, totalCents, currency, locale, disabled = false, cardPage, onCardPageChange, onPreparedChange, cardChoices, ref }: {
   card: SavedCard; policy: OnlineCardPolicy; totalCents: number; currency: string; locale: string; disabled?: boolean; cardPage?: boolean; onCardPageChange?: (open: boolean) => void; onPreparedChange?: (ready: boolean) => void; ref?: React.Ref<CardFormHandle>; cardChoices?: React.ReactNode;
@@ -52,7 +53,7 @@ export function SavedCardPaymentForm({ card, policy, totalCents, currency, local
   }), [card, chosen, onCardPageChange]);
   const locked = disabled || busy || loading;
   return <div className="shop-cardpay shop-cardpay--v5" data-card-page={cardPage || undefined}>
-    {!cardPage ? <div className="shop-cardpay__confirmed"><span className="shop-cardpay__mini" aria-hidden="true">{card.brand}</span><div><strong>{card.brand} ···· {card.last4}</strong><span>{chosen}x</span></div><button type="button" disabled={locked} onClick={() => onCardPageChange?.(true)}>Trocar</button></div> : <header className="shop-cardpay__page-head"><button type="button" aria-label="Voltar ao pedido" disabled={locked} onClick={() => onCardPageChange?.(false)}>←</button><div><h2>Seu cartão</h2><p>{card.brand} ···· {card.last4}</p></div></header>}
+    {!cardPage ? <div className="shop-cardpay__confirmed"><span className="shop-cardpay__mini" aria-hidden="true"><PaymentBrand brand={card.brand} /></span><div><strong>{card.brand} ···· {card.last4}</strong><span>{chosen}x</span></div><button type="button" disabled={locked} onClick={() => onCardPageChange?.(true)}>Trocar</button></div> : <header className="shop-cardpay__page-head"><button type="button" aria-label="Voltar ao pedido" disabled={locked} onClick={() => onCardPageChange?.(false)}>←</button><div><h2>Seu cartão</h2><p>{card.brand} ···· {card.last4}</p></div></header>}
     {cardPage ? cardChoices : null}
     <div className="shop-cardpay__editor" hidden={!cardPage}>
       <Card3D holder="Cartão salvo" brand={card.brand} installments={chosen} disabled={locked} focusedBack saved={card} completed={{ number: true, expiry: true, cvc: validCvv }} />

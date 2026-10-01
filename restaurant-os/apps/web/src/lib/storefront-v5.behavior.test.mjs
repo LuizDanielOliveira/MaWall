@@ -18,7 +18,7 @@ const config = () => ({ enabled: true, slug: "demo", retiredSlugs: [], logoUrl: 
   acceptsPickup: true, acceptsDelivery: true, acceptsTable: false, deliveryExtraMinutes: 15, scheduleEnabled: false, scheduleMinLeadMinutes: 30, scheduleMaxDays: 7, scheduleSlotMinutes: 30, scheduleSlotCapacity: 0,
   minOrderCents: 0, prepMinutesMin: 20, prepMinutesMax: 40, autoAccept: false, acceptsCashOnDelivery: true, acceptsCardOnDelivery: true, acceptsPixOnDelivery: true, acceptsDebitOnDelivery: true, acceptsVoucher: false, acceptsOnlineCard: false, onlinePixMode: "DISABLED", prepayAboveCents: 0, cardMaxInstallments: 1, cardMinInstallmentCents: 0,
   hourlyCap: 120, hourlyValueCapCents: 100000, maxOrderCents: 100000, maxItems: 100, maxChangeCents: 10000, changeHourlyCapCents: 100000, quoteHourlyCap: 0, autoAcceptHourlyCap: 0,
-  reviewsEnabled: false, reviewWindowDays: 7, customerLoginEnabled: false, otpHourlyCap: 6, trackingShowsItems: true, trackingShowsCourier: false, trackingShowsMap: false, trackingMapMonthlyCap: 0,
+  reviewsEnabled: false, reviewWindowDays: 7, customerLoginEnabled: false, requireCustomerAccountBeforePayment: false, customerSavedCardsEnabled: false, otpHourlyCap: 6, trackingShowsItems: true, trackingShowsCourier: false, trackingShowsMap: false, trackingMapMonthlyCap: 0,
   rating: { average: null, count: 0 }, activeTableQrCount: 0, freeDeliveryAboveCents: null, imageStorageActive: false });
 const publicState = { name: "Filial real", slug: "demo", accentColor: null, welcomeCoupon: null, capabilities: { coupon: true, customerLogin: false, reviews: false, loyalty: false, branches: false, couponsList: true, table: false }, fulfillment: { pickup: true, delivery: true, table: false }, banners: [], stories: [] };
 
@@ -42,7 +42,7 @@ test("both lazy catalogs have identical keys and every upload error has a readab
   const pt = loadComponent('i18n/locales/parts/pt-BR.storefrontV5.ts').default; const en = loadComponent('i18n/locales/parts/en-US.storefrontV5.ts').default;
   function keys(value, prefix = '') { return Object.entries(value).flatMap(([key, item]) => typeof item === 'object' ? keys(item, prefix + key + '.') : [prefix + key]).sort(); }
   assert.deepEqual(keys(pt), keys(en));
-  for (const field of ['reviewsEnabled', 'reviewWindowDays', 'customerLoginEnabled', 'otpHourlyCap']) {
+  for (const field of ['reviewsEnabled', 'reviewWindowDays', 'customerLoginEnabled', 'requireCustomerAccountBeforePayment', 'customerSavedCardsEnabled', 'otpHourlyCap']) {
     assert.ok(pt.storefrontV5.hints[field]); assert.ok(en.storefrontV5.hints[field]);
   }
   for (const code of ['type', 'size', 'image', 'configuration', 'permission', 'rate', 'upload', 'timeout', 'origin']) { assert.ok(pt.storefrontV5.media.errors[code]); assert.ok(en.storefrontV5.media.errors[code]); }
@@ -186,6 +186,31 @@ test("SMS setup remains unavailable after configuration alone and rejects a limi
     await input(limit, '10'); await blur(limit);
     await waitFor(() => app.calls.length === 2);
     assert.deepEqual(app.calls[1], { otpHourlyCap: 10 });
+  } finally { await app.unmount(); }
+});
+
+test("account requirement saves its own setting and keeps unavailable access visible instead of promising guest checkout", async () => {
+  const app = await panel();
+  try {
+    assert.equal(field(app.element, 'requireCustomerAccountBeforePayment').disabled, true);
+    assert.equal(field(app.element, 'customerSavedCardsEnabled').disabled, true);
+    await click(field(app.element, 'customerLoginEnabled'));
+    await waitFor(() => app.calls.length === 1 && app.client.isMutating() === 0);
+    assert.equal(field(app.element, 'requireCustomerAccountBeforePayment').disabled, false);
+    await click(field(app.element, 'requireCustomerAccountBeforePayment'));
+    await waitFor(() => app.calls.length === 2 && app.client.isMutating() === 0);
+    assert.deepEqual(app.calls[1], { requireCustomerAccountBeforePayment: true });
+    assert.equal(field(app.element, 'customerLoginEnabled').disabled, true);
+    assert.ok(app.element.textContent.includes('storefrontV5.setup.accountsRequiredUnavailable'));
+    assert.equal(app.element.textContent.includes('storefrontV5.setup.accountsUnavailable'), false);
+    await click(field(app.element, 'requireCustomerAccountBeforePayment'));
+    await waitFor(() => app.calls.length === 3 && app.client.isMutating() === 0);
+    assert.deepEqual(app.calls[2], { requireCustomerAccountBeforePayment: false });
+    assert.equal(field(app.element, 'customerLoginEnabled').disabled, false);
+    await click(field(app.element, 'customerSavedCardsEnabled'));
+    await waitFor(() => app.calls.length === 4 && app.client.isMutating() === 0);
+    assert.deepEqual(app.calls[3], { customerSavedCardsEnabled: true });
+    assert.ok(app.element.textContent.includes('storefrontV5.setup.accountsUnavailable'), 'configured is not an available account or provider');
   } finally { await app.unmount(); }
 });
 test("unpublishing or a failed lookup does not reuse cached feature availability", async () => {

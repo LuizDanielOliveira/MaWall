@@ -1351,6 +1351,8 @@ model PublicOrderTicket {
   /// aceitou aviso nenhum, e inventar um default aqui seria fabricar
   /// consentimento — exatamente o oposto do que a coluna existe para provar.
   privacyNoticeVersion String?
+  privacyNoticePresentedVersion String? @db.VarChar(40)
+  privacyNoticePresentedAt DateTime?
   /// QUANDO o aviso foi aceito, pelo relogio do SERVIDOR.
   ///
   /// Nao vem do corpo da requisicao de proposito: o instante de um aceite e
@@ -1957,6 +1959,8 @@ model BranchSettings {
   /// de mensagem configurado). Teto de codigos por HORA por filial: o codigo
   /// custa dinheiro no WhatsApp/SMS e o slug e publico.
   publicCustomerLoginEnabled Boolean @default(false)
+  publicRequireCustomerAccountBeforePayment Boolean @default(false)
+  publicCustomerSavedCardsEnabled Boolean @default(false)
   publicOtpHourlyCap         Int     @default(30)
   /// "Falar com a loja" abre o WhatsApp do `publicStoreContactPhone` em vez
   /// de discar. Desligado: nem toda loja atende no WhatsApp.
@@ -2606,8 +2610,10 @@ model Customer {
   reservations    Reservation[]
   waitlistEntries WaitlistEntry[]
   storeAccounts StoreCustomerAccount[]
+  storeBranchContacts StoreCustomerBranchContact[]
 
   @@unique([tenantId, id])
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([phone])
   @@index([email])
@@ -8688,6 +8694,8 @@ model StoreCustomerAccount {
   /// relogio do SERVIDOR — o mesmo desenho do ticket publico.
   privacyNoticeVersion String?   @db.VarChar(40)
   privacyConsentAt     DateTime?
+  privacyNoticePresentedVersion String? @db.VarChar(40)
+  privacyNoticePresentedAt DateTime?
   /// Opt-in de marketing, separado do consentimento do aviso: aceitar o
   /// aviso nao e aceitar promocao.
   marketingOptInAt     DateTime?
@@ -8700,6 +8708,8 @@ model StoreCustomerAccount {
   preferredBranch Branch? @relation("StoreCustomerPreferredBranch", fields: [tenantId, preferredBranchId], references: [tenantId, id], onDelete: SetNull, map: "StoreCustomerAccount_preferred_branch_fkey")
 
   sessions      StoreCustomerSession[]
+  deviceSessions StoreCustomerDeviceSession[]
+  branchContacts StoreCustomerBranchContact[]
   addresses     StoreCustomerAddress[]
   tickets       PublicOrderTicket[]
   coupons       Coupon[]
@@ -8722,6 +8732,8 @@ model StoreCustomerPaymentProfile {
   merchantAccountRef String @db.VarChar(128)
   environment String @db.VarChar(12)
   providerCustomerId String? @db.VarChar(128)
+  providerRecoveryEmailRef String?
+  providerCreateAttemptedAt DateTime?
   consentAt DateTime
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -8804,6 +8816,7 @@ model StoreCustomerSession {
   id        String @id @default(uuid())
   tenantId  String
   accountId String
+  deviceSessionId String?
 
   tokenHash     String    @unique @db.Char(64)
   expiresAt     DateTime
@@ -8813,10 +8826,48 @@ model StoreCustomerSession {
   createdAt     DateTime  @default(now())
 
   account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerSession_account_scope_fkey")
+  deviceSession StoreCustomerDeviceSession? @relation(fields: [tenantId, accountId, deviceSessionId], references: [tenantId, accountId, id], onDelete: Cascade, map: "StoreCustomerSession_device_scope_fkey")
 
   @@index([tenantId, accountId])
   /// A purga de retencao corta por aqui.
   @@index([tenantId, expiresAt])
+}
+
+/// Persistent browser credential is HttpOnly; only hashes and a short-lived sealed rotation receipt are stored.
+model StoreCustomerDeviceSession {
+  id String @id @default(uuid())
+  tenantId String
+  accountId String
+  refreshTokenHash String @db.Char(64)
+  previousRefreshTokenHash String? @db.Char(64)
+  csrfTokenHash String @db.Char(64)
+  rotationSecretRef String?
+  rotationValidUntil DateTime?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerDeviceSession_account_scope_fkey")
+  sessions StoreCustomerSession[]
+  @@unique([tenantId, refreshTokenHash])
+  @@unique([tenantId, accountId, id])
+  @@index([tenantId, previousRefreshTokenHash])
+  @@index([tenantId, accountId])
+  @@index([expiresAt])
+}
+
+/// Explicit identity association, never inferred from a claimed telephone.
+model StoreCustomerBranchContact {
+  id String @id @default(uuid())
+  tenantId String
+  accountId String
+  branchId String
+  customerId String
+  createdAt DateTime @default(now())
+  account StoreCustomerAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade, map: "StoreCustomerBranchContact_account_scope_fkey")
+  customer Customer @relation(fields: [tenantId, branchId, customerId], references: [tenantId, branchId, id], onDelete: Restrict, map: "StoreCustomerBranchContact_customer_scope_fkey")
+  @@unique([tenantId, accountId, branchId])
+  @@unique([tenantId, branchId, customerId])
 }
 
 /// ENDERECOS SALVOS DA CONTA (ate 5, no servico). TODOS os campos sao COPIADOS

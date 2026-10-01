@@ -1,4 +1,6 @@
 import { recoverableLazy } from "./lazy-recovery";
+import { createElement, type ComponentProps } from "react";
+import { createWelcomeLoader } from "./welcome-loader";
 
 /**
  * AS TRÊS TELAS QUE NINGUÉM BAIXA ANTES DE ESCOLHER COMIDA.
@@ -84,11 +86,23 @@ export const CartScreen = recoverableLazy(() => import("../screens/CartScreen"),
 export const PixScreen = recoverableLazy(() => import("../screens/PixScreen"), (module) => module.PixScreen, "PixScreen");
 export const TrackingScreen = recoverableLazy(() => import("../screens/TrackingScreen"), (module) => module.TrackingScreen, "TrackingScreen");
 export const RateScreen = recoverableLazy(() => import("../screens/RateScreen"), (module) => module.RateScreen, "RateScreen");
-export const WelcomeCouponPopup = recoverableLazy(
+const welcomeLoader = createWelcomeLoader(
   () => import("../components/WelcomeCouponPopup"),
+  (url) => import(/* @vite-ignore */ url) as Promise<typeof import("../components/WelcomeCouponPopup")>,
+  () => globalThis.location?.origin ?? null,
+);
+const LazyWelcomeCouponPopup = recoverableLazy(
+  welcomeLoader.load,
   (module) => module.WelcomeCouponPopup,
   "WelcomeCouponPopup",
 );
+/** A prepared popup renders synchronously, avoiding a second cold Suspense overlay. */
+export function WelcomeCouponPopup(props: ComponentProps<typeof import("../components/WelcomeCouponPopup")["WelcomeCouponPopup"]>) {
+  return createElement(welcomeLoader.current()?.WelcomeCouponPopup ?? LazyWelcomeCouponPopup, props);
+}
+export function prefetchWelcomeCoupon(): Promise<boolean> {
+  return welcomeLoader.prefetch();
+}
 
 // [freeze:lazy:card-form:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — CardPaymentForm e prefetchCardForm
 /**

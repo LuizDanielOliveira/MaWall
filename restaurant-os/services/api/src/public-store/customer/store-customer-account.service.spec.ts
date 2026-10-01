@@ -30,7 +30,7 @@ function config(values: Record<string, unknown> = {}): ConfigService {
  */
 function fakePrisma(overrides: Record<string, unknown> = {}) {
   const account = {
-    findFirst: jest.fn().mockResolvedValue(null),
+    findFirst: jest.fn<Promise<unknown>, [unknown?]>().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),
     create: jest.fn().mockResolvedValue({
       id: 'conta-nova',
@@ -50,9 +50,21 @@ function fakePrisma(overrides: Record<string, unknown> = {}) {
   };
   const slug = { findFirst: jest.fn().mockResolvedValue(null) };
   const prisma = {
-    storeCustomerAccount: account,
+    storeCustomerAccount: {
+      ...account,
+      // This fixture owns a single account; a search for another explicit
+      // legacy CRM owner has no result. Multi-owner behavior has a PG proof.
+      findFirst: (args: { where: { crmCustomerId?: string } }) =>
+        args.where.crmCustomerId
+          ? Promise.resolve(null)
+          : account.findFirst(args),
+    },
     storeCustomerSession: session,
     storeCustomerAddress: address,
+    storeCustomerBranchContact: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
     branchStorefrontSlug: slug,
     $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
       fn(prisma),
@@ -461,6 +473,16 @@ describe('preferencia opcional de ofertas', () => {
     'persiste %s na conta e somente no CRM explicitamente vinculado, preservando outros metadados',
     async (enabled) => {
       const customer = {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'crm-explicito',
+          branchId: 'filial-do-cadastro',
+          updatedAt: NOW,
+          preferences: {
+            source: 'PUBLIC_CUSTOMER_PASSWORD',
+            phoneVerified: false,
+            favorite: 'peixe',
+          },
+        }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       };
       const { prisma, account } = fakePrisma({ customer });
@@ -500,6 +522,7 @@ describe('preferencia opcional de ofertas', () => {
           updatedAt: NOW,
         },
         data: {
+          phone: profile.phoneE164,
           preferences: {
             source: 'PUBLIC_CUSTOMER_PASSWORD',
             phoneVerified: false,
@@ -540,7 +563,15 @@ describe('preferencia opcional de ofertas', () => {
   });
 
   it('conta apagada ou alheia nao atualiza CRM; conflito de metadata falha dentro da mesma transacao', async () => {
-    const customer = { updateMany: jest.fn().mockResolvedValue({ count: 0 }) };
+    const customer = {
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'crm-1',
+        branchId: 'branch-1',
+        updatedAt: NOW,
+        preferences: {},
+      }),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    };
     const { prisma, account } = fakePrisma({ customer });
     const service = new StoreCustomerAccountService(prisma, config());
     account.updateMany.mockResolvedValueOnce({ count: 0 });
@@ -575,11 +606,23 @@ function fakeTx(
 ) {
   const mocks = {
     $queryRaw: jest.fn().mockResolvedValue([]),
+    storeCustomerDeviceSession: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    storeCustomerBranchContact: { findMany: jest.fn().mockResolvedValue([]) },
     storeCustomerAuthToken: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     storeCustomerAccount: {
-      findFirst: jest.fn().mockResolvedValue(account),
+      findFirst: jest.fn().mockResolvedValue(
+        account
+          ? {
+              ...account,
+              passwordHash: null,
+              lastLoginAt: new Date('2020-01-01'),
+            }
+          : null,
+      ),
       updateMany: jest
         .fn<
           Promise<{ count: number }>,
@@ -607,6 +650,36 @@ function fakeTx(
 }
 
 describe('anonymizeStoreCustomerAccount (rotina compartilhada)', () => {
+  it('inactivity sweep rechecks password ownership and a concurrent return under the account lock', async () => {
+    for (const account of [
+      {
+        pointsBalance: 5,
+        erasedAt: null,
+        passwordHash: 'argon-digest',
+        lastLoginAt: new Date('2020-01-01'),
+      },
+      {
+        pointsBalance: 5,
+        erasedAt: null,
+        passwordHash: null,
+        lastLoginAt: NOW,
+      },
+    ]) {
+      const tx = fakeTx(account);
+      tx.storeCustomerAccount.findFirst.mockResolvedValue(account);
+      await expect(
+        anonymizeStoreCustomerAccount(tx.client, {
+          tenantId: 'tenant-a',
+          accountId: 'account-a',
+          now: NOW,
+          ledgerKind: 'EXPIRE',
+          inactivityCutoff: new Date('2024-01-01'),
+        }),
+      ).resolves.toMatchObject({ skipped: true });
+      expect(tx.storeCustomerAccount.updateMany).not.toHaveBeenCalled();
+      expect(tx.storeCustomerDeviceSession.updateMany).not.toHaveBeenCalled();
+    }
+  });
   it('conta ativa: lapide no telefone (CAS erasedAt: null), nome/opt-in nulos, sessoes revogadas, enderecos fora, tickets desligados, comentarios redigidos, EXPIRE do saldo', async () => {
     const tx = fakeTx({ pointsBalance: 150, erasedAt: null });
     const out = await anonymizeStoreCustomerAccount(tx.client, {
@@ -752,6 +825,7 @@ describe('StoreCustomerAccountService.anonymizeInactiveAccounts (executor de ret
         where: {
           tenantId: 'tenant-a',
           erasedAt: null,
+          passwordHash: null,
           lastLoginAt: {
             lt: new Date(NOW.getTime() - INACTIVITY_ANONYMIZE_AFTER_DAYS * DAY),
           },
@@ -774,7 +848,12 @@ describe('StoreCustomerAccountService.anonymizeInactiveAccounts (executor de ret
     const { prisma, tx } = withCandidates(['a', 'b']);
     tx.storeCustomerAccount.findFirst
       .mockRejectedValueOnce(new Error('lock'))
-      .mockResolvedValue({ pointsBalance: 0, erasedAt: null });
+      .mockResolvedValue({
+        pointsBalance: 0,
+        erasedAt: null,
+        passwordHash: null,
+        lastLoginAt: new Date('2020-01-01'),
+      });
     const service = new StoreCustomerAccountService(prisma, config());
     await expect(
       service.anonymizeInactiveAccounts({ tenantId: 'tenant-a', now: NOW }),

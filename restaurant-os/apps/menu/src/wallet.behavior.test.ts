@@ -9,9 +9,9 @@ const card = { id: 'provider-card-42', brand: 'Visa', last4: '4821', expirationM
 const policy = { offered: true, provider: 'mercadopago', publicKey: 'TEST-MERCHANT-A', maxInstallments: 3, minInstallmentCents: 500 };
 const button = (root: ParentNode, text: string) => [...root.querySelectorAll('button')].find(item => item.textContent?.trim() === text)!;
 
-test('wallet parser preserves only provider display fields and rejects malformed or unavailable cards', () => {
+test('wallet parser preserves provider display fields, including cards that remain removable while new use is disabled', () => {
   assert.deepEqual(parseWallet({ available: true, cards: [{ ...card, pan: 'must-not-cross', cvv: 'must-not-cross' }] }), { available: true, cards: [card] });
-  assert.throws(() => parseWallet({ available: false, cards: [card] }));
+  assert.deepEqual(parseWallet({ available: false, reason: 'DISABLED', cards: [card] }), { available: false, reason: 'DISABLED', cards: [card] });
   assert.throws(() => parseWallet({ available: true, cards: [{ ...card, last4: '1234567890123456' }] }));
   assert.throws(() => parseWallet({ available: true, cards: [card, card] }));
 });

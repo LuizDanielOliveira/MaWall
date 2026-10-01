@@ -62,6 +62,11 @@ export class CustomersService {
     });
 
     const ids = customers.map((customer) => customer.id);
+    const storeAccounts = await this.storeAccountProfiles(
+      user.tenantId,
+      branchId,
+      ids,
+    );
     const sessions = ids.length
       ? await this.prisma.tableSession.findMany({
           where: { tenantId: user.tenantId, branchId, customerId: { in: ids } },
@@ -100,6 +105,7 @@ export class CustomersService {
       const summary = byCustomer.get(customer.id);
       return {
         ...customer,
+        storeAccount: storeAccounts.get(customer.id) ?? null,
         notesCount: customer._count.notes,
         reservationsCount: customer._count.reservations,
         visitsCount: summary?.visits ?? 0,
@@ -119,7 +125,73 @@ export class CustomersService {
       where: { customerId: customer.id },
       orderBy: [{ isImportant: 'desc' }, { createdAt: 'desc' }],
     });
-    return { ...customer, notes };
+    const profiles = await this.storeAccountProfiles(
+      user.tenantId,
+      customer.branchId,
+      [customer.id],
+    );
+    return {
+      ...customer,
+      notes,
+      storeAccount: profiles.get(customer.id) ?? null,
+    };
+  }
+
+  private async storeAccountProfiles(
+    tenantId: string,
+    branchId: string,
+    customerIds: string[],
+  ) {
+    type Profile = {
+      customerContextRef: string;
+      since: string;
+      name: string | null;
+      phone: string;
+      marketingOptIn: boolean;
+      ordersCount: number;
+      lastOrderAt: string | null;
+    };
+    const result = new Map<string, Profile>();
+    if (!customerIds.length) return result;
+    const links = await this.prisma.storeCustomerBranchContact.findMany({
+      where: { tenantId, branchId, customerId: { in: customerIds } },
+      select: { customerId: true, accountId: true },
+    });
+    if (!links.length) return result;
+    const ids = links.map((link) => link.accountId);
+    const accounts = await this.prisma.storeCustomerAccount.findMany({
+      where: { tenantId, id: { in: ids }, erasedAt: null },
+      select: {
+        id: true,
+        createdAt: true,
+        name: true,
+        phoneE164: true,
+        marketingOptInAt: true,
+      },
+    });
+    const orders = await this.prisma.publicOrderTicket.groupBy({
+      by: ['storeCustomerAccountId'],
+      where: { tenantId, branchId, storeCustomerAccountId: { in: ids } },
+      _count: { id: true },
+      _max: { createdAt: true },
+    });
+    for (const link of links) {
+      const account = accounts.find((row) => row.id === link.accountId);
+      if (!account) continue;
+      const summary = orders.find(
+        (row) => row.storeCustomerAccountId === account.id,
+      );
+      result.set(link.customerId, {
+        customerContextRef: `account:v1:${account.id}`,
+        since: account.createdAt.toISOString(),
+        name: account.name,
+        phone: account.phoneE164,
+        marketingOptIn: account.marketingOptInAt !== null,
+        ordersCount: summary?._count.id ?? 0,
+        lastOrderAt: summary?._max.createdAt?.toISOString() ?? null,
+      });
+    }
+    return result;
   }
 
   async create(user: JwtPayload, dto: CreateCustomerDto) {

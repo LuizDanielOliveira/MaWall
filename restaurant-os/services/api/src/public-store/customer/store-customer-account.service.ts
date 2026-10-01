@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -23,6 +22,7 @@ import {
   sessionInvalid,
 } from './store-customer.errors';
 import { newSessionToken } from './store-customer.guard';
+import { mirrorCustomerAccountContacts } from './store-customer-crm';
 import { customerContextRefOf } from '../public-order-context';
 import type { UpdateMeDto } from './dto/store-customer.dto';
 
@@ -292,6 +292,25 @@ export class StoreCustomerAccountService {
     sessionId: string;
     now?: Date;
   }): Promise<void> {
+    const session = await this.prisma.storeCustomerSession.findFirst({
+      where: { tenantId: input.tenantId, id: input.sessionId },
+      select: { accountId: true, deviceSessionId: true },
+    });
+    if (session?.deviceSessionId) {
+      await this.prisma.storeCustomerDeviceSession.updateMany({
+        where: {
+          tenantId: input.tenantId,
+          accountId: session.accountId,
+          id: session.deviceSessionId,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: input.now ?? new Date(),
+          rotationSecretRef: null,
+          rotationValidUntil: null,
+        },
+      });
+    }
     await this.prisma.storeCustomerSession.updateMany({
       where: {
         tenantId: input.tenantId,
@@ -385,75 +404,36 @@ export class StoreCustomerAccountService {
         data.preferredBranchId = branchId;
       }
     }
-    if (input.dto.marketingOptIn !== undefined) {
-      if (typeof input.dto.marketingOptIn !== 'boolean')
-        throw new BadRequestException('Confira sua preferencia de ofertas.');
-      const optedIn = input.dto.marketingOptIn;
+    if (
+      input.dto.marketingOptIn !== undefined &&
+      typeof input.dto.marketingOptIn !== 'boolean'
+    )
+      throw new BadRequestException('Confira sua preferencia de ofertas.');
+    if (Object.keys(data).length || input.dto.marketingOptIn !== undefined) {
       const now = new Date();
       await this.prisma.$transaction(async (tx) => {
-        // The update locks the account before reading its explicit CRM binding,
-        // serializing consent with erasure; no phone lookup/adoption is allowed.
         const changed = await tx.storeCustomerAccount.updateMany({
           where: {
             tenantId: input.tenantId,
             id: input.accountId,
             erasedAt: null,
           },
-          data: { ...data, marketingOptInAt: optedIn ? now : null },
+          data: {
+            ...data,
+            ...(input.dto.marketingOptIn !== undefined
+              ? { marketingOptInAt: input.dto.marketingOptIn ? now : null }
+              : {}),
+          },
         });
         if (changed.count !== 1) throw sessionInvalid();
-        const bound = await tx.storeCustomerAccount.findFirst({
-          where: {
-            tenantId: input.tenantId,
-            id: input.accountId,
-            erasedAt: null,
-          },
-          select: {
-            crmCustomerId: true,
-            crmCustomer: {
-              select: { branchId: true, preferences: true, updatedAt: true },
-            },
-          },
-        });
-        if (!bound?.crmCustomerId || !bound.crmCustomer) return;
-        const previous = bound.crmCustomer.preferences;
-        const preferences: Prisma.InputJsonObject = {
-          ...(previous &&
-          typeof previous === 'object' &&
-          !Array.isArray(previous)
-            ? previous
-            : {}),
-          marketingOptIn: optedIn,
-          marketingConsentAt: optedIn ? now.toISOString() : null,
-          marketingRevokedAt: optedIn ? null : now.toISOString(),
-          marketingNoticeVersion: 'store-offers-v1',
-        };
-        const mirrored = await tx.customer.updateMany({
-          where: {
-            tenantId: input.tenantId,
-            branchId: bound.crmCustomer.branchId,
-            id: bound.crmCustomerId,
-            updatedAt: bound.crmCustomer.updatedAt,
-          },
-          data: { preferences },
-        });
-        // Preserve a concurrent owner edit to CRM metadata instead of replacing
-        // it with the earlier JSON snapshot; account and CRM roll back together.
-        if (mirrored.count !== 1)
-          throw new ConflictException({
-            code: 'CUSTOMER_PREFERENCE_CHANGED',
-            message:
-              'Seus dados mudaram. Confira a preferencia e salve novamente.',
-          });
-      });
-    } else if (Object.keys(data).length > 0) {
-      await this.prisma.storeCustomerAccount.updateMany({
-        where: {
-          tenantId: input.tenantId,
-          id: input.accountId,
-          erasedAt: null,
-        },
-        data,
+        if (data.name !== undefined || input.dto.marketingOptIn !== undefined)
+          await mirrorCustomerAccountContacts(
+            tx,
+            input.tenantId,
+            input.accountId,
+            { name: data.name, marketingOptIn: input.dto.marketingOptIn },
+            now,
+          );
       });
     }
     return this.profile(input);
@@ -475,6 +455,33 @@ export class StoreCustomerAccountService {
    * uma para o lote: uma conta que falha (lock, timeout) nao segura as outras
    * e nao desfaz o que ja foi feito.
    */
+  /** Erase the encrypted lost-response buffer after its bounded retry window. */
+  async clearExpiredRotationSecrets(
+    tenantId: string,
+    now: Date,
+  ): Promise<number> {
+    const rows = await this.prisma.storeCustomerDeviceSession.findMany({
+      where: {
+        tenantId,
+        rotationSecretRef: { not: null },
+        rotationValidUntil: { lte: now },
+      },
+      select: { id: true },
+      orderBy: { rotationValidUntil: 'asc' },
+      take: 1000,
+    });
+    if (rows.length === 0) return 0;
+    const result = await this.prisma.storeCustomerDeviceSession.updateMany({
+      where: {
+        tenantId,
+        id: { in: rows.map((row) => row.id) },
+        rotationValidUntil: { lte: now },
+      },
+      data: { rotationSecretRef: null, rotationValidUntil: null },
+    });
+    return result.count;
+  }
+
   async anonymizeInactiveAccounts(input: {
     tenantId: string;
     now?: Date;
@@ -492,6 +499,7 @@ export class StoreCustomerAccountService {
       where: {
         tenantId: input.tenantId,
         erasedAt: null,
+        passwordHash: null,
         lastLoginAt: { lt: cutoff },
       },
       select: { id: true },
@@ -509,6 +517,7 @@ export class StoreCustomerAccountService {
             accountId: candidate.id,
             now,
             ledgerKind: 'EXPIRE',
+            inactivityCutoff: cutoff,
           }),
         );
         if (!result.skipped) anonymized += 1;

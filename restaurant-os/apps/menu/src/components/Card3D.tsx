@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { tc } from "../card-strings";
 import type { CardPreviewField } from "../state/card-preview-focus";
+import { PaymentBrand } from './PaymentBrand';
 
 /** Decorative projection. This interface cannot receive card credentials. */
 export function Card3D({ holder, brand, installments, disabled = false, focusedBack = null, focusedField = null, completed, saved }: {
@@ -59,8 +60,8 @@ export function Card3D({ holder, brand, installments, disabled = false, focusedB
         <span className="shop-cardpay__preview-glare" aria-hidden="true" />
         <span className="shop-cardpay__preview-top"><i className="shop-cardpay__preview-chip" aria-hidden="true" />
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5a6 6 0 0 1 0 9M12 5a9.5 9.5 0 0 1 0 14M15.5 3a13 13 0 0 1 0 18" /></svg>
-          <strong>{brand ? tc.preview.brand(brand) : tc.preview.generic}</strong></span>
-        <span className="shop-cardpay__preview-number" data-complete={completed?.number || Boolean(suffix) || undefined} aria-hidden="true">{suffix ? `•••• •••• •••• ${suffix}` : "•••• •••• •••• ••••"}</span>
+          {brand ? <PaymentBrand brand={brand} /> : <strong>{tc.preview.generic}</strong>}</span>
+        <span className="shop-cardpay__preview-number" data-complete={completed?.number || Boolean(suffix) || undefined} aria-hidden="true"><span>••••</span>{' '}<span>••••</span>{' '}<span>••••</span>{' '}<span>{suffix ?? '••••'}</span></span>
         <span className="shop-cardpay__preview-bottom"><span className="shop-cardpay__preview-holder"><small>{tc.preview.holder}</small>
           <strong>{holder.trim().toUpperCase() || tc.preview.namePlaceholder}</strong></span>
           <span className="shop-cardpay__preview-expiry" data-complete={completed?.expiry || Boolean(expiry) || undefined}><small>{tc.expiryLabel}</small><strong aria-hidden="true">{expiry ?? (completed?.expiry ? "••/••" : "MM/AA")}</strong></span>

@@ -1012,6 +1012,7 @@ test('CONTRATO: o formulario de cartao nao pega emprestada a classe de outra tel
     '../shop-tokens.css',
     '../shop-accessibility.css',
     '../shop-checkout-v5.css',
+    '../shop-payment-card.css',
   ]
     .map((folha) =>
       readFileSync(fileURLToPath(new URL(folha, import.meta.url)), 'utf8'),

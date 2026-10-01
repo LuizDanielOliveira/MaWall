@@ -5,6 +5,9 @@ import {
   HttpCode,
   Ip,
   Post,
+  Req,
+  Res,
+  Optional,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -25,6 +28,7 @@ import {
   CustomerPasswordLoginDto,
   CustomerPasswordRegisterDto,
   CustomerPasswordResetDto,
+  CustomerRecoveryEmailDto,
 } from './dto/store-customer-password.dto';
 import {
   AccountThrottle,
@@ -37,6 +41,9 @@ import {
   StoreCustomerGuard,
 } from './store-customer.guard';
 import { StoreCustomerPasswordService } from './store-customer-password.service';
+import { StoreCustomerDeviceSessionService } from './store-customer-device-session.service';
+import type { Request, Response } from 'express';
+import { sessionInvalid } from './store-customer.errors';
 
 @PublicRoute(
   'Conta publica por senha: capacidade default-off, loja e filial ativas, CAPTCHA estrito na entrada, limites por IP e telefone, hash Argon2id, token de recuperacao de alta entropia de uso unico vinculado ao tenant. Endpoints de sessao exigem Bearer do proprio cliente.',
@@ -51,7 +58,81 @@ import { StoreCustomerPasswordService } from './store-customer-password.service'
 )
 @Controller('public/v1')
 export class PublicCustomerPasswordController {
-  constructor(private readonly passwords: StoreCustomerPasswordService) {}
+  constructor(
+    private readonly passwords: StoreCustomerPasswordService,
+    @Optional() private readonly devices?: StoreCustomerDeviceSessionService,
+  ) {}
+
+  private deviceTransport(request?: Request) {
+    if (request?.headers['x-customer-session-transport'] === undefined)
+      return null;
+    if (!this.devices) throw sessionInvalid();
+    this.devices.assertTransport(request);
+    return this.devices;
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @RateLimitFailClosed()
+  @SkipHttpIdempotency({
+    reason: 'AUTH_PROTOCOL',
+    justification:
+      'HttpOnly customer refresh rotates credentials under a server-side account lock; no credential enters HTTP idempotency receipts.',
+  })
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(200)
+  @Post('s/:storeSlug/auth/session/refresh')
+  refresh(
+    @CurrentStore() store: ResolvedStore,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!this.devices) throw sessionInvalid();
+    return this.devices.refresh(store, request, response);
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @RateLimitFailClosed()
+  @SkipHttpIdempotency({
+    reason: 'AUTH_PROTOCOL',
+    justification:
+      'Customer logout revokes the cookie-bound device and its access tokens; Set-Cookie must not be replayed from a body receipt.',
+  })
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(204)
+  @Post('s/:storeSlug/auth/session/logout')
+  logoutDevice(
+    @CurrentStore() store: ResolvedStore,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!this.devices) throw sessionInvalid();
+    return this.devices.logout(store, request, response);
+  }
+
+  @RequireCustomerSession()
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
+  @AccountThrottle({ limit: 3, ttlMs: 3_600_000 })
+  @RateLimitFailClosed()
+  @SkipHttpIdempotency({
+    reason: 'AUTH_PROTOCOL',
+    justification:
+      'Proof of current password links an optional recovery email; the password and verification credentials must never enter durable HTTP receipts.',
+  })
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(202)
+  @Post('s/:storeSlug/auth/email/add')
+  addEmail(
+    @CurrentStore() store: ResolvedStore,
+    @CurrentCustomer() customer: CustomerAccountBinding,
+    @Body() dto: CustomerRecoveryEmailDto,
+  ) {
+    return this.passwords.addRecoveryEmail(
+      store,
+      customer.accountId,
+      dto.email,
+      dto.password,
+    );
+  }
 
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @RateLimitFailClosed()
@@ -63,12 +144,18 @@ export class PublicCustomerPasswordController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(201)
   @Post('s/:storeSlug/auth/password/register')
-  register(
+  async register(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: CustomerPasswordRegisterDto,
     @Ip() ip: string,
+    @Req() request?: Request,
+    @Res({ passthrough: true }) response?: Response,
   ) {
-    return this.passwords.register(store, dto, ip);
+    const devices = this.deviceTransport(request);
+    const login = await this.passwords.register(store, dto, ip);
+    return devices && request && response
+      ? devices.attach(store, login, request, response)
+      : login;
   }
 
   @Throttle({ default: { limit: 20, ttl: 600_000 } })
@@ -81,12 +168,18 @@ export class PublicCustomerPasswordController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Post('s/:storeSlug/auth/password/login')
-  login(
+  async login(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: CustomerPasswordLoginDto,
     @Ip() ip: string,
+    @Req() request?: Request,
+    @Res({ passthrough: true }) response?: Response,
   ) {
-    return this.passwords.login(store, dto, ip);
+    const devices = this.deviceTransport(request);
+    const login = await this.passwords.login(store, dto, ip);
+    return devices && request && response
+      ? devices.attach(store, login, request, response)
+      : login;
   }
 
   @Throttle({ default: { limit: 10, ttl: 600_000 } })

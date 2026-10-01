@@ -23,6 +23,7 @@ import {
   normalizeBrazilianMobile,
 } from '../public-store/customer/store-customer-phone';
 import { RealtimeService } from '../realtime/realtime.service';
+import { ownsLegacyContact } from '../public-store/customer/store-customer-crm';
 import { EraseCustomerDto } from './dto/erase-customer.dto';
 
 /**
@@ -734,110 +735,128 @@ export class DataSubjectService {
    */
   async exportStoreCustomerAccountPersonalData(user: JwtPayload, id: string) {
     const account = await this.getStoreCustomerAccount(user.tenantId, id);
-    const [addresses, sessions, tickets, ledger, reviews, coupons] =
-      await Promise.all([
-        this.prisma.storeCustomerAddress.findMany({
-          where: { tenantId: user.tenantId, accountId: id },
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            label: true,
-            postalCode: true,
-            street: true,
-            number: true,
-            complement: true,
-            district: true,
-            city: true,
-            state: true,
-            reference: true,
-            latitude: true,
-            longitude: true,
-            precision: true,
-            createdAt: true,
-          },
-        }),
-        this.prisma.storeCustomerSession.findMany({
-          where: { tenantId: user.tenantId, accountId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          // Nunca o hash: nao e dado do titular, e um segredo do sistema.
-          select: {
-            id: true,
-            createdAt: true,
-            lastSeenAt: true,
-            expiresAt: true,
-            revokedAt: true,
-          },
-        }),
-        this.prisma.publicOrderTicket.findMany({
-          where: { tenantId: user.tenantId, storeCustomerAccountId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 500,
-          select: {
-            id: true,
-            branchId: true,
-            status: true,
-            channel: true,
-            createdAt: true,
-            totalCents: true,
-            customerName: true,
-            customerPhone: true,
-            addressStreet: true,
-            addressNumber: true,
-            addressComplement: true,
-            addressDistrict: true,
-            addressCity: true,
-            addressState: true,
-            addressPostalCode: true,
-            addressReference: true,
-            latitude: true,
-            longitude: true,
-            privacyNoticeVersion: true,
-            privacyConsentAt: true,
-          },
-        }),
-        this.prisma.loyaltyLedgerEntry.findMany({
-          where: { tenantId: user.tenantId, accountId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 1_000,
-          select: {
-            id: true,
-            branchId: true,
-            deltaPoints: true,
-            kind: true,
-            availableAt: true,
-            ticketId: true,
-            createdAt: true,
-          },
-        }),
-        this.prisma.storeOrderReview.findMany({
-          where: { tenantId: user.tenantId, accountId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 500,
-          select: {
-            id: true,
-            branchId: true,
-            ticketId: true,
-            rating: true,
-            tags: true,
-            comment: true,
-            commentRedactedAt: true,
-            createdAt: true,
-          },
-        }),
-        this.prisma.coupon.findMany({
-          where: { tenantId: user.tenantId, storeCustomerAccountId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 200,
-          select: {
-            id: true,
-            code: true,
-            active: true,
-            createdAt: true,
-            endsAt: true,
-          },
-        }),
-      ]);
+    const [
+      addresses,
+      sessions,
+      tickets,
+      ledger,
+      reviews,
+      coupons,
+      branchContacts,
+    ] = await Promise.all([
+      this.prisma.storeCustomerAddress.findMany({
+        where: { tenantId: user.tenantId, accountId: id },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          label: true,
+          postalCode: true,
+          street: true,
+          number: true,
+          complement: true,
+          district: true,
+          city: true,
+          state: true,
+          reference: true,
+          latitude: true,
+          longitude: true,
+          precision: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.storeCustomerSession.findMany({
+        where: { tenantId: user.tenantId, accountId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        // Nunca o hash: nao e dado do titular, e um segredo do sistema.
+        select: {
+          id: true,
+          createdAt: true,
+          lastSeenAt: true,
+          expiresAt: true,
+          revokedAt: true,
+        },
+      }),
+      this.prisma.publicOrderTicket.findMany({
+        where: { tenantId: user.tenantId, storeCustomerAccountId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: {
+          id: true,
+          branchId: true,
+          status: true,
+          channel: true,
+          createdAt: true,
+          totalCents: true,
+          customerName: true,
+          customerPhone: true,
+          addressStreet: true,
+          addressNumber: true,
+          addressComplement: true,
+          addressDistrict: true,
+          addressCity: true,
+          addressState: true,
+          addressPostalCode: true,
+          addressReference: true,
+          latitude: true,
+          longitude: true,
+          privacyNoticeVersion: true,
+          privacyConsentAt: true,
+          privacyNoticePresentedVersion: true,
+          privacyNoticePresentedAt: true,
+        },
+      }),
+      this.prisma.loyaltyLedgerEntry.findMany({
+        where: { tenantId: user.tenantId, accountId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 1_000,
+        select: {
+          id: true,
+          branchId: true,
+          deltaPoints: true,
+          kind: true,
+          availableAt: true,
+          ticketId: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.storeOrderReview.findMany({
+        where: { tenantId: user.tenantId, accountId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: {
+          id: true,
+          branchId: true,
+          ticketId: true,
+          rating: true,
+          tags: true,
+          comment: true,
+          commentRedactedAt: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.coupon.findMany({
+        where: { tenantId: user.tenantId, storeCustomerAccountId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: {
+          id: true,
+          code: true,
+          active: true,
+          createdAt: true,
+          endsAt: true,
+        },
+      }),
+      this.prisma.storeCustomerBranchContact.findMany({
+        where: { tenantId: user.tenantId, accountId: id },
+        orderBy: [{ branchId: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          branchId: true,
+          customerId: true,
+          createdAt: true,
+        },
+      }),
+    ]);
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -854,6 +873,7 @@ export class DataSubjectService {
         ledgerEntries: ledger.length,
         reviews: reviews.length,
         coupons: coupons.length,
+        branchContactsCount: branchContacts.length,
       },
     });
 
@@ -870,6 +890,8 @@ export class DataSubjectService {
         recoveryEmail: account.recoveryEmail,
         recoveryEmailVerifiedAt: account.recoveryEmailVerifiedAt,
         privacyConsentAt: account.privacyConsentAt,
+        privacyNoticePresentedVersion: account.privacyNoticePresentedVersion,
+        privacyNoticePresentedAt: account.privacyNoticePresentedAt,
         marketingOptInAt: account.marketingOptInAt,
         pointsBalance: account.pointsBalance,
         createdAt: account.createdAt,
@@ -878,6 +900,7 @@ export class DataSubjectService {
       },
       addresses,
       sessions,
+      branchContacts,
       orders: {
         basis:
           'Pedidos ligados a esta conta pelo vinculo gravado no envio sob sessao valida. Pedidos feitos com o mesmo telefone SEM entrar na conta nao pertencem a ela e nao aparecem aqui.',
@@ -1083,13 +1106,28 @@ export class DataSubjectService {
   async revokeStoreCustomerAccountSessions(user: JwtPayload, id: string) {
     const account = await this.getStoreCustomerAccount(user.tenantId, id);
     const now = new Date();
-    const revoked = await this.prisma.storeCustomerSession.updateMany({
-      where: {
-        tenantId: user.tenantId,
-        accountId: account.id,
-        revokedAt: null,
-      },
-      data: { revokedAt: now },
+    const revoked = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "StoreCustomerAccount" WHERE "tenantId" = ${user.tenantId} AND "id" = ${account.id} FOR UPDATE`;
+      await tx.storeCustomerDeviceSession.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          accountId: account.id,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: now,
+          rotationSecretRef: null,
+          rotationValidUntil: null,
+        },
+      });
+      return tx.storeCustomerSession.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          accountId: account.id,
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
     });
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -1119,6 +1157,8 @@ export class DataSubjectService {
         preferredBranchId: true,
         privacyNoticeVersion: true,
         privacyConsentAt: true,
+        privacyNoticePresentedVersion: true,
+        privacyNoticePresentedAt: true,
         marketingOptInAt: true,
         pointsBalance: true,
         createdAt: true,
@@ -1436,6 +1476,8 @@ export async function anonymizeStoreCustomerAccount(
     now: Date;
     /** `EXPIRE` no relogio de inatividade; `ADJUST` a pedido do titular. */
     ledgerKind: 'EXPIRE' | 'ADJUST';
+    /** Only the legacy OTP inactivity sweep supplies this; explicit erasure does not. */
+    inactivityCutoff?: Date;
   },
 ): Promise<StoreCustomerAnonymizationResult> {
   const nada: StoreCustomerAnonymizationResult = {
@@ -1457,11 +1499,20 @@ export async function anonymizeStoreCustomerAccount(
     select: {
       pointsBalance: true,
       erasedAt: true,
+      passwordHash: true,
+      lastLoginAt: true,
       crmCustomerId: true,
       crmCustomer: { select: { branchId: true } },
     },
   });
   if (!account || account.erasedAt !== null) return nada;
+  if (
+    input.inactivityCutoff &&
+    (account.passwordHash !== null ||
+      account.lastLoginAt === null ||
+      account.lastLoginAt >= input.inactivityCutoff)
+  )
+    return nada;
 
   const tombstone = `#${createHash('md5')
     .update(input.accountId)
@@ -1475,6 +1526,8 @@ export async function anonymizeStoreCustomerAccount(
       passwordHash: null,
       recoveryEmail: null,
       recoveryEmailVerifiedAt: null,
+      privacyNoticePresentedVersion: null,
+      privacyNoticePresentedAt: null,
       passwordChangedAt: null,
       crmCustomerId: null,
       marketingOptInAt: null,
@@ -1485,7 +1538,16 @@ export async function anonymizeStoreCustomerAccount(
   });
   if (claimed.count !== 1) return nada;
 
-  if (account.crmCustomerId && account.crmCustomer) {
+  if (
+    account.crmCustomerId &&
+    account.crmCustomer &&
+    (await ownsLegacyContact(
+      tx,
+      input.tenantId,
+      input.accountId,
+      account.crmCustomerId,
+    ))
+  ) {
     await tx.customer.updateMany({
       where: {
         tenantId: input.tenantId,
@@ -1506,6 +1568,36 @@ export async function anonymizeStoreCustomerAccount(
   await tx.storeCustomerAuthToken.deleteMany({
     where: { tenantId: input.tenantId, accountId: input.accountId },
   });
+
+  await tx.storeCustomerDeviceSession.updateMany({
+    where: { tenantId: input.tenantId, accountId: input.accountId },
+    data: {
+      revokedAt: input.now,
+      rotationSecretRef: null,
+      rotationValidUntil: null,
+    },
+  });
+  const branchContacts = await tx.storeCustomerBranchContact.findMany({
+    where: { tenantId: input.tenantId, accountId: input.accountId },
+    select: { branchId: true, customerId: true },
+  });
+  for (const contact of branchContacts) {
+    await tx.customer.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: contact.branchId,
+        id: contact.customerId,
+      },
+      data: {
+        name: 'Cliente anonimizado',
+        phone: null,
+        email: null,
+        birthDate: null,
+        privacyConsentAt: null,
+        preferences: Prisma.JsonNull,
+      },
+    });
+  }
 
   const sessions = await tx.storeCustomerSession.updateMany({
     where: {

@@ -136,6 +136,78 @@ describe('MercadoPago saved-card boundary', () => {
       client.eraseCustomer(customer.id, 'profile-a'),
     ).resolves.toBeUndefined();
   });
+  it('management without the optional email still requires the exact profile and environment', async () => {
+    const { client, request } = setup();
+    request.mockResolvedValueOnce({ status: 200, body: customer });
+    await expect(
+      client.assertProfile(customer.id, 'profile-a'),
+    ).resolves.toBeUndefined();
+    for (const delta of [
+      { id: 'other-customer' },
+      { metadata: {} },
+      { live_mode: true },
+    ]) {
+      request.mockResolvedValueOnce({
+        status: 200,
+        body: { ...customer, ...delta },
+      });
+      await expect(
+        client.assertProfile(customer.id, 'profile-a'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CARDS_UNAVAILABLE' },
+      });
+    }
+    expect(request.mock.calls.every(([call]) => call.method === 'GET')).toBe(
+      true,
+    );
+  });
+  it('recovery is read-only and needs profile, email and environment proof', async () => {
+    const { client, request } = setup();
+    request.mockResolvedValueOnce({
+      status: 200,
+      body: {
+        results: [
+          { ...customer, metadata: {} },
+          { ...customer, live_mode: true },
+          { ...customer, email: 'another@example.test' },
+          customer,
+        ],
+        paging: { total: 4 },
+      },
+    });
+    await expect(
+      client.recoverCustomer('profile-a', customer.email),
+    ).resolves.toBe(customer.id);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]?.[0]).toMatchObject({
+      method: 'GET',
+      url: 'https://api.mercadopago.com/v1/customers/search?email=ana%40example.test',
+    });
+    request.mockResolvedValueOnce({ status: 200, body: { results: [] } });
+    await expect(
+      client.recoverCustomer('profile-a', customer.email),
+    ).resolves.toBeNull();
+    expect(request.mock.calls.every(([call]) => call.method === 'GET')).toBe(
+      true,
+    );
+  });
+  it.each([
+    { results: [customer, { ...customer, id: 'customer-duplicate' }] },
+    { results: [customer], paging: { total: 2 } },
+    { results: null },
+  ])(
+    'never chooses an arbitrary or incomplete recovery result %#',
+    async (body) => {
+      const { client, request } = setup();
+      request.mockResolvedValue({ status: 200, body });
+      await expect(
+        client.recoverCustomer('profile-a', customer.email),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_CARDS_UNAVAILABLE' },
+      });
+      expect(request).toHaveBeenCalledTimes(1);
+    },
+  );
   it('deletes only after proof and rejects path injection before transport', async () => {
     const { client, request } = setup();
     request

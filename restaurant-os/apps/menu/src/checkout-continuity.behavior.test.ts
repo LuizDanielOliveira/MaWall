@@ -43,7 +43,7 @@ const { CheckoutScreen } = loadComponent(
   },
 );
 
-test("conferir dados não esconde campos inválidos nem aceita privacidade automaticamente", async () => {
+test("conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento", async () => {
   const screen = await mount(CheckoutScreen, {
     ...props,
     customer: { name: "", phone: "" },
@@ -71,14 +71,8 @@ test("conferir dados não esconde campos inválidos nem aceita privacidade autom
       screen.element.querySelector(".shop-co__contact-summary")!.textContent!,
       /Cliente Teste/,
     );
-    assert.equal(
-      (
-        screen.element.querySelector(
-          ".shop-co__consent input",
-        ) as HTMLInputElement
-      ).checked,
-      false,
-    );
+    assert.equal(screen.element.querySelector(".shop-co__consent input"), null);
+    assert.ok(screen.element.querySelector(".shop-co__privacy-link"));
     assert.equal(
       (
         screen.element
@@ -167,6 +161,99 @@ const props = {
   onRecover: async () => {},
   onSubmit: async () => {},
 };
+
+const canonicalAccount = {
+  token: "authenticated-canonical-contact-fixture",
+  customerContextRef: "account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2",
+  name: "Alice",
+  phone: "+5511999990001",
+  phoneMasked: "***0001",
+  since: "2026-09-30T12:00:00Z",
+  preferredBranchSlug: null,
+  loyalty: null,
+  addresses: [],
+};
+const previousDeviceContact = { name: "Bob", phone: "+5511987654321" };
+
+test("conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho", async () => {
+  const submitted: { name: string; phone: string }[] = [];
+  const screen = await mount(CheckoutScreen, {
+    ...props,
+    store: { ...props.store, requireCustomerAccountBeforePayment: true },
+    checkoutStep: 2,
+    customerAccount: canonicalAccount,
+    customer: previousDeviceContact,
+    draft: { ...createCheckoutDraft(), intent: "PIX_ONLINE" },
+    onSubmit: async (form: { name: string; phone: string }) => {
+      submitted.push(form);
+    },
+  });
+  try {
+    const phone = screen.element.querySelector('input[type="tel"]') as HTMLInputElement;
+    const name = screen.element.querySelector('input[autocomplete="name"]') as HTMLInputElement;
+    assert.equal(phone.value.replace(/\D/g, ""), "11999990001");
+    assert.equal(phone.disabled || phone.readOnly, true);
+    assert.equal(name.value, "Alice");
+    assert.doesNotMatch(screen.element.querySelector(".shop-co__contact-summary")?.textContent ?? "", /Bob|98765/);
+    await click(screen.element.querySelector('button[type="submit"]'));
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].phone, "11999990001");
+    assert.equal(submitted[0].name, "Alice");
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado", async () => {
+  const submitted: { name: string; phone: string }[] = [];
+  const checkoutProps = {
+    ...props,
+    store: { ...props.store, requireCustomerAccountBeforePayment: true },
+    checkoutStep: 2,
+    customer: previousDeviceContact,
+    draft: { ...createCheckoutDraft(), intent: "PIX_ONLINE" },
+    onSubmit: async (form: { name: string; phone: string }) => {
+      submitted.push(form);
+    },
+  };
+  const screen = await mount(CheckoutScreen, {
+    ...checkoutProps,
+    customerAccount: null,
+    accountBusy: true,
+  });
+  try {
+    const originalForm = screen.element.querySelector("form");
+    await screen.render({
+      ...checkoutProps,
+      customerAccount: canonicalAccount,
+      accountBusy: false,
+    });
+    assert.equal(screen.element.querySelector("form") === originalForm, true);
+    const phone = screen.element.querySelector('input[type="tel"]') as HTMLInputElement;
+    const name = screen.element.querySelector('input[autocomplete="name"]') as HTMLInputElement;
+    assert.equal(phone.value.replace(/\D/g, ""), "11999990001");
+    assert.equal(phone.disabled || phone.readOnly, true);
+    assert.equal(name.value, "Alice");
+    await click(screen.element.querySelector(".shop-co__contact-edit"));
+    await input(name, "Alice — portaria");
+    // Refresh changes the proof, not the account/profile or this order's optional name.
+    await screen.render({
+      ...checkoutProps,
+      customer: { name: "Alice", phone: canonicalAccount.phone },
+      customerAccount: { ...canonicalAccount, token: "rotated-after-fifteen-minutes-fixture" },
+      accountBusy: false,
+    });
+    assert.equal(screen.element.querySelector("form") === originalForm, true);
+    assert.equal(name.value, "Alice — portaria");
+    assert.equal(phone.value.replace(/\D/g, ""), "11999990001");
+    await click(screen.element.querySelector('button[type="submit"]'));
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].phone, "11999990001");
+    assert.equal(submitted[0].name, "Alice — portaria");
+  } finally {
+    await screen.unmount();
+  }
+});
 
 test("o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada", async () => {
   const screen = await mount(CheckoutScreen, props);
@@ -278,18 +365,51 @@ test("voltar do endereço preserva forma, troco, observação e agendamento em m
       ).value,
       chosenTime,
     );
-    // The draft never grants a new privacy consent and does not store card fields.
-    assert.equal(
-      (
-        screen.element.querySelector(
-          ".shop-co__consent input",
-        ) as HTMLInputElement
-      ).checked,
-      false,
-    );
+    // Returning presents the notice again without manufacturing an affirmative consent.
+    assert.equal(screen.element.querySelector(".shop-co__consent input"), null);
+    assert.ok(screen.element.querySelector(".shop-co__privacy-link"));
   } finally {
     await screen.unmount();
   }
+});
+
+test("entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido", async () => {
+  const account = { token: "authenticated-return-fixture", customerContextRef: "account:v1:857c0768-4135-480e-b9c6-f4b57b6ccaf2",
+    name: null, phone: "5511987654321", phoneMasked: "***4321", since: "2026-09-30T12:00:00Z",
+    preferredBranchSlug: null, loyalty: null, addresses: [] };
+  const observedDrafts: ReturnType<typeof createCheckoutDraft>[] = [];
+  let submitted = 0;
+  function Journey() {
+    const [loggingIn, setLoggingIn] = React.useState(false);
+    const [authenticated, setAuthenticated] = React.useState(false);
+    const [draft, setDraft] = React.useState(() => ({ ...createCheckoutDraft(), intent: "PIX_ONLINE", note: "Tocar a campainha", couponDraft: "BOASVINDAS" }));
+    React.useEffect(() => { observedDrafts.push(draft); }, [draft]);
+    if (loggingIn) return React.createElement("button", { onClick: () => { setAuthenticated(true); setLoggingIn(false); } }, "Retornar com conta autenticada");
+    return React.createElement(CheckoutScreen, {
+      ...props, store: { ...props.store, requireCustomerAccountBeforePayment: true }, draft, onDraftChange: setDraft,
+      customerAccount: authenticated ? account : null, customer: { name: "", phone: authenticated ? account.phone : "" },
+      checkoutStep: authenticated ? 1 : 0,
+      onBeforePayment: () => setLoggingIn(true), onSubmit: async () => { submitted += 1; },
+    });
+  }
+  const screen = await mount(Journey);
+  try {
+    await click(screen.element.querySelector('input[name="schedule"][value="later"]'));
+    const scheduled = (screen.element.querySelector('input[type="datetime-local"]') as HTMLInputElement).value;
+    await click(screen.element.querySelector(".shop-bar button"));
+    assert.match(screen.element.textContent ?? "", /Retornar com conta autenticada/);
+    assert.equal(screen.element.querySelector("form"), null);
+    assert.equal(submitted, 0);
+    await click(screen.element.querySelector("button"));
+    assert.equal(screen.element.querySelector("form")?.getAttribute("data-checkout-step"), "1");
+    assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, "PIX_ONLINE");
+    assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+    assert.equal((screen.element.querySelector('input[type="datetime-local"]') as HTMLInputElement).value, scheduled);
+    assert.equal(observedDrafts.at(-1)?.couponDraft, "BOASVINDAS");
+    assert.equal(observedDrafts.at(-1)?.scheduleMode, "later");
+    assert.doesNotMatch(JSON.stringify(observedDrafts), /authenticated-return-fixture|privacyNoticeVersion|cardNumber|securityCode/);
+    assert.equal(submitted, 0);
+  } finally { await screen.unmount(); }
 });
 
 test("voltar do endereço exige nova escolha de troco se modalidade ou política mudou", async () => {
@@ -360,7 +480,6 @@ test("voltar do endereço exige nova escolha de troco se modalidade ou política
         screen.element.querySelector('.shop-change input[inputmode="decimal"]'),
         null,
       );
-      await click(screen.element.querySelector(".shop-co__consent input"));
       await click(screen.element.querySelector('button[type="submit"]'));
       assert.equal(submitted.length, 0);
       assert.match(
@@ -399,7 +518,6 @@ test("rede lenta no preparo do cartão bloqueia alterações e libera após falh
         'input[name="payment"][value="CARD_ONLINE"]',
       ),
     );
-    await click(screen.element.querySelector(".shop-co__consent input"));
     await click(screen.element.querySelector('button[type="submit"]'));
     assert.equal(
       (screen.element.querySelector(".shop-co__back") as HTMLButtonElement)

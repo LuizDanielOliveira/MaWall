@@ -51,8 +51,7 @@ test('erro inesperado ao preparar cartão libera checkout sem enviar pedido', as
     onRecover: async () => {}, onSubmit: async () => { submitted += 1; },
   });
   try {
-    const checkboxes = screen.element.querySelectorAll('input[type="checkbox"]');
-    await click(checkboxes[checkboxes.length - 1]);
+    assert.equal(screen.element.querySelector('.shop-co__consent input'), null);
     const submit = screen.element.querySelector('button[type="submit"]') as HTMLButtonElement;
     assert.equal(submit.disabled, false);
     await click(submit);

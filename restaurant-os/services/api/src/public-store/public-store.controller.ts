@@ -16,6 +16,7 @@ import {
   Res,
   ServiceUnavailableException,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -30,6 +31,8 @@ import { MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
 import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { invalidSavedCard } from '../payments/mercadopago-wallet.client';
+import { publicStoreTokenKeyring } from './public-store-token-keyring';
+import { tenantRefOf } from './storefront-vitrine';
 import { PrismaService } from '../database/prisma.service';
 import { runCriticalPublicCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
@@ -429,6 +432,7 @@ export class PublicStoreController {
         publicTrackingShowsMap: true,
         publicReviewsEnabled: true,
         publicCustomerLoginEnabled: true,
+        publicRequireCustomerAccountBeforePayment: true,
         publicContactViaWhatsApp: true,
       },
     });
@@ -786,6 +790,11 @@ export class PublicStoreController {
        * `fulfillment.table` ja entraram nos objetos acima.
        */
       tenantRef: vitrine.tenantRef,
+      customerSessionTenantRefs: publicStoreTokenKeyring(
+        this.config,
+      ).verification.map((secret) => tenantRefOf(store.tenantId, secret)),
+      requireCustomerAccountBeforePayment:
+        settings?.publicRequireCustomerAccountBeforePayment ?? false,
       network: vitrine.network,
       branchLabel: vitrine.branchLabel,
       tagline: vitrine.tagline,
@@ -1290,8 +1299,9 @@ export class PublicStoreController {
      * O BEARER OPCIONAL DA CONTA (Loja App v5, S-09/S-13), resolvido FORA do
      * comando transacional como o captcha: e uma leitura de sessao que nao
      * precisa segurar a transacao do pedido. Ausente ou ruim → `null`, e o
-     * pedido segue como visitante: a conta e uma conveniencia, nunca uma
-     * exigencia do link. `looksAutomated` e os tetos continuam iguais com ou
+     * pedido pode seguir como visitante conforme a configuracao da filial;
+     * a exigencia de conta e conferida apenas para comandos novos abaixo.
+     * `looksAutomated` e os tetos continuam iguais com ou
      * sem Bearer (S-10): uma conta e uma credencial barata.
      */
     const accountId = v5
@@ -1316,7 +1326,20 @@ export class PublicStoreController {
       // receipt COMPLETED continua reexecutavel depois do stop-ship. Isso e
       // indispensavel para a fase 2 do cartao convergir com o chargeId ja
       // reservado em um request cuja resposta caiu.
-      executePrecondition: () => {
+      executePrecondition: async () => {
+        const accountSetting = await this.prisma.branchSettings.findFirst({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+          select: { publicRequireCustomerAccountBeforePayment: true },
+        });
+        if (
+          accountSetting?.publicRequireCustomerAccountBeforePayment &&
+          (!accountId || !v5 || !dto.customerContextRef)
+        ) {
+          throw new UnauthorizedException({
+            code: 'CUSTOMER_SESSION_REQUIRED',
+            message: 'Entre na sua conta para finalizar o pedido.',
+          });
+        }
         if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
           throw fulfillmentUnavailable('PICKUP');
         }

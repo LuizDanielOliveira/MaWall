@@ -166,6 +166,7 @@ describe('StoreCustomerOrdersService.listForAccount (S-09)', () => {
       fulfillment: 'DELIVERY',
       serviceMode: null,
       itemsText: '2x Pizza calabresa, 1x Refri 2L',
+      lines: null,
       journeyStep: 'SAIU_PARA_ENTREGA',
       rating: 5,
       // O ticket guardou `98988770142` (sem +55): normalizado e mascarado.

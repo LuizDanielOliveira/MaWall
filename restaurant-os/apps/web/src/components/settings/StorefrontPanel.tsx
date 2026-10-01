@@ -1360,6 +1360,18 @@ export function StorefrontPanel({
                 <StorefrontToggleField
                   {...blockProps}
                   field="customerLoginEnabled"
+                  disabled={blockProps.disabled || data.requireCustomerAccountBeforePayment === true}
+                  hint={data.requireCustomerAccountBeforePayment ? t("storefrontV5.setup.accountRequiredBeforeDisable") : undefined}
+                />
+                <StorefrontToggleField
+                  {...blockProps}
+                  field="requireCustomerAccountBeforePayment"
+                  disabled={blockProps.disabled || typeof data.requireCustomerAccountBeforePayment !== "boolean" || !data.customerLoginEnabled && !data.requireCustomerAccountBeforePayment}
+                />
+                <StorefrontToggleField
+                  {...blockProps}
+                  field="customerSavedCardsEnabled"
+                  disabled={blockProps.disabled || typeof data.customerSavedCardsEnabled !== "boolean" || !data.customerLoginEnabled && !data.customerSavedCardsEnabled}
                 />
                 <p className="sfv__notice" role="status">
                   {t(
@@ -1370,7 +1382,9 @@ export function StorefrontPanel({
                       ? "storefrontV5.setup.accountsUnknown"
                       : published.data.capabilities.customerLogin
                         ? "storefrontV5.setup.accountsAvailable"
-                        : "storefrontV5.setup.accountsUnavailable",
+                        : data.requireCustomerAccountBeforePayment
+                          ? "storefrontV5.setup.accountsRequiredUnavailable"
+                          : "storefrontV5.setup.accountsUnavailable",
                   )}
                 </p>
                 <details className="sfv__advanced">

@@ -123,6 +123,8 @@ export type MenuCategory = {
 };
 
 export type Store = {
+  requireCustomerAccountBeforePayment?: boolean;
+  customerSessionTenantRefs?: string[];
   captcha?: { provider: 'turnstile' | 'recaptcha'; siteKey: string } | null;
   name: string;
   slug: string;
@@ -984,6 +986,7 @@ export type PlaceOrderPayload = {
    * horario de aceite escolhido pelo proprio interessado nao prova nada.
    */
   privacyNoticeVersion?: string | null;
+  privacyNoticePresentedVersion?: string | null;
 };
 
 // [freeze:api:order-result:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — PlaceOrderResult e CardChallenge

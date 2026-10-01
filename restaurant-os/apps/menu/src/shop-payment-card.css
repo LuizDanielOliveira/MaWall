@@ -1,0 +1,30 @@
+/* Card decoration only. Hosted provider fields and their lifecycle stay intact. */
+@layer screens {
+  .shop-payment-brand { display: inline-flex; align-items: center; justify-content: center; width: 3rem; min-width: 0; vertical-align: middle; line-height: 1; }
+  .shop-payment-brand > svg { display: block; width: 100%; height: auto; max-height: 2rem; stroke: none; }
+  .shop-payment-brand > span { font-size: var(--store-text-label); font-weight: 800; overflow-wrap: anywhere; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-face { border: 1px solid rgba(255, 255, 255, .22); background: #193e36; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 .875rem 1.5rem rgba(21, 31, 25, .16); }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-front { display: grid; grid-template-rows: auto 1fr auto; align-items: center; gap: 1.25rem; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-decoration { opacity: .8; background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--store-brand) 78%, transparent), transparent 64%), linear-gradient(125deg, rgba(255,255,255,.07), transparent 48%); }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-top { flex-wrap: nowrap; gap: .75rem; }
+  .shop-cardpay__preview-top > .shop-payment-brand { margin-inline-start: auto; width: 3.25rem; flex: none; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-chip { position: relative; width: 2.5rem; height: 1.9375rem; border: 1px solid #a47a35; box-shadow: inset 0 1px 2px rgba(255,255,255,.75); overflow: hidden; }
+  .shop-cardpay__preview-chip::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 30%, #b4914a 31%, transparent 33%, transparent 66%, #b4914a 67%, transparent 69%), linear-gradient(transparent 31%, #b4914a 32%, transparent 34%, transparent 65%, #b4914a 66%, transparent 68%); }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-number { display: flex; justify-content: space-between; gap: .25rem; width: 100%; font-variant-numeric: tabular-nums; letter-spacing: .04em; font-size: var(--store-text-title); text-shadow: 0 1px 1px rgba(0,0,0,.4); }
+  .shop-cardpay__preview-number > span { min-width: 0; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-bottom { gap: 1rem; align-items: end; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-bottom small { opacity: .75; letter-spacing: .07em; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-bottom strong { font-size: var(--store-text-support); font-weight: 700; letter-spacing: .035em; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-glare { animation-iteration-count: 1; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__mini { padding: .25rem; background: var(--store-surface); border: 1px solid var(--store-border); }
+  .shop-cardpay__mini .shop-payment-brand { width: 100%; }
+  .shop-cardpay.shop-cardpay--v5 .shop-cardpay__accepted { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-block: .75rem 1rem; }
+  .shop-cardpay__accepted > span:first-child { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-cardpay__accepted .shop-cardpay__brands { display: flex; flex-wrap: wrap; gap: .375rem; }
+  .shop-cardpay__accepted .shop-cardpay__brand { width: 1.875rem; height: 1.375rem; }
+  .shop-cardpay__accepted .shop-payment-brand { width: 100%; }
+  @media (forced-colors: active) {
+    .shop-cardpay.shop-cardpay--v5 .shop-cardpay__preview-face { border-color: CanvasText; background: Canvas; color: CanvasText; box-shadow: none; }
+    .shop-cardpay__preview-decoration, .shop-cardpay__preview-glare { display: none; }
+  }
+}

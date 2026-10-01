@@ -6,6 +6,7 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class CustomerPasswordLoginDto {
@@ -15,13 +16,31 @@ export class CustomerPasswordLoginDto {
 }
 
 export class CustomerPasswordRegisterDto extends CustomerPasswordLoginDto {
-  @IsString() @MinLength(1) @MaxLength(60) name!: string;
-  @IsEmail() @MaxLength(254) email!: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(60) name?: string;
+  @IsOptional() @IsEmail() @MaxLength(254) email?: string;
+  @ValidateIf(
+    (value: CustomerPasswordRegisterDto) =>
+      value.privacyNoticeVersion !== undefined ||
+      value.privacyNoticePresentedVersion === undefined,
+  )
   @IsString()
   @MaxLength(40)
   @Matches(/^\d{4}-\d{2}-\d{2}(?:[.-][A-Za-z0-9]{1,12})?$/)
-  privacyNoticeVersion!: string;
+  privacyNoticeVersion?: string;
+  @ValidateIf(
+    (value: CustomerPasswordRegisterDto) =>
+      value.privacyNoticePresentedVersion !== undefined,
+  )
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^\d{4}-\d{2}-\d{2}(?:[.-][A-Za-z0-9]{1,12})?$/)
+  privacyNoticePresentedVersion?: string;
   @IsOptional() @IsBoolean() marketingOptIn?: boolean;
+}
+
+export class CustomerRecoveryEmailDto {
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsString() @MinLength(12) @MaxLength(128) password!: string;
 }
 
 export class CustomerPasswordForgotDto {

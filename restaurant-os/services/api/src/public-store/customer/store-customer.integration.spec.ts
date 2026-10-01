@@ -1,13 +1,22 @@
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { Client } from 'pg';
+import { inspectOnda3Schema } from '../../database/onda3-schema-preflight';
 import { Controller, Get, type INestApplication, Post } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
+import type { Response } from 'express';
+import { SecretResolverService } from '../../secrets/secret-resolver.service';
+import {
+  StoreCustomerDeviceSessionService,
+  CUSTOMER_ACCESS_MS,
+} from './store-customer-device-session.service';
 import request from 'supertest';
 import { AuditLogService } from '../../audit/audit.service';
+import { RETENTION_RESOURCES } from '../../data-retention/retention-policy';
 import type { CaptchaService } from '../../antifraud/captcha.service';
 import type { JwtPayload } from '../../auth/auth.types';
 import { MemoryQuoteQuotaStore } from '../../common/quota-window.store';
@@ -159,6 +168,23 @@ describe('conta do cliente da loja (integracao)', () => {
     );
   });
 
+  ti(
+    'strict schema admits all 292 migrations including persistent identity constraints and checksums',
+    async () => {
+      const client = new Client({ connectionString: process.env.DATABASE_URL });
+      await client.connect();
+      try {
+        expect(await inspectOnda3Schema(client)).toEqual({
+          ready: true,
+          databaseMode: 'existing-database',
+          findings: [],
+        });
+      } finally {
+        await client.end();
+      }
+    },
+  );
+
   function passwordService(mailEnabled = true) {
     const sent: SendTransactionalMailInput[] = [];
     const values: Record<string, unknown> = {
@@ -208,6 +234,673 @@ describe('conta do cliente da loja (integracao)', () => {
     expect(link.search).toBe('');
     return new URLSearchParams(link.hash.slice(1)).get('token')!;
   };
+
+  ti(
+    'password account and addresses survive inactivity; direct owner revocation invalidates refresh',
+    async () => {
+      const store = await seedAccountStore(
+        prisma,
+        'password-inactivity-revoke',
+      );
+      const { service } = passwordService(false);
+      const login = await service.register(store, signup(), '203.0.113.51');
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!;
+      const stale = new Date(Date.now() - 800 * 86_400_000);
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+        data: { lastLoginAt: stale },
+      });
+      const address = await prisma.storeCustomerAddress.create({
+        data: {
+          tenantId: store.tenantId,
+          accountId: binding.accountId,
+          label: 'Casa',
+          postalCode: '65020000',
+          street: 'Rua',
+          number: '1',
+          district: 'Centro',
+          city: 'Sao Luis',
+          state: 'MA',
+          latitude: -2.5,
+          longitude: -44.3,
+          precision: 'GPS',
+          updatedAt: stale,
+        },
+      });
+      expect(
+        await accounts.anonymizeInactiveAccounts({ tenantId: store.tenantId }),
+      ).toEqual({ scanned: 0, anonymized: 0, failures: 0 });
+      const policy = RETENTION_RESOURCES.find(
+        (resource) => resource.key === 'store-customer-address',
+      )!;
+      const eligible = await prisma.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT t."id" FROM "StoreCustomerAddress" t WHERE t."tenantId"=${store.tenantId} AND t."id"=${address.id} AND ${Prisma.raw(policy.extraPredicate!)}`,
+      );
+      expect(eligible).toEqual([]);
+      const relogin = await service.login(store, signup(), '203.0.113.52');
+      expect(relogin.reactivated).toBe(false);
+      expect(
+        await prisma.storeCustomerAddress.count({
+          where: { tenantId: store.tenantId, accountId: binding.accountId },
+        }),
+      ).toBe(1);
+      const h = persistentHarness();
+      await h.devices.attach(store, relogin, h.requestOf(), h.response);
+      const user = {
+        sub: randomUUID(),
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      } as JwtPayload;
+      const rotated = await h.devices.refresh(store, h.requestOf(), h.response);
+      expect(
+        (
+          await dataSubject.revokeStoreCustomerAccountSessions(
+            user,
+            binding.accountId,
+          )
+        ).revoked,
+      ).toBeGreaterThan(0);
+      await expect(
+        h.devices.refresh(store, h.requestOf(), h.response),
+      ).rejects.toThrow();
+      expect(
+        await sessions.resolve(store, `Bearer ${rotated.sessionToken}`),
+      ).toBeNull();
+      const device = await prisma.storeCustomerDeviceSession.findFirstOrThrow({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+      });
+      expect(device.revokedAt).toBeInstanceOf(Date);
+      expect(device.rotationSecretRef).toBeNull();
+    },
+  );
+
+  ti(
+    'a signup admitted before account offboarding cannot recreate identity after tenant closure',
+    async () => {
+      const store = await seedAccountStore(prisma, 'signup-offboarding');
+      const { service, captcha } = passwordService(false);
+      const reached = deferred(),
+        release = deferred();
+      captcha.verify.mockImplementationOnce(async () => {
+        reached.resolve();
+        await release.promise;
+        return 'passed';
+      });
+      const registering = service.register(store, signup(), '203.0.113.53');
+      const outcome = Promise.allSettled([registering]);
+      await reached.promise;
+      try {
+        await new TenantContextService().runWithSystemScope(
+          {
+            name: 'test-fixture',
+            owner: 'TenantIsolationTestHarness',
+            reason: 'Close disposable fixture tenant while signup is admitted',
+          },
+          () =>
+            prisma.tenant.updateMany({
+              where: { id: store.tenantId },
+              data: { lifecycleStatus: 'INACTIVE' },
+            }),
+        );
+      } finally {
+        release.resolve();
+      }
+      expect((await outcome)[0].status).toBe('rejected');
+      expect(
+        await prisma.storeCustomerAccount.count({
+          where: { tenantId: store.tenantId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.customer.count({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'ambiguous legacy CRM ownership creates separate branch contacts without adopting or modifying the shared row',
+    async () => {
+      const store = await seedAccountStore(prisma, 'ambiguous-legacy-crm');
+      const { service } = passwordService(false);
+      const first = await service.register(
+        store,
+        signup('11988887070'),
+        '203.0.113.54',
+      );
+      const second = await service.register(
+        store,
+        signup('11988887071'),
+        '203.0.113.55',
+      );
+      const a = (await sessions.resolve(
+        store,
+        `Bearer ${first.sessionToken}`,
+      ))!;
+      const b = (await sessions.resolve(
+        store,
+        `Bearer ${second.sessionToken}`,
+      ))!;
+      const shared = await prisma.customer.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          name: 'Legacy shared row',
+          phone: '+5511999999999',
+        },
+      });
+      await prisma.storeCustomerBranchContact.deleteMany({
+        where: {
+          tenantId: store.tenantId,
+          accountId: { in: [a.accountId, b.accountId] },
+        },
+      });
+      await prisma.storeCustomerAccount.updateMany({
+        where: {
+          tenantId: store.tenantId,
+          id: { in: [a.accountId, b.accountId] },
+        },
+        data: { crmCustomerId: shared.id },
+      });
+      await service.login(store, signup('11988887070'), '203.0.113.56');
+      await service.login(store, signup('11988887071'), '203.0.113.57');
+      await accounts.updateProfile({
+        tenantId: store.tenantId,
+        accountId: a.accountId,
+        dto: { name: 'Own profile' },
+      });
+      const links = await prisma.storeCustomerBranchContact.findMany({
+        where: { tenantId: store.tenantId, branchId: store.branchId },
+      });
+      expect(links).toHaveLength(2);
+      expect(new Set(links.map((link) => link.customerId)).size).toBe(2);
+      expect(links.every((link) => link.customerId !== shared.id)).toBe(true);
+      expect(
+        (
+          await prisma.customer.findFirstOrThrow({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              id: shared.id,
+            },
+          })
+        ).name,
+      ).toBe('Legacy shared row');
+      await prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(tx, {
+          tenantId: store.tenantId,
+          accountId: a.accountId,
+          now: new Date(),
+          ledgerKind: 'ADJUST',
+        }),
+      );
+      expect(
+        (
+          await prisma.customer.findFirstOrThrow({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              id: shared.id,
+            },
+          })
+        ).name,
+      ).toBe('Legacy shared row');
+      expect(
+        await sessions.resolve(store, `Bearer ${second.sessionToken}`),
+      ).not.toBeNull();
+    },
+  );
+
+  function persistentHarness() {
+    const cfg = {
+      get: (key: string, fallback?: unknown) =>
+        key === 'PUBLIC_STORE_ORIGIN'
+          ? 'https://loja.example.test'
+          : config.get<unknown>(key, fallback),
+    } as ConfigService;
+    const vault = new SecretResolverService(cfg, {
+      currentVersion: () => 1,
+      previousVersion: () => null,
+      keyFor: () => Buffer.alloc(32, 7),
+    });
+    const devices = new StoreCustomerDeviceSessionService(prisma, cfg, vault);
+    const cookies: Record<string, string> = {};
+    const options: Record<string, unknown> = {};
+    const response = {
+      cookie: (name: string, value: string, opt: unknown) => {
+        cookies[name] = value;
+        options[name] = opt;
+      },
+      clearCookie: (name: string) => {
+        delete cookies[name];
+      },
+    } as unknown as Response;
+    const requestOf = (snapshot = cookies): Request =>
+      ({
+        headers: {
+          origin: 'https://loja.example.test',
+          'sec-fetch-site': 'same-origin',
+          'x-customer-session-transport': 'cookie-v1',
+          'x-customer-csrf': Object.entries(snapshot).find(([name]) =>
+            name.startsWith('mw_customer_csrf_'),
+          )?.[1],
+        },
+        cookies: { ...snapshot },
+      }) as Request;
+    return { devices, response, requestOf, cookies, options, cfg, vault };
+  }
+
+  ti(
+    'phone/password-only signup persists one network identity, branch CRM links and presented-not-accepted notice',
+    async () => {
+      const store = await seedAccountStore(prisma, 'minimal-password');
+      const { service, sent } = passwordService();
+      const dto = {
+        phone: '11988887070',
+        password: signup().password,
+        privacyNoticePresentedVersion: '2026-10-01',
+        marketingOptIn: false,
+      };
+      const registered = await service.register(store, dto, '203.0.113.41');
+      expect(registered.account.name).toBeNull();
+      expect(sent).toHaveLength(0);
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${registered.sessionToken}`,
+      ))!;
+      const row = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+      });
+      expect(row.recoveryEmail).toBeNull();
+      expect(row.privacyConsentAt).toBeNull();
+      expect(row.privacyNoticeVersion).toBeNull();
+      expect(row.privacyNoticePresentedVersion).toBe('2026-10-01');
+      expect(row.privacyNoticePresentedAt).toBeInstanceOf(Date);
+      await expect(
+        service.register(
+          store,
+          { ...dto, phone: '+5511988887070' },
+          '203.0.113.42',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'REGISTRATION_UNAVAILABLE' },
+      });
+      const sibling = await secondBranch(store, 'sibling-identity');
+      const logged = await service.login(sibling, dto, '203.0.113.43');
+      expect(logged.account.customerContextRef).toBe(
+        registered.account.customerContextRef,
+      );
+      const stranger = await prisma.customer.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          name: 'Outra pessoa',
+          phone: '+5511988887070',
+        },
+      });
+      await accounts.updateProfile({
+        tenantId: store.tenantId,
+        accountId: binding.accountId,
+        dto: { name: 'Nome real', marketingOptIn: true },
+      });
+      const links = await prisma.storeCustomerBranchContact.findMany({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+      });
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        const contact = await prisma.customer.findFirstOrThrow({
+          where: {
+            tenantId: store.tenantId,
+            branchId: link.branchId,
+            id: link.customerId,
+          },
+        });
+        expect(contact.name).toBe('Nome real');
+        expect(contact.phone).toBe('+5511988887070');
+        expect(contact.preferences).toMatchObject({ marketingOptIn: true });
+      }
+      expect(
+        (
+          await prisma.customer.findFirstOrThrow({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              id: stranger.id,
+            },
+          })
+        ).name,
+      ).toBe('Outra pessoa');
+      expect(
+        await orders.listForAccount({
+          tenantId: store.tenantId,
+          accountId: binding.accountId,
+        }),
+      ).toEqual([]);
+    },
+  );
+
+  ti(
+    'persistent cookie rotation survives lost response, concurrency and new server instance; logout revokes its access only',
+    async () => {
+      const store = await seedAccountStore(prisma, 'persistent-rotation');
+      const { service } = passwordService(false);
+      const login = await service.register(store, signup(), '203.0.113.44');
+      const anotherDevice = await service.login(
+        store,
+        signup(),
+        '203.0.113.45',
+      );
+      const h = persistentHarness();
+      const startedAt = Date.now();
+      const first = await h.devices.attach(
+        store,
+        login,
+        h.requestOf(),
+        h.response,
+      );
+      expect(
+        Date.parse(first.sessionExpiresAt) - startedAt,
+      ).toBeLessThanOrEqual(CUSTOMER_ACCESS_MS + 500);
+      const refreshName = Object.keys(h.cookies).find((name) =>
+        name.startsWith('mw_customer_refresh_'),
+      )!;
+      expect(h.options[refreshName]).toMatchObject({
+        httpOnly: true,
+        path: '/api/public/v1',
+        sameSite: 'lax',
+      });
+      expect(JSON.stringify(first)).not.toContain(h.cookies[refreshName]);
+      const oldCookies = { ...h.cookies };
+      const responses = await Promise.all([
+        h.devices.refresh(store, h.requestOf(oldCookies), h.response),
+        h.devices.refresh(store, h.requestOf(oldCookies), h.response),
+      ]);
+      expect(responses[0].sessionToken).toBe(responses[1].sessionToken);
+      expect(responses[0].account.customerContextRef).toBe(
+        login.account.customerContextRef,
+      );
+      const restarted = new StoreCustomerDeviceSessionService(
+        prisma,
+        h.cfg,
+        h.vault,
+      );
+      const recovered = await restarted.refresh(
+        store,
+        h.requestOf(oldCookies),
+        h.response,
+      );
+      expect(recovered.sessionToken).toBe(responses[0].sessionToken);
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${recovered.sessionToken}`,
+      ))!;
+      const device = await prisma.storeCustomerDeviceSession.findFirstOrThrow({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+      });
+      expect(device.rotationSecretRef).toMatch(/^scoped:v1:/);
+      expect(JSON.stringify(device)).not.toContain(recovered.sessionToken);
+      await restarted.logout(store, h.requestOf(), h.response);
+      expect(
+        await sessions.resolve(store, `Bearer ${login.sessionToken}`),
+      ).toBeNull();
+      expect(
+        await sessions.resolve(store, `Bearer ${recovered.sessionToken}`),
+      ).toBeNull();
+      expect(
+        await sessions.resolve(store, `Bearer ${anotherDevice.sessionToken}`),
+      ).not.toBeNull();
+      await expect(
+        restarted.refresh(store, h.requestOf(oldCookies), h.response),
+      ).rejects.toThrow();
+    },
+  );
+
+  ti(
+    'refresh refuses cross-tenant cookies and CSRF; stale previous credential revokes the device family',
+    async () => {
+      const store = await seedAccountStore(prisma, 'persistent-negatives');
+      const other = await seedAccountStore(prisma, 'persistent-other');
+      const { service } = passwordService(false);
+      const login = await service.register(store, signup(), '203.0.113.46');
+      const h = persistentHarness();
+      await h.devices.attach(store, login, h.requestOf(), h.response);
+      const oldCookies = { ...h.cookies };
+      await expect(
+        h.devices.refresh(other, h.requestOf(), h.response),
+      ).rejects.toThrow();
+      const badCsrf = h.requestOf();
+      badCsrf.headers['x-customer-csrf'] = 'x'.repeat(43);
+      await expect(
+        h.devices.refresh(store, badCsrf, h.response),
+      ).rejects.toThrow();
+      const rotated = await h.devices.refresh(store, h.requestOf(), h.response);
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${rotated.sessionToken}`,
+      ))!;
+      await prisma.storeCustomerDeviceSession.updateMany({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+        data: { rotationValidUntil: new Date(Date.now() - 1) },
+      });
+      await expect(
+        h.devices.refresh(store, h.requestOf(oldCookies), h.response),
+      ).rejects.toThrow();
+      expect(
+        await sessions.resolve(store, `Bearer ${rotated.sessionToken}`),
+      ).toBeNull();
+    },
+  );
+
+  ti(
+    'optional recovery email needs current password, cannot overwrite legacy email, and password reset revokes persistent devices',
+    async () => {
+      const store = await seedAccountStore(prisma, 'optional-recovery');
+      const { service, sent } = passwordService();
+      const login = await service.register(
+        store,
+        {
+          phone: signup().phone,
+          password: signup().password,
+          privacyNoticePresentedVersion: '2026-10-01',
+        },
+        '203.0.113.47',
+      );
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!;
+      await expect(
+        service.addRecoveryEmail(
+          store,
+          binding.accountId,
+          'a@example.test',
+          'wrong password',
+        ),
+      ).rejects.toThrow();
+      expect(
+        await service.addRecoveryEmail(
+          store,
+          binding.accountId,
+          'a@example.test',
+          signup().password,
+        ),
+      ).toMatchObject({ accepted: true, delivery: 'SENT' });
+      await service.consumeLink(store, emailToken(sent[0]), 'VERIFY_EMAIL');
+      await expect(
+        service.addRecoveryEmail(
+          store,
+          binding.accountId,
+          'other@example.test',
+          signup().password,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_EMAIL_ALREADY_SET' },
+      });
+      const h = persistentHarness();
+      await h.devices.attach(store, login, h.requestOf(), h.response);
+      const cookies = { ...h.cookies };
+      await service.forgot(store, { phone: signup().phone }, '203.0.113.48');
+      await service.consumeLink(
+        store,
+        emailToken(sent[1]),
+        'PASSWORD_RESET',
+        'A different secure password!',
+      );
+      await expect(
+        h.devices.refresh(store, h.requestOf(cookies), h.response),
+      ).rejects.toThrow();
+      expect(
+        await sessions.resolve(store, `Bearer ${login.sessionToken}`),
+      ).toBeNull();
+    },
+  );
+
+  ti(
+    'erasure wins against a concurrent refresh and removes branch contact data without resurrecting a session',
+    async () => {
+      const store = await seedAccountStore(prisma, 'persistent-erasure-race');
+      const { service } = passwordService(false);
+      const login = await service.register(store, signup(), '203.0.113.49');
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!;
+      const h = persistentHarness();
+      await h.devices.attach(store, login, h.requestOf(), h.response);
+      const locked = deferred(),
+        release = deferred(),
+        requested = deferred();
+      const erasure = prisma.$transaction((tx) =>
+        anonymizeStoreCustomerAccount(
+          observeAccountUpdate(tx, undefined, async () => {
+            locked.resolve();
+            await release.promise;
+          }),
+          {
+            tenantId: store.tenantId,
+            accountId: binding.accountId,
+            now: new Date(),
+            ledgerKind: 'ADJUST',
+          },
+        ),
+      );
+      await locked.promise;
+      const observed = new Proxy(prisma, {
+        get(target, property, receiver) {
+          if (property === '$transaction')
+            return (fn: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+              target.$transaction((tx) =>
+                fn(
+                  observeAccountUpdate(tx, undefined, undefined, () =>
+                    requested.resolve(),
+                  ),
+                ),
+              );
+          const value: unknown = Reflect.get(target, property, receiver);
+          return typeof value === 'function'
+            ? (value as (...args: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+      const challenger = new StoreCustomerDeviceSessionService(
+        observed,
+        h.cfg,
+        h.vault,
+      );
+      const refresh = challenger.refresh(store, h.requestOf(), h.response);
+      const settled = Promise.allSettled([erasure, refresh]);
+      try {
+        await Promise.race([requested.promise, settled]);
+      } finally {
+        release.resolve();
+      }
+      const results = await settled;
+      expect(results[0].status).toBe('fulfilled');
+      expect(results[1].status).toBe('rejected');
+      expect(
+        await sessions.resolve(store, `Bearer ${login.sessionToken}`),
+      ).toBeNull();
+      const device = await prisma.storeCustomerDeviceSession.findFirstOrThrow({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+      });
+      expect(device.revokedAt).toBeInstanceOf(Date);
+      expect(device.rotationSecretRef).toBeNull();
+      const contacts = await prisma.storeCustomerBranchContact.findMany({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+        include: { customer: true },
+      });
+      expect(contacts).toHaveLength(1);
+      expect(contacts[0].customer.phone).toBeNull();
+    },
+  );
+
+  ti(
+    'cookie key rotation preserves the account; expired recovery ciphertext is erased without revoking the current refresh',
+    async () => {
+      const store = await seedAccountStore(prisma, 'persistent-key-rotation');
+      const { service } = passwordService(false);
+      const login = await service.register(store, signup(), '203.0.113.50');
+      const h = persistentHarness();
+      await h.devices.attach(store, login, h.requestOf(), h.response);
+      const oldCookies = { ...h.cookies };
+      const previous = h.cfg.get<string>('PUBLIC_STORE_TOKEN_SECRET')!;
+      const rotatedConfig = {
+        get: (key: string, fallback?: unknown) =>
+          key === 'PUBLIC_STORE_TOKEN_SECRET'
+            ? 'new-cookie-key'
+            : key === 'PUBLIC_STORE_TOKEN_SECRET_PREVIOUS'
+              ? previous
+              : h.cfg.get<unknown>(key, fallback),
+      } as ConfigService;
+      const rotated = new StoreCustomerDeviceSessionService(
+        prisma,
+        rotatedConfig,
+        h.vault,
+      );
+      const result = await rotated.refresh(
+        store,
+        h.requestOf(oldCookies),
+        h.response,
+      );
+      expect(result.account.customerContextRef).toBe(
+        login.account.customerContextRef,
+      );
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${result.sessionToken}`,
+      ))!;
+      await prisma.storeCustomerDeviceSession.updateMany({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+        data: { rotationValidUntil: new Date(Date.now() - 1) },
+      });
+      expect(
+        await accounts.clearExpiredRotationSecrets(store.tenantId, new Date()),
+      ).toBe(1);
+      expect(
+        await accounts.clearExpiredRotationSecrets(store.tenantId, new Date()),
+      ).toBe(0);
+      const device = await prisma.storeCustomerDeviceSession.findFirstOrThrow({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+      });
+      expect(device.rotationSecretRef).toBeNull();
+      expect(device.revokedAt).toBeNull();
+      const currentCookies = Object.fromEntries(
+        Object.entries(h.cookies).filter(([name]) => !(name in oldCookies)),
+      );
+      const again = await rotated.refresh(
+        store,
+        h.requestOf(currentCookies),
+        h.response,
+      );
+      expect(again.account.customerContextRef).toBe(
+        login.account.customerContextRef,
+      );
+    },
+  );
 
   ti(
     'Password: two devices and normalized phones share one account, CRM contact and durable sessions',

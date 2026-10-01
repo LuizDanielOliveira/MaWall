@@ -7,18 +7,18 @@ import { tu } from '../strings-account';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { CaptchaDialog } from '../components/CaptchaDialog';
-import { apiCustomer } from '../api-customer';
+import { apiCustomer, type CustomerSession } from '../api-customer';
 import { ShopError } from '../api';
 import { PRIVACY_NOTICE_VERSION } from '../privacy-notice';
 import type { CustomerAction } from '../state/customer-action';
 import { PasswordLogin } from './PasswordLogin';
 
-export function LoginScreen({ action, onActionConsumed }: { action?: CustomerAction | null; onActionConsumed?: () => void }) {
+export function LoginScreen({ action, onActionConsumed, onAuthenticated, allowVisitor = true, checkoutEntry = false }: { action?: CustomerAction | null; onActionConsumed?: () => void; onAuthenticated?: (session: CustomerSession) => void; allowVisitor?: boolean; checkoutEntry?: boolean }) {
   const shell = useShopShell();
-  return shell.store?.capabilities.customerPasswordLogin ? <PasswordLogin action={action} onActionConsumed={onActionConsumed} /> : shell.store?.capabilities.customerLogin && shell.store.capabilities.customerOtpLogin !== false ? <VerifiedLogin /> : <DeviceProfileEntry />;
+  return shell.store?.capabilities.customerPasswordLogin ? <PasswordLogin action={action} onActionConsumed={onActionConsumed} onAuthenticated={onAuthenticated} allowVisitor={allowVisitor} checkoutEntry={checkoutEntry} /> : shell.store?.capabilities.customerLogin && shell.store.capabilities.customerOtpLogin !== false ? <VerifiedLogin onAuthenticated={onAuthenticated} allowVisitor={allowVisitor} /> : allowVisitor ? <DeviceProfileEntry /> : <main className="shop-entry" id="conteudo-principal"><section className="shop-entry__form"><h1>Conta indisponível</h1><p>Não foi possível abrir o acesso à conta nesta loja. Tente novamente em instantes.</p><button type="button" className="shop-entry__guest" onClick={shell.back}>Voltar para a sacola</button></section></main>;
 }
 
-function VerifiedLogin() {
+function VerifiedLogin({ onAuthenticated, allowVisitor }: { onAuthenticated?: (session: CustomerSession) => void; allowVisitor: boolean }) {
   const shell = useShopShell();
   const blockedByPayment = shell.paymentOpen && !shell.accountRecovery;
   const [phone, setPhone] = useState(shell.customer.phone);
@@ -41,7 +41,7 @@ function VerifiedLogin() {
   const openCaptcha = () => {
     if (busy || blockedByPayment || remaining > 0) return;
     if (!deviceMobile(phone)) { setError(tu.profile.invalidPhone); return; }
-    if (!shell.store?.captcha || shell.store.captcha.provider !== 'turnstile') { setError('O login está sendo preparado. Você pode continuar pedindo sem entrar.'); return; }
+    if (!shell.store?.captcha || shell.store.captcha.provider !== 'turnstile') { setError(allowVisitor ? 'O login está sendo preparado. Você pode continuar pedindo sem entrar.' : 'O acesso à conta está indisponível agora. Tente novamente em instantes.'); return; }
     setError(null); setCaptchaOpen(true);
   };
   const requestCode = async (proof: string) => {
@@ -63,7 +63,10 @@ function VerifiedLogin() {
       const contact = phoneEntryPatch(shell.customer, phone, shell.customer.remembered)!;
       shell.updateDeviceProfile({ ...contact, name: session.name ?? contact.name ?? shell.customer.name });
       try { const profile = await apiCustomer.me(shell.store.slug, session.token); if (!alive.current) return; shell.setAccount({ ...profile, token: session.token }); } catch { /* Login is already verified; the account screen can refresh its profile. */ }
-      if (alive.current) shell.goTo({ step: shell.accountRecovery ? 'checkout' : 'account' }, { replace: true });
+      if (alive.current) {
+        if (onAuthenticated) onAuthenticated(session);
+        else shell.goTo({ step: shell.accountRecovery ? 'checkout' : 'account' }, { replace: true });
+      }
     } catch (caught) {
       if (!alive.current) return;
       if (caught instanceof ShopError && caught.code === 'CUSTOMER_PRIVACY_NOTICE_REQUIRED') { setPrivacyRequired(true); setError('Leia e aceite o aviso de privacidade para criar sua conta.'); }
@@ -83,7 +86,7 @@ function VerifiedLogin() {
       </> : <label className="shop-entry__phone"><span>+55</span><span className="shop-sr">Celular</span><input type="tel" inputMode="tel" autoComplete="tel-national" maxLength={22} value={maskPhone(phone)} disabled={busy} placeholder="(11) 90000-0000" onChange={event => { setPhone(event.target.value); setError(null); }} /></label>}
       {error ? <p role="alert" className="shop-field__error">{error}</p> : null}
       <button type="submit" className="shop-entry__submit" disabled={busy || blockedByPayment}>{busy ? 'Aguarde…' : challenge ? 'Entrar na minha conta' : 'Receber código por SMS'}</button>
-      <button type="button" className="shop-entry__guest" disabled={busy} onClick={() => shell.goTo({ step: 'menu' })}>Continuar sem entrar</button>
+      {allowVisitor ? <button type="button" className="shop-entry__guest" disabled={busy} onClick={() => shell.goTo({ step: 'menu' })}>Continuar sem entrar</button> : null}
       <button type="button" className="shop-entry__privacy" onClick={() => setPrivacyOpen(true)}>Seus dados e privacidade</button>
     </form>
     {captchaOpen && shell.store?.captcha ? <Sheet title="Confirme para receber o código" onClose={() => setCaptchaOpen(false)}><CaptchaDialog descriptor={shell.store.captcha} action="customer-login" onProof={proof => void requestCode(proof)} onCancel={() => setCaptchaOpen(false)} /></Sheet> : null}

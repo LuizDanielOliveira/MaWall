@@ -39,6 +39,10 @@ test('guest Club invitation shows no inferred balance and only opens real accoun
         assert.doesNotMatch(club.textContent!, /\b(?:0|340)\s*pontos|Resgatar/);
         const entry = club.querySelector<HTMLButtonElement>('button');
         assert.equal(Boolean(entry), customerLogin);
+        if (customerLogin) {
+          assert.equal(screen.element.querySelector('h1').textContent, 'Minha conta');
+          assert.doesNotMatch(screen.element.querySelector('.shop-account__identity').textContent, /Cliente local|4321/);
+        }
         if (entry) { await click(entry); assert.equal(navigations, 1); }
         assert.equal(shell.customer.phone, '11987654321');
       } finally { await screen.unmount(); }

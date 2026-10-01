@@ -550,6 +550,11 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     // O escopo do `fulfillment`/`capabilities` ja foi lido acima; aqui so as
     // chaves novas, opcionais, dos mesmos objetos.
     optionalBoolean(fulfillment.table, "store.fulfillment.table");
+    optionalBoolean(store.requireCustomerAccountBeforePayment, "store.requireCustomerAccountBeforePayment");
+    if (store.customerSessionTenantRefs !== undefined) {
+      const refs = array(store.customerSessionTenantRefs, "store.customerSessionTenantRefs");
+      if (refs.length > 8 || refs.some(ref => typeof ref !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(ref))) throw new TypeError('store.customerSessionTenantRefs');
+    }
     for (const capability of [
       "customerLogin",
       "customerPasswordLogin",

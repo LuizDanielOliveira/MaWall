@@ -10,6 +10,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { IdempotencyService } from '../../domain-events/idempotency.service';
 import { requireIdempotencyKey } from '../../domain-events/idempotency-key';
 import { MercadoPagoCardRegistry } from '../../payments/mercadopago-card.registry';
+import { SecretResolverService } from '../../secrets/secret-resolver.service';
+import { paymentProfileRecoveryScope } from '../../payments/payment-profile-recovery';
 import {
   invalidSavedCard,
   walletUnavailable,
@@ -37,17 +39,32 @@ export class StoreCustomerWalletService {
     private readonly config: ConfigService,
     private readonly registry: MercadoPagoCardRegistry,
     private readonly idempotency: IdempotencyService,
+    private readonly secrets: SecretResolverService,
   ) {}
-  private enabled() {
-    return this.config.get<string>('CUSTOMER_SAVED_CARDS_ENABLED') === 'true';
+  private async enabled(store: ResolvedStore) {
+    if (this.config.get<string>('CUSTOMER_SAVED_CARDS_ENABLED') !== 'true')
+      return false;
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: store.tenantId, branchId: store.branchId },
+      select: { publicCustomerSavedCardsEnabled: true },
+    });
+    return settings?.publicCustomerSavedCardsEnabled === true;
   }
-  private async context(store: ResolvedStore, accountId: string) {
-    if (!this.enabled()) throw walletUnavailable();
+  private async context(
+    store: ResolvedStore,
+    accountId: string,
+    management = false,
+  ) {
+    if (!management && !(await this.enabled(store))) throw walletUnavailable();
     const account = await this.prisma.storeCustomerAccount.findFirst({
       where: { tenantId: store.tenantId, id: accountId, erasedAt: null },
       select: { recoveryEmail: true, recoveryEmailVerifiedAt: true },
     });
-    if (!account?.recoveryEmail || !account.recoveryEmailVerifiedAt)
+    if (!account) throw invalidSavedCard();
+    if (
+      !management &&
+      (!account.recoveryEmail || !account.recoveryEmailVerifiedAt)
+    )
       throw new BadRequestException({
         code: 'CUSTOMER_CARD_EMAIL_VERIFICATION_REQUIRED',
         message: 'Confirme seu e-mail para salvar cartões.',
@@ -61,7 +78,12 @@ export class StoreCustomerWalletService {
     } catch {
       throw walletUnavailable();
     }
-    return { client, email: account.recoveryEmail };
+    return {
+      client,
+      email: account.recoveryEmail ?? '',
+      emailVerified:
+        !!account.recoveryEmail && !!account.recoveryEmailVerifiedAt,
+    };
   }
   private profile(
     store: ResolvedStore,
@@ -82,24 +104,30 @@ export class StoreCustomerWalletService {
     store: ResolvedStore,
     accountId: string,
   ): Promise<CustomerCardsView> {
-    if (!this.enabled())
-      return { available: false, reason: 'DISABLED', cards: [] };
     try {
-      const { client, email } = await this.context(store, accountId);
+      const enabled = await this.enabled(store);
+      const { client, emailVerified } = await this.context(
+        store,
+        accountId,
+        true,
+      );
+      const availability: Pick<CustomerCardsView, 'available' | 'reason'> =
+        enabled && emailVerified
+          ? { available: true }
+          : {
+              available: false,
+              reason: enabled ? 'EMAIL_VERIFICATION_REQUIRED' : 'DISABLED',
+            };
       const profile = await this.profile(
         store,
         accountId,
         client.accountRef,
         client.environment,
       );
-      if (!profile?.providerCustomerId) return { available: true, cards: [] };
-      await client.assertCustomer(
-        profile.providerCustomerId,
-        profile.id,
-        email,
-      );
+      if (!profile?.providerCustomerId) return { ...availability, cards: [] };
+      await client.assertProfile(profile.providerCustomerId, profile.id);
       return {
-        available: true,
+        ...availability,
         cards: await client.cards(profile.providerCustomerId),
       };
     } catch (error) {
@@ -143,16 +171,31 @@ export class StoreCustomerWalletService {
       serializeResult: () => ({ saved: true }),
       replayResult: () => this.list(store, accountId),
       handler: async (command) => {
-        const profile = await this.prisma.$transaction(async (tx) => {
+        const intent = await this.prisma.$transaction(async (tx) => {
           await tx.$queryRaw(
             Prisma.sql`SELECT "id" FROM "StoreCustomerAccount" WHERE "tenantId"=${store.tenantId} AND "id"=${accountId} FOR UPDATE`,
           );
           const active = await tx.storeCustomerAccount.findFirst({
-            where: { tenantId: store.tenantId, id: accountId, erasedAt: null },
+            where: {
+              tenantId: store.tenantId,
+              id: accountId,
+              erasedAt: null,
+              recoveryEmail: email,
+              recoveryEmailVerifiedAt: { not: null },
+            },
             select: { id: true },
           });
           if (!active) throw invalidSavedCard();
-          return tx.storeCustomerPaymentProfile.upsert({
+          const existing = await tx.storeCustomerPaymentProfile.findFirst({
+            where: {
+              tenantId: store.tenantId,
+              accountId,
+              merchantAccountRef: client.accountRef,
+              environment: client.environment,
+            },
+            select: { id: true },
+          });
+          const current = await tx.storeCustomerPaymentProfile.upsert({
             where: {
               tenantId_accountId_merchantAccountRef_environment: {
                 tenantId: store.tenantId,
@@ -170,10 +213,52 @@ export class StoreCustomerWalletService {
             },
             update: {},
           });
+          if (current.providerCustomerId)
+            return { profile: current, dispatchCreate: false };
+          // Commit recovery authority BEFORE dispatch. A crash or erasure may
+          // remove the account email before the PSP confirms customer creation.
+          if (current.providerRecoveryEmailRef) {
+            const original = await this.secrets.resolve(
+              current.providerRecoveryEmailRef,
+              paymentProfileRecoveryScope(current),
+            );
+            if (original !== email) throw walletUnavailable();
+            if (current.providerCreateAttemptedAt)
+              return { profile: current, dispatchCreate: false };
+            const profile = await tx.storeCustomerPaymentProfile.update({
+              where: { id: current.id, tenantId: store.tenantId },
+              data: { providerCreateAttemptedAt: new Date() },
+            });
+            return { profile, dispatchCreate: false };
+          }
+          let ref: string;
+          try {
+            ref = this.secrets.sealScoped(
+              email,
+              paymentProfileRecoveryScope(current),
+            );
+          } catch {
+            throw walletUnavailable();
+          }
+          const profile = await tx.storeCustomerPaymentProfile.update({
+            where: { id: current.id, tenantId: store.tenantId },
+            data: {
+              providerRecoveryEmailRef: ref,
+              providerCreateAttemptedAt:
+                current.providerCreateAttemptedAt ?? new Date(),
+            },
+          });
+          // Only the first durable intent may POST. A later command cannot know
+          // whether a prior process dispatched; it may only recover by proof.
+          return { profile, dispatchCreate: !existing };
         });
+        const { profile } = intent;
         let customerId = profile.providerCustomerId;
         if (!customerId) {
-          customerId = await client.createCustomer(profile.id, email);
+          customerId = intent.dispatchCreate
+            ? await client.createCustomer(profile.id, email)
+            : await client.recoverCustomer(profile.id, email);
+          if (!customerId) throw walletUnavailable();
           const persisted =
             await this.prisma.storeCustomerPaymentProfile.updateMany({
               where: {
@@ -182,7 +267,10 @@ export class StoreCustomerWalletService {
                 id: profile.id,
                 providerCustomerId: null,
               },
-              data: { providerCustomerId: customerId },
+              data: {
+                providerCustomerId: customerId,
+                providerRecoveryEmailRef: null,
+              },
             });
           if (!persisted.count) {
             const current = await this.profile(
@@ -223,7 +311,7 @@ export class StoreCustomerWalletService {
     cardId: string,
     key: string,
   ): Promise<CustomerCardsView> {
-    const { client, email } = await this.context(store, accountId);
+    const { client } = await this.context(store, accountId, true);
     const profile = await this.profile(
       store,
       accountId,
@@ -232,7 +320,7 @@ export class StoreCustomerWalletService {
     );
     if (!profile?.providerCustomerId)
       throw new NotFoundException('Cartão não encontrado.');
-    await client.assertCustomer(profile.providerCustomerId, profile.id, email);
+    await client.assertProfile(profile.providerCustomerId, profile.id);
     return this.idempotency.run({
       tenantId: store.tenantId,
       branchId: store.branchId,
@@ -303,13 +391,17 @@ export class StoreCustomerWalletService {
       pending = 0;
     for (const profile of profiles) {
       try {
-        // An uncertain in-flight customer create may still confirm. Keep its
-        // durable profile marker rather than losing authority to erase it.
-        if (!profile.providerCustomerId) {
+        // A legacy marker without either authority stays pending. New creates
+        // always commit an authenticated encrypted recovery address first.
+        if (
+          !profile.providerCustomerId &&
+          (!profile.providerRecoveryEmailRef ||
+            !profile.providerCreateAttemptedAt)
+        ) {
           pending += 1;
           continue;
         }
-        if (profile.providerCustomerId) {
+        {
           const merchant = await this.prisma.paymentProviderAccount.findFirst({
             where: {
               tenantId,
@@ -330,7 +422,40 @@ export class StoreCustomerWalletService {
             client.environment !== profile.environment
           )
             throw walletUnavailable();
-          await client.eraseCustomer(profile.providerCustomerId, profile.id);
+          let customerId = profile.providerCustomerId;
+          if (!customerId) {
+            const email = await this.secrets.resolve(
+              profile.providerRecoveryEmailRef!,
+              paymentProfileRecoveryScope(profile),
+            );
+            customerId = await client.recoverCustomer(profile.id, email);
+            // Empty search is not proof that an in-flight create cannot finish.
+            // Retain the envelope and retry; never create a customer during purge.
+            if (!customerId) {
+              pending += 1;
+              continue;
+            }
+            const recovered =
+              await this.prisma.storeCustomerPaymentProfile.updateMany({
+                where: {
+                  tenantId,
+                  id: profile.id,
+                  accountId: profile.accountId,
+                  providerCustomerId: null,
+                  providerRecoveryEmailRef: profile.providerRecoveryEmailRef,
+                  account: { erasedAt: { not: null } },
+                },
+                data: {
+                  providerCustomerId: customerId,
+                  providerRecoveryEmailRef: null,
+                },
+              });
+            if (!recovered.count) {
+              pending += 1;
+              continue;
+            }
+          }
+          await client.eraseCustomer(customerId, profile.id);
         }
         await this.prisma.storeCustomerPaymentProfile.deleteMany({
           where: {

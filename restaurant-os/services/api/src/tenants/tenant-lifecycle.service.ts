@@ -551,7 +551,8 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   // Loja App v5 (29/09/2026): a conta do cliente da loja publica. O telefone
   // e redigido em SQL cru, como o e-mail do User — (tenantId, phoneE164) e
   // unico, e um marcador repetido colidiria no segundo cliente.
-  StoreCustomerAccount: ['phoneE164', 'name'],
+  StoreCustomerAccount: ['phoneE164', 'name', 'recoveryEmail', 'passwordHash'],
+  StoreCustomerBranchContact: ['accountId', 'customerId'],
   StoreCustomerOtp: ['phoneE164', 'sourceIpHash'],
   StoreCustomerAddress: [
     'label',
@@ -852,6 +853,10 @@ export class TenantLifecycleService {
       () =>
         this.prisma.$transaction(
           async (tx) => {
+            // Public customer admission takes a shared tenant/branch lock before
+            // its account lock. Take the tenant first to drain admission and
+            // prevent an already admitted signup from recreating erased data.
+            await tx.$queryRaw`SELECT "id" FROM "Tenant" WHERE "id"=${tenant.id} FOR UPDATE`;
             await this.auditLogService.createWithin(tx, {
               tenantId: tenant.id,
               branchId: null,
@@ -948,6 +953,17 @@ export class TenantLifecycleService {
     now: Date,
   ): Promise<Record<string, number>> {
     const rows: Record<string, number> = {};
+
+    // Account writers lock before CRM writes. Drain them before anonymizing
+    // contacts so an already admitted login cannot recreate personal data.
+    const customerAccounts = await tx.storeCustomerAccount.findMany({
+      where: { tenantId },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const account of customerAccounts) {
+      await tx.$queryRaw`SELECT "id" FROM "StoreCustomerAccount" WHERE "tenantId"=${tenantId} AND "id"=${account.id} FOR UPDATE`;
+    }
 
     // Drain GPS writers before deleting tokens and traces. A request that read
     // its token before erasure must finish first, or see the deleted token later.
@@ -1094,6 +1110,12 @@ export class TenantLifecycleService {
      * acesso indevido que precise da cadeia de rotacao.
      */
     await tx.storeCustomerSession.deleteMany({ where: { tenantId } });
+    // Persistent credentials and sealed rotation responses are technical
+    // authority, not fiscal evidence. Delete after their child bearers.
+    await tx.storeCustomerDeviceSession.deleteMany({ where: { tenantId } });
+    rows.StoreCustomerBranchContact = (
+      await tx.storeCustomerBranchContact.deleteMany({ where: { tenantId } })
+    ).count;
     rows.StoreCustomerAuthToken = (
       await tx.storeCustomerAuthToken.deleteMany({ where: { tenantId } })
     ).count;
@@ -1114,6 +1136,8 @@ export class TenantLifecycleService {
           passwordHash: null,
           recoveryEmail: null,
           recoveryEmailVerifiedAt: null,
+          privacyNoticePresentedVersion: null,
+          privacyNoticePresentedAt: null,
           passwordChangedAt: null,
           crmCustomerId: null,
         },
