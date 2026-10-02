@@ -1,0 +1,19 @@
+== tsc build 2026-10-02T00:23:27-03:00
+TSC_EXIT=0
+== lint-budget 2026-10-02T00:24:34-03:00
+API lint gate (read-only)
+  @typescript-eslint/no-unsafe-argument: 112/112
+  @typescript-eslint/no-unsafe-member-access: 238/238
+  @typescript-eslint/require-await: 285/285
+  @typescript-eslint/no-unsafe-assignment: 155/155
+  @typescript-eslint/no-unsafe-call: 29/29
+  @typescript-eslint/no-unsafe-return: 38/38
+  @typescript-eslint/no-base-to-string: 21/21
+  @typescript-eslint/unbound-method: 0/0
+  @typescript-eslint/no-unused-vars: 1/1
+  @typescript-eslint/no-floating-promises: 0/0
+  @typescript-eslint/only-throw-error: 0/0
+  no-control-regex: 1/1
+  divida total: 880
+  status: PASS
+LINT_EXIT=0

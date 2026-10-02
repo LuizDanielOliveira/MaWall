@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CaptchaService } from './captcha.service';
+import { SyntheticMonitorAdmission } from './synthetic-monitor-admission';
 
 /**
  * Antifraude que não conhece o storefront.
@@ -16,9 +17,14 @@ import { CaptchaService } from './captcha.service';
  * de cota da loja e o barramento de sinais do link — e um módulo "antifraude"
  * que precisa de metade do storefront para existir não é uma camada, é um
  * nome novo para o mesmo lugar.
+ *
+ * A ADMISSAO DO CANARIO (02/10/2026) mora ao lado do captcha porque e a
+ * resposta a mesma pergunta para UM chamador so — o robo de producao que nao
+ * resolve desafio. Ela nao conhece o storefront: recebe slug resolvido,
+ * cabecalho e duas flags. Ver `synthetic-monitor-admission.ts`.
  */
 @Module({
-  providers: [CaptchaService],
-  exports: [CaptchaService],
+  providers: [CaptchaService, SyntheticMonitorAdmission],
+  exports: [CaptchaService, SyntheticMonitorAdmission],
 })
 export class AntifraudModule {}

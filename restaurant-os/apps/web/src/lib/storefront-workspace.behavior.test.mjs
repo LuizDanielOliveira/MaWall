@@ -53,6 +53,7 @@ const layout = loadComponent(
 );
 const { StorefrontWorkspace } = loadComponent(
   "components/settings/StorefrontWorkspace.tsx",
+  { "react-i18next": { useTranslation: () => ({ t: (key) => key }) } },
 );
 const { SettingsSectionNavigation } = loadComponent(
   "components/settings/SettingsSectionNavigation.tsx",

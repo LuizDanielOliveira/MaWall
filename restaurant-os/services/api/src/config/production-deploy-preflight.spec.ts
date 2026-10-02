@@ -22,8 +22,10 @@ describe('production deploy preflight', () => {
     // Um contrato de producao COMPLETO declara os dois controles cujo defeito e
     // silencioso: sem eles nada quebra visivelmente, e o ambiente sobe com o
     // rate limit num bucket global e o isolamento de tenant sem bloqueio.
-    // TEST-NET-1: fixture deliberadamente nao roteavel, nunca sugestao de prod.
-    TRUST_PROXY: '192.0.2.0/24',
+    // RFC 1918: fixture de rede privada, nunca sugestao de prod. Ate 02/10/2026
+    // era TEST-NET-1 (192.0.2.0/24), que o preflight passou a recusar: em
+    // producao o proxy confiavel precisa estar em espaco nao roteavel (m2).
+    TRUST_PROXY: '10.0.0.0/8',
     CORS_ORIGIN: 'https://admin.restaurant.example',
     TENANT_GUARD_MODE: 'enforce',
     // Sem este segredo a producao nao publica metrica nem versao do release, e
@@ -82,6 +84,115 @@ describe('production deploy preflight', () => {
       ok: true,
       issues: [],
     });
+  });
+
+  /*
+   * A ADMISSAO DO CANARIO (D6, 02/10/2026) e tudo-ou-nada, e o preflight
+   * nomeia o erro com um codigo proprio ANTES de a Railway subir um processo
+   * que o boot recusaria.
+   */
+  it('aceita a admissao do canario completa e reprova meia, curta ou repetida', () => {
+    const secret = 'c'.repeat(64);
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          SYNTHETIC_MONITOR_ADMISSION_SECRET: secret,
+          SYNTHETIC_MONITOR_STORE_SLUG: 'monitorsintetico',
+        },
+        'api',
+      ),
+    ).toEqual({ ok: true, issues: [] });
+
+    for (const [extra, name] of [
+      [
+        { SYNTHETIC_MONITOR_ADMISSION_SECRET: secret },
+        'SYNTHETIC_MONITOR_STORE_SLUG',
+      ],
+      [
+        { SYNTHETIC_MONITOR_STORE_SLUG: 'monitorsintetico' },
+        'SYNTHETIC_MONITOR_ADMISSION_SECRET',
+      ],
+      [
+        {
+          SYNTHETIC_MONITOR_ADMISSION_SECRET: 'curto-demais',
+          SYNTHETIC_MONITOR_STORE_SLUG: 'monitorsintetico',
+        },
+        'SYNTHETIC_MONITOR_ADMISSION_SECRET',
+      ],
+      // m1 (02/10/2026): 30 espacos + 2 caracteres tem 32 de comprimento cru,
+      // mas o valor USADO (aparado) tem 2 — o schema conta o aparado.
+      [
+        {
+          SYNTHETIC_MONITOR_ADMISSION_SECRET: `${' '.repeat(30)}ab`,
+          SYNTHETIC_MONITOR_STORE_SLUG: 'monitorsintetico',
+        },
+        'SYNTHETIC_MONITOR_ADMISSION_SECRET',
+      ],
+      // Segredo repetido COM espacos em volta continua sendo o repetido.
+      [
+        {
+          SYNTHETIC_MONITOR_ADMISSION_SECRET: ` ${String(base.JWT_ACCESS_SECRET)} `,
+          SYNTHETIC_MONITOR_STORE_SLUG: 'monitorsintetico',
+        },
+        'SYNTHETIC_MONITOR_ADMISSION_SECRET',
+      ],
+      [
+        {
+          SYNTHETIC_MONITOR_ADMISSION_SECRET: secret,
+          SYNTHETIC_MONITOR_STORE_SLUG: 'Monitor Sintetico',
+        },
+        'SYNTHETIC_MONITOR_STORE_SLUG',
+      ],
+      [
+        {
+          SYNTHETIC_MONITOR_ADMISSION_SECRET: base.JWT_ACCESS_SECRET,
+          SYNTHETIC_MONITOR_STORE_SLUG: 'monitorsintetico',
+        },
+        'SYNTHETIC_MONITOR_ADMISSION_SECRET',
+      ],
+    ] as const) {
+      const result = checkProductionDeploy({ ...base, ...extra }, 'api');
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual({
+        code: 'SYNTHETIC_MONITOR_ADMISSION_INVALID',
+        name,
+      });
+      // O valor do segredo nunca aparece no relatorio do preflight.
+      expect(JSON.stringify(result)).not.toContain(secret);
+    }
+  });
+
+  /*
+   * O SEGREDO DA PONTE DA LOJA (X11, 02/10/2026) e opcional — ausente, o
+   * cabecalho e ignorado —, mas presente precisa ser proprio e longo.
+   */
+  it('aceita o segredo da ponte da loja proprio e reprova curto ou repetido', () => {
+    const secret = 'd'.repeat(48);
+    expect(
+      checkProductionDeploy(
+        { ...base, STOREFRONT_CLIENT_IP_SECRET: secret },
+        'api',
+      ),
+    ).toEqual({ ok: true, issues: [] });
+    for (const value of [
+      'curto-demais',
+      base.JWT_ACCESS_SECRET,
+      // m1 (02/10/2026): o aparado e o que vira chave HMAC; 2 bytes reprovam.
+      `${' '.repeat(30)}ab`,
+      `\t${String(base.JWT_ACCESS_SECRET)}\n`,
+    ]) {
+      const result = checkProductionDeploy(
+        { ...base, STOREFRONT_CLIENT_IP_SECRET: value },
+        'api',
+      );
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual({
+        code: 'STOREFRONT_CLIENT_IP_SECRET_INVALID',
+        name: 'STOREFRONT_CLIENT_IP_SECRET',
+      });
+      expect(JSON.stringify(result)).not.toContain(value);
+    }
   });
 
   /*
@@ -943,7 +1054,15 @@ describe('production deploy preflight', () => {
   });
 
   it('accepts only explicit IP/CIDR allowlists for production TRUST_PROXY', () => {
-    for (const value of ['192.0.2.1', '192.0.2.0/24', '2001:db8::/32']) {
+    // `100.64.0.0/10`: a faixa do proxy da Railway (X11, 02/10/2026) — o
+    // valor de producao precisa passar no preflight que a protege.
+    for (const value of [
+      '10.0.0.1',
+      '10.0.0.0/8',
+      'fd00::/8',
+      '100.64.0.0/10',
+      '127.0.0.1/32',
+    ]) {
       const result = checkProductionDeploy(
         { ...base, TRUST_PROXY: value },
         'api',
@@ -969,6 +1088,11 @@ describe('production deploy preflight', () => {
     '0.0.0.0/0',
     '::/0',
     '10.0.0.0/99',
+    // m2 (02/10/2026): CIDR publico, ou as duas metades da internet.
+    '100.0.0.0/8',
+    '0.0.0.0/1,128.0.0.0/1',
+    '::/1,8000::/1',
+    '192.0.2.0/24',
   ])('refuses an unsafe TRUST_PROXY value: %s', (value) => {
     expect(
       checkProductionDeploy({ ...base, TRUST_PROXY: value }, 'api').issues,

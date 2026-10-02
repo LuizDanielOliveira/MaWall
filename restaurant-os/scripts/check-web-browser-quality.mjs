@@ -9094,6 +9094,29 @@ async function browserInteractionAudit(pathname) {
 
   if (pathname === "/app/settings") {
     const settingsNavigation = document.querySelector(".set-nav");
+    /*
+     * EM CELULAR E TABLET A LISTA DE SECOES MORA ATRAS DE UM INTERRUPTOR.
+     *
+     * Desde 736d2c87 (SettingsSectionNavigation) a lista vem recolhida abaixo
+     * do corte de settings.css e so abre pelo `.set-nav-switch` — de proposito,
+     * para a tarefa nao vir depois de um diretorio inteiro. O gate procurava o
+     * botao "Usuarios" sem abrir a lista, nao achava nada visivel e reprovava
+     * mobile e tablet-portrait na main limpa (6a7196bd, medido em 01/10/2026).
+     *
+     * O gate agora faz o que a pessoa faz: abre a lista e so entao procura. A
+     * exigencia nao muda — sem o botao visivel depois de abrir, reprova igual.
+     */
+    const navigationSwitch = settingsNavigation?.querySelector(
+      ".set-nav-switch[aria-expanded='false']",
+    );
+    if (
+      settingsNavigation &&
+      !findButtonByText("usu", settingsNavigation) &&
+      isVisible(navigationSwitch)
+    ) {
+      navigationSwitch.click();
+      await waitFor(() => findButtonByText("usu", settingsNavigation));
+    }
     const usersNavigation = settingsNavigation
       ? findButtonByText("usu", settingsNavigation)
       : null;

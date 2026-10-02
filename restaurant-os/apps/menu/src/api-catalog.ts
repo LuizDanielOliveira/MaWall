@@ -25,9 +25,13 @@ import { publicCouponsSchema, type PublicCoupon } from './state/public-coupons.t
  * que e a regra "ausente = desligado" do resto da loja. `coupons()` e
  * `table()` entram nas ondas que criam as telas delas, no mesmo formato.
  *
- * NUNCA `Authorization` aqui: estas rotas sao cacheaveis (ETag) e um
+ * NUNCA `Authorization` nas leituras cacheaveis: estas rotas tem ETag e um
  * cabecalho de sessao numa resposta com cache e a receita do vazamento entre
- * clientes (S-21). A conta do cliente tera o proprio modulo.
+ * clientes (S-21). A UNICA excecao e `couponsForAccount` (02/10/2026): a lista
+ * de cupons lida pela conta traz a elegibilidade DELA, e por isso viaja com
+ * `cache: "no-store"` de um lado e volta `private, no-store` do outro — nunca
+ * pelo mesmo cache da lista anonima. Ela mora aqui, e nao em `api-customer`,
+ * so para continuar no pedaco preguicoso da tela de cupons.
  */
 
 export type { StoreBranchSummary };
@@ -38,6 +42,13 @@ export const apiCatalog = {
   coupons: (slug: string, options?: { signal?: AbortSignal }) =>
     publicRequest<{ coupons: PublicCoupon[] }>(
       `/s/${encodeURIComponent(slug)}/coupons`, undefined,
+      { ...PUBLIC_READ, ...options, schema: publicCouponsSchema },
+    ),
+  /** The same catalog read by the signed-in customer: adds per-account eligibility, never cached. */
+  couponsForAccount: (slug: string, token: string, options?: { signal?: AbortSignal }) =>
+    publicRequest<{ coupons: PublicCoupon[] }>(
+      `/s/${encodeURIComponent(slug)}/coupons`,
+      { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
       { ...PUBLIC_READ, ...options, schema: publicCouponsSchema },
     ),
   /**

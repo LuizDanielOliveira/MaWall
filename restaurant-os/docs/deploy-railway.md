@@ -302,8 +302,95 @@ Em producao, `TRUST_PROXY` aceita somente a allowlist de IPs/CIDRs dos proxies
 que realmente conectam ao processo. Nao use contagem numerica de saltos: o host
 publico da API e o caminho privado via Caddy podem ter comprimentos diferentes,
 e um caminho mais curto transforma `X-Forwarded-For` fornecido pelo cliente em
-`req.ip`. Meça os peers no ambiente publicado antes de preencher a variavel; o
-repositorio deliberadamente nao inventa a faixa da Railway.
+`req.ip`. Meça os peers no ambiente publicado antes de preencher a variavel.
+
+MEDIDO EM 01-02/10/2026 (achado X11): com `TRUST_PROXY=127.0.0.1/32` a API via
+o no do proxy da Railway no lugar do cliente — cinco pedidos do mesmo lugar
+com cinco `sourceIpHash`, e duas redes diferentes com o mesmo hash. A FAIXA do
+proxy NAO foi medida por nos: segundo a Railway (respostas da equipe no
+Central Station), o proxy conecta de `100.x`; a parte privada disso e
+`100.64.0.0/10` (espaco compartilhado da RFC 6598, nao roteavel na internet; a
+vizinha `100.0.0.0/10` e publica e NAO entra). E a mesma fronteira que a ponte
+da loja e o Caddy do painel ja usam. Valor, a confirmar pelo log abaixo:
+
+- servico `api`: `TRUST_PROXY=100.64.0.0/10`.
+
+Em producao (`NODE_ENV=production`) a lista vira UM SALTO SO
+(`compileSingleHopTrust` em `services/api/src/config/trust-proxy.ts`, revisao
+de seguranca da onda R0, 02/10/2026): se quem conectou esta na faixa, o
+endereco imediatamente a esquerda dele no `X-Forwarded-For` e o cliente; nada
+mais a esquerda e lido nem pulado. O preflight so aceita entradas contidas em
+espaco nao roteavel (127/8, 10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16,
+::1, fc00::/7, fe80::/10); `100.0.0.0/8` ou `0.0.0.0/1,128.0.0.0/1` reprovam
+com `TRUST_PROXY_INVALID`.
+
+ISTO E MUDANCA DE PAGAMENTO, nao so de cupom (revisao de pagamento da onda R0,
+F1): o balde de tentativas de Pix/cartao online (`assertWithinAttempts`, 4 a
+cada 15 min por filial e IP), o `@Throttle` do pedido e o `remoteip` do captcha
+passam a ver o cliente, e nao mais o no da borda. ANTES de trocar, leia (so
+leitura) quantos `429 PUBLIC_CHECKOUT_ATTEMPTS_EXCEEDED` sairam em
+`POST /api/public/v1/s/*/orders` — e o numero que mostra quantos clientes
+legitimos a borda compartilhada ja barrou. Com `IFOOD_WEBHOOK_ALLOWED_IPS`
+ligado, a lista passa a valer contra o IP real do iFood: leia a lista antes.
+
+A PROVA DEPOIS DO DEPLOY, decisiva e sem gravar IP (achado M1). Logo depois da
+troca, antes de qualquer outra coisa, mande UMA requisicao com a cadeia escrita
+a mao, usando enderecos das faixas de EXEMPLO (RFC 5737), que nenhum cliente
+real tem:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H 'X-Forwarded-For: 198.51.100.7' -H 'X-Real-IP: 198.51.100.8' \
+  "https://<dominio-da-api>/api/public/v1/s/<slug>"
+```
+
+No `http.request.completed` dessa requisicao (`/api/public/`), exija as tres:
+
+- `peerIpRange=cgnat` (quem conectou e a borda na faixa);
+- `clientIpKind=public` — a borda ANEXOU o seu IP real a direita da cadeia;
+  **`clientIpKind=documentation` quer dizer que a borda REPASSA o XFF do
+  cliente sem anexar: `req.ip` vira escolha de quem chama.** Volte para
+  `TRUST_PROXY=127.0.0.1/32` NA HORA;
+- `forwardedHops=2` (a sua entrada + a da borda).
+
+Qualquer outro resultado: volte para `127.0.0.1/32` e meça antes de tentar de
+novo. `clientIpKind=private` com `peerIpRange=cgnat` indica um salto interno a
+mais: com um salto so, ele aparece em vez de ser pulado — meça a faixa dele
+antes de inclui-la.
+
+A JANELA ENTRE O MERGE E ESTA TROCA (achado m11): enquanto `TRUST_PROXY` nao
+muda, `req.ip` e o no da borda e a perna de IP do "so no 1o pedido" fica
+DESLIGADA para todo visitante (o telefone continua conferido). Em loja que NAO
+exige conta, o boas-vindas pode ser colhido trocando o telefone digitado.
+Troque o `TRUST_PROXY` (com a prova acima) logo depois do merge.
+
+O caminho do painel (Caddy do servico Web pela rede privada) continua
+chegando com o endereco privado do Caddy enquanto essa faixa nao for medida e
+incluida; nao chute a faixa privada.
+
+A PONTE DA LOJA (`apps/menu/customer-session-proxy.mjs`) chama a API pela URL
+publica nas rotas de login, cadastro e renovacao do cliente; para a API, o
+"cliente" dessas rotas seria a saida da ponte, um balde de teto para todas as
+lojas. Com o MESMO `STOREFRONT_CLIENT_IP_SECRET` (32+ caracteres, proprio) nos
+servicos `api` e `menu`, a ponte envia o IP do cliente assinado no cabecalho
+`x-storefront-client-ip` (contrato em
+`services/api/src/security/client-ip.ts`); sem o segredo, o cabecalho e
+ignorado. O log mostra `clientIpBridge=accepted` quando funciona.
+
+Desde a revisao de seguranca da onda R0 (02/10/2026):
+
+- a API so aceita o cabecalho nas cinco rotas que a ponte chama
+  (`auth/password/login|register`, `auth/otp/verify`,
+  `auth/session/refresh|logout`, sempre `POST`); em `POST /orders`, tentativas
+  de cartao, envio de codigo e cadastro ele e ignorado (`clientIpBridge=route`);
+- o segredo e contado DEPOIS do `trim`: espacos em volta nao contam, e menos de
+  32 bytes uteis reprova o boot e o preflight
+  (`STOREFRONT_CLIENT_IP_SECRET_INVALID`);
+- a ponte so assina o `x-real-ip` de quem conecta da borda (`100.64.0.0/10`);
+  qualquer outro par (servico irmao na rede privada) assina o proprio endereco;
+- UM SEGREDO POR AMBIENTE (achado m5): o texto assinado nao amarra host, entao
+  um cabecalho capturado em `homologacao` valeria em `railway` dentro da janela
+  de 30 s se o segredo fosse o mesmo. Nunca copie o valor entre ambientes.
 
 ### Sessao mobile first-party
 

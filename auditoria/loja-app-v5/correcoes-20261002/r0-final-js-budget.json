@@ -1,0 +1,187 @@
+{
+  "measuredAt": "2026-10-02T06:58:39.178Z",
+  "rule": "Brotli Q11, todo .js de apps/menu/dist (a mesma regra de performance-budget.test.mjs)",
+  "approvedCeiling": 246525,
+  "totalJs": 251401,
+  "overBy": 4876,
+  "integratorR0": 250457,
+  "main6a7196bd": 246907,
+  "chunks": [
+    {
+      "file": "assets/index-BJaCBoo1.js",
+      "brotli": 93263
+    },
+    {
+      "file": "assets/courier-B5kGQaLu.js",
+      "brotli": 34821
+    },
+    {
+      "file": "assets/store-core-D-oYZYdt.js",
+      "brotli": 28103
+    },
+    {
+      "file": "assets/CheckoutScreen-DgdwGxPz.js",
+      "brotli": 12036
+    },
+    {
+      "file": "assets/AccountScreen-DRRvfpqB.js",
+      "brotli": 9805
+    },
+    {
+      "file": "assets/CardPaymentForm-BXq00uq4.js",
+      "brotli": 7511
+    },
+    {
+      "file": "assets/DoneScreen-7DoToJG6.js",
+      "brotli": 6099
+    },
+    {
+      "file": "assets/AddressStep-hnZ6RT_U.js",
+      "brotli": 4843
+    },
+    {
+      "file": "assets/LoginScreen-BJ60BmQe.js",
+      "brotli": 4789
+    },
+    {
+      "file": "assets/OrdersScreen-C7-3FtEI.js",
+      "brotli": 3742
+    },
+    {
+      "file": "assets/CartScreen-xGggBbGB.js",
+      "brotli": 3663
+    },
+    {
+      "file": "assets/ProductScreen-CN8kZdCr.js",
+      "brotli": 3349
+    },
+    {
+      "file": "assets/TrackingScreen-NH5xShA9.js",
+      "brotli": 3093
+    },
+    {
+      "file": "assets/TableCheckoutScreen-et2C9Mn9.js",
+      "brotli": 3056
+    },
+    {
+      "file": "assets/AccountCardPaymentForm-BzsYBc8e.js",
+      "brotli": 2662
+    },
+    {
+      "file": "assets/store-secondary-text-BuARMCu-.js",
+      "brotli": 2548
+    },
+    {
+      "file": "assets/CouponsScreen-CuMUkGOI.js",
+      "brotli": 2254
+    },
+    {
+      "file": "assets/RateScreen-oFqTW2fc.js",
+      "brotli": 2125
+    },
+    {
+      "file": "assets/OrderPanel-C37S7ebU.js",
+      "brotli": 2078
+    },
+    {
+      "file": "assets/StoryViewer-SpMfVjNx.js",
+      "brotli": 2040
+    },
+    {
+      "file": "assets/AccountWallet-CA7jKxdu.js",
+      "brotli": 1788
+    },
+    {
+      "file": "assets/BuilderScreen-TOA5_5GO.js",
+      "brotli": 1764
+    },
+    {
+      "file": "assets/CouponRefusalNotice-Dgn_G72x.js",
+      "brotli": 1448
+    },
+    {
+      "file": "assets/OrderHeader-EI0vOyJg.js",
+      "brotli": 1385
+    },
+    {
+      "file": "assets/BranchSwitcher-DAFRh82a.js",
+      "brotli": 1277
+    },
+    {
+      "file": "assets/shop-wallet-CG69MQoc.js",
+      "brotli": 1140
+    },
+    {
+      "file": "assets/strings-catalog-Db0DrDBa.js",
+      "brotli": 1061
+    },
+    {
+      "file": "assets/api-catalog-DvLCfDNa.js",
+      "brotli": 1016
+    },
+    {
+      "file": "assets/api-order-context-PsBJ_dVx.js",
+      "brotli": 1016
+    },
+    {
+      "file": "assets/PixScreen-B06ifLFz.js",
+      "brotli": 965
+    },
+    {
+      "file": "assets/api-review-B-TuC_q9.js",
+      "brotli": 947
+    },
+    {
+      "file": "assets/catalog-draft-CYXyAgPk.js",
+      "brotli": 856
+    },
+    {
+      "file": "assets/CaptchaDialog-CYlaPCWI.js",
+      "brotli": 657
+    },
+    {
+      "file": "assets/WelcomeCouponPopup-BqzaKwvP.js",
+      "brotli": 618
+    },
+    {
+      "file": "assets/table-lifecycle-BwC36r9k.js",
+      "brotli": 560
+    },
+    {
+      "file": "3ds.js",
+      "brotli": 520
+    },
+    {
+      "file": "assets/catalog-footer-Bm_fUEWG.js",
+      "brotli": 499
+    },
+    {
+      "file": "assets/OrderFreshness-DQUq3GKD.js",
+      "brotli": 398
+    },
+    {
+      "file": "assets/device-profile-ClybhHRn.js",
+      "brotli": 348
+    },
+    {
+      "file": "assets/StoreInfoDrawer-BNX8TAfW.js",
+      "brotli": 344
+    },
+    {
+      "file": "assets/CheckoutPrivacyNotice-pNT6y0Fe.js",
+      "brotli": 286
+    },
+    {
+      "file": "assets/copy-text-frHzTjap.js",
+      "brotli": 278
+    },
+    {
+      "file": "assets/BagDrawer-wiO_6ELj.js",
+      "brotli": 198
+    },
+    {
+      "file": "assets/rolldown-runtime-BpQH8Ho1.js",
+      "brotli": 152
+    }
+  ]
+}

@@ -1,8 +1,7 @@
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import { Client } from 'pg';
-import { inspectOnda3Schema } from '../../database/onda3-schema-preflight';
+import { onda3PreflightSnapshot } from '../../testing/onda3-preflight-snapshot';
 import { Controller, Get, type INestApplication, Post } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -170,18 +169,23 @@ describe('conta do cliente da loja (integracao)', () => {
 
   ti(
     'strict schema admits all 292 migrations including persistent identity constraints and checksums',
-    async () => {
-      const client = new Client({ connectionString: process.env.DATABASE_URL });
-      await client.connect();
-      try {
-        expect(await inspectOnda3Schema(client)).toEqual({
-          ready: true,
-          databaseMode: 'existing-database',
-          findings: [],
-        });
-      } finally {
-        await client.end();
-      }
+    () => {
+      /*
+       * A FOTO do globalSetup, e nao uma leitura ao vivo (02/10/2026). Ao vivo
+       * a aresta de DADOS (`data.tenant.current-subscription`) contava os
+       * tenants que as fixturas das OUTRAS suites criam sem assinatura: no
+       * gate:local --required da onda R0 este teste reprovou com 19 violacoes
+       * que nao eram dele — o sorteio de ordem do Jest que
+       * `src/testing/onda3-preflight-snapshot.ts` ja documenta e conserta. A
+       * exigencia e a MESMA (`ready: true`, `findings: []`, migrations e
+       * checksums inclusos), medida no banco recem-migrado, antes de qualquer
+       * fixtura — o estado que o deploy encontra no `db:preflight:onda3:strict`.
+       */
+      expect(onda3PreflightSnapshot()).toEqual({
+        ready: true,
+        databaseMode: 'existing-database',
+        findings: [],
+      });
     },
   );
 

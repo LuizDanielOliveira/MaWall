@@ -6,6 +6,7 @@ import {
   type RuntimeSchema,
 } from "./http-contract.ts";
 import { sealCaptchaIntoBody } from "./state/turnstile.ts";
+import { couponSubmitReasonOf, type CouponRefusalReason, type CouponSubmitReason } from "./state/coupon-reason.ts";
 import {
   cancelResponseV1,
   menuResponseV1,
@@ -224,6 +225,11 @@ export type Store = {
     branches?: boolean;
     couponsList?: boolean;
     table?: boolean;
+    /**
+     * A API confere `confirmedCouponCode` no envio (02/10/2026). Ausente =
+     * API anterior, que recusaria o campo novo: a loja nao o manda.
+     */
+    couponConfirmation?: boolean;
   };
   /**
    * A loja aceita pagamento DENTRO do site? Opcional pelo mesmo motivo dos
@@ -889,7 +895,22 @@ export type QuotedCoupon = {
   code: string | null;
   discountCents: number;
   rule: CouponRule | null;
+  /**
+   * O MOTIVO DA RECUSA — so para a CONTA dona do pedido (contrato de 02/10/2026).
+   *
+   * A frase unica acima continua valendo para o anonimo, e e por isso que este
+   * campo e opcional: o servidor so o manda quando a cotacao chegou com uma
+   * conta valida E o codigo digitado existe, e publico e e da propria filial.
+   * Ai o motivo nao e oraculo — a pessoa ja esta identificada e o cupom ja
+   * aparece na vitrine — e e ele que impede a sacola de prometer um desconto
+   * que o envio recusaria (o cupom de 1o pedido do dono, em 01/10/2026).
+   * Valor desconhecido de uma API futura nao vira erro: `couponRefusalOf`
+   * le so os tres motivos que esta tela sabe explicar.
+   */
+  reason?: CouponRefusalReason;
 };
+
+export type { CouponRefusalReason, CouponSubmitReason };
 
 export type Quote = {
   address: {
@@ -951,6 +972,16 @@ export type PlaceOrderPayload = {
   }>;
   fulfillment: Fulfillment;
   quoteToken?: string;
+  /**
+   * O CUPOM QUE A TELA MOSTROU APLICADO (02/10/2026) — o `coupon.code` da
+   * cotacao cujo `quoteToken` vai neste mesmo corpo. Nao e dinheiro e nao
+   * aplica nada: o desconto continua saindo so do token. E a outra metade de
+   * uma conferencia que o servidor faz antes de qualquer escrita — o token
+   * carrega o cupom que a pessoa viu? Se nao, 422 `QUOTE_STALE` em vez de um
+   * pedido pelo preco cheio. So vai quando a API anuncia
+   * `capabilities.couponConfirmation`.
+   */
+  confirmedCouponCode?: string;
   paymentIntent: PaymentIntent;
   cashTenderedCents?: number | null;
   paymentIntentNote?: string;
@@ -1048,6 +1079,14 @@ export class ShopError extends Error {
    * escolhe a frase dela (`describeCheckoutFailure`). Nunca o transporte.
    */
   readonly userMessage: string | null;
+  /**
+   * O motivo do 422 `PUBLIC_COUPON_UNAVAILABLE`, quando o servidor o declara:
+   * os tres da conta dona do pedido (ver `QuotedCoupon.reason`) ou
+   * `QUOTE_STALE` (o token nao carregava o cupom que a tela mostrou — a saida
+   * e recotar, nao tirar o cupom). Alimenta so a frase e a saida ao lado do
+   * cupom; o desfecho do envio continua decidido pelo `code`, como sempre.
+   */
+  couponReason: CouponSubmitReason | null = null;
 
   constructor(
     status: number,
@@ -1256,7 +1295,7 @@ async function attempt<T>(
             : error.kind === "network"
               ? error.code
               : `HTTP ${error.status}`);
-    throw new ShopError(
+    const failure = new ShopError(
       error.status,
       message,
       error.retryAfterSeconds,
@@ -1267,6 +1306,12 @@ async function attempt<T>(
       error.schemaId,
       userMessage,
     );
+    // So o 422 do cupom carrega motivo, e so um motivo conhecido passa (os
+    // tres da conta ou QUOTE_STALE): o resto do corpo nao chega a tela.
+    if (failure.code === "PUBLIC_COUPON_UNAVAILABLE" && body && typeof body === "object") {
+      failure.couponReason = couponSubmitReasonOf((body as { couponReason?: unknown }).couponReason);
+    }
+    throw failure;
   }
 }
 

@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { StorefrontSlugStatus, TableSessionStatus } from '@prisma/client';
+import { COUPON_ELIGIBILITY } from '../coupons/coupon-rules';
+import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
 import {
   decideStoreOpen,
@@ -82,7 +84,18 @@ export const TABLE_TOKEN_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
  */
 @Injectable()
 export class PublicBranchesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    /*
+     * QUEM DECIDE SE A CONTA PODE USAR CADA CUPOM DA LISTA (02/10/2026) —
+     * o MESMO servico que decide na sacola, para lista e sacola nunca
+     * discordarem. `@Optional` pela regra dos specs que constroem por
+     * posicao: sem ele a lista sai anonima (sem `eligibility`), que e a
+     * resposta de antes desta frente. O modulo registra o de verdade via
+     * `CouponsModule`.
+     */
+    @Optional() private readonly coupons?: CouponsService,
+  ) {}
 
   private readonly siblingsCache = new Map<
     string,
@@ -214,11 +227,38 @@ export class PublicBranchesService {
    * MARCOU como publico, com a projecao fechada de `projectPublicCoupon`. Um
    * cupom nao listado continua invisivel — digita-lo no `/quote` responde
    * "aplicado/nao aplicado" como sempre, sem distinguir "existe" de "nao vale".
+   *
+   * COM CONTA (`accountId`, 02/10/2026) cada cupom ganha `eligibility`: o
+   * cliente logado que ja pediu deixa de ver o `BEMVINDO10` como "Valido ·
+   * Aplicar" quando o envio vai recusa-lo. `personalized: true` avisa o
+   * controller que este corpo e DA PESSOA e nao pode ir para cache
+   * compartilhado. Conta que nao resolve (apagada, sem telefone) devolve a
+   * lista anonima, sem erro.
    */
+  /**
+   * A filial deixa o cliente entrar com conta? A MESMA leitura que a cotacao
+   * faz (`PublicOrderContextService.quoteCustomer`) antes de personalizar —
+   * achado m9 da revisao de seguranca da onda R0 (02/10/2026): sem ela, a
+   * sessao de uma filial irma da mesma rede recebia elegibilidade numa filial
+   * cujo dono DESLIGOU o login.
+   */
+  async customerLoginEnabled(store: ResolvedStore): Promise<boolean> {
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: store.tenantId, branchId: store.branchId },
+      select: { publicCustomerLoginEnabled: true },
+    });
+    return settings?.publicCustomerLoginEnabled === true;
+  }
+
   async publicCoupons(
     store: ResolvedStore,
     now = new Date(),
-  ): Promise<{ etag: string; coupons: PublicCoupon[] }> {
+    accountId: string | null = null,
+  ): Promise<{
+    etag: string;
+    coupons: PublicCoupon[];
+    personalized?: true;
+  }> {
     const rows = await this.prisma.coupon.findMany({
       where: {
         tenantId: store.tenantId,
@@ -228,6 +268,9 @@ export class PublicBranchesService {
         storeCustomerAccountId: null,
       },
       select: {
+        // So para casar a elegibilidade da conta com a linha; a projecao
+        // publica (`projectPublicCoupon`) continua sem `id`.
+        id: true,
         code: true,
         type: true,
         active: true,
@@ -256,10 +299,24 @@ export class PublicBranchesService {
       take: 50,
     });
 
-    const coupons = rows
-      .filter((row) => isPubliclyListable(row, now))
-      .map(projectPublicCoupon);
-    return { etag: etagOf(coupons), coupons };
+    const listable = rows.filter((row) => isPubliclyListable(row, now));
+    const coupons = listable.map(projectPublicCoupon);
+    if (!accountId || !this.coupons || listable.length === 0) {
+      return { etag: etagOf(coupons), coupons };
+    }
+
+    const eligibility = await this.coupons.publicEligibility(
+      { tenantId: store.tenantId, branchId: store.branchId },
+      accountId,
+      listable,
+      now,
+    );
+    if (!eligibility) return { etag: etagOf(coupons), coupons };
+    const personal = listable.map((row, index) => ({
+      ...coupons[index],
+      eligibility: eligibility.get(row.id) ?? COUPON_ELIGIBILITY.ELIGIBLE,
+    }));
+    return { etag: etagOf(personal), coupons: personal, personalized: true };
   }
 
   /**

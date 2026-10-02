@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { Fulfillment, MenuCategory, MenuItem, Quote, Store } from "../api";
 import type { ConfiguratorDraft } from "../components/ProductConfigurator";
 import type { useCart } from "./cart";
-import type { CouponTotals } from "./coupon";
+import type { CouponRefusal, CouponSelection, CouponTotals } from "./coupon";
 import type { CustomerMemory, SavedAddress } from "./customer";
 import type { ShopModal } from "./modal-queue";
 import type { PastOrder } from "./order-history";
@@ -37,9 +37,19 @@ export type ShopShell = {
   openCategory: (categoryId: string) => void;
   editLine: (index: number) => void;
   removeLine: (index: number) => void;
+  /** O codigo que a PESSOA escolheu (02/10/2026): sobrevive a login, modalidade e recotacao; so sai por "Remover". */
   couponCode: string;
   setCouponCode: (code: string) => void;
   applyCoupon: (code: string) => Promise<boolean>;
+  /** Tira o cupom escolhido (recota sem ele quando o token o carregava). */
+  removeCoupon: () => Promise<boolean>;
+  /** O que a cotacao da tela diz do cupom escolhido: aplicado, recusado ou conferindo. */
+  couponSelection: CouponSelection;
+  /** Uma cotacao esta no ar enquanto o cupom escolhido ainda nao tem veredito. */
+  couponChecking: boolean;
+  /** Codigo pedido que a cotacao recusou (com o motivo, so para a conta dona); nunca "aplicado". */
+  couponRefusal: CouponRefusal | null;
+  dismissCouponRefusal: () => void;
   quote: Quote | null;
   totals: CouponTotals;
   feeLabel: string;

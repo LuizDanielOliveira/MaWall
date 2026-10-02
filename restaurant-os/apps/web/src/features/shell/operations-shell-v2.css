@@ -762,6 +762,13 @@
   display: none;
 }
 
+/* Telas de trabalho inline que precisam do canto inferior direito (hoje, a
+ * aba Loja online de Configuracoes) cedem o canto pelo mesmo mecanismo: ver
+ * components/layout/sinapse-launcher-yield.ts. */
+.ros-operations-shell[data-sinapse-yield] .sinapse-fab {
+  display: none;
+}
+
 /* ============================ COLLAPSED RAIL ============================ */
 .ros-operations-shell.is-sidebar-collapsed .ros-sidebar {
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;

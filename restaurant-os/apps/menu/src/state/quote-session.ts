@@ -1,5 +1,5 @@
 import type { Quote, QuoteRequest } from '../api';
-import { restoreCouponRule } from './coupon.ts';
+import { rememberAskedCoupon, restoreCouponRule } from './coupon.ts';
 
 /**
  * Uma cotacao pedida pela tela.
@@ -219,6 +219,11 @@ export function createQuoteMemory(options?: {
       }
 
       result = restoreCouponRule(sourceQuote, result);
+      // O CODIGO QUE ESTA COTACAO PERGUNTOU fica preso a ela (02/10/2026): e o
+      // que permite a tela distinguir "o servidor recusou ESTE cupom" de "esta
+      // cotacao nem perguntou por ele" (pedida antes do login, com outra
+      // modalidade, ou por uma corrida perdida) — ver `couponSelectionState`.
+      rememberAskedCoupon(result, ask.couponCode);
       if (mine > acceptedAt) {
         acceptedAt = mine;
         // `|| token`: servidor sem token na resposta nao pode APAGAR o que ja

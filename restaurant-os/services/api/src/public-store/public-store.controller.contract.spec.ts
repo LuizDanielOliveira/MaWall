@@ -817,6 +817,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
     });
     expect(payload.capabilities).toEqual({
       coupon: false,
+      // Segue `coupon`: sem cupom ligado nao ha o que confirmar (02/10/2026).
+      couponConfirmation: false,
       addressMap: false,
       customerLogin: false,
       customerOtpLogin: false,

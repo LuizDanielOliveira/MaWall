@@ -4,6 +4,8 @@ import {
   checkedMultiplyCents,
 } from '@restaurant-os/money-core';
 import type { CouponRule, Quote } from '../api';
+import { couponReasonOf, type CouponRefusalReason } from './coupon-reason.ts';
+import { ta } from '../strings-app.ts';
 
 /**
  * ===========================================================================
@@ -131,12 +133,115 @@ export function couponNeedsRefresh(quote: Quote | null, subtotalCents: number): 
     quote.totals?.subtotalCents !== subtotalCents);
 }
 
+/** A mesma normalizacao do servidor (`normalizeCouponCode`): sem acento, sem espaco, maiuscula, 32. */
+export function normalizeCouponCode(value: string | null | undefined): string {
+  return typeof value === 'string'
+    ? value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toUpperCase().slice(0, 32)
+    : '';
+}
+
 /** Same normalization as the server; an automatic fallback is not this code. */
 export function requestedCouponApplied(code: string, quote: Quote): boolean {
-  const normalize = (value: string) => value.normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toUpperCase().slice(0, 32);
   return Boolean(code.trim() && quote.coupon?.applied && quote.coupon.code &&
-    normalize(code) === normalize(quote.coupon.code));
+    normalizeCouponCode(code) === normalizeCouponCode(quote.coupon.code));
+}
+
+/*
+ * ===========================================================================
+ * O CUPOM ESCOLHIDO SOBREVIVE A TODA RECOTACAO (02/10/2026)
+ * ===========================================================================
+ *
+ * O DEFEITO, reproduzido em `scripts/check-menu-coupon-journey.mjs`: o cliente
+ * novo escolhia o cupom de boas-vindas, via o desconto na sacola, trocava para
+ * entrega no checkout, se cadastrava — e o pedido nascia pelo preco cheio. A
+ * troca de modalidade APAGAVA o codigo escolhido (`setCouponCode("")`), as
+ * cotacoes seguintes (endereco, e as duas concorrentes do login, ja com o
+ * Bearer) sairam sem ele, e o envio obedeceu ao token sem cupom. Nenhuma
+ * frase: o desconto so sumiu. A cotacao da retirada, por sua vez, nunca dizia
+ * se o codigo tinha pegado — uma recusa la tambem virava preco cheio calado.
+ *
+ * A REGRA NOVA tem duas metades:
+ *
+ *   1. O CODIGO ESCOLHIDO e da PESSOA, e nao da cotacao. Ele so sai por ato
+ *      dela ("Remover"), pelo pedido concluido ou por uma parede declarada (a
+ *      mesa nao aceita cupom — e isso e dito). Login, cadastro, troca de conta,
+ *      troca de modalidade, endereco e sacola nova so REPERGUNTAM, sempre com
+ *      o codigo junto.
+ *
+ *   2. A TELA SO ACREDITA NA COTACAO QUE PERGUNTOU PELO CODIGO DE AGORA. Cada
+ *      resposta guarda o codigo que foi pedido nela (`rememberAskedCoupon`,
+ *      chamado pela memoria de cotacao, a porta unica de quem cota); uma
+ *      cotacao pedida com outro codigo — ou sem nenhum — nao decide nada: o
+ *      cupom fica "conferindo" e o envio espera. E assim que a tela nunca
+ *      mostra um desconto que o token enviado nao carrega, e nunca envia um
+ *      token que ignorou o cupom que a pessoa escolheu.
+ */
+const askedCoupons = new WeakMap<object, string>();
+
+/** Registra com que codigo (normalizado; vazio = nenhum) esta cotacao foi pedida. */
+export function rememberAskedCoupon(quote: Quote, code: string | null | undefined): void {
+  askedCoupons.set(quote, normalizeCouponCode(code));
+}
+
+/** O codigo com que esta cotacao foi pedida; `undefined` = origem desconhecida. */
+export function askedCouponOf(quote: Quote | null | undefined): string | undefined {
+  return quote ? askedCoupons.get(quote) : undefined;
+}
+
+/**
+ * O CUPOM ESCOLHIDO, perante a cotacao da tela.
+ *
+ *   - `none`: ninguem escolheu cupom (a promocao automatica, se houver, e da
+ *     cotacao e continua aparecendo como sempre);
+ *   - `pending`: escolhido, mas a cotacao da tela nao perguntou por ELE (ainda
+ *     nao chegou, foi pedida antes do login, com outra modalidade...). O envio
+ *     espera; a tela diz "conferindo";
+ *   - `applied`: o token da cotacao carrega exatamente este codigo;
+ *   - `refused`: a cotacao perguntou por ele e o servidor nao aplicou. O motivo
+ *     so existe para a conta dona do pedido (`QuotedCoupon.reason`); sem ele, a
+ *     frase generica de sempre — o anonimo continua sem oraculo.
+ */
+export type CouponSelection =
+  | { kind: 'none' }
+  | { kind: 'pending'; code: string }
+  | { kind: 'applied'; code: string }
+  | { kind: 'refused'; code: string; reason: CouponRefusalReason | null };
+
+export function couponSelectionState(selected: string | null | undefined, quote: Quote | null | undefined): CouponSelection {
+  const code = normalizeCouponCode(selected);
+  if (!code) return { kind: 'none' };
+  if (!quote) return { kind: 'pending', code };
+  // O token carrega exatamente este codigo: aplicado, venha a cotacao de onde vier.
+  if (requestedCouponApplied(code, quote)) return { kind: 'applied', code };
+  // Recusa so vale se a cotacao foi pedida COM este codigo. Uma cotacao sem
+  // registro (outra porta) ou pedida com outro codigo nao fala por ele.
+  if (askedCouponOf(quote) !== code) return { kind: 'pending', code };
+  return { kind: 'refused', code, reason: couponRefusalReason(quote) };
+}
+
+/**
+ * O CUPOM PEDIDO QUE O SERVIDOR NAO APLICOU (01-02/10/2026) — a forma que as
+ * telas recebem para o cartao "Nao aplicado". Deriva de `couponSelectionState`
+ * (nunca e estado guardado a parte): o codigo que a pessoa escolheu e, para a
+ * conta dona do pedido, o motivo. `reason: null` e a frase generica de sempre.
+ */
+export type CouponRefusal = { code: string; reason: CouponRefusalReason | null };
+
+/** A recusa do cupom escolhido, ou `null` quando ele nao esta recusado. */
+export function couponRefusalOf(selection: CouponSelection): CouponRefusal | null {
+  return selection.kind === 'refused' ? { code: selection.code, reason: selection.reason } : null;
+}
+
+/** A frase do motivo; sem motivo, a generica de sempre (nenhum oraculo novo). */
+export function couponRefusalText(reason: CouponRefusalReason | null): string {
+  return reason === 'FIRST_ORDER_ONLY' ? ta.coupon.first
+    : reason === 'PER_CUSTOMER_LIMIT' ? ta.coupon.limit
+      : reason === 'MIN_SUBTOTAL' ? ta.coupon.minimum : ta.coupon.generic;
+}
+
+/** O motivo declarado nesta cotacao, so quando ela de fato NAO aplicou cupom. */
+export function couponRefusalReason(quote: Quote | null | undefined): CouponRefusalReason | null {
+  return quote?.coupon && quote.coupon.applied === false ? couponReasonOf(quote.coupon.reason) : null;
 }
 
 /** Preserve a known rule only when the degraded response echoes the same quote. */

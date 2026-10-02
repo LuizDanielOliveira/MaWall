@@ -1,0 +1,598 @@
+﻿docker : file:///repo/scripts/check-menu-browser-quality.mjs:1004
+No linha:1 caractere:400
++ ... t=Get-Date; docker run --rm -e BROWSER_QUALITY_SOURCE_SHA=6a7196bd157 ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (file:///repo/sc...uality.mjs:1004:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      throw new Error(
+            ^
+
+Error: MENU_BROWSER_QUALITY_FAILED
+- PUB-03: mobile-390-light: INP 248ms (mediana de 3 rodadas: 248, 248, 248) excede 200ms
+EVIDENCE:{"journeys":[{"journey":"pickup-simple","viewport":"mobile","measurement":{"steps":7,"typedFields":2,"interact
+ions":[{"order":1,"kind":"tap","label":"Adicionar item ao pedido (+ do card)","selector":".shop-card__add","target":{"t
+ag":"button","class":"shop-card__add","text":""}},{"order":2,"kind":"tap","label":"Ver pedido (barra do 
+celular)","selector":".shop-orderbar__btn","target":{"tag":"button","class":"shop-orderbar__btn","text":"1Ver sacolaR$ 
+32,00R$ 32,00"}},{"order":3,"kind":"tap","label":"Continuar","selector":".shop-cart 
+.shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary shop-order__cta","text":"ContinuarR$ 
+32,00R$ 32,00"}},{"order":4,"kind":"type","label":"Telefone com DDD","selector":".shop-co__block input[type='tel']","ta
+rget":{"tag":"input","class":null,"text":""},"characters":11},{"order":5,"kind":"type","label":"Nome","selector":".shop
+-co__block input[type='text']","target":{"tag":"input","class":null,"text":""},"characters":17},{"order":6,"kind":"tap"
+,"label":"Levo o valor exato (decisao explicita de troco)","selector":".shop-change__choice 
+label:first-child","target":{"tag":"label","class":"","text":"Levo o valor 
+exato"}},{"order":7,"kind":"tap","label":"Enviar pedido","selector":".shop-bar 
+button[type='submit']","target":{"tag":"button","class":"shop-btn shop-btn--primary","text":"Fazer pedido·R$ 32,00R$ 32
+,00"}}],"derived":{},"network":{"store":2,"menu":4,"status":4,"orders":1,"track":2},"quoteCalls":0,"confirmation":{"vis
+ible":true,"title":"Pedido enviado","total":"R$32,00"},"shadowAccepted":false,"pinAdjust":null,"foldChecks":[],"reachCh
+ecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":6000,"origin":"at 
+http://127.0.0.1:39555/assets/CheckoutScreen-0oJV-cnu.js:2:20834"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":25000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":50000,"origin":"at 
+Object.set (http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":4000,"runtimeErrors":[],"cspV
+iolations":[],"provider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fi
+eldsFocused":[],"keys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile
+":"armor.a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCar
+d":null,"servedByDouble":["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredC
+ontrols":[],"undersizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableCon
+trastEvidence":[]},"hardFailures":[]}},{"journey":"modifier-item","viewport":"mobile","measurement":{"steps":9,"typedFi
+elds":2,"interactions":[{"order":1,"kind":"tap","label":"Abrir o produto com 
+complemento","selector":".shop-card__hit","target":{"tag":"button","class":"shop-card__hit","text":"Burger da 
+CasaBlend 180g, queijo e molho"}},{"order":2,"kind":"tap","label":"Escolher a opcao do grupo 
+obrigatorio","selector":".shop-mod:first-of-type 
+.shop-mod__option:first-of-type","target":{"tag":"label","class":"shop-mod__option","text":"Mal passadoSem 
+acréscimo"}},{"order":3,"kind":"tap","label":"Adicionar ao 
+pedido","selector":".shop-conf__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary 
+shop-conf__cta","text":"AdicionarR$ 38,00R$ 38,00"}},{"order":4,"kind":"tap","label":"Ver pedido (barra do 
+celular)","selector":".shop-orderbar__btn","target":{"tag":"button","class":"shop-orderbar__btn","text":"1Ver sacolaR$ 
+38,00R$ 38,00"}},{"order":5,"kind":"tap","label":"Continuar","selector":".shop-cart 
+.shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary shop-order__cta","text":"ContinuarR$ 
+38,00R$ 38,00"}},{"order":6,"kind":"type","label":"Telefone com DDD","selector":".shop-co__block input[type='tel']","ta
+rget":{"tag":"input","class":null,"text":""},"characters":11},{"order":7,"kind":"type","label":"Nome","selector":".shop
+-co__block input[type='text']","target":{"tag":"input","class":null,"text":""},"characters":17},{"order":8,"kind":"tap"
+,"label":"Levo o valor exato (decisao explicita de troco)","selector":".shop-change__choice 
+label:first-child","target":{"tag":"label","class":"","text":"Levo o valor 
+exato"}},{"order":9,"kind":"tap","label":"Enviar pedido","selector":".shop-bar 
+button[type='submit']","target":{"tag":"button","class":"shop-btn shop-btn--primary","text":"Fazer pedido·R$ 38,00R$ 38
+,00"}}],"derived":{},"network":{"store":2,"menu":4,"status":6,"orders":1,"track":2},"quoteCalls":0,"confirmation":{"vis
+ible":true,"title":"Pedido enviado","total":"R$38,00"},"shadowAccepted":false,"pinAdjust":null,"foldChecks":[],"reachCh
+ecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":6000,"origin":"at 
+http://127.0.0.1:39555/assets/CheckoutScreen-0oJV-cnu.js:2:20834"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":25000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":50000,"origin":"at 
+Object.set (http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":4000,"runtimeErrors":[],"cspV
+iolations":[],"provider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fi
+eldsFocused":[],"keys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile
+":"armor.a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCar
+d":null,"servedByDouble":["GET 
+https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":["configurador: <div.shop-sheet__grab>"],"c
+overedControls":[],"undersizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasur
+ableContrastEvidence":[]},"hardFailures":[]}},{"journey":"cart-eight-items","viewport":"mobile","measurement":{"steps":
+2,"typedFields":0,"interactions":[{"order":1,"kind":"tap","label":"Ver pedido (barra do 
+celular)","selector":".shop-orderbar__btn","target":{"tag":"button","class":"shop-orderbar__btn","text":"8Ver sacolaR$ 
+256,00R$ 256,00"}},{"order":2,"kind":"tap","label":"Remover item (remocao anunciada)","selector":".shop-cart 
+.shop-cart__line .shop-stepper button[aria-label^=\"Remover \"]","target":{"tag":"button","class":null,"text":""}}],"de
+rived":{},"network":{"store":1,"menu":2,"status":2},"quoteCalls":0,"confirmation":null,"shadowAccepted":false,"pinAdjus
+t":null,"foldChecks":[{"label":"CTA da sacola","present":true,"top":770,"bottom":828,"viewportHeight":844,"withinFold":
+true}],"reachChecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set (htt
+p://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":0,"runtimeErrors":[],"cspViolations":[],"pro
+vider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fieldsFocused":[],"k
+eys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile":"armor.a1b2c3d4a
+1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCard":null,"servedByD
+ouble":["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredControls":[],"under
+sizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableContrastEvidence":[]}
+,"hardFailures":[]}},{"journey":"fix-quantity-from-checkout","viewport":"mobile","measurement":{"steps":6,"typedFields"
+:0,"interactions":[{"order":1,"kind":"tap","label":"Ver pedido (barra do 
+celular)","selector":".shop-orderbar__btn","target":{"tag":"button","class":"shop-orderbar__btn","text":"2Ver sacolaR$ 
+64,00R$ 64,00"}},{"order":2,"kind":"tap","label":"Continuar","selector":".shop-cart 
+.shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary shop-order__cta","text":"ContinuarR$ 
+64,00R$ 64,00"}},{"order":3,"kind":"tap","label":"Voltar ao cardapio","selector":".shop-co__back","target":{"tag":"butt
+on","class":"shop-co__back","text":""}},{"order":4,"kind":"tap","label":"Ver pedido (barra do 
+celular)","selector":".shop-orderbar__btn","target":{"tag":"button","class":"shop-orderbar__btn","text":"2Ver sacolaR$ 
+64,00R$ 64,00"}},{"order":5,"kind":"tap","label":"Aumentar quantidade","selector":".shop-cart .shop-stepper button","ta
+rget":{"tag":"button","class":null,"text":""}},{"order":6,"kind":"tap","label":"Continuar","selector":".shop-cart 
+.shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary shop-order__cta","text":"ContinuarR$ 
+96,00R$ 96,00"}}],"derived":{"stepsToFixQuantity":4},"network":{"store":1,"menu":4,"status":6},"quoteCalls":0,"confirma
+tion":null,"shadowAccepted":false,"pinAdjust":null,"foldChecks":[],"reachChecks":[],"neutralizedLongTimers":[{"kind":"t
+imeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set (htt
+p://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":0,"runtimeErrors":[],"cspViolations":[],"pro
+vider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fieldsFocused":[],"k
+eys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile":"armor.a1b2c3d4a
+1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCard":null,"servedByD
+ouble":["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredControls":[],"under
+sizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableContrastEvidence":[]}
+,"hardFailures":[]}},{"journey":"courier-portal","viewport":"mobile","measurement":{"steps":10,"typedFields":2,"interac
+tions":[{"order":1,"kind":"tap","label":"Cheguei (parada ativa)","selector":".crun-stop[data-state=\"active\"] [data-ac
+tion=\"arrive\"]","target":{"tag":"button","class":"crun-btn","text":"Cheguei"}},{"order":2,"kind":"tap","label":"Concl
+uir entrega (parada ativa)","selector":".crun-stop[data-state=\"arrived\"] 
+[data-action=\"deliver\"]","target":{"tag":"button","class":"crun-btn crun-btn--primary","text":"Concluir 
+entrega"}},{"order":3,"kind":"type","label":"Codigo errado","selector":".crun-stop[data-state=\"active\"] .crun-code__f
+ield","target":{"tag":"input","class":"crun-code__field","text":""},"characters":6},{"order":4,"kind":"tap","label":"Co
+ncluir entrega (codigo errado)","selector":".crun-stop[data-state=\"active\"] 
+[data-action=\"code-go\"]","target":{"tag":"button","class":"crun-btn crun-btn--primary 
+crun-code__go","text":"Concluir entrega"}},{"order":5,"kind":"type","label":"Codigo 
+certo","selector":".crun-stop[data-state=\"active\"] .crun-code__field","target":{"tag":"input","class":"crun-code__fie
+ld","text":""},"characters":6},{"order":6,"kind":"tap","label":"Concluir entrega (codigo certo, um envio 
+humano)","selector":".crun-stop[data-state=\"active\"] 
+[data-action=\"code-go\"]","target":{"tag":"button","class":"crun-btn crun-btn--primary 
+crun-code__go","text":"Concluir entrega"}},{"order":7,"kind":"tap","label":"Cheguei à 
+loja","selector":"[data-action=\"return\"]","target":{"tag":"button","class":"crun-btn 
+crun-btn--primary","text":"Cheguei à loja"}},{"order":8,"kind":"tap","label":"Aba Corridas","selector":".crun-nav 
+[data-tab=\"hoje\"]","target":{"tag":"a","class":null,"text":"Corridas"}},{"order":9,"kind":"tap","label":"Periodo: 7 
+dias","selector":"[data-period=\"days7\"]","target":{"tag":"button","class":null,"text":"7 
+dias"}},{"order":10,"kind":"tap","label":"Aba Ajustes","selector":".crun-nav [data-tab=\"posicao\"]","target":{"tag":"a
+","class":null,"text":"Ajustes"}}],"derived":{},"network":{"courierRun":9},"quoteCalls":0,"confirmation":null,"shadowAc
+cepted":false,"pinAdjust":null,"foldChecks":[],"reachChecks":[],"neutralizedLongTimers":[{"kind":"interval","delayMs":6
+0000,"origin":"at jr 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:122155)"},{"kind":"interval","delayMs":1000,"origin":"at jr 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:122241)"},{"kind":"timeout","delayMs":12000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":12000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":12000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c (http://1
+27.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"}],"clockOffsetMs":0,"courierIdempotencyKeys":[{"action":"arrived","k
+ey":"courier.arrived.del-1042"},{"action":"delivered","key":"courier.delivered.del-1042"},{"action":"code","key":"couri
+er.code.0ef5477ece70dd2db44d4a1fc882159f"},{"action":"code","key":"courier.code.d915d69239b234e190dfd88ab00d4b82"},{"ac
+tion":"delivered","key":"courier.delivered.del-1045"},{"action":"return","key":"courier.return.del-1045"}],"runtimeErro
+rs":[],"cspViolations":[],"provider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsR
+eady":[],"fieldsFocused":[],"keys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"d
+eviceProfile":null,"chargedCard":null,"servedByDouble":[]},"abandonment":{"deadControls":[],"coveredControls":[],"under
+sizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableContrastEvidence":[]}
+,"hardFailures":[]}},{"journey":"courier-portal-dark","viewport":"mobile","measurement":{"steps":10,"typedFields":2,"in
+teractions":[{"order":1,"kind":"tap","label":"Cheguei (parada ativa)","selector":".crun-stop[data-state=\"active\"] [da
+ta-action=\"arrive\"]","target":{"tag":"button","class":"crun-btn","text":"Cheguei"}},{"order":2,"kind":"tap","label":"
+Concluir entrega (parada ativa)","selector":".crun-stop[data-state=\"arrived\"] 
+[data-action=\"deliver\"]","target":{"tag":"button","class":"crun-btn crun-btn--primary","text":"Concluir 
+entrega"}},{"order":3,"kind":"type","label":"Codigo errado","selector":".crun-stop[data-state=\"active\"] .crun-code__f
+ield","target":{"tag":"input","class":"crun-code__field","text":""},"characters":6},{"order":4,"kind":"tap","label":"Co
+ncluir entrega (codigo errado)","selector":".crun-stop[data-state=\"active\"] 
+[data-action=\"code-go\"]","target":{"tag":"button","class":"crun-btn crun-btn--primary 
+crun-code__go","text":"Concluir entrega"}},{"order":5,"kind":"type","label":"Codigo 
+certo","selector":".crun-stop[data-state=\"active\"] .crun-code__field","target":{"tag":"input","class":"crun-code__fie
+ld","text":""},"characters":6},{"order":6,"kind":"tap","label":"Concluir entrega (codigo certo, um envio 
+humano)","selector":".crun-stop[data-state=\"active\"] 
+[data-action=\"code-go\"]","target":{"tag":"button","class":"crun-btn crun-btn--primary 
+crun-code__go","text":"Concluir entrega"}},{"order":7,"kind":"tap","label":"Cheguei à 
+loja","selector":"[data-action=\"return\"]","target":{"tag":"button","class":"crun-btn 
+crun-btn--primary","text":"Cheguei à loja"}},{"order":8,"kind":"tap","label":"Aba Corridas","selector":".crun-nav 
+[data-tab=\"hoje\"]","target":{"tag":"a","class":null,"text":"Corridas"}},{"order":9,"kind":"tap","label":"Periodo: 7 
+dias","selector":"[data-period=\"days7\"]","target":{"tag":"button","class":null,"text":"7 
+dias"}},{"order":10,"kind":"tap","label":"Aba Ajustes","selector":".crun-nav [data-tab=\"posicao\"]","target":{"tag":"a
+","class":null,"text":"Ajustes"}}],"derived":{},"network":{"courierRun":9},"quoteCalls":0,"confirmation":null,"shadowAc
+cepted":false,"pinAdjust":null,"foldChecks":[],"reachChecks":[],"neutralizedLongTimers":[{"kind":"interval","delayMs":6
+0000,"origin":"at jr 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:122155)"},{"kind":"interval","delayMs":1000,"origin":"at jr 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:122241)"},{"kind":"timeout","delayMs":12000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":12000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":12000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c 
+(http://127.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"},{"kind":"timeout","delayMs":25000,"origin":"at c (http://1
+27.0.0.1:39555/assets/courier-B5kGQaLu.js:1:1537)"}],"clockOffsetMs":0,"courierIdempotencyKeys":[{"action":"arrived","k
+ey":"courier.arrived.del-1042"},{"action":"delivered","key":"courier.delivered.del-1042"},{"action":"code","key":"couri
+er.code.882bd4bf518cfdb7275761333dedc8ab"},{"action":"code","key":"courier.code.462533c512e66fb1d420c3ece38e51a8"},{"ac
+tion":"delivered","key":"courier.delivered.del-1045"},{"action":"return","key":"courier.return.del-1045"}],"runtimeErro
+rs":[],"cspViolations":[],"provider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsR
+eady":[],"fieldsFocused":[],"keys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"d
+eviceProfile":null,"chargedCard":null,"servedByDouble":[]},"abandonment":{"deadControls":[],"coveredControls":[],"under
+sizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableContrastEvidence":[]}
+,"hardFailures":[]}},{"journey":"pickup-simple","viewport":"desktop","measurement":{"steps":6,"typedFields":2,"interact
+ions":[{"order":1,"kind":"tap","label":"Adicionar item ao pedido (+ do card)","selector":".shop-card__add","target":{"t
+ag":"button","class":"shop-card__add","text":""}},{"order":2,"kind":"tap","label":"Continuar","selector":".shop-layout_
+_aside .shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary 
+shop-order__cta","text":"Continuar→"}},{"order":3,"kind":"type","label":"Telefone com DDD","selector":".shop-co__block 
+input[type='tel']","target":{"tag":"input","class":null,"text":""},"characters":11},{"order":4,"kind":"type","label":"N
+ome","selector":".shop-co__block input[type='text']","target":{"tag":"input","class":null,"text":""},"characters":17},{
+"order":5,"kind":"tap","label":"Levo o valor exato (decisao explicita de troco)","selector":".shop-change__choice 
+label:first-child","target":{"tag":"label","class":"","text":"Levo o valor 
+exato"}},{"order":6,"kind":"tap","label":"Enviar pedido","selector":".shop-bar 
+button[type='submit']","target":{"tag":"button","class":"shop-btn shop-btn--primary","text":"Fazer pedido·R$ 32,00R$ 32
+,00"}}],"derived":{},"network":{"store":2,"menu":4,"status":3,"orders":1,"track":2},"quoteCalls":0,"confirmation":{"vis
+ible":true,"title":"Pedido enviado","total":"R$32,00"},"shadowAccepted":false,"pinAdjust":null,"foldChecks":[],"reachCh
+ecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":6000,"origin":"at 
+http://127.0.0.1:39555/assets/CheckoutScreen-0oJV-cnu.js:2:20834"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":25000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":50000,"origin":"at 
+Object.set (http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":4000,"runtimeErrors":[],"cspV
+iolations":[],"provider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fi
+eldsFocused":[],"keys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile
+":"armor.a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCar
+d":null,"servedByDouble":["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredC
+ontrols":[],"undersizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableCon
+trastEvidence":[]},"hardFailures":[]}},{"journey":"modifier-item","viewport":"desktop","measurement":{"steps":8,"typedF
+ields":2,"interactions":[{"order":1,"kind":"tap","label":"Abrir o produto com 
+complemento","selector":".shop-card__hit","target":{"tag":"button","class":"shop-card__hit","text":"Burger da 
+CasaBlend 180g, queijo e molho"}},{"order":2,"kind":"tap","label":"Escolher a opcao do grupo 
+obrigatorio","selector":".shop-mod:first-of-type 
+.shop-mod__option:first-of-type","target":{"tag":"label","class":"shop-mod__option","text":"Mal passadoSem 
+acréscimo"}},{"order":3,"kind":"tap","label":"Adicionar ao 
+pedido","selector":".shop-conf__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary 
+shop-conf__cta","text":"AdicionarR$ 38,00R$ 
+38,00"}},{"order":4,"kind":"tap","label":"Continuar","selector":".shop-layout__aside 
+.shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary 
+shop-order__cta","text":"Continuar→"}},{"order":5,"kind":"type","label":"Telefone com DDD","selector":".shop-co__block 
+input[type='tel']","target":{"tag":"input","class":null,"text":""},"characters":11},{"order":6,"kind":"type","label":"N
+ome","selector":".shop-co__block input[type='text']","target":{"tag":"input","class":null,"text":""},"characters":17},{
+"order":7,"kind":"tap","label":"Levo o valor exato (decisao explicita de troco)","selector":".shop-change__choice 
+label:first-child","target":{"tag":"label","class":"","text":"Levo o valor 
+exato"}},{"order":8,"kind":"tap","label":"Enviar pedido","selector":".shop-bar 
+button[type='submit']","target":{"tag":"button","class":"shop-btn shop-btn--primary","text":"Fazer pedido·R$ 38,00R$ 38
+,00"}}],"derived":{},"network":{"store":2,"menu":4,"status":5,"orders":1,"track":2},"quoteCalls":0,"confirmation":{"vis
+ible":true,"title":"Pedido enviado","total":"R$38,00"},"shadowAccepted":false,"pinAdjust":null,"foldChecks":[],"reachCh
+ecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":6000,"origin":"at 
+http://127.0.0.1:39555/assets/CheckoutScreen-0oJV-cnu.js:2:20834"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":25000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":50000,"origin":"at 
+Object.set (http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":4000,"runtimeErrors":[],"cspV
+iolations":[],"provider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fi
+eldsFocused":[],"keys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile
+":"armor.a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCar
+d":null,"servedByDouble":["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredC
+ontrols":[],"undersizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableCon
+trastEvidence":[]},"hardFailures":[]}},{"journey":"cart-eight-items","viewport":"desktop","measurement":{"steps":1,"typ
+edFields":0,"interactions":[{"order":1,"kind":"tap","label":"Remover item (remocao 
+anunciada)","selector":".shop-layout__aside 
+.shop-order__link.is-danger","target":{"tag":"button","class":"shop-order__link is-danger","text":"Remover"}}],"derived
+":{},"network":{"store":1,"menu":2,"status":1},"quoteCalls":0,"confirmation":null,"shadowAccepted":false,"pinAdjust":nu
+ll,"foldChecks":[{"label":"CTA da sacola","present":true,"top":1081,"bottom":1135,"viewportHeight":800,"withinFold":fal
+se}],"reachChecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at http://127
+.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"}],"clockOffsetMs":0,"runtimeErrors":[],"cspViolations":[],"provider"
+:{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fieldsFocused":[],"keys":{
+},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile":"armor.a1b2c3d4a1b2c3d
+4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCard":null,"servedByDouble"
+:["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredControls":[],"undersizedD
+estructive":[],"ctaBelowFold":["CTA da sacola: bottom 1135px contra janela de 800px"],"lowContrastText":[],"unmeasurabl
+eContrast":0,"unmeasurableContrastEvidence":[]},"hardFailures":[]}},{"journey":"fix-quantity-from-checkout","viewport":
+"desktop","measurement":{"steps":4,"typedFields":0,"interactions":[{"order":1,"kind":"tap","label":"Continuar","selecto
+r":".shop-layout__aside .shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary 
+shop-order__cta","text":"Continuar→"}},{"order":2,"kind":"tap","label":"Voltar ao cardapio","selector":".shop-co__back"
+,"target":{"tag":"button","class":"shop-co__back","text":""}},{"order":3,"kind":"tap","label":"Aumentar 
+quantidade","selector":".shop-layout__aside .shop-stepper button","target":{"tag":"button","class":null,"text":""}},{"o
+rder":4,"kind":"tap","label":"Continuar","selector":".shop-layout__aside 
+.shop-order__cta","target":{"tag":"button","class":"shop-btn shop-btn--primary shop-order__cta","text":"Continuar→"}}],
+"derived":{"stepsToFixQuantity":3},"network":{"store":1,"menu":4,"status":4},"quoteCalls":0,"confirmation":null,"shadow
+Accepted":false,"pinAdjust":null,"foldChecks":[],"reachChecks":[],"neutralizedLongTimers":[{"kind":"timeout","delayMs":
+12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set 
+(http://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":12000,"origin":"at 
+http://127.0.0.1:39555/assets/store-core-DhFmLuDs.js:1:8403"},{"kind":"timeout","delayMs":310000,"origin":"at 
+http://127.0.0.1:39555/assets/index-B1h3cc8X.js:11:692"},{"kind":"timeout","delayMs":25000,"origin":"at Object.set (htt
+p://127.0.0.1:39555/assets/index-B1h3cc8X.js:10:124129)"}],"clockOffsetMs":0,"runtimeErrors":[],"cspViolations":[],"pro
+vider":{"sdkLoaded":false,"constructed":null,"preflight":null,"fieldsMounted":[],"fieldsReady":[],"fieldsFocused":[],"k
+eys":{},"typed":{},"bins":[],"lastBin":null,"paymentMethodQueries":0,"tokenRequests":0,"deviceProfile":"armor.a1b2c3d4a
+1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.f0e1d2c3f0e1d2c3f0e1d2c3f0e1d2c3","chargedCard":null,"servedByD
+ouble":["GET https://www.mercadopago.com/v2/security.js"]},"abandonment":{"deadControls":[],"coveredControls":[],"under
+sizedDestructive":[],"ctaBelowFold":[],"lowContrastText":[],"unmeasurableContrast":0,"unmeasurableContrastEvidence":[]}
+,"hardFailures":[]}}],"pub03":{"status":"fail","profile":"beta-hermetic","budgets":{"largestContentfulPaintMs":2500,"in
+teractionToNextPaintMs":200,"cumulativeLayoutShift":0.1},"scenarios":[{"id":"mobile-320-light","viewport":{"name":"mobi
+le-320","width":320,"height":568},"profile":{"colorScheme":"light","forcedColors":false,"textScale":1,"android":false,"
+network":"local sem throttling","cpuThrottling":1,"reducedMotion":true,"budgets":{"largestContentfulPaintMs":2500,"inte
+ractionToNextPaintMs":200,"cumulativeLayoutShift":0.1},"content":"fixture 
+representativo"},"hermeticity":{"securityScript":"www.mercadopago.com/v2/security.js respondido localmente pelo dublê 
+estreito; nada desta origem sai da maquina","servedByDouble":["GET https://www.mercadopago.com/v2/security.js"],"unmapp
+ed":[]},"performance":{"largestContentfulPaintMs":164,"lcpSupported":true,"cumulativeLayoutShift":0,"layoutShiftSources
+":[],"interactionToNextPaintMs":24,"interactionToNextPaintUpperBoundMs":24,"interactionSamples":73,"interactionToNextPa
+intWorst":{"name":"keydown","durationMs":24,"target":"body"},"eventTimingSupported":true,"eventTimingCensoring":null,"l
+oadMs":79},"surfaceAudits":[{"label":"catalogo","mainCount":1,"activeSurface":"document","horizontalOverflow":0,"overfl
+owSources":[],"overflowContext":{"html":{"clientWidth":305,"scrollWidth":305,"left":0,"right":305,"width":305,"overflow
+X":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":305,"scrollWidth":305,"left":0,"right":305,"width":305,"o
+verflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":305,"scrollWidth":305,"left":0,"right":305,"width
+":305,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":305,"scrollWidth":305,"left":0,"right":30
+5,"width":305,"overflowX":"visible","paddingInline":"0px 0px"},".shop-layout":{"clientWidth":305,"scrollWidth":305,"lef
+t":0,"right":305,"width":305,"overflowX":"clip","paddingInline":"0px 0px"},".shop-cats":{"clientWidth":273,"scrollWidth
+":273,"left":16,"right":289,"width":273,"overflowX":"visible","paddingInline":"0px 0px"},".shop-cats__list":{"clientWid
+th":273,"scrollWidth":273,"left":16,"right":289,"width":273,"overflowX":"auto","paddingInline":"0px 0px"}},"controls":1
+8,"visibleTextareas":0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupp
+ortText":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"redu
+cedMotion":true,"rootFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"con
+figurador","mainCount":1,"activeSurface":"dialog","horizontalOverflow":0,"overflowSources":[],"overflowContext":{"html"
+:{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX":"visible","paddingInline":"0px 0px"}
+,"body":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX":"hidden","paddingInline":"0px
+ 0px"},"#root":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX":"visible","paddingInli
+ne":"0px 0px"},".shop":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX":"visible","pad
+dingInline":"0px 0px"},".shop-layout":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX"
+:"clip","paddingInline":"0px 0px"},".shop-cats":{"clientWidth":288,"scrollWidth":288,"left":16,"right":304,"width":288,
+"overflowX":"visible","paddingInline":"0px 0px"},".shop-cats__list":{"clientWidth":288,"scrollWidth":288,"left":16,"rig
+ht":304,"width":288,"overflowX":"auto","paddingInline":"0px 0px"}},"controls":5,"visibleTextareas":1,"unnamedControls":
+0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"dark":false,"applied
+Theme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"rootFontPx":16,"android"
+:false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"sacola","mainCount":1,"activeSurface":"docum
+ent","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" 
+[-1, 410]"],"overflowContext":{"html":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX"
+:"visible","paddingInline":"0px 0px"},"body":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"ove
+rflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":
+320,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,
+"width":320,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":6,"visibleTextareas":0,"unnamedControls":0,"un
+dersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme
+":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"rootFontPx":16,"android":fals
+e,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"checkout","mainCount":1,"activeSurface":"document
+","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 4
+10]"],"overflowContext":{"html":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX":"visi
+ble","paddingInline":"0px 0px"},"body":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"overflowX
+":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"o
+verflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width
+":320,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":15,"visibleTextareas":0,"unnamedControls":0,"undersi
+zedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme":"au
+to","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"rootFontPx":16,"android":false,"ba
+ckgroundBrightness":0.9545772549019608},"failures":[]},{"label":"checkout-observacao-aberta","mainCount":1,"activeSurfa
+ce":"document","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 
+32,00.\" [-1, 410]"],"overflowContext":{"html":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width":320,"o
+verflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320,"width"
+:320,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":320,"scrollWidth":320,"left":0,"right":320
+,"width":320,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":320,"scrollWidth":320,"left":0,"ri
+ght":320,"width":320,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":16,"visibleTextareas":1,"unnamedContr
+ols":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"dark":false,"ap
+pliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"rootFontPx":16,"and
+roid":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"checkout-observacao-fechada","mainCount
+":1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao 
+pedido. Total R$ 32,00.\" [-1, 410]"],"overflowContext":{"html":{"clientWidth":320,"scrollWidth":320,"left":0,"right":3
+20,"width":320,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":320,"scrollWidth":320,"left":0,"r
+ight":320,"width":320,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":320,"scrollWidth":320,"le
+ft":0,"right":320,"width":320,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":320,"scrollWidth"
+:320,"left":0,"right":320,"width":320,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":15,"visibleTextareas
+":0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":
+{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"ro
+otFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"tracking","mainCount":
+1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":[],"overflowContext":{"html":{"clientWidth":305,"
+scrollWidth":305,"left":0,"right":305,"width":305,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth
+":305,"scrollWidth":305,"left":0,"right":305,"width":305,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"cli
+entWidth":305,"scrollWidth":305,"left":0,"right":305,"width":305,"overflowX":"visible","paddingInline":"0px 0px"},".sho
+p":{"clientWidth":305,"scrollWidth":305,"left":0,"right":305,"width":305,"overflowX":"visible","paddingInline":"0px 0px
+"}},"controls":4,"visibleTextareas":0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControl
+s":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColo
+rs":false,"reducedMotion":true,"rootFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]
+}],"sheetAudits":[{"label":"configurador","dom":{"present":true,"ariaModal":true,"hasAccessibleTitle":true,"focusInside
+":true,"focusOnHeading":true,"inertOutside":5,"openerSelector":".shop-card__hit","openerFingerprint":"button.shop-card_
+_hit:Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"},"focusTrapIterations":12,"chromiumAccessibilityTree":{"dialog
+Count":1,"unnamedControls":[]},"axe":{"status":"not-run","reason":"axe-core ausente do 
+workspace"},"failures":[]}],"skipLinkAudit":{"fingerprint":"a.shop-skip.is-focused:Pular para o 
+conteúdo","tabs":2,"geometry":{"present":true,"name":"Pular para o conteúdo","href":"#conteudo-principal","width":193,"
+height":45,"fullyVisible":true,"reachable":true,"targetPresent":true},"activated":true,"failures":[]},"failures":[]},{"
+id":"mobile-360-light","viewport":{"name":"mobile-360","width":360,"height":800},"profile":{"colorScheme":"light","forc
+edColors":false,"textScale":1,"android":false,"network":"local sem throttling","cpuThrottling":1,"reducedMotion":true,"
+budgets":{"largestContentfulPaintMs":2500,"interactionToNextPaintMs":200,"cumulativeLayoutShift":0.1},"content":"fixtur
+e representativo"},"hermeticity":{"securityScript":"www.mercadopago.com/v2/security.js respondido localmente pelo 
+dublê estreito; nada desta origem sai da maquina","servedByDouble":["GET https://www.mercadopago.com/v2/security.js"],"
+unmapped":[]},"performance":{"largestContentfulPaintMs":148,"lcpSupported":true,"cumulativeLayoutShift":0,"layoutShiftS
+ources":[],"interactionToNextPaintMs":40,"interactionToNextPaintUpperBoundMs":40,"interactionSamples":75,"interactionTo
+NextPaintWorst":{"name":"keydown","durationMs":40,"target":"button.shop-sheet__close"},"eventTimingSupported":true,"eve
+ntTimingCensoring":null,"loadMs":66},"surfaceAudits":[{"label":"catalogo","mainCount":1,"activeSurface":"document","hor
+izontalOverflow":0,"overflowSources":[],"overflowContext":{"html":{"clientWidth":345,"scrollWidth":345,"left":0,"right"
+:345,"width":345,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":345,"scrollWidth":345,"left":0,
+"right":345,"width":345,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":345,"scrollWidth":345,"
+left":0,"right":345,"width":345,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":345,"scrollWidt
+h":345,"left":0,"right":345,"width":345,"overflowX":"visible","paddingInline":"0px 0px"},".shop-layout":{"clientWidth":
+345,"scrollWidth":345,"left":0,"right":345,"width":345,"overflowX":"clip","paddingInline":"0px 0px"},".shop-cats":{"cli
+entWidth":313,"scrollWidth":313,"left":16,"right":329,"width":313,"overflowX":"visible","paddingInline":"0px 0px"},".sh
+op-cats__list":{"clientWidth":313,"scrollWidth":313,"left":16,"right":329,"width":313,"overflowX":"auto","paddingInline
+":"0px 0px"}},"controls":18,"visibleTextareas":0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"small
+FormControls":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)",
+"forcedColors":false,"reducedMotion":true,"rootFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"f
+ailures":[]},{"label":"configurador","mainCount":1,"activeSurface":"dialog","horizontalOverflow":0,"overflowSources":[]
+,"overflowContext":{"html":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible",
+"paddingInline":"0px 0px"},"body":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"hi
+dden","paddingInline":"0px 0px"},"#root":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflo
+wX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,
+"overflowX":"visible","paddingInline":"0px 0px"},".shop-layout":{"clientWidth":360,"scrollWidth":360,"left":0,"right":3
+60,"width":360,"overflowX":"clip","paddingInline":"0px 0px"},".shop-cats":{"clientWidth":328,"scrollWidth":328,"left":1
+6,"right":344,"width":328,"overflowX":"visible","paddingInline":"0px 0px"},".shop-cats__list":{"clientWidth":328,"scrol
+lWidth":328,"left":16,"right":344,"width":328,"overflowX":"auto","paddingInline":"0px 0px"}},"controls":5,"visibleTexta
+reas":1,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"the
+me":{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true
+,"rootFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"sacola","mainCount
+":1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao 
+pedido. Total R$ 32,00.\" [-1, 410]"],"overflowContext":{"html":{"clientWidth":360,"scrollWidth":360,"left":0,"right":3
+60,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":360,"scrollWidth":360,"left":0,"r
+ight":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":360,"scrollWidth":360,"le
+ft":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":360,"scrollWidth"
+:360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":6,"visibleTextareas"
+:0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{
+"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"roo
+tFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"checkout","mainCount":1
+,"activeSurface":"document","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao 
+pedido. Total R$ 32,00.\" [-1, 410]"],"overflowContext":{"html":{"clientWidth":360,"scrollWidth":360,"left":0,"right":3
+60,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":360,"scrollWidth":360,"left":0,"r
+ight":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":360,"scrollWidth":360,"le
+ft":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":360,"scrollWidth"
+:360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":15,"visibleTextareas
+":0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":
+{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"ro
+otFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"checkout-observacao-ab
+erta","mainCount":1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":["<span.> \"Sanduiche Simples 
+adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"],"overflowContext":{"html":{"clientWidth":360,"scrollWidth":360,"lef
+t":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth":360,"scrollWidth":3
+60,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clientWidth":360,"scroll
+Width":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},".shop":{"clientWidth":360
+,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"}},"controls":16,"vi
+sibleTextareas":1,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportTe
+xt":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMo
+tion":true,"rootFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"checkout
+-observacao-fechada","mainCount":1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":["<span.> 
+\"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"],"overflowContext":{"html":{"clientWidth":360,"s
+crollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth"
+:360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},"#root":{"clie
+ntWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"},".shop
+":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInline":"0px 0px"
+}},"controls":15,"visibleTextareas":0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControl
+s":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColo
+rs":false,"reducedMotion":true,"rootFontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]
+},{"label":"tracking","mainCount":1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":[],"overflowCon
+text":{"html":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddingInlin
+e":"0px 0px"},"body":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible","paddi
+ngInline":"0px 0px"},"#root":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":"visible
+","paddingInline":"0px 0px"},".shop":{"clientWidth":360,"scrollWidth":360,"left":0,"right":360,"width":360,"overflowX":
+"hidden","paddingInline":"0px 0px"}},"controls":4,"visibleTextareas":0,"unnamedControls":0,"undersizedTargets":[],"cove
+redControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBackground"
+:"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"rootFontPx":16,"android":false,"backgroundBrightness":
+0.9545772549019608},"failures":[]}],"sheetAudits":[{"label":"configurador","dom":{"present":true,"ariaModal":true,"hasA
+ccessibleTitle":true,"focusInside":true,"focusOnHeading":true,"inertOutside":5,"openerSelector":".shop-card__hit","open
+erFingerprint":"button.shop-card__hit:Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"},"focusTrapIterations":12,"ch
+romiumAccessibilityTree":{"dialogCount":1,"unnamedControls":[]},"axe":{"status":"not-run","reason":"axe-core ausente 
+do workspace"},"failures":[]}],"skipLinkAudit":{"fingerprint":"a.shop-skip.is-focused:Pular para o 
+conteúdo","tabs":2,"geometry":{"present":true,"name":"Pular para o conteúdo","href":"#conteudo-principal","width":193,"
+height":45,"fullyVisible":true,"reachable":true,"targetPresent":true},"activated":true,"failures":[]},"failures":[]},{"
+id":"mobile-390-light","viewport":{"name":"mobile-390","width":390,"height":844},"profile":{"colorScheme":"light","forc
+edColors":false,"textScale":1,"android":false,"network":"local sem throttling","cpuThrottling":1,"reducedMotion":true,"
+budgets":{"largestContentfulPaintMs":2500,"interactionToNextPaintMs":200,"cumulativeLayoutShift":0.1},"content":"fixtur
+e representativo"},"hermeticity":{"securityScript":"www.mercadopago.com/v2/security.js respondido localmente pelo 
+dublê estreito; nada desta origem sai da maquina","servedByDouble":["GET https://www.mercadopago.com/v2/security.js"],"
+unmapped":[]},"performance":{"largestContentfulPaintMs":176,"lcpSupported":true,"cumulativeLayoutShift":0,"layoutShiftS
+ources":[],"interactionToNextPaintMs":248,"interactionToNextPaintUpperBoundMs":248,"interactionSamples":75,"interaction
+ToNextPaintWorst":{"name":"pointerdown","durationMs":248,"target":"summary"},"eventTimingSupported":true,"eventTimingCe
+nsoring":null,"loadMs":84,"interactionToNextPaintRunsMs":[248,248,248],"interactionToNextPaintMedianMs":248},"surfaceAu
+dits":[{"label":"catalogo","mainCount":1,"activeSurface":"document","horizontalOverflow":0,"overflowSources":[],"overfl
+owContext":{"html":{"clientWidth":375,"scrollWidth":375,"left":0,"right":375,"width":375,"overflowX":"visible","padding
+Inline":"0px 0px"},"body":{"clientWidth":375,"scrollWidth":375,"left":0,"right":375,"width":375,"overflowX":"visible","
+paddingInline":"0px 0px"},"#root":{"clientWidth":375,"scrollWidth":375,"left":0,"right":375,"width":375,"overflowX":"vi
+sible","paddingInline":"0px 0px"},".shop":{"clientWidth":375,"scrollWidth":375,"left":0,"right":375,"width":375,"overfl
+owX":"visible","paddingInline":"0px 0px"},".shop-layout":{"clientWidth":375,"scrollWidth":375,"left":0,"right":375,"wid
+th":375,"overflowX":"clip","paddingInline":"0px 0px"},".shop-cats":{"clientWidth":343,"scrollWidth":343,"left":16,"righ
+t":359,"width":343,"overflowX":"visible","paddingInline":"0px 0px"},".shop-cats__list":{"clientWidth":343,"scrollWidth"
+:343,"left":16,"right":359,"width":343,"overflowX":"auto","paddingInline":"0px 0px"}},"controls":18,"visibleTextareas":
+0,"unnamedControls":0,"undersizedTargets":[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"
+dark":false,"appliedTheme":"auto","bodyBackground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"root
+FontPx":16,"android":false,"backgroundBrightness":0.9545772549019608},"failures":[]},{"label":"configurador","mainCount
+":1,"activeSurface":"dialog","horizontalOverflow":0,"overflowSources":[],"overflowContext":{"html":{"clientWidth":390,"
+scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"visible","paddingInline":"0px 0px"},"body":{"clientWidth
+":390,"scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"hidden","paddingInline":"0px 0px"},"#root":{"clie
+ntWidth":390,"scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"visible","paddingInline":"0px 0px"},".shop
+":{"clientWidth":390,"scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"visible","paddingInline":"0px 0px"
+},".shop-layout":{"clientWidth":390,"scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"clip","paddingInlin
+e":"0px 0px"},".shop-cats":{"clientWidth":358,"scrollWidth":358,"left":16,"right":374,"width":358,"overflowX":"visible"
+,"paddingInline":"0px 0px"},".shop-cats__list":{"clientWidth":358,"scrollWidth":358,"left":16,"right":374,"width":358,"
+overflowX":"auto","paddingInline":"0px 0px"}},"controls":5,"visibleTextareas":1,"unnamedControls":0,"undersizedTargets"
+:[],"coveredControls":[],"smallFormControls":0,"smallSupportText":0,"theme":{"dark":false,"appliedTheme":"auto","bodyBa
+ckground":"rgb(247, 243, 237)","forcedColors":false,"reducedMotion":true,"rootFontPx":16,"android":false,"backgroundBri
+ghtness":0.9545772549019608},"failures":[]},{"label":"sacola","mainCount":1,"activeSurface":"document","horizontalOverf
+low":0,"overflowSources":["<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"],"overflowCon
+text":{"html":{"clientWidth":390,"scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"visible","paddingInlin
+e":"0px 0px"},"body":{"clientWidth":390,"scrollWidth":390,"left":0,"right":390,"width":390,"overflowX":"visible","paddi
+ngInline":"0px 0px"},"#root":{"clien

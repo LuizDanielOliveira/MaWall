@@ -18,20 +18,7 @@ export const t = {
     closedNow: "Fechado",
     statusChecking: "Conferindo se está aberto",
     statusStale: "Status temporariamente indisponível",
-    // Faixa, não promessa: cozinha não é determinística e prometer "30 min"
-    // cria uma dívida que a operação paga no telefone.
-    // Fala do RESULTADO, não do processo: o cliente quer saber quando come.
-    prepReady: (min: number, max: number) => `Pronto em ${min}–${max} min`,
     pickupOnly: "Retirada no balcão",
-    // O CARTÃO FECHADO responde a pergunta de quem chegou: "quando abre?".
-    // Três formas porque "hoje às 19:00" informa mais que "sexta-feira às
-    // 19:00" quando É sexta — a pessoa não deveria ter de saber que dia é.
-    opensToday: (time: string) => `Abre hoje às ${time}`,
-    opensTomorrow: (time: string) => `Abre amanhã às ${time}`,
-    opensOn: (weekday: string, time: string) => `Abre ${weekday} às ${time}`,
-    // O quanto falta, em pílula — só quando falta POUCO o suficiente para o
-    // número significar "espera que já abre" (a régua mora em next-open.ts).
-    opensCountdown: (value: string) => `em ${value}`,
     closedBySchedule: "Fora do horário de atendimento",
     closedByPause: "Pedidos pausados pelo restaurante",
     noShift: "Atendimento ainda não iniciado",
@@ -134,10 +121,6 @@ export const t = {
     // linhas, seis botões "Remover" iguais não dizem qual sai.
     editNamed: (name: string) => `Editar ${name}`,
     removeNamed: (name: string) => `Remover ${name} do pedido`,
-    // "Ver sacola" e nao "Ver pedido": a pill flutuante abre a SACOLA — o
-    // pedido, com nome e pagamento, so existe no fechamento. A palavra da pill
-    // tem de ser a mesma da camada que ela abre.
-    view: "Ver sacola",
     openWithCount: (n: number) =>
       `Ver sacola, ${n} ${n === 1 ? "item" : "itens"}`,
     removed: (name: string) => `${name} removido do pedido.`,
@@ -198,13 +181,10 @@ export const t = {
   },
 
   checkout: {
-    pageTitle: "Finalizar pedido",
     // Os chips de etapa do desktop (mockup Tela 05): a sacola já foi, o
     // pagamento é agora. Uma palavra cada — são marcos, não frases.
     stepBag: "Sacola",
     stepPayment: "Pagamento",
-    // Os titulos dos blocos sao os da Tela 02 do mockup, palavra a palavra.
-    whoTitle: "Seus dados",
     confirmContact: "Confirmar meus dados",
     noteOptional: "Adicionar observação · opcional",
     payTitle: "Pagamento",
@@ -213,9 +193,6 @@ export const t = {
     // escaneável desta tela.
     addressTitle: "Endereço da entrega",
     alter: "Alterar",
-    // O bloco nasce ABERTO (Tela 02): o rotulo nomeia o bloco, nao a acao.
-    reviewOrder: (n: number) =>
-      `Seu pedido · ${n} ${n === 1 ? "item" : "itens"}`,
     // Diz o que a observação geral NÃO faz. Sem isso o cliente pede "tirar a
     // cebola do segundo lanche" aqui e a cozinha não tem como saber qual é.
     noteHint: "Recado para a loja. Trocas de item são feitas em cada produto.",
@@ -226,22 +203,6 @@ export const t = {
     namePlaceholder: "Como te chamar",
     noteLabel: "Observação do pedido",
     notePlaceholder: "Ex.: chego às 20h",
-    /*
-     * A CTA DIZ O QUE VAI ACONTECER — e só o que a tela consegue provar.
-     *
-     * "Enviar pedido" não informava nada: haverá cobrança agora? A loja aceita
-     * na hora? O cliente tocava sem saber se estava pagando.
-     *
-     * São DUAS e não três, de propósito. O payload público não traz
-     * `autoAccept`, então a tela NÃO sabe se um humano vai revisar. "Confirmar
-     * pedido" prometeria aceite imediato que a loja pode não dar — e a tela
-     * seguinte diz "Aguardando a confirmação da loja". Prometer menos e entregar
-     * mais é a única direção segura deste erro: com aceite automático ligado, a
-     * confirmação chega em segundos e ninguém se sente enganado.
-     */
-    submit: "Enviar para confirmação",
-    /** Paga agora, dentro do site: aqui a palavra tem de ser "pagar". */
-    submitPay: "Pagar",
     submitting: "Enviando…",
     // O slot do CTA vira a frase que falta cumprir, como no pedido mínimo. É
     // um BOTÃO e leva ao passo que falta: com cara de botão e sem resposta ao
@@ -298,19 +259,6 @@ export const t = {
           : "Para ver, corrigir ou apagar seus dados, fale com o restaurante pelo canal de atendimento dele.",
       version: (version: string) => `Versão deste aviso: ${version}.`,
     },
-    /*
-     * O ACEITE — um ato afirmativo, e não uma linha de rodapé.
-     *
-     * O rótulo diz ACEITAR O AVISO, e não "autorizo o tratamento": os dados do
-     * pedido são tratados para EXECUTAR O PEDIDO (art. 7, V), não por
-     * consentimento. Pedir uma autorização que a pessoa não pode negar sem
-     * perder o serviço é justamente o consentimento que a lei não reconhece
-     * (art. 8, §§ 3º e 4º) — e ainda assim a pessoa precisa ter LIDO. O que
-     * fica gravado é o aceite do aviso, com data e versão.
-     */
-    privacyAccept: "Li e aceito o aviso de privacidade",
-    privacyAcceptHint:
-      "Obrigatório para enviar. Fica registrado com a data e a versão do aviso.",
     recoverOrder: "Verificar o pedido sem duplicar",
     recoveringOrder: "Verificando pedido…",
     pixTiming: "Você paga pelo Pix na próxima etapa.",
@@ -962,19 +910,6 @@ export const t = {
      * "Aguardando pagamento agora" seria a mesma coisa dita duas vezes.
      */
     trailPayment: "Pagamento",
-    /*
-     * O DESAFIO DO BANCO — tres frases, e nenhuma delas fala de 3-D Secure.
-     *
-     * Quem esta lendo quer comer. "Autenticacao 3DS" e "verificacao do
-     * emissor" sao o nome do problema para quem programa; para quem pediu, o
-     * que aconteceu e que o banco quer confirmar que e ele. O titulo diz o
-     * estado, o corpo diz o que fazer e o que acontece depois, e o botao diz
-     * o gesto.
-     */
-    challengeTitle: "Seu banco pediu uma confirmação",
-    challengeBody:
-      "O pagamento não foi recusado: o banco quer confirmar que é você. Confirme e volte para esta tela — ela se atualiza sozinha quando o pagamento entrar.",
-    challengeAction: "Confirmar com o banco",
     trailAccepted: "Confirmado pela loja",
     trailPreparing: "Em preparo",
     trailReady: "Pronto",

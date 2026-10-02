@@ -1,0 +1,49 @@
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:15 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_disabled","invalid":["SYNTHETIC_MONITOR_STORE_SLUG"]}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:15 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"disabled"}[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (INACTIVE)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (INACTIVE)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (PER_PHONE_CAP)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (PER_PHONE_CAP)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (BELOW_MINIMUM)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (INACTIVE)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (ACCOUNT_MISMATCH)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (BELOW_MINIMUM)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (PER_PHONE_CAP)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (BELOW_MINIMUM)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:17 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"secret","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"slug","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"shape","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"shape","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"shape","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"shape","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"shape","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"shape","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[33m[Nest] 49728  - [39m02/10/2026, 03:58:18 [33m   WARN[39m [38;5;3m[SyntheticMonitorAdmission] [39m[33m{"event":"synthetic_monitor.admission_refused","route":"public-order.create","reason":"disabled","sourceRef":"7c1b92f1f6ead77335e31604"}[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (UNKNOWN)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (EXPIRED)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (GLOBAL_CAP)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (UNKNOWN)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (ACCOUNT_MISMATCH)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (ACCOUNT_MISMATCH)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (ACCOUNT_MISMATCH)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+[95m[Nest] 49728  - [39m02/10/2026, 03:58:19 [95m  DEBUG[39m [38;5;3m[CouponsService] [39m[95mCupom recusado (NOT_FIRST_ORDER)[39m
+
+Test Suites: 21 passed, 21 total
+Tests:       540 passed, 540 total
+Snapshots:   0 total
+Time:        14.179 s, estimated 34 s
+Ran all test suites matching src/security|src/config/trust-proxy|src/config/production-deploy-preflight|src/config/env.schema|src/config/rel-sha-001|src/antifraud/synthetic-monitor-admission|src/public-store/public-order-admissao-do-canario|src/public-store/public-catalog-cupons-da-conta|src/public-store/payment-rail-freeze|src/public-store/public-order-cupom|src/public-store/confirmed-coupon|src/coupons.

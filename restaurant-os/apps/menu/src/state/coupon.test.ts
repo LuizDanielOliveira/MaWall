@@ -9,6 +9,12 @@ import {
   couponNeedsRefresh,
   requestedCouponApplied,
   restoreCouponRule,
+  askedCouponOf,
+  couponRefusalOf,
+  couponRefusalText,
+  couponSelectionState,
+  normalizeCouponCode,
+  rememberAskedCoupon,
 } from './coupon.ts';
 import type { Quote } from '../api.ts';
 
@@ -257,4 +263,62 @@ test('o campo do cupom so aparece quando o servidor devolve o eco', () => {
     ),
     true,
   );
+});
+
+/*
+ * O CUPOM ESCOLHIDO PERANTE A COTACAO (02/10/2026). O defeito de 01/10: o
+ * codigo escolhido era apagado pela troca de modalidade, as cotacoes do login
+ * sairam sem ele e o pedido nasceu pelo preco cheio — calado. Agora o estado e
+ * DERIVADO da cotacao da tela e do codigo que ELA perguntou.
+ */
+test('o cupom escolhido so e "aplicado" quando o token o carrega, e so e "recusado" pela cotacao que perguntou por ele', () => {
+  assert.deepEqual(couponSelectionState('', null), { kind: 'none' });
+  assert.deepEqual(couponSelectionState('  ', cotacao(null)), { kind: 'none' });
+  // Escolhido no pop-up, sem cotacao ainda: conferindo.
+  assert.deepEqual(couponSelectionState('bemvindo10', null), { kind: 'pending', code: 'BEMVINDO10' });
+
+  const aplicado = cotacao({ applied: true, code: 'BEMVINDO10', discountCents: 300, rule: null });
+  // Aplicado vale venha a cotacao de onde vier: o token carrega o codigo.
+  assert.deepEqual(couponSelectionState(' bem vindo10 ', aplicado), { kind: 'applied', code: 'BEMVINDO10' });
+
+  // A cotacao do login que saiu SEM o codigo nao fala por ele: conferindo,
+  // nunca "recusado" e nunca o preco cheio calado.
+  const semCupom = cotacao(null);
+  rememberAskedCoupon(semCupom, '');
+  assert.deepEqual(couponSelectionState('BEMVINDO10', semCupom), { kind: 'pending', code: 'BEMVINDO10' });
+  // Sem registro (outra porta) tambem nao decide.
+  assert.deepEqual(couponSelectionState('BEMVINDO10', cotacao({ applied: false, code: null, discountCents: 0, rule: null })),
+    { kind: 'pending', code: 'BEMVINDO10' });
+
+  // Perguntada COM o codigo e recusada: recusado, com o motivo da conta dona.
+  const recusada = cotacao({ applied: false, code: null, discountCents: 0, rule: null, reason: 'FIRST_ORDER_ONLY' });
+  rememberAskedCoupon(recusada, 'bemvindo10');
+  assert.equal(askedCouponOf(recusada), 'BEMVINDO10');
+  const recusa = couponSelectionState('BEMVINDO10', recusada);
+  assert.deepEqual(recusa, { kind: 'refused', code: 'BEMVINDO10', reason: 'FIRST_ORDER_ONLY' });
+  assert.deepEqual(couponRefusalOf(recusa), { code: 'BEMVINDO10', reason: 'FIRST_ORDER_ONLY' });
+  assert.equal(couponRefusalText('FIRST_ORDER_ONLY'), 'Só no 1º pedido — esta conta ou este telefone já fez pedido aqui');
+  assert.equal(couponRefusalText('PER_CUSTOMER_LIMIT'), 'Você já usou este cupom o máximo de vezes');
+
+  // Anonimo: sem motivo (nenhum oraculo) — a frase generica de sempre.
+  const anonima = cotacao({ applied: false, code: null, discountCents: 0, rule: null });
+  rememberAskedCoupon(anonima, 'BEMVINDO10');
+  assert.deepEqual(couponSelectionState('BEMVINDO10', anonima), { kind: 'refused', code: 'BEMVINDO10', reason: null });
+  assert.match(couponRefusalText(null), /Confira o código com a loja/);
+  // Motivo desconhecido de uma API futura vira "sem motivo", nunca erro.
+  const futura = cotacao({ applied: false, code: null, discountCents: 0, rule: null, reason: 'NOVO_MOTIVO' as never });
+  rememberAskedCoupon(futura, 'BEMVINDO10');
+  assert.deepEqual(couponSelectionState('BEMVINDO10', futura), { kind: 'refused', code: 'BEMVINDO10', reason: null });
+
+  // A promocao automatica no lugar do codigo pedido NAO e o codigo pedido.
+  const automatica = cotacao({ applied: true, code: 'FRETEGRATIS', discountCents: 800, rule: null });
+  rememberAskedCoupon(automatica, 'BEMVINDO10');
+  assert.deepEqual(couponSelectionState('BEMVINDO10', automatica), { kind: 'refused', code: 'BEMVINDO10', reason: null });
+  // E sem codigo escolhido ela continua sendo so a promocao da casa.
+  assert.deepEqual(couponSelectionState('', automatica), { kind: 'none' });
+
+  // Tirar um recusado reaproveita a mesma cotacao: o token nunca o carregou.
+  rememberAskedCoupon(recusada, '');
+  assert.deepEqual(couponSelectionState('', recusada), { kind: 'none' });
+  assert.equal(normalizeCouponCode(' Bem Vindo10 '), 'BEMVINDO10');
 });

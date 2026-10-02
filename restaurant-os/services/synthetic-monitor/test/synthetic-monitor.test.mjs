@@ -635,24 +635,52 @@ test("reconciles a prior journal before making a new order", async () => {
 test("commercial 409 identifies its stage while preserving the exact pending journal", async () => {
   const adapter = new FakeAdapter();
   const originalPost = adapter.postJson.bind(adapter);
-  const http = createProcessAdapter(config(), async () => new Response(JSON.stringify({
-    code: "PUBLIC_STORE_UNAVAILABLE", message: "sensitive commercial context", token: "secret-tracking-token",
-  }), { status: 409, headers: { "content-type": "application/json" } }));
+  const http = createProcessAdapter(
+    config(),
+    async () =>
+      new Response(
+        JSON.stringify({
+          code: "PUBLIC_STORE_UNAVAILABLE",
+          message: "sensitive commercial context",
+          token: "secret-tracking-token",
+        }),
+        { status: 409, headers: { "content-type": "application/json" } },
+      ),
+  );
   adapter.postJson = http.postJson;
   const ids = [FIRST_ID, CANCEL_ID];
-  await assert.rejects(executeSyntheticMonitor({ config: config(), adapter, createId: () => ids.shift() }), error => {
-    assert.deepEqual(syntheticFailureLog(error), {
-      event: "synthetic_monitor_failed", code: "SYNTHETIC_HTTP_409", stage: "submit", businessCode: "PUBLIC_STORE_UNAVAILABLE",
-    });
-    assert.doesNotMatch(JSON.stringify(syntheticFailureLog(error)), /sensitive|secret|token/);
-    return true;
-  });
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      createId: () => ids.shift(),
+    }),
+    (error) => {
+      assert.deepEqual(syntheticFailureLog(error), {
+        event: "synthetic_monitor_failed",
+        code: "SYNTHETIC_HTTP_409",
+        stage: "submit",
+        businessCode: "PUBLIC_STORE_UNAVAILABLE",
+      });
+      assert.doesNotMatch(
+        JSON.stringify(syntheticFailureLog(error)),
+        /sensitive|secret|token/,
+      );
+      return true;
+    },
+  );
   const pending = structuredClone(adapter.state);
   assert.equal(pending.key, FIRST_ID);
   assert.equal(adapter.heartbeats.at(-1).status, "failed");
   assert.equal(adapter.heartbeats.at(-1).stage, "submit");
   adapter.postJson = originalPost;
-  const result = await executeSyntheticMonitor({ config: config(), adapter, createId: () => { throw Error("must replay, not recreate"); } });
+  const result = await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    createId: () => {
+      throw Error("must replay, not recreate");
+    },
+  });
   assert.equal(result.recovered, true);
   assert.equal(adapter.posts[0].body, pending.snapshot);
   assert.equal(adapter.posts[0].headers["Idempotency-Key"], FIRST_ID);
@@ -661,15 +689,222 @@ test("commercial 409 identifies its stage while preserving the exact pending jou
 
 test("rejected bodies cannot inject logs or force an unbounded JSON read", async () => {
   for (const [body, contentType] of [
-    [JSON.stringify({ code: "SECRET_CUSTOMER_TOKEN", message: "private" }), "application/json"],
-    [JSON.stringify({ code: "PUBLIC_STORE_UNAVAILABLE", padding: "x".repeat(4096) }), "application/json"],
+    [
+      JSON.stringify({ code: "SECRET_CUSTOMER_TOKEN", message: "private" }),
+      "application/json",
+    ],
+    [
+      JSON.stringify({
+        code: "PUBLIC_STORE_UNAVAILABLE",
+        padding: "x".repeat(4096),
+      }),
+      "application/json",
+    ],
     ["not-json private content", "application/json"],
     ["<html>private content</html>", "text/html"],
   ]) {
-    const adapter = createProcessAdapter(config(), async () => new Response(body, { status: 409, headers: { "content-type": contentType } }));
-    await assert.rejects(adapter.getJson("/diagnostic"), error => {
-      assert.deepEqual(syntheticFailureLog(error), { event: "synthetic_monitor_failed", code: "SYNTHETIC_HTTP_409" });
+    const adapter = createProcessAdapter(
+      config(),
+      async () =>
+        new Response(body, {
+          status: 409,
+          headers: { "content-type": contentType },
+        }),
+    );
+    await assert.rejects(adapter.getJson("/diagnostic"), (error) => {
+      assert.deepEqual(syntheticFailureLog(error), {
+        event: "synthetic_monitor_failed",
+        code: "SYNTHETIC_HTTP_409",
+      });
       return true;
     });
   }
+});
+
+/*
+ * A ADMISSAO PROPRIA NA API (02/10/2026, decisao D6).
+ *
+ * Desde 01/10 o Turnstile guarda o POST de pedido e o robo morria em
+ * SYNTHETIC_HTTP_400 PUBLIC_CHECKOUT_CAPTCHA_REQUIRED a cada ciclo. O segredo
+ * de admissao vai SO no POST de pedido, vive SO na memoria do processo, e
+ * nunca chega ao journal, ao heartbeat ou ao log de falha.
+ */
+const ADMISSION_SECRET = "s".repeat(24) + "-admissao-canario-0123456789";
+
+function enabledEnvironment(extra = {}) {
+  return {
+    SYNTHETIC_MONITOR_ENABLED: "true",
+    SYNTHETIC_API_ORIGIN: config().apiOrigin,
+    SYNTHETIC_PUBLIC_ORIGIN: config().publicOrigin,
+    SYNTHETIC_STORE_SLUG: config().storeSlug,
+    SYNTHETIC_PRODUCT_ID: config().productId,
+    SYNTHETIC_EXPECTED_STORE_NAME: config().expectedStoreName,
+    SYNTHETIC_ENVIRONMENT: "staging",
+    SYNTHETIC_WATCHDOG_URL: config().watchdogUrl,
+    SYNTHETIC_WATCHDOG_TOKEN: "x".repeat(32),
+    APP_GIT_SHA: "a".repeat(40),
+    RAILWAY_VOLUME_MOUNT_PATH: "/var/lib/mawall-synthetic",
+    SYNTHETIC_SANDBOX_PROOF: targetProof(config()),
+    SYNTHETIC_EFFECTS_ACK: "CREATE_AND_CANCEL_SANDBOX_ORDER",
+    ...extra,
+  };
+}
+
+test("admission secret is optional, strict when present, and outside the sandbox proof", () => {
+  // Ausente ou vazio: sem admissao, e o robo segue igual (API sem captcha).
+  assert.equal(readSyntheticConfig(enabledEnvironment()).admissionSecret, null);
+  assert.equal(
+    readSyntheticConfig(
+      enabledEnvironment({ SYNTHETIC_MONITOR_ADMISSION_SECRET: "  " }),
+    ).admissionSecret,
+    null,
+  );
+  // Presente: a MESMA prova sandbox continua valendo (credencial nao e alvo).
+  assert.equal(
+    readSyntheticConfig(
+      enabledEnvironment({
+        SYNTHETIC_MONITOR_ADMISSION_SECRET: ADMISSION_SECRET,
+      }),
+    ).admissionSecret,
+    ADMISSION_SECRET,
+  );
+  // Curto demais e erro alto, com codigo proprio — nunca um vermelho mudo.
+  assert.throws(
+    () =>
+      readSyntheticConfig(
+        enabledEnvironment({ SYNTHETIC_MONITOR_ADMISSION_SECRET: "curto" }),
+      ),
+    { code: "SYNTHETIC_ADMISSION_SECRET_INVALID" },
+  );
+});
+
+test("only the order POST carries the admission header; cancel and reads never do", async () => {
+  const adapter = new FakeAdapter();
+  const ids = [FIRST_ID, CANCEL_ID];
+  const result = await executeSyntheticMonitor({
+    config: { ...config(), admissionSecret: ADMISSION_SECRET },
+    adapter,
+    clock: () => new Date("2026-10-02T12:00:00.000Z"),
+    createId: () => ids.shift(),
+  });
+
+  assert.equal(result.status, "HEALTHY");
+  const [submit, cancel] = adapter.posts;
+  assert.ok(submit.path.endsWith("/orders"));
+  assert.equal(
+    submit.headers["x-synthetic-monitor-admission"],
+    ADMISSION_SECRET,
+  );
+  assert.equal(submit.headers["Idempotency-Key"], FIRST_ID);
+  assert.ok(cancel.path.endsWith("/cancel"));
+  assert.equal(
+    Object.hasOwn(cancel.headers, "x-synthetic-monitor-admission"),
+    false,
+  );
+  // O segredo nunca entra no heartbeat nem no corpo do pedido.
+  assert.doesNotMatch(JSON.stringify(adapter.heartbeats), /admissao-canario/);
+  assert.doesNotMatch(submit.body, /admissao-canario/);
+});
+
+test("without the secret the order POST is byte-identical to before", async () => {
+  const adapter = new FakeAdapter();
+  const ids = [FIRST_ID, CANCEL_ID];
+  await executeSyntheticMonitor({
+    config: { ...config(), admissionSecret: null },
+    adapter,
+    clock: () => new Date("2026-10-02T12:00:00.000Z"),
+    createId: () => ids.shift(),
+  });
+  assert.deepEqual(adapter.posts[0].headers, { "Idempotency-Key": FIRST_ID });
+});
+
+test("the admission secret never reaches the journal, even when the submit fails", async () => {
+  const adapter = new FakeAdapter();
+  const writes = [];
+  const originalWrite = adapter.writeState.bind(adapter);
+  adapter.writeState = async (path, value) => {
+    writes.push(JSON.stringify(value));
+    return originalWrite(path, value);
+  };
+  const http = createProcessAdapter(
+    config(),
+    async () =>
+      new Response(
+        JSON.stringify({ code: "PUBLIC_CHECKOUT_CAPTCHA_REQUIRED" }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      ),
+  );
+  adapter.postJson = http.postJson;
+  const ids = [FIRST_ID, CANCEL_ID];
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: { ...config(), admissionSecret: ADMISSION_SECRET },
+      adapter,
+      createId: () => ids.shift(),
+    }),
+    (error) => {
+      assert.deepEqual(syntheticFailureLog(error), {
+        event: "synthetic_monitor_failed",
+        code: "SYNTHETIC_HTTP_400",
+        stage: "submit",
+        businessCode: "PUBLIC_CHECKOUT_CAPTCHA_REQUIRED",
+      });
+      assert.doesNotMatch(
+        JSON.stringify(syntheticFailureLog(error)),
+        /admissao-canario/,
+      );
+      return true;
+    },
+  );
+  assert.ok(writes.length > 0);
+  for (const written of writes) {
+    assert.doesNotMatch(written, /admissao-canario/);
+  }
+  assert.doesNotMatch(JSON.stringify(adapter.state), /admissao-canario/);
+});
+
+test("http adapter forwards the admission header to fetch without touching it", async () => {
+  const seen = [];
+  const adapter = createProcessAdapter(config(), async (url, init) => {
+    seen.push(init.headers);
+    return new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  await adapter.postJson("/api/public/v1/s/synthetic-sandbox/orders", "{}", {
+    "Idempotency-Key": FIRST_ID,
+    "x-synthetic-monitor-admission": ADMISSION_SECRET,
+  });
+  assert.equal(seen[0]["x-synthetic-monitor-admission"], ADMISSION_SECRET);
+  assert.equal(seen[0].Origin, config().publicOrigin);
+});
+
+test("an account wall on the sentinel store names itself in the failure log", async () => {
+  const adapter = new FakeAdapter();
+  adapter.postJson = createProcessAdapter(
+    config(),
+    async () =>
+      new Response(JSON.stringify({ code: "CUSTOMER_SESSION_REQUIRED" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      }),
+  ).postJson;
+  const ids = [FIRST_ID, CANCEL_ID];
+  await assert.rejects(
+    executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      createId: () => ids.shift(),
+    }),
+    (error) => {
+      assert.deepEqual(syntheticFailureLog(error), {
+        event: "synthetic_monitor_failed",
+        code: "SYNTHETIC_HTTP_401",
+        stage: "submit",
+        businessCode: "CUSTOMER_SESSION_REQUIRED",
+      });
+      return true;
+    },
+  );
 });

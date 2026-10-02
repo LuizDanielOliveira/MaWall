@@ -223,6 +223,23 @@ export function checkProductionDeploy(
         addIssue(issues, 'PUBLIC_STORE_TOKEN_KEYRING_VERSION_INVALID', name);
         continue;
       }
+      // A admissao do canario (D6, 02/10/2026): segredo curto, slug fora do
+      // formato, uma sem a outra ou segredo repetido tem a MESMA correcao —
+      // gerar um segredo proprio de 32+ caracteres e gravar as DUAS envs
+      // juntas, na API e (o segredo) no synthetic-monitor. Um codigo so.
+      if (
+        name === 'SYNTHETIC_MONITOR_ADMISSION_SECRET' ||
+        name === 'SYNTHETIC_MONITOR_STORE_SLUG'
+      ) {
+        addIssue(issues, 'SYNTHETIC_MONITOR_ADMISSION_INVALID', name);
+        continue;
+      }
+      // A ponte da loja (X11, 02/10/2026): curto ou repetido tem uma correcao
+      // so — gerar um segredo proprio de 32+ e gravar o MESMO em `api` e `menu`.
+      if (name === 'STOREFRONT_CLIENT_IP_SECRET') {
+        addIssue(issues, 'STOREFRONT_CLIENT_IP_SECRET_INVALID', name);
+        continue;
+      }
       addIssue(issues, 'ENV_SCHEMA_INVALID', name);
     }
 

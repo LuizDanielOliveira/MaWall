@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { CouponType } from '@prisma/client';
+import type { CouponEligibility } from '../coupons/coupon-rules';
 
 /**
  * =====================================================================
@@ -187,6 +188,14 @@ export type PublicCoupon = {
   endsAt: string | null;
   isWelcome: boolean;
   firstOrderOnly: boolean;
+  /**
+   * SO COM SESSAO DE CONTA (02/10/2026): a situacao DESTA conta diante do
+   * cupom — `FIRST_ORDER_USED` e `LIMIT_REACHED` viram cartao apagado com a
+   * frase do motivo e sem "Aplicar". Ausente na lista anonima, que continua
+   * cacheavel e identica para todo visitante; com sessao a resposta sai
+   * `private, no-store` (ver `PublicCatalogController.couponsOf`).
+   */
+  eligibility?: CouponEligibility;
 };
 
 /**

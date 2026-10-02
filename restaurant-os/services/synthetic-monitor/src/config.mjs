@@ -121,6 +121,18 @@ export function readSyntheticConfig(environment = process.env) {
       environment.SYNTHETIC_WATCHDOG_TOKEN,
       "SYNTHETIC_WATCHDOG_TOKEN_REQUIRED",
     ),
+    // A ADMISSAO PROPRIA NA API (02/10/2026, decisao D6). Desde 01/10 o
+    // Turnstile guarda o POST de pedido, e o robo nao resolve desafio: sem
+    // este segredo cada ciclo morre em SYNTHETIC_HTTP_400
+    // PUBLIC_CHECKOUT_CAPTCHA_REQUIRED. OPCIONAL de proposito — numa API sem
+    // captcha o robo segue funcionando sem ele —, mas presente e curto e erro
+    // alto: um segredo truncado so trocaria o vermelho de lugar. Fica FORA da
+    // prova sandbox: e credencial, nao identidade do alvo, e girar o segredo
+    // nao pode exigir reatestar a filial.
+    admissionSecret: optionalLongSecret(
+      environment.SYNTHETIC_MONITOR_ADMISSION_SECRET,
+      "SYNTHETIC_ADMISSION_SECRET_INVALID",
+    ),
     ...releaseIdentity,
   });
 }
@@ -219,6 +231,15 @@ function longSecret(value, code) {
     throw new SyntheticMonitorError(code, "Synthetic secret is too short.");
   }
   return secret;
+}
+
+// Ausente ou vazio = `null` (sem admissao). Presente: as mesmas regras de
+// `longSecret` — 32+ bytes (o piso que a API tambem exige) e o teto de 200 de
+// `requiredText`, abaixo do corte de 512 que a API aplica ao cabecalho.
+function optionalLongSecret(value, code) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  return longSecret(value, code);
 }
 
 function readReleaseIdentity(environment) {

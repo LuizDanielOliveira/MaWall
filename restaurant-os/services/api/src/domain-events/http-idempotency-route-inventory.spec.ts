@@ -469,7 +469,16 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `customer-address.remove`) e 4 rotas LGPD da conta em `http`
   // (`storefront-accounts`). Os quatro numeros abaixo sao UM para B1/B2/B3 na
   // mesma arvore: quem roda por ultimo re-mede e cola.
-  total: 352,
+  // +3 em `total` e `explicitSkip` (02/10/2026, reparo do gate da onda R0): as
+  // tres rotas da conta persistente que o #405 mesclou SEM passar por esta
+  // catraca — `auth/session/refresh`, `auth/session/logout` e `auth/email/add`,
+  // todas `AUTH_PROTOCOL` com justificativa no proprio decorator
+  // (`public-customer-password.controller.ts`). Revisadas uma a uma: refresh
+  // gira o cookie HttpOnly sob trava da conta, logout revoga o aparelho (um
+  // recibo reproduziria `Set-Cookie`) e email/add prova a senha atual — nos
+  // tres, um recibo duravel guardaria credencial. Medido com a suite inteira:
+  // 352 + 3 = 355 em `total`, 61 + 3 = 64 em `explicitSkip`, `required` igual.
+  total: 355,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -511,9 +520,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
   required: 291,
-  explicitSkip: 61,
+  explicitSkip: 64,
   legacy: 0,
-  sha256: '06d9c2e07d6e8889ac1d6a2f4bb7197bc5ed9e4826ba6a698d642cc48a152b0e',
+  sha256: '01087c5fa9266c59b8514e0e3bec09ec643f81087ceebc23ca5e86309d5c875a',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -627,6 +636,13 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /public/v1/s/:storeSlug/auth/password/reset': 'AUTH_PROTOCOL',
   'POST /public/v1/s/:storeSlug/auth/email/verify': 'AUTH_PROTOCOL',
   'POST /public/v1/s/:storeSlug/auth/email/resend': 'AUTH_PROTOCOL',
+  // Conta persistente (#405, registradas em 02/10/2026): o cookie HttpOnly do
+  // aparelho gira (refresh) e e revogado (logout) sob trava da conta, e o
+  // e-mail de recuperacao so entra com a senha atual. Recibo nenhum pode
+  // guardar ou reproduzir credencial ou `Set-Cookie`.
+  'POST /public/v1/s/:storeSlug/auth/session/refresh': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/session/logout': 'AUTH_PROTOCOL',
+  'POST /public/v1/s/:storeSlug/auth/email/add': 'AUTH_PROTOCOL',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
   'POST /simulator/what-if': 'READ_ONLY_POST',
   // Loja App v5 (onda 1c, M1): a emissao do QR da mesa devolve o token em

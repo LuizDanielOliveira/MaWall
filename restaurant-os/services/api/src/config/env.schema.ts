@@ -35,6 +35,19 @@ const optionalLongSecret = z.preprocess(
   z.string().min(32).max(512).optional(),
 );
 
+/**
+ * Como `optionalLongSecret`, mas o piso e a comparacao com os outros segredos
+ * correm sobre o valor APARADO — o que o codigo de fato usa (achado m1 da
+ * revisao de seguranca da onda R0, 02/10/2026). Com a conta crua, trinta
+ * espacos e `ab` passavam no `min(32)` e o middleware da ponte (que apara)
+ * usava uma chave HMAC de 2 bytes. So vazio depois do `trim` vira ausente.
+ */
+const optionalTrimmedLongSecret = z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}, z.string().min(32).max(512).optional());
+
 const optionalHexKey = z.preprocess(
   (value) => (value === '' ? undefined : value),
   z
@@ -272,6 +285,36 @@ export const envSchema = z
     // Transferir o IP do cliente ao provedor do captcha é decisão explícita do
     // operador (LGPD), e não efeito colateral de ligar a defesa.
     PUBLIC_CHECKOUT_CAPTCHA_SEND_IP: z.enum(['true', 'false']).optional(),
+
+    /*
+     * A ADMISSAO DO CANARIO (02/10/2026, decisao D6 — ver
+     * `antifraud/synthetic-monitor-admission.ts`). As duas andam JUNTAS
+     * (superRefine abaixo): segredo de >= 32 bytes que o `synthetic-monitor`
+     * manda em `x-synthetic-monitor-admission`, e o slug da filial-sentinela,
+     * o UNICO onde ele vale. Ausentes = admissao desligada, e o canario volta
+     * a esbarrar no captcha. Nunca igual a outro segredo da API.
+     */
+    SYNTHETIC_MONITOR_ADMISSION_SECRET: optionalTrimmedLongSecret,
+    /*
+     * A PONTE DA LOJA FALA PELO CLIENTE (02/10/2026, achado X11) — ver
+     * `security/client-ip.ts`. Segredo de >= 32 bytes COMPARTILHADO com o
+     * servico `menu` (mesmo nome la): com ele, login/cadastro/renovacao do
+     * cliente que passam pela ponte chegam com o IP do cliente, e nao com o
+     * da saida da ponte (um balde de teto unico para todas as lojas).
+     * Ausente = cabecalho ignorado, o comportamento de antes. Nunca igual a
+     * outro segredo da API (superRefine abaixo).
+     */
+    STOREFRONT_CLIENT_IP_SECRET: optionalTrimmedLongSecret,
+    SYNTHETIC_MONITOR_STORE_SLUG: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .regex(
+          /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/,
+          'SYNTHETIC_MONITOR_STORE_SLUG precisa ser o slug exato da filial-sentinela (minusculas, digitos e hifen)',
+        )
+        .optional(),
+    ),
 
     /*
      * LOGIN DO CLIENTE DA LOJA PUBLICA (Loja App v5, 29/09/2026, D8).
@@ -1675,6 +1718,66 @@ export const envSchema = z
         path: ['PUBLIC_STORE_IP_HASH_SALT'],
         message:
           'PUBLIC_STORE_IP_HASH_SALT nao pode repetir SECRETS_MASTER_KEY nem PUBLIC_STORE_TOKEN_SECRET: sao dominios de confianca diferentes',
+      });
+    }
+    // ── Admissao do canario (D6, 02/10/2026) ───────────────────────────────
+    // Tudo ou nada: segredo sem slug seria uma porta sem endereco, e slug sem
+    // segredo uma porta que ninguem abre — os dois sao erro de operador que
+    // o boot (e o preflight de deploy) precisam nomear, nao engolir.
+    if (
+      Boolean(env.SYNTHETIC_MONITOR_ADMISSION_SECRET) !==
+      Boolean(env.SYNTHETIC_MONITOR_STORE_SLUG)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [
+          env.SYNTHETIC_MONITOR_ADMISSION_SECRET
+            ? 'SYNTHETIC_MONITOR_STORE_SLUG'
+            : 'SYNTHETIC_MONITOR_ADMISSION_SECRET',
+        ],
+        message:
+          'SYNTHETIC_MONITOR_ADMISSION_SECRET e SYNTHETIC_MONITOR_STORE_SLUG andam juntas: declare as duas (admissao do canario ligada) ou nenhuma (desligada)',
+      });
+    }
+    if (
+      env.SYNTHETIC_MONITOR_ADMISSION_SECRET &&
+      [
+        env.SECRETS_MASTER_KEY,
+        env.PUBLIC_STORE_TOKEN_SECRET,
+        env.PUBLIC_STORE_IP_HASH_SALT,
+        env.PUBLIC_CHECKOUT_CAPTCHA_SECRET,
+        env.JWT_ACCESS_SECRET,
+        env.JWT_REFRESH_SECRET,
+      ].includes(env.SYNTHETIC_MONITOR_ADMISSION_SECRET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SYNTHETIC_MONITOR_ADMISSION_SECRET'],
+        message:
+          'SYNTHETIC_MONITOR_ADMISSION_SECRET nao pode repetir outro segredo da API: e uma credencial que vive tambem no servico synthetic-monitor',
+      });
+    }
+    // ── Ponte da loja (X11, 02/10/2026) ─────────────────────────────────────
+    // O segredo vive TAMBEM no servico `menu`; repetir outro segredo da API
+    // faria o vazamento de um virar a escolha livre de IP do outro (ou vice
+    // versa). Inclusive o do canario: sao portas diferentes.
+    if (
+      env.STOREFRONT_CLIENT_IP_SECRET &&
+      [
+        env.SECRETS_MASTER_KEY,
+        env.PUBLIC_STORE_TOKEN_SECRET,
+        env.PUBLIC_STORE_IP_HASH_SALT,
+        env.PUBLIC_CHECKOUT_CAPTCHA_SECRET,
+        env.JWT_ACCESS_SECRET,
+        env.JWT_REFRESH_SECRET,
+        env.SYNTHETIC_MONITOR_ADMISSION_SECRET,
+      ].includes(env.STOREFRONT_CLIENT_IP_SECRET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STOREFRONT_CLIENT_IP_SECRET'],
+        message:
+          'STOREFRONT_CLIENT_IP_SECRET nao pode repetir outro segredo da API: e uma credencial compartilhada com o servico menu',
       });
     }
 

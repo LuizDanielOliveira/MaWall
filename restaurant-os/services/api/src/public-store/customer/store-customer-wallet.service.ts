@@ -41,6 +41,7 @@ export class StoreCustomerWalletService {
     private readonly idempotency: IdempotencyService,
     private readonly secrets: SecretResolverService,
   ) {}
+  // [freeze:wallet:gate:start] bloco congelado do trilho de pagamento (revisao de pagamento da onda R0, F3); hash em payment-rail-freeze.spec.ts
   private async enabled(store: ResolvedStore) {
     if (this.config.get<string>('CUSTOMER_SAVED_CARDS_ENABLED') !== 'true')
       return false;
@@ -100,6 +101,7 @@ export class StoreCustomerWalletService {
       },
     });
   }
+  // [freeze:wallet:gate:end]
   async list(
     store: ResolvedStore,
     accountId: string,
@@ -335,6 +337,7 @@ export class StoreCustomerWalletService {
       },
     });
   }
+  // [freeze:wallet:authorizePayment:start] bloco congelado do trilho de pagamento (revisao de pagamento da onda R0, F3); hash em payment-rail-freeze.spec.ts
   async authorizePayment(
     store: ResolvedStore,
     accountId: string,
@@ -367,6 +370,7 @@ export class StoreCustomerWalletService {
       issuerId: card.issuerId,
     };
   }
+  // [freeze:wallet:authorizePayment:end]
   /** Erasure remains retryable after account anonymization, even while the wallet gate is OFF. */
   async purgeErasedProfiles(
     tenantId: string,

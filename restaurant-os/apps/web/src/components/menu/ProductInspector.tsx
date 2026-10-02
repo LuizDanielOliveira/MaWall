@@ -33,7 +33,8 @@ const KIND_ORDER: Record<IssueKind, number> = {
  * estreita com metros de rolagem, e no fim ninguém editava ali nem lia dali.
  * Aqui ele responde uma pergunta — "posso vender isso, e se não, por quê" — e
  * manda para o editor quando a resposta exige mudar cadastro. As escolhas do
- * cliente têm uma ação própria de vínculo, junto ao resumo de personalização.
+ * cliente (grupos de opcoes) tem uma acao propria de vinculo, que ocupa o lugar
+ * do resumo de personalizacao quando ha sessao para gravar.
  *
  * O teto de três pendências é deliberado. Um item recém-cadastrado tem seis, e
  * listar as seis transforma diagnóstico em lição de casa: as três primeiras já

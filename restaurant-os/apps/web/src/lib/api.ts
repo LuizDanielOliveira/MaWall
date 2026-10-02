@@ -14068,6 +14068,25 @@ export type StorefrontPublishedState = {
   rating: { average: number; count: number } | null;
   banners: StorefrontBanner[];
   stories: StorefrontStory[];
+  /*
+   * O QUE A LOJA PUBLICADA OFERECE PARA PAGAR — a mesma projecao que o cliente
+   * le (services/api/src/public-store/public-store.controller.ts, blocos
+   * congelados `onlinePayment` e `onDeliveryPayment`). Declarado so com o que o
+   * painel le, e OPCIONAL: e o servidor que publica, e uma API anterior sem o
+   * campo vira "nao conferido" em `storefront-payment-status.ts`, nunca
+   * "desligado".
+   */
+  onlinePayment?: {
+    pix?: "disabled" | "offered" | "required";
+    /** `null` = liberacao do cartao fechada: a loja nao oferece cartao. */
+    card?: { mode: "offered" | "disabled" } | null;
+  };
+  onDeliveryPayment?: {
+    cash?: boolean;
+    card?: boolean;
+    pix?: boolean;
+    voucher?: boolean;
+  };
 };
 
 export type StorefrontConfig = StorefrontCaps & StorefrontV5ConfigInput & {

@@ -5,7 +5,10 @@ import { apiCustomer } from './api-customer';
 import { enqueueModal, removeModal, type ShopModal } from "./state/modal-queue";
 import { captureTableTabProof,adoptTableTabCandidate,liveTableTabToken,liveTableReceiptToken,type TableTabProof } from "./state/table-tab-proof";
 import { tableSnapshotOf,tableIntentsFor,isTableIntent,tableFailureDisposition,type TableOrderSnapshot,type TableReceiptPresence } from "./state/table-order";
-import { tableCandidateMatches,canRetryTableOrder,type TableProof } from "./state/table-lifecycle";
+// So TIPO (02/10/2026): o modulo da mesa chega pelo `import()` de quem o usa
+// (resolver, conferir recibo, repetir pedido). Com o import estatico aqui, os
+// `import()` eram inocuos e a mesa inteira viajava na entrada da Home.
+import type { TableProof } from "./state/table-lifecycle";
 import { restoredTableSelection } from "./state/table-navigation";
 import { distanceKm, type Coordinates } from "./state/branches";
 import { prefersReducedMotion } from "./state/motion";
@@ -113,7 +116,8 @@ import {
   resolveTheme,
 } from "./state/accent";
 import { bootOpenedAt } from "./state/boot-clock";
-import { checkoutTotals, couponNeedsRefresh, requestedCouponApplied } from "./state/coupon";
+import { checkoutTotals, couponNeedsRefresh, couponRefusalOf, couponRefusalText, couponSelectionState, normalizeCouponCode, rememberAskedCoupon, requestedCouponApplied } from "./state/coupon";
+import { readChosenCoupon, writeChosenCoupon } from "./state/chosen-coupon";
 import { createCheckoutDraft } from "./state/checkout-draft";
 import { allowsOrderAtAvailability, changeLimitFor,submitBlock,validateChange } from "./state/checkout-rules";
 import { submittedScheduleProblem, scheduleProblemMessage } from "./state/schedule";
@@ -433,7 +437,7 @@ export function App() {
   });
   const [quote, setQuote] = useState<Quote | null>(null);
   /**
-   * O CUPOM APLICADO nesta sessao (D1).
+   * O CUPOM ESCOLHIDO nesta sessao (D1; regra nova de 02/10/2026).
    *
    * Mora aqui, e nao no checkout, pelo mesmo motivo do token da cotacao:
    * aplicar um cupom significa REFAZER A COTACAO — o desconto viaja assinado,
@@ -441,8 +445,22 @@ export function App() {
    * componente. Nao vai para o `localStorage`: um codigo guardado de semana
    * passada seria aplicado sozinho num pedido novo e o cliente veria um
    * desconto sumir no envio, quando o servidor descobrisse que ele venceu.
+   *
+   * E O CODIGO QUE A PESSOA ESCOLHEU, e nao "o que pegou" (02/10/2026). Ate
+   * aqui ele era apagado em silencio pela troca de modalidade e pela recusa de
+   * uma cotacao refeita em segundo plano; o cliente novo da loja que exige
+   * conta escolhia o boas-vindas, trocava para entrega, se cadastrava e pagava
+   * o preco cheio sem uma palavra. Agora ele so sai por ato da pessoa
+   * ("Remover"), pelo pedido concluido ou por parede declarada (mesa). O que a
+   * cotacao disse sobre ele e DERIVADO (`couponSelectionState`): aplicado,
+   * recusado (com o motivo, para a conta dona) ou ainda conferindo.
    */
-  const [couponCode, setCouponCode] = useState("");
+  // E sobrevive ao RECARREGAR da aba (02/10/2026, `state/chosen-coupon.ts`):
+  // o boas-vindas do aparelho novo nao some num puxar-para-atualizar. Volta
+  // "conferindo" — quem decide continua sendo a cotacao. Mesa nao tem cupom.
+  const [couponCode, setCouponCode] = useState(() => (tableBoot.selected ? "" : readChosenCoupon(slug)));
+  const couponCodeRef = useRef(couponCode); couponCodeRef.current = couponCode;
+  useEffect(() => { writeChosenCoupon(slug, couponCode); }, [slug, couponCode]);
   const [checkoutDraft, setCheckoutDraft] = useState(createCheckoutDraft);
   const [checkoutLoginPending, setCheckoutLoginPending] = useState(false);
   const saveCheckoutAddressForAccount = useRef(false);
@@ -507,6 +525,13 @@ export function App() {
         ? api.session(slug).then((fresh) => fresh.cartSession)
         : Promise.resolve(null),
   }), [slug, account?.customerContextRef]);
+  /*
+   * IDENTIDADE NOVA, PERGUNTA NOVA — com o MESMO cupom. A cotacao da tela foi
+   * dada a outra pessoa (o anonimo antes do login/cadastro, ou a conta
+   * anterior) e cai; o codigo escolhido fica, e as cotacoes refeitas com o
+   * Bearer novo o levam junto. Se a conta nao puder usa-lo (1o pedido ja
+   * feito), a recusa — com o motivo — aparece aqui, antes do envio.
+   */
   useEffect(() => { setQuote(null); }, [account?.customerContextRef]);
 
   const cart = useCart(slug ?? "none");
@@ -519,6 +544,8 @@ export function App() {
   useEffect(() => {
     if (quotedComposition.current === cartComposition) return;
     quotedComposition.current = cartComposition; couponAttempt.current += 1;
+    // Sacola nova, conta nova: o desconto (e a recusa por valor minimo) e
+    // reperguntado com o mesmo codigo na cotacao refeita.
     if (couponCode || quote?.coupon) setQuote(null);
   }, [cartComposition, couponCode, quote]);
   const initialCustomer = useRef(readCustomer());
@@ -798,8 +825,14 @@ export function App() {
    * O seletor existe agora em DOIS lugares — no topo da loja, onde a escolha
    * pertence, e no fechamento, onde ela ainda pode ser corrigida. A regra de
    * invalidação é a mesma nos dois e não pode divergir: modalidade nova derruba
-   * o token de cotação e o cupom da anterior, porque ambos foram assinados para
-   * a modalidade antiga e o servidor os recusaria no envio.
+   * o token de cotação da anterior, porque ele foi assinado para a modalidade
+   * antiga e o servidor o recusaria no envio.
+   *
+   * O CUPOM ESCOLHIDO FICA (02/10/2026). Ate aqui ele caia junto com o token,
+   * calado — e era exatamente o caminho do cliente novo que via o desconto na
+   * sacola (retirada), escolhia entrega no checkout e pagava o preco cheio. O
+   * codigo e reperguntado na cotacao da modalidade nova (o endereco, na
+   * entrega); se nao valer nela, a recusa aparece ao lado dele.
    */
   const changeFulfillment = useCallback(
     (next: Fulfillment) => {
@@ -808,16 +841,26 @@ export function App() {
       setFulfillment(next);
       // O texto do endereço fica como rascunho; nunca é cobrado em retirada.
       setQuote(null);
-      setCouponCode("");
       if (next === "DELIVERY") goTo("address");
     },
     [goTo],
   );
+  /*
+   * A MESA NAO ACEITA CUPOM (revisao 1c/M4): o desconto iria para a conta
+   * compartilhada da mesa. Unica parede que tira o codigo escolhido sem a
+   * pessoa tocar em "Remover" — e por isso ela e DITA na regiao viva, em vez
+   * de o cupom sumir calado.
+   */
+  const dropCouponForTable = useCallback(() => {
+    const dropped = couponCodeRef.current;
+    setCouponCode("");
+    if (dropped) { setAnnouncement(ta.coupon.tableDropped(dropped)); setAnnouncementSequence((sequence) => sequence + 1); }
+  }, []);
   const selectTable=useCallback(()=>{
     if(submissionLockedRef.current||!store?.capabilities.table||!store.fulfillment.table)return;
-    setTableSelected(true);setQuote(null);setCouponCode("");setTablePrivacy(false);setTableError(null);
+    setTableSelected(true);setQuote(null);dropCouponForTable();setTablePrivacy(false);setTableError(null);
     setCheckoutDraft(previous=>({...previous,scheduleMode:'now',scheduleAt:'',couponDraft:'',needsChange:null,tendered:'',cashChangeContext:null}));
-  },[store]);
+  },[store,dropCouponForTable]);
 
   /**
    * O PRIMEIRO ITEM NA SACOLA É O SINAL DE QUE VAI HAVER FECHAMENTO.
@@ -1045,6 +1088,16 @@ export function App() {
         if (loadedStore.cartSession) {
           quoteMemory.adoptSession(loadedStore.cartSession);
         }
+        // Um cupom restaurado da aba (`chosen-coupon.ts`) numa loja que
+        // desligou o cupom nao fica "conferindo" para sempre: sai aqui — e
+        // sai DITO, uma vez, na regiao viva (revisao de UX da onda R0, m10).
+        if (!loadedStore.capabilities.coupon) {
+          if (couponCodeRef.current) {
+            setAnnouncement(ta.coupon.unavailable(couponCodeRef.current));
+            setAnnouncementSequence((sequence) => sequence + 1);
+          }
+          setCouponCode("");
+        }
         const pickupAvailable = loadedStore.fulfillment?.pickup === true;
         const deliveryAvailable = loadedStore.fulfillment?.delivery === true;
         const tableAvailable=loadedStore.capabilities.table===true&&loadedStore.fulfillment.table===true;
@@ -1270,6 +1323,27 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories]);
 
+  /*
+   * QUANTAS COTACOES ESTAO NO AR (02/10/2026). E o que separa, na tela, o
+   * cupom "conferindo…" (espere um instante) do cupom que ficou sem resposta
+   * (a rede caiu: "Conferir cupom" de novo). Conta TODA cotacao desta casca —
+   * a recotacao de fundo depois do login inclusive —, ate a que perdeu a
+   * corrida: ela ainda esta ocupando a rede.
+   */
+  const [quotesInFlight, setQuotesInFlight] = useState(0);
+  /*
+   * O CODIGO CUJA ULTIMA CONFERENCIA FALHOU NA REDE (revisao de UX da onda R0,
+   * m9). Sem ele, logo depois do login o cartao nascia "Não conseguimos
+   * conferir…" por um render — a recotacao ainda nao tinha disparado — e so
+   * depois virava "Conferindo…". Agora "nao conseguimos" so aparece depois de
+   * uma conferencia que de fato falhou.
+   */
+  const [couponCheckFailed, setCouponCheckFailed] = useState("");
+  const trackQuote = useCallback(<T,>(work: Promise<T>): Promise<T> => {
+    setQuotesInFlight((count) => count + 1);
+    return work.finally(() => setQuotesInFlight((count) => Math.max(0, count - 1)));
+  }, []);
+
   /**
    * APLICA (ou remove) UM CUPOM — refazendo a cotacao.
    *
@@ -1281,24 +1355,26 @@ export function App() {
    * custa exatamente o mesmo que confirmar um endereco.
    *
    * DEVOLVE `false` EM VEZ DE LEVANTAR. Para a tela, "o servidor nao aplicou" e
-   * um estado do formulario, nao um erro de rede — e a frase e a mesma para
-   * todos os motivos, de proposito. A falha de REDE tambem cai em `false`: o
-   * cliente tenta de novo, e distinguir aqui daria a ele uma informacao sobre o
-   * cupom que nem o servidor deu.
+   * um estado do formulario, nao um erro de rede. A falha de REDE tambem cai em
+   * `false` e NAO mexe no cupom escolhido: o cliente tenta de novo.
    *
-   * O CODIGO SO E ADOTADO SE O SERVIDOR APLICOU. Guardar o codigo recusado
-   * faria a proxima cotacao (a que o cliente dispara ao corrigir o numero da
-   * casa) levar junto um cupom que ja se sabe invalido, e a tela mostraria a
-   * recusa de novo sem ninguem ter pedido.
+   * O CODIGO PERGUNTADO VIRA O ESCOLHIDO, pegue ou nao (02/10/2026). Antes so
+   * o aplicado era guardado, e uma recusa vinda de uma cotacao refeita em
+   * segundo plano apagava o codigo calado. Agora a recusa fica a vista, ao lado
+   * do codigo e com o motivo quando a conta dona o recebe, e a proxima cotacao
+   * (endereco, login, sacola nova) repergunta — a conta nova pode valer o que o
+   * anonimo nao valia, e o valor minimo pode ter sido alcancado. Sair, so pelo
+   * "Remover" (`removeCoupon`).
    */
   const applyCoupon = useCallback(
     async (code: string): Promise<boolean> => {
       if (!slug || !store || tableSelected || (code && !store.capabilities.coupon)) return false;
       if (fulfillment === "DELIVERY" && !addressForm) return false;
+      const asked = normalizeCouponCode(code);
       const attempt = ++couponAttempt.current;
       const context = couponContextRef.current;
 
-      const fresh = await quoteMemory
+      const fresh = await trackQuote(quoteMemory
         .quote((request) => accountRef.current ? apiCustomer.quote(slug, accountRef.current, request) : api.quote(slug, request), {
           fulfillment,
           postalCode:
@@ -1327,29 +1403,57 @@ export function App() {
               : undefined,
           subtotalCents: cart.subtotalCents,
           items: quoteItems,
-          couponCode: code || undefined,
+          couponCode: asked || undefined,
         })
-        .catch(() => null);
+        .catch(() => null));
 
-      if (!fresh || attempt !== couponAttempt.current ||
-        context !== couponContextRef.current) return false;
-      // A cotacao nova vale de qualquer jeito (endereco, taxa e prazo podem ter
-      // mudado); so o CODIGO depende de o cupom ter pegado.
+      // A ULTIMA PERGUNTA VENCE: uma resposta atrasada (outro codigo, outra
+      // conta, outro endereco) nao escreve nada.
+      const current = attempt === couponAttempt.current && context === couponContextRef.current;
+      if (!fresh) {
+        if (current) setCouponCheckFailed(asked);
+        return false;
+      }
+      if (!current) return false;
+      setCouponCheckFailed("");
       setQuote(fresh);
       if (accountRef.current) accountAddressQuote.current = { token: fresh.quoteToken, context: accountRef.current.customerContextRef };
-      if (!code) {
-        setCouponCode("");
-        return true;
-      }
-      const accepted = requestedCouponApplied(code, fresh);
-      setCouponCode(accepted ? fresh.coupon!.code! : "");
-      return accepted;
+      setCouponCode(asked);
+      return asked ? requestedCouponApplied(asked, fresh) : true;
     },
-    [slug, store, addressForm, fulfillment, cart.subtotalCents, quoteItems, quoteMemory,tableSelected],
+    [slug, store, addressForm, fulfillment, cart.subtotalCents, quoteItems, quoteMemory,tableSelected, trackQuote],
   );
 
+  /*
+   * TIRAR O CUPOM ESCOLHIDO — o unico caminho, alem do pedido concluido e da
+   * mesa, pelo qual o codigo sai (02/10/2026).
+   *
+   *   - APLICADO: o token carrega o desconto, entao a cotacao e refeita sem ele
+   *     (o envio nunca sai com um token que a tela ja nao mostra);
+   *   - RECUSADO: o token da cotacao que recusou NAO carrega cupom digitado
+   *     nenhum (no maximo a promocao automatica, que a tela ja mostra), entao
+   *     ele vale como esta para o pedido sem cupom — sem esperar outra ida a
+   *     rede, e e isso que deixa "Remover cupom e fazer o pedido" imediato;
+   *   - CONFERINDO: a resposta que vier com o codigo velho e descartada (nova
+   *     tentativa) e a cotacao e refeita sem ele.
+   */
+  const removeCoupon = useCallback(async (): Promise<boolean> => {
+    if (submissionLockedRef.current) return false;
+    const state = couponSelectionState(couponCode, quote);
+    if (state.kind === "none") return true;
+    if (state.kind === "applied") return applyCoupon("");
+    couponAttempt.current += 1;
+    if (state.kind === "refused" && quote) rememberAskedCoupon(quote, "");
+    else setQuote(null);
+    setCouponCode("");
+    return true;
+  }, [couponCode, quote, applyCoupon]);
+
   // A mesma autoridade de cupom atende retirada; sem esta cotacao inicial o
-  // campo ficaria escondido apesar de o servidor suportar a modalidade.
+  // campo ficaria escondido apesar de o servidor suportar a modalidade. E e
+  // ELA que repergunta o cupom escolhido depois do login: cada disparo leva o
+  // codigo de agora, e a limpeza do efeito descarta a resposta de uma pergunta
+  // ja superada (outro codigo, outra conta, outra sacola).
   useEffect(() => {
     if (
       !slug ||
@@ -1362,17 +1466,17 @@ export function App() {
     )
       return;
     let cancelled = false;
-    void quoteMemory
+    void trackQuote(quoteMemory
       .quote((request) => accountRef.current ? apiCustomer.quote(slug, accountRef.current, request) : api.quote(slug, request), {
         fulfillment: "PICKUP",
         subtotalCents: cart.subtotalCents,
         items: quoteItems,
         couponCode: couponCode || undefined,
-      })
+      }))
       .then((fresh) => {
-        if (!cancelled) setQuote(fresh);
+        if (!cancelled) { setCouponCheckFailed(""); setQuote(fresh); }
       })
-      .catch(() => undefined);
+      .catch(() => { if (!cancelled) setCouponCheckFailed(couponCode); });
     return () => {
       cancelled = true;
     };
@@ -1388,6 +1492,7 @@ export function App() {
     quoteMemory,
     store,
     tableSelected,
+    trackQuote,
   ]);
   useEffect(() => {
     if (!quote && addressForm && fulfillment === 'DELIVERY' && !tableSelected && (step === 'checkout' || step === 'cart')) void applyCoupon(couponCode);
@@ -1873,6 +1978,25 @@ export function App() {
           throw new ShopError(422, t.coupon.refreshHint, null,
             "validation", "PUBLIC_COUPON_UNAVAILABLE");
         }
+        /*
+         * O CUPOM ESCOLHIDO TEM DE ESTAR NO TOKEN QUE VAI SAIR (02/10/2026).
+         *
+         * O envio obedece so ao cupom de dentro do token, e em 01/10 o token da
+         * cotacao refeita no login saiu sem o codigo: o pedido nasceu pelo
+         * preco cheio, calado. Escolhido e ainda nao conferido (a cotacao da
+         * tela perguntou por outro codigo, ou por nenhum) ou recusado: o
+         * comando NAO nasce, e o checkout mostra a saida ao lado do cupom —
+         * conferir de novo, ou tirar o cupom e pedir pelo total que a tela
+         * mostra. Antes do journal: nada a recuperar, nada cobrado.
+         */
+        const couponCheck = wantsTable ? null : couponSelectionState(couponCode, quote);
+        if (couponCheck?.kind === "pending" || couponCheck?.kind === "refused") {
+          const unsettled = new ShopError(422,
+            couponCheck.kind === "refused" ? ta.coupon.refused(couponCheck.code, couponRefusalText(couponCheck.reason)) : ta.coupon.pending,
+            null, "validation", "PUBLIC_COUPON_UNAVAILABLE");
+          unsettled.couponReason = couponCheck.kind === "refused" ? couponCheck.reason : "QUOTE_STALE";
+          throw unsettled;
+        }
         const totals = checkoutTotals({
           subtotalCents: cart.subtotalCents,
           feeCents:
@@ -1957,6 +2081,15 @@ export function App() {
               note: form.note || undefined,
               fulfillment,
               quoteToken: quote?.quoteToken ?? undefined,
+              // O CUPOM QUE A TELA MOSTROU APLICADO (02/10/2026): o servidor
+              // confere que o token acima o carrega e recusa com QUOTE_STALE
+              // antes de qualquer escrita se nao carregar. So quando a API
+              // anuncia que entende o campo (`couponConfirmation`): contra uma
+              // API anterior, com `forbidNonWhitelisted`, ele seria 400 em
+              // todo pedido com cupom. `undefined` some do JSON canonico, e o
+              // pedido sem cupom congela o mesmo corpo de sempre.
+              confirmedCouponCode: freshStore.capabilities.couponConfirmation === true && couponCheck?.kind === "applied"
+                ? quote?.coupon?.code ?? undefined : undefined,
               paymentIntent: form.payment.intent,
               cashTenderedCents: form.payment.tenderedCents,
               paymentIntentNote: form.payment.note || undefined,
@@ -2278,7 +2411,7 @@ export function App() {
       let next:TableTabProof;
       try{next=captureTableTabProof(slug,window.location,window.history,sessionStorage,protect);}catch{next=captureTableTabProof(slug,window.location,window.history,{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},protect);}
       setTableProof(current=>protect?{...current,candidateToken:next.candidateToken,candidateExpiresAt:next.candidateExpiresAt}:next);
-      if(!protect&&next.token){setTableSelected(true);setQuote(null);setCouponCode('');}
+      if(!protect&&next.token){setTableSelected(true);setQuote(null);dropCouponForTable();}
     };
     captureTableFragmentRef.current=capture;
     window.addEventListener('hashchange',capture);return()=>{window.removeEventListener('hashchange',capture);if(captureTableFragmentRef.current===capture)captureTableFragmentRef.current=null;};
@@ -2287,7 +2420,7 @@ export function App() {
     const candidate=tableProof.candidateToken;
     if(!slug||!candidate||!store?.capabilities.table||!store.fulfillment.table)return;
     const controller=new AbortController();
-    void import('./api-order-context').then(({apiOrderContext})=>apiOrderContext.resolveTable(slug,candidate,controller.signal)).then(resolved=>{
+    void Promise.all([import('./api-order-context').then(({apiOrderContext})=>apiOrderContext.resolveTable(slug,candidate,controller.signal)),import('./state/table-lifecycle')]).then(([resolved,{tableCandidateMatches}])=>{
       if(controller.signal.aborted)return;
       const active=transactionRef.current;
       if(active&&isReplayOrderTransaction(active)&&!tableCandidateMatches(active,resolved)){setTableError(ta.table.changed);return;}
@@ -2298,6 +2431,21 @@ export function App() {
     }).catch(()=>{if(!controller.signal.aborted)setTableError(ta.table.unavailable);});
     return()=>controller.abort();
   },[slug,tableProof.candidateToken,store?.capabilities.table,store?.fulfillment.table,tableAttempt]);
+  /*
+   * "REPETIR O MESMO PEDIDO" NA MESA — decidido pelo modulo da mesa, que chega
+   * sob demanda (02/10/2026). So existe com a mesa escolhida e um comando de
+   * mesa sem desfecho; ate o modulo responder, a tela oferece so "Conferir".
+   */
+  const [tableCanRetry,setTableCanRetry]=useState(false);
+  useEffect(()=>{
+    if(!tableSelected||transaction===null||!isReplayOrderTransaction(transaction)){setTableCanRetry(false);return;}
+    let live=true;
+    const replay=transaction;
+    void import('./state/table-lifecycle').then(({canRetryTableOrder})=>{
+      if(live)setTableCanRetry(canRetryTableOrder(replay,{tableLabel:table.label??ta.table.mode,sessionOpen:table.sessionOpen,tableContextRef:table.contextRef},tableToken,tablePresence));
+    }).catch(()=>{if(live)setTableCanRetry(false);});
+    return()=>{live=false;};
+  },[tableSelected,transaction,table.label,table.sessionOpen,table.contextRef,tableToken,tablePresence]);
   useEffect(() => {
     if (!slug) return;
     try {
@@ -2309,7 +2457,40 @@ export function App() {
   }, [slug]);
   const dismissNotification = useCallback(() => setNotification(null), []);
   const notify = useCallback((title: string, text: string) => { if (notificationsEnabled) setNotification({ id: ++notificationSeq.current, title, text }); }, [notificationsEnabled]);
-  const setShellCoupon = useCallback((code: string) => { if(tableSelected&&code)return;setCouponCode(code.trim().toUpperCase()); setQuote(null); }, [tableSelected]);
+  /*
+   * ESCOLHER UM CUPOM SEM COTAR AGORA (pop-up de boas-vindas, banner, lista
+   * com a sacola vazia, recompensa do Clube). A cotacao cai e a proxima — a da
+   * sacola, do checkout ou do endereco — sai com o codigo; uma resposta ainda no
+   * ar, pedida com o codigo anterior, perde a vez (nova tentativa).
+   */
+  const setShellCoupon = useCallback((code: string) => { if(tableSelected&&code)return; couponAttempt.current += 1; setCouponCode(normalizeCouponCode(code)); setQuote(null); }, [tableSelected]);
+  /*
+   * O CUPOM ESCOLHIDO, DERIVADO DA COTACAO DA TELA (02/10/2026): aplicado,
+   * recusado (com o motivo da conta dona) ou ainda conferindo. Nunca estado a
+   * parte — o que a tela mostra e o que o token que vai no envio carrega.
+   */
+  const couponSelection = tableSelected ? { kind: "none" as const } : couponSelectionState(couponCode, quote);
+  const couponRefusal = couponRefusalOf(couponSelection);
+  // Conferindo: uma cotacao no ar, OU nenhuma cotacao ainda e nenhuma falha
+  // registrada para este codigo — a recotacao vai disparar (m9).
+  const couponChecking = couponSelection.kind === "pending" &&
+    (quotesInFlight > 0 || (quote === null && couponCheckFailed !== couponCode));
+  /*
+   * A RECUSA E DITA UMA VEZ, na regiao viva da casca — na transicao, e nao a
+   * cada recotacao que confirma a mesma recusa (endereco corrigido, item a
+   * mais). Vale tambem quando ela chega em segundo plano, como depois do
+   * login da conta que ja pediu.
+   */
+  const refusalKey = couponRefusal ? `${couponRefusal.code}|${couponRefusal.reason ?? ""}` : "";
+  const announcedRefusal = useRef("");
+  useEffect(() => {
+    if (refusalKey && refusalKey !== announcedRefusal.current && couponRefusal) {
+      setAnnouncement(ta.coupon.refused(couponRefusal.code, couponRefusalText(couponRefusal.reason)));
+      setAnnouncementSequence((sequence) => sequence + 1);
+    }
+    announcedRefusal.current = refusalKey;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusalKey]);
   const shellTotals = checkoutTotals({ items: quoteItems, subtotalCents: cart.subtotalCents, feeCents: !tableSelected&&fulfillment === "DELIVERY" ? quote?.delivery.feeCents ?? 0 : 0, quote });
   const deliveryAddresses: SavedAddress[] = account ? account.addresses.map(address => ({ ...address, complement: '', reference: '' })) : deviceMemory.addresses ?? [];
   const useDeliveryAddress = async (address: SavedAddress) => {
@@ -2346,7 +2527,7 @@ export function App() {
     },
     quickAdd, openProduct: openItem,
     openCategory: (id) => { if (!submissionLockedRef.current && categories?.some((category) => category.id === id)) { if (step !== "menu") goTo("menu"); setCategoryRequest((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 })); } },
-    editLine, removeLine, couponCode, setCouponCode: setShellCoupon, applyCoupon, quote, totals: shellTotals,
+    editLine, removeLine, couponCode, setCouponCode: setShellCoupon, applyCoupon, removeCoupon, couponSelection, couponChecking, couponRefusal, dismissCouponRefusal: () => void removeCoupon(), quote, totals: shellTotals,
     feeLabel: tableSelected?ta.table.mode:fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
     pointsPreview: account && store?.capabilities.loyalty && store.loyalty ? Math.floor(Math.max(0, shellTotals.subtotalCents - shellTotals.discountCents) / 100 * store.loyalty.pointsPerReal) : null,
     freeDeliveryRemainingCents: !tableSelected&&fulfillment === "DELIVERY" && store?.delivery?.freeAboveCents != null ? Math.max(0, store.delivery.freeAboveCents - cart.subtotalCents) : null,
@@ -2741,7 +2922,7 @@ export function App() {
               policy={tablePolicy} paymentIntent={tableIntent} terminalCardKind={checkoutDraft.terminalCardKind} onTerminalCardKind={terminalCardKind=>setCheckoutDraft(previous=>({...previous,terminalCardKind}))}
               cash={{needsChange:checkoutDraft.needsChange,tendered:checkoutDraft.tendered,error:tableCashError}} note={checkoutDraft.note} privacyAccepted={tablePrivacy} online={online} busy={transactionState==='sending'||transactionState==='recovering'}
               canSubmit={tableBlock===null&&tableToken!==null&&table.contextRef!==null&&table.sessionOpen} blockedMessage={tableBlock?.title??null}
-              recovery={{state:transactionState==='unknown'?'unknown':transactionState==='recovering'?'recovering':'none',message:tableError,canRetry:transaction!==null&&isReplayOrderTransaction(transaction)&&canRetryTableOrder(transaction,{tableLabel:table.label??ta.table.mode,sessionOpen:table.sessionOpen,tableContextRef:table.contextRef},tableToken,tablePresence)}} error={tableError}
+              recovery={{state:transactionState==='unknown'?'unknown':transactionState==='recovering'?'recovering':'none',message:tableError,canRetry:tableCanRetry}} error={tableError}
               onContact={updateCustomer} onRemember={remembered=>updateDeviceProfile({remembered})} onPayment={intent=>setCheckoutDraft(previous=>({...previous,intent}))}
               onNeedsChange={needsChange=>setCheckoutDraft(previous=>({...previous,needsChange,tendered:needsChange?previous.tendered:''}))} onTendered={tendered=>setCheckoutDraft(previous=>({...previous,tendered}))}
               onNote={note=>setCheckoutDraft(previous=>({...previous,note}))} onPrivacy={setTablePrivacy} onRetryTable={()=>setTableAttempt(previous=>previous+1)}
@@ -2781,6 +2962,9 @@ export function App() {
             deliveryQuote={quote}
             couponCode={couponCode}
             onApplyCoupon={applyCoupon}
+            couponSelection={couponSelection}
+            couponChecking={couponChecking}
+            onRemoveCoupon={removeCoupon}
             onEditAddress={() => goTo("address")}
             onBack={() => goTo("menu")}
             onEditLine={editLine}
@@ -2848,6 +3032,8 @@ export function App() {
                   },
                 },
               );
+              // O cupom escolhido viajou nesta cotacao (a memoria registrou o
+              // codigo perguntado): o veredito dela aparece sozinho no checkout.
               setQuote(confirmedQuote);
               goTo(addressReturnStep.current, { replace: true });
             }}

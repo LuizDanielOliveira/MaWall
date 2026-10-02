@@ -36,7 +36,7 @@ import {
   submitBlock,
   validateChange,
 } from "../state/checkout-rules";
-import { describeCheckoutFailure } from "../state/checkout-failure";
+import { CHECKOUT_FAILURE_CODES, describeCheckoutFailure } from "../state/checkout-failure";
 import {
   PRIVACY_NOTICE_VERSION,
   controllerIdentity,
@@ -68,8 +68,18 @@ import { StoreContact } from "../components/StoreContact";
 import {
   checkoutTotals,
   couponNeedsRefresh,
+  couponRefusalOf,
+  couponRefusalText,
+  requestedCouponApplied,
   serverUnderstandsCoupons,
+  totalWithCoupon,
+  type CouponRefusal,
+  type CouponSelection,
 } from "../state/coupon";
+import { couponReasonOf } from "../state/coupon-reason";
+import { ta } from "../strings-app";
+import { CouponPendingNotice, CouponRefusalNotice } from "../components/CouponRefusalNotice";
+import { tco } from "../strings-coupons";
 import { maximumOrderState, minimumOrderState } from "../state/menu-view";
 import {
   coerceIntent,
@@ -117,6 +127,9 @@ type ScheduleMode = (typeof SCHEDULE_OPTIONS)[number]["value"];
  * numero no formato que o proprio geocoder emite; menos que tres segmentos
  * passa inteiro, porque ai a etiqueta ja e curta.
  */
+/** Nenhum cupom escolhido — o padrao de quem monta o checkout sem o App. */
+const NO_COUPON: CouponSelection = { kind: "none" };
+
 function shortAddress(label: string): string {
   const parts = label.split(",").map((part) => part.trim());
   return parts.length > 2 ? `${parts[0]}, ${parts[1]}` : label;
@@ -150,6 +163,9 @@ export function CheckoutScreen({
   deliveryQuote,
   couponCode,
   onApplyCoupon,
+  couponSelection = NO_COUPON,
+  couponChecking = false,
+  onRemoveCoupon,
   onEditAddress,
   onBack,
   onEditLine,
@@ -206,7 +222,7 @@ export function CheckoutScreen({
   onFulfillmentChange: (next: Fulfillment) => void;
   deliveryForm: AddressForm | null;
   deliveryQuote: Quote | null;
-  /** O codigo aplicado nesta sessao, ou vazio. Mora no App: ver `onApplyCoupon`. */
+  /** O codigo ESCOLHIDO nesta sessao, ou vazio. Mora no App: ver `onApplyCoupon`. */
   couponCode: string;
   /**
    * Aplica (ou remove, com string vazia) um cupom.
@@ -217,6 +233,17 @@ export function CheckoutScreen({
    * servidor nao aplicou, e e isso que vira a frase generica na tela.
    */
   onApplyCoupon: (code: string) => Promise<boolean>;
+  /**
+   * O CUPOM ESCOLHIDO perante a cotacao desta tela (02/10/2026): aplicado,
+   * recusado (com o motivo, so para a conta dona) ou ainda conferindo. Derivado
+   * no App (`couponSelectionState`) — a tela nunca mostra um desconto que o
+   * token do envio nao carrega, nem envia um token que ignorou o cupom.
+   */
+  couponSelection?: CouponSelection;
+  /** Uma cotacao esta no ar enquanto o cupom escolhido ainda nao tem veredito. */
+  couponChecking?: boolean;
+  /** Tira o cupom escolhido; recota sem ele quando o token o carregava. */
+  onRemoveCoupon?: () => Promise<boolean>;
   onEditAddress: () => void;
   onBack: () => void;
   /** Corrigir o pedido a partir daqui — ver o resumo, abaixo. */
@@ -398,6 +425,48 @@ export function CheckoutScreen({
    * o código que a pessoa ainda está conferindo.
    */
   const [couponOpen, setCouponOpen] = useState(false);
+  /*
+   * O CUPOM QUE NAO VALE NA HORA DE PEDIR (02/10/2026) — duas origens, uma
+   * resposta so, AO LADO do cupom e nunca como frase generica no rodape:
+   *
+   *   - recusado ANTES do envio (a cotacao com a conta ja disse que nao vale)
+   *     e a pessoa tocou em "Fazer pedido": nada sai pela rede;
+   *   - 422 `PUBLIC_COUPON_UNAVAILABLE` no envio: o pedido NAO nasceu (o
+   *     servidor recusou antes de reservar ou cobrar).
+   *
+   * A saida e a mesma: tirar o cupom, ou tirar e fazer o pedido pelo total que
+   * o proprio botao mostra. `resubmit` guarda o codigo tirado e o TETO
+   * prometido: o envio refeito so parte quando a cotacao da tela ja nao
+   * carrega o cupom e o total nao passou do prometido.
+   */
+  const [couponFailure, setCouponFailure] = useState<CouponRefusal | null>(null);
+  const [resubmit, setResubmit] = useState<{ code: string; ceilingCents: number } | null>(null);
+  const [couponReview, setCouponReview] = useState(false);
+  /*
+   * `QUOTE_STALE` no envio: o token nao carregava o cupom que a tela mostrou.
+   * Nao e recusa do cupom — a cotacao e refeita com ele, e a frase pede para
+   * conferir o total antes do novo toque.
+   */
+  const [couponStale, setCouponStale] = useState(false);
+  /*
+   * O cupom foi reconferido com sucesso ("Conferir cupom" depois da rede cair,
+   * ou a recotacao do QUOTE_STALE): a nota diz e o foco vai para o "Fazer
+   * pedido" (revisao de UX da onda R0, M4 — antes o botao de conferir sumia e o
+   * foco caia no `body`, sem nenhum anuncio).
+   */
+  const [couponRechecked, setCouponRechecked] = useState(false);
+  const [submitFocus, setSubmitFocus] = useState(false);
+  const couponStaleRef = useRef<HTMLParagraphElement | null>(null);
+  const couponFixRef = useRef<HTMLButtonElement | null>(null);
+  // Outro codigo (ou nenhum) no lugar do recusado: a saida perde o objeto.
+  useEffect(() => {
+    setCouponFailure((failure) => failure && failure.code === couponCode ? failure : null);
+    setCouponStale(false);
+    setCouponRechecked(false);
+  }, [couponCode]);
+  const couponRefusal = couponRefusalOf(couponSelection);
+  const couponPending = couponSelection.kind === "pending";
+  const [couponFixFocus, setCouponFixFocus] = useState(false);
   /**
    * Estados do envio. `slow` existe separado de `sending` porque um envio que
    * demora precisa dizer "nao feche esta pagina" — sem isso o cliente recarrega
@@ -479,7 +548,11 @@ export function CheckoutScreen({
     subtotalCents: cart.subtotalCents,
     items: cart.lines.map(line => ({ productId: line.productId, quantity: line.quantity })),
     feeCents,
-    quote: deliveryQuote,
+    // Cupom recusado no ENVIO (a cotacao dizia aplicado) nao desconta mais
+    // nada: a conta da tela passa a ser a do pedido sem ele, enquanto a pessoa
+    // decide. Recusado ja na cotacao, o token nunca o carregou — a conta dela
+    // ja e a certa (inclusive com a promocao automatica, se houver).
+    quote: couponFailure && couponSelection.kind === "applied" && deliveryQuote ? { ...deliveryQuote, coupon: null } : deliveryQuote,
   });
   const totalCents = totals.totalCents;
   const discountNeedsRefresh = couponNeedsRefresh(
@@ -487,6 +560,60 @@ export function CheckoutScreen({
     cart.subtotalCents,
   );
   const formattedTotal = store ? money(totalCents, store) : "";
+  /*
+   * O TOTAL SEM O CUPOM DIGITADO, para o botao do 422 prometer um numero:
+   * subtotal + a taxa desta cotacao. A promocao automatica da casa (frete
+   * gratis) so consegue BAIXAR este valor, nunca subir — por isso ele e o teto
+   * do envio refeito.
+   */
+  const withoutCouponCents = totalWithCoupon({ subtotalCents: cart.subtotalCents, feeCents, discountCents: 0 });
+  // O bloco aparece onde o cupom funciona — ou sempre que ha um ESCOLHIDO,
+  // mesmo antes de a cotacao chegar: o "conferindo" tambem precisa de lugar.
+  const couponBlockVisible = Boolean(store?.capabilities.coupon &&
+    (serverUnderstandsCoupons(deliveryQuote) || couponSelection.kind !== "none"));
+  /*
+   * RECUSADO OU CONFERINDO APARECE EM QUALQUER ETAPA (revisao de UX da onda R0,
+   * M2). Depois do login de quem ja pediu, o total subia de R$ 22,40 para
+   * R$ 32,00 no passo "Pagar" sem uma palavra na tela — o motivo so aparecia
+   * na revisao. Aplicado ou vazio, o bloco continua so na revisao.
+   */
+  const couponNeedsAttention = couponSelection.kind === "refused" || couponSelection.kind === "pending";
+  const couponBlockShown = couponBlockVisible && !cardPage && (!steps || currentStep === 2 || couponNeedsAttention);
+  /*
+   * "REMOVER CUPOM E FAZER O PEDIDO": o envio refeito e o MESMO toque em
+   * "Fazer pedido" (mesmo `handleSubmit`, mesmas travas, nova chave — o envio
+   * recusado nao criou pedido), so que disparado quando a cotacao SEM cupom ja
+   * esta na tela e o total nao passou do que o botao mostrou. Total maior (a
+   * taxa mudou no meio) para e pede conferencia em vez de enviar.
+   */
+  useEffect(() => {
+    if (!resubmit || couponBusy || sending || couponCode || couponChecking || !deliveryQuote ||
+      requestedCouponApplied(resubmit.code, deliveryQuote)) return;
+    setResubmit(null);
+    if (totalCents > resubmit.ceilingCents) { setError({ title: tco.totalChanged(formattedTotal) }); return; }
+    const form = checkoutLayoutRef.current;
+    if (typeof form?.requestSubmit === "function") form.requestSubmit();
+    else form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  }, [resubmit, couponBusy, sending, couponCode, couponChecking, deliveryQuote, totalCents, formattedTotal]);
+  // O foco vai para a saida do cupom quando ela PODE recebe-lo (ver
+  // `focusCouponFix`): envio fechado, transacao ociosa, nada em andamento.
+  useEffect(() => {
+    if (!couponFixFocus || !couponFailure || sending || couponBusy || transactionState !== "idle") return;
+    setCouponFixFocus(false);
+    requestAnimationFrame(() => {
+      couponFixRef.current?.scrollIntoView({ block: "center" });
+      couponFixRef.current?.focus({ preventScroll: true });
+    });
+  }, [couponFixFocus, couponFailure, sending, couponBusy, transactionState]);
+  // Espera o "Fazer pedido" EXISTIR: ate a cotacao conferida chegar, o rodape
+  // ainda e "Conferir cupom".
+  useEffect(() => {
+    if (!submitFocus || sending || couponBusy || couponChecking || transactionState !== "idle") return;
+    const submit = checkoutLayoutRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!submit) return;
+    setSubmitFocus(false);
+    requestAnimationFrame(() => submit.focus());
+  }, [submitFocus, sending, couponBusy, couponChecking, transactionState, couponSelection.kind, deliveryQuote]);
   // Entrega sem cotacao nao pode virar pedido: o servidor grava taxa e distancia
   // a partir do token, e sem token o ticket sairia sem endereco.
   const addressReady = !delivering || deliveryQuote !== null;
@@ -742,10 +869,87 @@ export function CheckoutScreen({
     onCustomerChange({ name, phone: digits });
   }, [name, digits, onCustomerChange]);
 
+  /**
+   * Tira o cupom recusado no envio. `placeOrder` arma o envio refeito (ver o
+   * efeito de `resubmit`); no cartao online so tira e devolve o pedido para
+   * conferencia, porque o valor de cada parcela muda junto com o total.
+   */
+  async function removeFailedCoupon(placeOrder: boolean) {
+    if (couponBusy || sending || transactionState !== "idle") return;
+    const ceilingCents = withoutCouponCents;
+    const code = couponFailure?.code ?? couponCode;
+    setCouponBusy(true);
+    setError(null);
+    try {
+      if (!(await removeCoupon())) {
+        setError({ title: tco.removalFailed });
+        return;
+      }
+      setCouponFailure(null);
+      setCouponDraft("");
+      setCouponRefused(false);
+      if (placeOrder) setResubmit({ code, ceilingCents });
+      else {
+        setCouponReview(true);
+        requestAnimationFrame(() => checkoutLayoutRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus());
+      }
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  /** Tira o cupom escolhido pelo App (recota so se o token o carregava). */
+  function removeCoupon(): Promise<boolean> {
+    return onRemoveCoupon ? onRemoveCoupon() : onApplyCoupon("");
+  }
+
+  /** Repergunta o cupom escolhido (rede caiu, ou o envio disse QUOTE_STALE). */
+  async function recheckCoupon() {
+    if (!couponCode || couponBusy || sending) return;
+    setCouponBusy(true);
+    setCouponRechecked(false);
+    try {
+      if (await onApplyCoupon(couponCode)) {
+        setCouponRechecked(true);
+        setSubmitFocus(true);
+      }
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  /**
+   * A saida do cupom que nao vale fica a vista e com o foco (sem toast). O foco
+   * espera o botao poder recebe-lo: depois de um 422 o envio ainda esta
+   * fechando (o `sending` daqui, a transacao do App), e `focus()` num botao
+   * desabilitado nao faz nada — o leitor de tela ficaria no "Fazer pedido".
+   */
+  function focusCouponFix() {
+    setCouponFixFocus(true);
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (sending || locked) return;
+    setCouponReview(false);
+    setCouponStale(false);
+    setCouponRechecked(false);
     if (accountRequired && !customerAccount) { onBeforePayment?.(); return; }
+    /*
+     * O CUPOM ESCOLHIDO DECIDE ANTES DE TUDO (02/10/2026). Recusado: o pedido
+     * nao sai sem a pessoa dizer que quer pedir sem ele — a saida aparece ao
+     * lado do cupom, com o total sem desconto no proprio botao. Conferindo:
+     * espera a cotacao que pergunta por ele. Nada disto toca a rede.
+     */
+    if (couponSelection.kind === "refused") {
+      setCouponFailure({ code: couponSelection.code, reason: couponSelection.reason });
+      focusCouponFix();
+      return;
+    }
+    if (couponPending) {
+      setError({ title: ta.coupon.pending });
+      return;
+    }
 
     // Foco no PRIMEIRO campo invalido, na ordem da tela. Um toast dizendo
     // "confira os dados" obriga o cliente a caçar qual deles.
@@ -878,7 +1082,22 @@ export function CheckoutScreen({
        * string de transporte. `null` significa que o desfecho e desconhecido:
        * o bloco de transacao `unknown` abaixo ja fala por ele.
        */
-      if (caught instanceof ShopError) {
+      if (caught instanceof ShopError && caught.code === CHECKOUT_FAILURE_CODES.coupon &&
+        couponCode && couponBlockShown && !discountNeedsRefresh) {
+        if (caught.couponReason === "QUOTE_STALE") {
+          // O token envelheceu, o cupom nao: a cotacao e refeita COM ele e a
+          // pessoa confere o total antes do novo toque. Nada foi cobrado.
+          setCouponStale(true);
+          requestAnimationFrame(() => couponStaleRef.current?.focus({ preventScroll: true }));
+          void recheckCoupon();
+        } else {
+          // O cupom recusado no ENVIO: a resposta mora ao lado dele, com a
+          // saida pronta, e o foco vai para ela (a frase e anunciada por
+          // `role=alert`).
+          setCouponFailure({ code: couponCode, reason: couponReasonOf(caught.couponReason) });
+          focusCouponFix();
+        }
+      } else if (caught instanceof ShopError) {
         const copy = describeCheckoutFailure(caught, {
           delivering,
           hasActiveOrder,
@@ -1095,6 +1314,37 @@ export function CheckoutScreen({
         ) : isCardOnline && !cardPrepared && !sending && onCardPageChange ? (
           <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={() => onCardPageChange(true)}>
             <span>{tx.checkout.addCard}</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong>
+          </button>
+        ) : couponFailure ? (
+          /*
+           * A SAIDA DO CUPOM RECUSADO ESTA ABERTA (revisao de UX da onda R0,
+           * M1): o rodape faz a MESMA coisa que ela, com o consentimento
+           * escrito no proprio botao. Antes ele continuava "Fazer pedido" e um
+           * segundo toque nao fazia nada — o foco so pulava de volta.
+           */
+          <button
+            type="button"
+            className="shop-btn shop-btn--primary"
+            disabled={couponBusy || sending || transactionState !== "idle"}
+            onClick={() => void removeFailedCoupon(!isCardOnline)}
+          >
+            <span className="shop-checkout-cta-label">{couponBusy ? tco.removing : isCardOnline ? tco.reviewWithout : tco.orderWithout}</span>
+            <span className="shop-bar__sep" aria-hidden="true">·</span>
+            <strong className="shop-price"><PriceTicker value={money(withoutCouponCents, store)} /></strong>
+          </button>
+        ) : couponPending && couponBlockVisible ? (
+          /*
+           * CUPOM ESCOLHIDO SEM VEREDITO: o botao de pedir espera a cotacao
+           * que pergunta por ele (02/10/2026). Com cotacao no ar, so diz que
+           * esta conferindo; sem resposta (a rede caiu), confere de novo.
+           */
+          <button
+            type="button"
+            className="shop-btn shop-btn--primary"
+            disabled={locked || sending || couponChecking}
+            onClick={() => void recheckCoupon()}
+          >
+            {couponChecking || couponBusy ? tco.checkingShort : tco.recheck}
           </button>
         ) : discountNeedsRefresh ? (
           <button
@@ -1468,11 +1718,10 @@ export function CheckoutScreen({
             entrega mantêm tokens separados; taxa zero ou endereço vazio nunca
             são usados para inferir suporte.
           */}
-          {store.capabilities.coupon &&
-          serverUnderstandsCoupons(deliveryQuote) ? (
-            <section className="shop-co__block shop-co__discount" hidden={cardPage || (steps && currentStep !== 2)}>
+          {couponBlockVisible ? (
+            <section className="shop-co__block shop-co__discount" hidden={!couponBlockShown}>
               {deliveryQuote?.coupon?.applied &&
-              !couponCode &&
+              couponSelection.kind === "none" &&
               totals.discountCents > 0 ? (
                 <p className="shop-note" role="status">
                   <Icon name="check" /> {t.coupon.automatic} · −
@@ -1505,7 +1754,59 @@ export function CheckoutScreen({
                   {t.coupon.refreshHint}
                 </p>
               ) : null}
-              {deliveryQuote?.coupon?.applied && couponCode ? (
+              {couponStale ? (
+                <p ref={couponStaleRef} tabIndex={-1} className="shop-note" role="status">{couponChecking || couponBusy ? tco.staleChecking : ta.coupon.stale}</p>
+              ) : couponRechecked && couponSelection.kind === "applied" ? (
+                <p className="shop-note" role="status">{tco.rechecked(couponSelection.code, formattedTotal)}</p>
+              ) : null}
+              {couponFailure ? (
+                /*
+                 * O CUPOM NAO VALE PARA ESTE PEDIDO e a pessoa tocou em pedir
+                 * (recusado na cotacao, ou 422 no envio): nada nasceu e nada
+                 * foi cobrado. Duas saidas, as duas tirando o cupom: so
+                 * remover, ou remover e fazer o pedido pelo total que o
+                 * proprio botao mostra.
+                 */
+                <CouponRefusalNotice refusal={couponFailure} disabled={couponBusy || sending} onRemove={() => void removeFailedCoupon(false)}>
+                  <p className="shop-sr" role="alert">{ta.coupon.refused(couponFailure.code, couponRefusalText(couponFailure.reason)).replace(/([^.!?])$/, "$1.")} {tco.fixHint(isCardOnline)}</p>
+                  <button ref={couponFixRef} type="button" className="shop-btn shop-btn--primary shop-coupon-refusal__fix"
+                    disabled={couponBusy || sending || transactionState !== "idle"}
+                    onClick={() => void removeFailedCoupon(!isCardOnline)}>
+                    {couponBusy ? tco.removing : <>
+                      <span className="shop-coupon-refusal__fixlabel">{isCardOnline ? tco.removeAndReview : tco.removeAndOrder}</span>{" "}
+                      <span className="shop-bar__sep" aria-hidden="true">·</span>{" "}
+                      <strong className="shop-price">{money(withoutCouponCents, store)}</strong>
+                    </>}
+                  </button>
+                </CouponRefusalNotice>
+              ) : couponRefusal ? (
+                /*
+                 * RECUSADO NA COTACAO (o login da conta que ja pediu, a
+                 * modalidade nova, o valor minimo): o codigo fica a vista com
+                 * "Nao aplicado" e o motivo, nunca com "aplicado".
+                 */
+                <CouponRefusalNotice refusal={couponRefusal} disabled={locked}
+                  onRemove={() => { void removeCoupon(); setCouponDraft(""); setCouponRefused(false); }} />
+              ) : couponSelection.kind === "pending" ? (
+                /*
+                 * ESCOLHIDO, AINDA SEM VEREDITO (pop-up, lista, banner, ou
+                 * reperguntado depois do login/da troca de modalidade): nada de
+                 * desconto na conta enquanto o token nao o carregar.
+                 */
+                <CouponPendingNotice code={couponSelection.code}
+                  text={delivering && !deliveryQuote ? tco.pendingAddress(couponSelection.code)
+                    : couponChecking || couponBusy ? tco.checking(couponSelection.code) : tco.pendingRetry(couponSelection.code)}
+                  disabled={locked}
+                  // m5: na revisao o rodape ja e "Conferir cupom"; o do cartao
+                  // so aparece nas etapas em que o rodape e "Continuar".
+                  onRetry={couponChecking || couponBusy || (delivering && !deliveryQuote) || !steps || currentStep === 2 ? undefined : () => void recheckCoupon()}
+                  onRemove={() => { void removeCoupon(); setCouponDraft(""); setCouponRefused(false); }} />
+              ) : null}
+              {couponReview ? (
+                <p className="shop-note" role="status">{tco.reviewCard(formattedTotal)}</p>
+              ) : null}
+              {couponFailure || couponSelection.kind === "refused" || couponSelection.kind === "pending" ? null
+                : couponSelection.kind === "applied" && deliveryQuote?.coupon?.applied ? (
                 /*
                  * APLICADO = CHIP REMOVÍVEL, com o código E o desconto. O
                  * chip é a prova visual de que o código pegou; o valor ao
@@ -1534,7 +1835,7 @@ export function CheckoutScreen({
                         setCouponBusy(true);
                         setCouponRefused(false);
                         try {
-                          const ok = await onApplyCoupon("");
+                          const ok = await removeCoupon();
                           if (ok) setCouponDraft("");
                           setCouponRefused(!ok);
                         } finally {
@@ -1547,6 +1848,16 @@ export function CheckoutScreen({
                       </svg>
                     </button>
                   </p>
+                  {/*
+                    O 1o PEDIDO E CONFERIDO PELO TELEFONE NO ENVIO (revisao de UX
+                    da onda R0, B4). A conta por senha nao consulta o telefone
+                    antes (seria um oraculo sobre o historico de outra pessoa);
+                    dito aqui, a recusa no "Fazer pedido" de quem ja pediu com o
+                    mesmo numero noutro aparelho nao chega de surpresa.
+                  */}
+                  {store?.welcomeCoupon?.firstOrderOnly && store.welcomeCoupon.code === couponSelection.code ? (
+                    <p className="shop-field__hint">{tco.welcomeNote}</p>
+                  ) : null}
                 </>
               ) : !couponOpen ? (
                 // COLAPSADO: uma linha, um convite. Quem não tem cupom lê e
@@ -1607,7 +1918,9 @@ export function CheckoutScreen({
                   </div>
                 </>
               )}
-              {couponRefused ? (
+              {/* Recusa registrada fala pelo cartao acima; esta frase fica para
+                  a falha que nao deixou registro (rede, cotacao trocada). */}
+              {couponRefused && couponSelection.kind === "none" && !couponFailure ? (
                 <p className="shop-field__hint" role="alert">
                   <span className="shop-field__error">{t.coupon.refused}</span>{" "}
                   {t.coupon.refusedHint}

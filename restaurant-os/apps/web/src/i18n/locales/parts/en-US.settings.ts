@@ -619,7 +619,28 @@ const enUSSettings = {
       payment: {
         title: "Payment on the site",
         subtitle:
-          "How the customer can pay. Cash, card and Pix on arrival are always available; the two below are up to you.",
+          "How the customer pays inside the link. The badge next to each method shows whether it already appears in the published store. What is paid at the door lives in Payment on delivery.",
+        status: {
+          active: "Live in the store",
+          off: "Off",
+          pending: "Awaiting release",
+          unpublished: "On · store not published",
+          unverified: "On · not checked yet",
+        },
+        pending: {
+          onlinePix:
+            "On here, but the store does not show Pix yet: the branch's Mercado Pago account (in Payouts) or the platform's online Pix release is missing.",
+          onlineCard:
+            "On here, but the store does not show card yet: the branch's Mercado Pago account (in Payouts) or the platform's online card release is missing.",
+          voucher:
+            "On here, but the store does not show meal vouchers yet: the platform's meal voucher release is off.",
+          cashOnDelivery:
+            "On here; the published store still shows the previous version. Check again in a moment.",
+          cardOnDelivery:
+            "On here; the published store still shows the previous version. Check again in a moment.",
+          pixOnDelivery:
+            "On here; the published store still shows the previous version. Check again in a moment.",
+        },
         pixLabel: "Pix online",
         pix: {
           disabled: "Do not accept",
@@ -640,7 +661,7 @@ const enUSSettings = {
         // canario do Pix. Os dois catalogos precisam dizer a MESMA coisa, senao
         // a versao em ingles continua prometendo que ligar aqui nao faz nada.
         releaseNotice:
-          "Turning this on takes effect immediately: anyone opening your link will see the option to pay by Pix. The money lands in the store's PagBank account, not the cash drawer — it stays out of the till count and you reconcile it from the statement. This does not change meal vouchers, which always worked this way.",
+          "Pix and card paid on the site land in the branch's linked Mercado Pago account, not the cash drawer. Reconcile those payments from that account's statement.",
         voucher: {
           label: "Meal voucher on delivery",
           on: "Customers pick meal voucher on the site and the card reader goes with the courier. Only turn this on if it accepts Sodexo, Alelo, VR or Ticket.",
@@ -657,8 +678,8 @@ const enUSSettings = {
           minInstallment: "Minimum per installment",
           minInstallmentHint:
             "Below this the store does not offer the installment. Zero allows any amount; the ceiling is the largest order the link accepts — above it no installment could exist.",
-          releaseNotice:
-            "Card stays saved as a preference and only shows up for customers once the feature is released for your account.",
+          // Sem `releaseNotice` desde 01/10/2026 (X21): o estado e o selo do
+          // cartao; ver pt-BR.settings.ts.
         },
         paymentFirst: {
           label: "Payment confirmed before preparation",

@@ -6,8 +6,15 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { totalWithCoupon } from '../coupons/coupon-rules';
-import { CouponsService, type AppliedCoupon } from '../coupons/coupons.service';
+import {
+  totalWithCoupon,
+  type CouponCustomerReason,
+} from '../coupons/coupon-rules';
+import {
+  CouponsService,
+  type AppliedCoupon,
+  type QuotedCouponOutcome,
+} from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
 import { measureRouteDistance } from '../delivery/delivery-distance.service';
 import { feeForDistance, normalizeConfig } from '../delivery/delivery-zones';
@@ -124,6 +131,14 @@ export type QuotedCoupon = {
   code: string | null;
   discountCents: number;
   rule: AppliedCoupon['rule'] | null;
+  /**
+   * POR QUE O CUPOM DIGITADO NAO VALE PARA ESTA CONTA (02/10/2026). Opcional e
+   * presente SO com `applied: false` + sessao de conta valida + cupom que
+   * existe, e de quem pede e e PUBLICO — ver `COUPON_CUSTOMER_REASON`. A tela
+   * mostra a frase dela (nunca "aplicado") e oferece "Remover cupom". Sem as
+   * condicoes a chave nem existe, e a recusa anonima segue byte a byte igual.
+   */
+  reason?: CouponCustomerReason;
 };
 
 export type PublicDeliveryQuote = {
@@ -380,20 +395,22 @@ export class DeliveryQuoteService {
      */
     const wantsCouponAwareQuote = request.subtotalCents !== undefined;
     const subtotalCents = Math.max(0, Math.trunc(request.subtotalCents ?? 0));
-    const coupon =
+    const outcome: QuotedCouponOutcome | null =
       withinRange && wantsCouponAwareQuote
-        ? await this.coupons.resolveForQuote(store, {
+        ? await this.coupons.quoteCoupon(store, {
             code: request.couponCode,
             fulfillment: 'DELIVERY',
             subtotalCents,
             deliveryFeeCents: feeCents,
             // O Bearer opcional da conta (S-13): sem ele o cupom preso a
             // conta e recusado na cotacao, e a tela nao promete um desconto
-            // que o envio vai negar.
+            // que o envio vai negar. Com ele, tambem "so no 1o pedido" e a
+            // cota por telefone ja decidem aqui (02/10/2026).
             accountId: request.accountId ?? null,
             items: request.items,
           })
         : null;
+    const coupon = outcome?.coupon ?? null;
     const discountCents = coupon?.discountCents ?? 0;
 
     const payload: QuoteTokenPayload = {
@@ -443,7 +460,7 @@ export class DeliveryQuoteService {
         etaMinutes,
         estimated,
       },
-      coupon: quotedCoupon(request.couponCode, coupon),
+      coupon: quotedCoupon(request.couponCode, coupon, outcome?.reason),
       totals: {
         subtotalCents,
         feeCents,
@@ -492,19 +509,21 @@ export class DeliveryQuoteService {
     // cupons. O controller usa o segundo para TABLE e o primeiro quando PUBLIC_COUPON esta off; assim nem
     // codigo digitado, nem promocao automatica/free-shipping escapam pela rota
     // de cotacao.
-    const coupon =
+    const outcome: QuotedCouponOutcome | null =
       request.subtotalCents !== undefined && request.allowCoupons !== false
-        ? await this.coupons.resolveForQuote(store, {
+        ? await this.coupons.quoteCoupon(store, {
             code: request.couponCode,
             fulfillment: 'PICKUP',
             subtotalCents,
             deliveryFeeCents: 0,
             // Mesma regra da entrega: a conta do Bearer opcional decide se um
-            // cupom preso a conta pode ser cotado (S-13).
+            // cupom preso a conta pode ser cotado (S-13) e, desde 02/10, se o
+            // "so no 1o pedido"/cota por telefone ja recusam na sacola.
             accountId: request.accountId ?? null,
             items: request.items,
           })
         : null;
+    const coupon = outcome?.coupon ?? null;
     const discountCents = coupon?.discountCents ?? 0;
 
     const address: QuoteAddress = {
@@ -562,7 +581,7 @@ export class DeliveryQuoteService {
         etaMinutes: null,
         estimated: false,
       },
-      coupon: quotedCoupon(request.couponCode, coupon),
+      coupon: quotedCoupon(request.couponCode, coupon, outcome?.reason),
       totals: {
         subtotalCents,
         feeCents: 0,
@@ -897,6 +916,7 @@ export class DeliveryQuoteService {
 function quotedCoupon(
   requested: string | null | undefined,
   applied: AppliedCoupon | null,
+  reason?: CouponCustomerReason | null,
 ): QuotedCoupon | null {
   if (applied) {
     return {
@@ -910,7 +930,15 @@ function quotedCoupon(
   // recusa aqui faria a tela acusar um cupom invalido para quem nunca digitou
   // um.
   if (!requested || !requested.trim()) return null;
-  return { applied: false, code: null, discountCents: 0, rule: null };
+  // A excecao ao "byte a byte a mesma resposta" acima e so esta, e so para a
+  // conta logada diante de um cupom publico (ver `QuotedCoupon.reason`).
+  return {
+    applied: false,
+    code: null,
+    discountCents: 0,
+    rule: null,
+    ...(reason ? { reason } : {}),
+  };
 }
 
 /** Comparacao em tempo constante, mesmo padrao do token de acompanhamento. */

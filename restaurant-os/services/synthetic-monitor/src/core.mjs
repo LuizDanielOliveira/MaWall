@@ -4,6 +4,9 @@ import { asSyntheticError, SyntheticMonitorError } from "./errors.mjs";
 const STATE_VERSION = 1;
 const CUSTOMER_NAME = "MaWall Synthetic Monitor";
 const CUSTOMER_PHONE = "11900000000";
+// O nome que a API le em `SYNTHETIC_MONITOR_ADMISSION_HEADER`
+// (`services/api/src/antifraud/synthetic-monitor-admission.ts`).
+export const SYNTHETIC_ADMISSION_HEADER = "x-synthetic-monitor-admission";
 
 export async function executeSyntheticMonitor({
   config,
@@ -150,13 +153,23 @@ async function prepareState({ config, adapter, clock, createId }) {
 }
 
 async function replayCreate(config, adapter, state) {
+  // So o POST de pedido carrega a admissao: e a unica rota do percurso que o
+  // captcha guarda (status, cardapio, tracking e cancelamento nao pedem
+  // desafio). O segredo vive so na memoria do processo — nunca no journal,
+  // que guarda apenas o snapshot do corpo, e nunca em log ou heartbeat.
+  const headers = config.admissionSecret
+    ? {
+        "Idempotency-Key": state.key,
+        [SYNTHETIC_ADMISSION_HEADER]: config.admissionSecret,
+      }
+    : { "Idempotency-Key": state.key };
   let lastError;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const response = await adapter.postJson(
         publicPath(config.storeSlug, "orders"),
         state.snapshot,
-        { "Idempotency-Key": state.key },
+        headers,
       );
       return validateAccepted(response, state.totalCents);
     } catch (error) {

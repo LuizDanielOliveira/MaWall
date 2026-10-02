@@ -220,3 +220,65 @@ test('sem frase no corpo, o ShopError nao tem userMessage — o transporte fica 
     globalThis.fetch = originalFetch;
   }
 });
+
+/*
+ * O 422 DO CUPOM CARREGA O MOTIVO (contrato de 02/10/2026) — e SO ele. O
+ * transporte le `couponReason` apenas de `PUBLIC_COUPON_UNAVAILABLE` e apenas
+ * os quatro valores conhecidos (os tres da conta e `QUOTE_STALE`); qualquer
+ * outra coisa do corpo continua sem chegar a tela.
+ */
+test('o 422 PUBLIC_COUPON_UNAVAILABLE entrega o motivo conhecido e nada mais', async () => {
+  const originalFetch = globalThis.fetch;
+  let body: Record<string, unknown> = {};
+  globalThis.fetch = (async () => new Response(JSON.stringify(body), {
+    status: 422, headers: { 'content-type': 'application/json' },
+  })) as typeof fetch;
+  const send = async () => {
+    try { await api.placeOrderSnapshot('cantina', '{"clientRequestId":"927d0d79-664d-4af2-b730-21c716f7246e","items":[]}', '927d0d79-664d-4af2-b730-21c716f7246e'); }
+    catch (error) { return error as ShopError; }
+    throw new Error('o envio deveria ter sido recusado');
+  };
+  try {
+    for (const [reason, expected] of [
+      ['FIRST_ORDER_ONLY', 'FIRST_ORDER_ONLY'], ['PER_CUSTOMER_LIMIT', 'PER_CUSTOMER_LIMIT'],
+      ['MIN_SUBTOTAL', 'MIN_SUBTOTAL'], ['QUOTE_STALE', 'QUOTE_STALE'], ['NOVO_MOTIVO', null], [undefined, null],
+    ] as const) {
+      body = { code: 'PUBLIC_COUPON_UNAVAILABLE', message: 'Este cupom não está disponível para este pedido.', ...(reason ? { couponReason: reason } : {}) };
+      const failure = await send();
+      assert.equal(failure.code, 'PUBLIC_COUPON_UNAVAILABLE');
+      assert.equal(failure.couponReason, expected);
+    }
+    // Outro codigo nao ganha motivo de cupom, mesmo que o corpo traga um.
+    body = { code: 'PUBLIC_ORDER_ITEM_UNAVAILABLE', message: 'Item indisponível.', couponReason: 'FIRST_ORDER_ONLY' };
+    assert.equal((await send()).couponReason, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+/*
+ * A LISTA DE CUPONS LIDA PELA CONTA (02/10/2026) e a UNICA leitura do catalogo
+ * com sessao: viaja com o Bearer e `cache: no-store`, e nunca pelo mesmo cache
+ * da lista anonima — um corpo pessoal num cache compartilhado e o vazamento
+ * entre clientes (S-21) que esta casa ja pagou uma vez.
+ */
+test('a lista de cupons da conta leva o Bearer e nunca usa o cache da anonima', async () => {
+  const { apiCatalog } = await import('../api-catalog.ts');
+  const originalFetch = globalThis.fetch;
+  const seen: Array<{ input: string; init: RequestInit }> = [];
+  globalThis.fetch = (async (input, init = {}) => {
+    seen.push({ input: String(input), init });
+    return new Response(JSON.stringify({ coupons: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    await apiCatalog.coupons('cantina');
+    await apiCatalog.couponsForAccount('cantina', 'sessao-da-conta-de-teste-0001');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const [anonymous, personal] = seen;
+  assert.equal(new Headers(anonymous.init.headers).get('authorization'), null);
+  assert.equal(new Headers(personal.init.headers).get('authorization'), 'Bearer sessao-da-conta-de-teste-0001');
+  assert.equal(personal.init.cache, 'no-store');
+  assert.equal(anonymous.input, personal.input, 'mesma rota; o que muda e quem pergunta');
+});

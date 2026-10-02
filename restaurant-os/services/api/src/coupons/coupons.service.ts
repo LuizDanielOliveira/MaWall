@@ -6,13 +6,21 @@ import {
 } from '@nestjs/common';
 import { CouponType, Prisma, PublicOrderTicketStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { sanitizePhone } from '../public-store/sanitize';
 import {
+  COUPON_ELIGIBILITY,
   COUPON_REFUSAL,
+  COUPON_SUBMIT_REASON,
+  customerReasonOf,
   decideCoupon,
   normalizeCouponCode,
+  type CouponContext,
+  type CouponCustomerReason,
+  type CouponEligibility,
   type CouponFulfillment,
   type CouponRefusal,
   type CouponSnapshot,
+  type CouponSubmitReason,
 } from './coupon-rules';
 
 /** As colunas que `decideCoupon` le. Uma lista so, usada nas duas consultas. */
@@ -41,9 +49,65 @@ const COUPON_FIELDS = {
   storeCustomerAccountId: true,
   firstOrderOnly: true,
   rewardProductId: true,
+  /*
+   * So para decidir se a recusa pode ser EXPLICADA a conta logada (02/10):
+   * cupom que o dono nao marcou como publico continua com a resposta
+   * generica mesmo para quem tem sessao. Nao entra em `decideCoupon`.
+   */
+  isPublic: true,
 } as const;
 
+/**
+ * Quem pede, quando ha sessao: a conta e o telefone DELA na forma que o
+ * ticket grava (`sanitizePhone`: digitos nacionais).
+ *
+ * `phoneProven` decide se o TELEFONE pode entrar nas perguntas feitas ANTES do
+ * envio (cotacao e aba Cupons). So a conta nascida pelo codigo (OTP) provou
+ * ter o telefone; a conta de senha so DECLAROU um numero (o cadastro grava
+ * `phoneVerified: false` e nunca adota pedido de visitante por telefone). Se a
+ * sacola consultasse o historico do telefone de uma conta de senha, qualquer
+ * um criaria uma conta com o numero de outra pessoa e perguntaria de graca,
+ * sem pedir nada, "este telefone ja pediu aqui?" — um oraculo sobre a vida de
+ * um terceiro. Para essa conta, antes do envio, vale so o que esta LIGADO a
+ * ela (tickets e resgates da propria conta); o telefone continua sendo
+ * conferido no envio, como sempre (regra M3), e a recusa la tem saida na tela.
+ */
+type CouponIdentity = {
+  accountId: string;
+  phone: string;
+  phoneProven: boolean;
+};
+
+/**
+ * A cotacao do cupom com o motivo que a TELA pode mostrar.
+ *
+ * `reason` so existe quando o cupom digitado nao aplicou E ha conta E o cupom
+ * e publico e de quem pede — ver `COUPON_CUSTOMER_REASON`. Em todo outro caso
+ * e `null`, e a resposta anonima continua identica a de antes.
+ */
+export type QuotedCouponOutcome = {
+  coupon: AppliedCoupon | null;
+  reason: CouponCustomerReason | null;
+};
+
 export type CouponScope = { tenantId: string; branchId: string };
+
+/** O que a cotacao sabe do pedido quando pergunta pelo cupom. */
+export type QuoteCouponInput = {
+  items?: { productId: string; quantity: number }[];
+  code: string | null | undefined;
+  fulfillment: CouponFulfillment;
+  subtotalCents: number;
+  deliveryFeeCents: number;
+  now?: Date;
+  /**
+   * A CONTA DO CLIENTE quando ha Bearer (Loja App v5, S-13), `null` ou
+   * ausente na cotacao anonima. Um cupom preso a OUTRA conta — ou a alguma
+   * conta, sem sessao — cai no mesmo `null` de "nao vale": confirmar que o
+   * codigo e de alguem ja e informacao demais para um anonimo.
+   */
+  accountId?: string | null;
+};
 
 /**
  * A janela em que o MESMO IP conta como "a mesma pessoa" para `firstOrderOnly`
@@ -95,11 +159,25 @@ export type AppliedCoupon = {
  * o cliente para o campo do cupom, nao para a lista de itens.
  */
 export class CouponUnavailableException extends UnprocessableEntityException {
-  constructor() {
+  /**
+   * `couponReason` so entra no corpo nas condicoes de `COUPON_CUSTOMER_REASON`
+   * (conta da sessao + cupom publico e de quem pede) ou como `QUOTE_STALE`
+   * (token que nao carrega o cupom confirmado — ver `COUPON_SUBMIT_REASON`);
+   * sem ele o corpo e byte-identico ao de antes, que e o que o visitante
+   * continua recebendo.
+   */
+  constructor(couponReason?: CouponSubmitReason | null) {
     super({
       code: 'PUBLIC_COUPON_UNAVAILABLE',
+      // A frase e o fallback de quem nao entende `couponReason`; a loja atual
+      // escreve a sua pelo motivo. `QUOTE_STALE` ganha a propria porque a
+      // generica ("confira ou remova o cupom") mandaria remover um cupom que
+      // continua valendo — o que mudou foi a conferencia, nao o cupom.
       message:
-        'Não foi possível aplicar este cupom a este pedido. Confira ou remova o cupom antes de enviar novamente.',
+        couponReason === COUPON_SUBMIT_REASON.QUOTE_STALE
+          ? 'O desconto do cupom precisa ser conferido de novo antes do envio. Confira o total e envie outra vez — nada foi cobrado.'
+          : 'Não foi possível aplicar este cupom a este pedido. Confira ou remova o cupom antes de enviar novamente.',
+      ...(couponReason ? { couponReason } : {}),
     });
   }
 }
@@ -156,27 +234,54 @@ export class CouponsService {
    * porque o cliente errou uma letra num codigo que nem era esse — o cliente
    * atribuiria o sumico ao proprio erro de digitacao e o pedido ficaria mais
    * caro sem que ninguem tenha decidido isso.
+   *
+   * COM CONTA, A COTACAO DEIXA DE PROMETER O QUE O ENVIO VAI RECUSAR
+   * (02/10/2026). O paragrafo acima ("a cota por pessoa NAO e conferida
+   * agora") vale para o VISITANTE, que nao tem telefone ainda. A conta tem o
+   * proprio historico (e, quando nasceu pelo codigo, um telefone PROVADO).
+   * Com eles a cotacao aplica as mesmas duas regras de identidade do envio —
+   * "so no 1o pedido" e a cota por pessoa —, e o cliente logado descobre na
+   * sacola, e nao no ultimo clique, que o `BEMVINDO10` nao e para ele. Ver
+   * `quoteCoupon` e `CouponIdentity.phoneProven`.
    */
   async resolveForQuote(
     scope: CouponScope,
-    input: {
-      items?: { productId: string; quantity: number }[];
-      code: string | null | undefined;
-      fulfillment: CouponFulfillment;
-      subtotalCents: number;
-      deliveryFeeCents: number;
-      now?: Date;
-      /**
-       * A CONTA DO CLIENTE quando ha Bearer (Loja App v5, S-13), `null` ou
-       * ausente na cotacao anonima. Um cupom preso a OUTRA conta — ou a alguma
-       * conta, sem sessao — cai no mesmo `null` de "nao vale": confirmar que o
-       * codigo e de alguem ja e informacao demais para um anonimo.
-       */
-      accountId?: string | null;
-    },
+    input: QuoteCouponInput,
   ): Promise<AppliedCoupon | null> {
+    return (await this.quoteCoupon(scope, input)).coupon;
+  }
+
+  /**
+   * `resolveForQuote` com o MOTIVO que a tela pode mostrar (ver
+   * `QuotedCouponOutcome`). E o que a cotacao publica chama.
+   *
+   * SEM CONTA o caminho e literalmente o de antes: as mesmas consultas, a
+   * mesma decisao com `phoneRedemptions: null` e `reason: null` sempre — o
+   * visitante continua recebendo a resposta uniforme que impede o oraculo.
+   *
+   * COM CONTA, A ORDEM IMPORTA, e ela e a do motivo mais util primeiro:
+   *
+   *   1. as condicoes DO CUPOM (ativo, janela, modalidade, teto global) — se
+   *      uma delas recusa, o cupom esta morto para todo mundo e a recusa e a
+   *      generica de sempre; perguntar "e o seu primeiro pedido?" sobre um
+   *      cupom vencido seria uma consulta a toa e um motivo falso;
+   *   2. "so no 1o pedido" — permanente para esta conta, vence o piso: dizer
+   *      "adicione R$ 12" a quem nunca vai poder usar o cupom manda a pessoa
+   *      comprar mais por nada;
+   *   3. a cota por telefone — tambem permanente;
+   *   4. o piso de subtotal — o unico que a pessoa resolve na propria sacola.
+   */
+  async quoteCoupon(
+    scope: CouponScope,
+    input: QuoteCouponInput,
+  ): Promise<QuotedCouponOutcome> {
     const now = input.now ?? new Date();
     const code = normalizeCouponCode(input.code);
+    const accountId = input.accountId ?? null;
+    // Uma leitura da conta por cotacao, no maximo — e nenhuma sem conta.
+    let identity: Promise<CouponIdentity | null> | undefined;
+    const identityOnce = () => (identity ??= this.identityOf(scope, accountId));
+    let reason: CouponCustomerReason | null = null;
 
     if (code) {
       const typed = await this.prisma.coupon.findFirst({
@@ -189,16 +294,20 @@ export class CouponsService {
       // "nao encontrei" nao e uma decisao sobre o cupom — e a ausencia dele.
       if (!typed) {
         this.logRefusal(COUPON_REFUSAL.UNKNOWN);
-      } else if (!belongsToRequester(typed, input.accountId ?? null)) {
+      } else if (!belongsToRequester(typed, accountId)) {
         this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH);
       } else {
-        const decision = decideCoupon(typed, {
+        const context: CouponContext = {
           subtotalCents: input.subtotalCents,
           deliveryFeeCents: input.deliveryFeeCents,
           fulfillment: input.fulfillment,
           now,
           phoneRedemptions: null,
-        });
+        };
+        const who = accountId ? await identityOnce() : null;
+        const decision = who
+          ? await this.decideForIdentity(scope, typed, context, who)
+          : decideCoupon(typed, context);
         if (decision.applied) {
           const ceiling = await this.rewardCeiling(
             scope,
@@ -206,24 +315,217 @@ export class CouponsService {
             input.items,
           );
           if (ceiling !== null) {
-            return applied(
-              typed,
-              Math.min(decision.discountCents, ceiling),
-              ceiling,
-            );
+            return {
+              coupon: applied(
+                typed,
+                Math.min(decision.discountCents, ceiling),
+                ceiling,
+              ),
+              reason: null,
+            };
           }
         } else {
           this.logRefusal(decision.reason);
+          // `who` (a conta existe e tem telefone) + publico: a pessoa ja ve
+          // este cupom na aba Cupons, e o motivo e sobre ELA.
+          if (who && typed.isPublic === true) {
+            reason = customerReasonOf(decision.reason);
+          }
         }
       }
     }
 
-    return this.automaticFreeShipping(scope, {
+    const automatic = await this.automaticFreeShipping(scope, {
       fulfillment: input.fulfillment,
       subtotalCents: input.subtotalCents,
       deliveryFeeCents: input.deliveryFeeCents,
       now,
+      identity: accountId ? identityOnce : null,
     });
+    // O motivo descreve o cupom DIGITADO e so faz sentido quando nada
+    // aplicou: com o frete gratis da casa no lugar, a resposta e "aplicado".
+    return { coupon: automatic, reason: automatic ? null : reason };
+  }
+
+  /**
+   * A decisao de `decideCoupon` acrescida das duas regras de identidade, para
+   * quem tem conta — na ordem descrita em `quoteCoupon`. Pura do ponto de
+   * vista do dinheiro: o valor do desconto continua saindo de `decideCoupon`.
+   */
+  private async decideForIdentity(
+    scope: CouponScope,
+    coupon: CouponSnapshot & { firstOrderOnly: boolean },
+    context: CouponContext,
+    who: CouponIdentity,
+  ) {
+    const base = decideCoupon(coupon, context);
+    // Morto para todo mundo: generico, e sem consultar ticket nem resgate.
+    if (!base.applied && base.reason !== COUPON_REFUSAL.BELOW_MINIMUM) {
+      return base;
+    }
+    if (coupon.firstOrderOnly) {
+      const first = await this.isFirstOrder(scope, {
+        accountId: who.accountId,
+        // O telefone so entra quando a conta PROVOU te-lo (ver
+        // `CouponIdentity.phoneProven`); sem prova, so a propria conta.
+        customerPhone: who.phoneProven ? who.phone : null,
+        // Sem IP na cotacao: com conta o IP nunca entra (ver `isFirstOrder`).
+        sourceIpHash: null,
+        now: context.now,
+      });
+      if (!first) {
+        return {
+          applied: false as const,
+          reason: COUPON_REFUSAL.NOT_FIRST_ORDER,
+        };
+      }
+    }
+    if (coupon.maxRedemptionsPerPhone > 0) {
+      const used = await this.redemptionsOf(scope, who, [coupon.id]);
+      return decideCoupon(coupon, {
+        ...context,
+        phoneRedemptions: used.get(coupon.id) ?? 0,
+      });
+    }
+    return base;
+  }
+
+  /**
+   * A conta e o telefone dela, ou `null` (sem conta, conta apagada, telefone
+   * que o ticket nao saberia gravar). `null` faz o chamador seguir o caminho
+   * do visitante — nunca uma recusa a mais.
+   *
+   * `passwordChangedAt` e lido so como sinal de PROVA, nunca o hash: conta que
+   * ja teve senha pode ter nascido por senha (telefone apenas declarado); a
+   * que nunca teve nasceu pelo codigo, que so chega a quem tem o aparelho.
+   */
+  private async identityOf(
+    scope: CouponScope,
+    accountId: string | null,
+  ): Promise<CouponIdentity | null> {
+    if (!accountId) return null;
+    const account = await this.prisma.storeCustomerAccount.findFirst({
+      where: { tenantId: scope.tenantId, id: accountId, erasedAt: null },
+      select: { phoneE164: true, passwordChangedAt: true },
+    });
+    const phone = account ? sanitizePhone(account.phoneE164) : null;
+    return phone
+      ? {
+          accountId,
+          phone,
+          // `=== null` estrito de proposito: coluna ausente (duble antigo,
+          // select futuro sem ela) cai no lado conservador, "nao provado".
+          phoneProven: account?.passwordChangedAt === null,
+        }
+      : null;
+  }
+
+  /**
+   * Quantas vezes ESTA PESSOA ja usou cada cupom nesta filial, ANTES do envio.
+   *
+   * Telefone provado: a MESMA contagem do envio — (cupom, telefone).
+   * Telefone so declarado: os resgates dos tickets DA PROPRIA CONTA — o que a
+   * conta ja enxerga como historico dela, sem perguntar nada sobre o numero
+   * (ver `CouponIdentity.phoneProven`). O envio continua contando por
+   * telefone; se ele discordar, a recusa sai com motivo e a tela tem saida.
+   */
+  private async redemptionsOf(
+    scope: CouponScope,
+    who: CouponIdentity,
+    couponIds: string[],
+  ): Promise<Map<string, number>> {
+    const used = new Map<string, number>();
+    if (couponIds.length === 0) return used;
+    let byTicket: { ticketId: { in: string[] } } | null = null;
+    if (!who.phoneProven) {
+      const tickets = await this.prisma.publicOrderTicket.findMany({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          storeCustomerAccountId: who.accountId,
+          couponId: { in: couponIds },
+        },
+        select: { id: true },
+        // Teto de leitura: a cota por pessoa e um numero pequeno, e acima
+        // disto o cupom ja esta esgotado para a conta de qualquer jeito.
+        take: 200,
+      });
+      if (tickets.length === 0) return used;
+      byTicket = { ticketId: { in: tickets.map((ticket) => ticket.id) } };
+    }
+    const rows = await this.prisma.couponRedemption.groupBy({
+      by: ['couponId'],
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        couponId: { in: couponIds },
+        ...(byTicket ?? { customerPhone: who.phone }),
+      },
+      _count: { _all: true },
+    });
+    for (const row of rows) used.set(row.couponId, row._count._all);
+    return used;
+  }
+
+  /**
+   * A ELEGIBILIDADE DA ABA CUPONS para a conta logada (02/10/2026).
+   *
+   * Recebe os cupons que a vitrine JA decidiu publicar (publicos, vivos, sem
+   * dono) e responde, para cada um, se a conta pode usa-lo — com as MESMAS
+   * duas regras e a MESMA identidade de `quoteCoupon` (telefone so quando
+   * provado), para a lista e a sacola nunca discordarem. `null` quando a conta
+   * nao resolve: o chamador devolve a lista anonima.
+   *
+   * Custo fixo, nao por cupom: uma leitura da conta, no maximo duas contagens
+   * de ticket (so se houver cupom de 1o pedido), e para os resgates um
+   * `groupBy` (mais a lista dos tickets da conta, quando o telefone nao foi
+   * provado).
+   */
+  async publicEligibility(
+    scope: CouponScope,
+    accountId: string,
+    coupons: ReadonlyArray<{
+      id: string;
+      firstOrderOnly: boolean;
+      maxRedemptionsPerPhone: number;
+    }>,
+    now = new Date(),
+  ): Promise<Map<string, CouponEligibility> | null> {
+    const who = await this.identityOf(scope, accountId);
+    if (!who) return null;
+
+    const firstOrderSpent = coupons.some((coupon) => coupon.firstOrderOnly)
+      ? !(await this.isFirstOrder(scope, {
+          accountId: who.accountId,
+          // A mesma regra da sacola (`decideForIdentity`): telefone so provado.
+          customerPhone: who.phoneProven ? who.phone : null,
+          sourceIpHash: null,
+          now,
+        }))
+      : false;
+
+    const used = await this.redemptionsOf(
+      scope,
+      who,
+      coupons
+        .filter((coupon) => coupon.maxRedemptionsPerPhone > 0)
+        .map((coupon) => coupon.id),
+    );
+
+    const eligibility = new Map<string, CouponEligibility>();
+    for (const coupon of coupons) {
+      if (coupon.firstOrderOnly && firstOrderSpent) {
+        eligibility.set(coupon.id, COUPON_ELIGIBILITY.FIRST_ORDER_USED);
+      } else if (
+        coupon.maxRedemptionsPerPhone > 0 &&
+        (used.get(coupon.id) ?? 0) >= coupon.maxRedemptionsPerPhone
+      ) {
+        eligibility.set(coupon.id, COUPON_ELIGIBILITY.LIMIT_REACHED);
+      } else {
+        eligibility.set(coupon.id, COUPON_ELIGIBILITY.ELIGIBLE);
+      }
+    }
+    return eligibility;
   }
 
   /**
@@ -257,6 +559,16 @@ export class CouponsService {
       subtotalCents: number;
       deliveryFeeCents: number;
       now: Date;
+      /**
+       * Com conta (02/10/2026): a promocao da casa tambem obedece "so no 1o
+       * pedido" e a cota por telefone ANTES do envio. Com o default
+       * `maxRedemptionsPerPhone = 1`, o frete gratis automatico de quem ja o
+       * usou era prometido na sacola e recusado com 422 no envio — o mesmo
+       * defeito do `BEMVINDO10`. O candidato barrado e PULADO (tenta o
+       * proximo), sem motivo na tela: ninguem digitou codigo nenhum.
+       * `null` = visitante, caminho identico ao de antes.
+       */
+      identity?: (() => Promise<CouponIdentity | null>) | null;
     },
   ): Promise<AppliedCoupon | null> {
     // Retirada nao tem frete, entao nao ha frete para dar. Sair aqui evita uma
@@ -287,13 +599,32 @@ export class CouponsService {
     });
 
     for (const candidate of candidates) {
-      const decision = decideCoupon(candidate, {
+      const context: CouponContext = {
         subtotalCents: input.subtotalCents,
         deliveryFeeCents: input.deliveryFeeCents,
         fulfillment: input.fulfillment,
         now: input.now,
         phoneRedemptions: null,
-      });
+      };
+      let decision = decideCoupon(candidate, context);
+      // A identidade so e lida quando ha um candidato vivo E uma regra de
+      // identidade nele — a promocao permanente (cota 0, sem 1o pedido) nao
+      // custa consulta nenhuma a mais, nem para quem esta logado.
+      if (
+        decision.applied &&
+        input.identity &&
+        (candidate.firstOrderOnly || candidate.maxRedemptionsPerPhone > 0)
+      ) {
+        const who = await input.identity();
+        if (who) {
+          decision = await this.decideForIdentity(
+            scope,
+            candidate,
+            context,
+            who,
+          );
+        }
+      }
       if (decision.applied) {
         return applied(candidate, decision.discountCents);
       }
@@ -362,6 +693,28 @@ export class CouponsService {
       this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH);
       throw new CouponUnavailableException();
     }
+    const context: CouponContext = {
+      subtotalCents: input.subtotalCents,
+      deliveryFeeCents: input.deliveryFeeCents,
+      fulfillment: input.fulfillment,
+      now: input.now ?? new Date(),
+      phoneRedemptions: null,
+    };
+    /*
+     * O MOTIVO NO 422 (02/10/2026): as mesmas condicoes da cotacao — sessao de
+     * conta, cupom de quem pede, cupom publico — e a mesma regra de "o cupom
+     * esta vivo para este pedido". Sem as tres, `couponReason` nao existe e o
+     * corpo e o de sempre. A recusa em si NAO muda: so ganha o porque.
+     */
+    const explains = accountId !== null && coupon.isPublic === true;
+    // Tipo declarado na variavel (e nao so no retorno) para o `never` estreitar
+    // `decision` depois da chamada — regra de analise de fluxo do TypeScript.
+    const refuse: (refusal: CouponRefusal) => never = (refusal) => {
+      this.logRefusal(refusal);
+      throw new CouponUnavailableException(
+        explains ? customerReasonOf(refusal) : null,
+      );
+    };
 
     /*
      * "SO NO PRIMEIRO PEDIDO" DECIDE AQUI, ANTES DE O TICKET EXISTIR (S-05).
@@ -376,9 +729,15 @@ export class CouponsService {
         accountId,
         customerPhone: input.customerPhone,
         sourceIpHash: input.sourceIpHash ?? null,
-        now: input.now ?? new Date(),
+        now: context.now,
       });
       if (!first) {
+        // Cupom morto para todo mundo (desligado, vencido, esgotado) nao vira
+        // "so no 1o pedido" na tela: o motivo verdadeiro e outro, e generico.
+        const base = decideCoupon(coupon, context);
+        const alive =
+          base.applied || base.reason === COUPON_REFUSAL.BELOW_MINIMUM;
+        if (alive) refuse(COUPON_REFUSAL.NOT_FIRST_ORDER);
         this.logRefusal(COUPON_REFUSAL.NOT_FIRST_ORDER);
         throw new CouponUnavailableException();
       }
@@ -397,18 +756,11 @@ export class CouponsService {
       },
     });
 
-    const decision = decideCoupon(coupon, {
-      subtotalCents: input.subtotalCents,
-      deliveryFeeCents: input.deliveryFeeCents,
-      fulfillment: input.fulfillment,
-      now: input.now ?? new Date(),
-      phoneRedemptions,
-    });
+    const decision = decideCoupon(coupon, { ...context, phoneRedemptions });
 
-    if (!decision.applied) {
-      this.logRefusal(decision.reason);
-      throw new CouponUnavailableException();
-    }
+    // `customerReasonOf` so traduz cota por telefone e piso; as recusas do
+    // proprio cupom (que vem antes na ordem de `decideCoupon`) ficam genericas.
+    if (!decision.applied) refuse(decision.reason);
 
     const ceiling = await this.rewardCeiling(
       scope,
@@ -545,7 +897,9 @@ export class CouponsService {
    * 1b, M3): o cliente habitual com trinta pedidos de visitante cria a conta,
    * tem zero tickets vinculados e levaria o boas-vindas no trigesimo primeiro
    * — e o painel vende essa promocao como aquisicao. Sem login, a identidade
-   * e o telefone digitado NESTA filial E o IP nas ultimas 24 h — os dois
+   * e o telefone digitado NESTA filial E o IP nas ultimas 24 h (este, desde
+   * 02/10, so quando o IP ja LEVOU um cupom de 1o pedido — ver
+   * `ipAlreadyTookFirstOrder`) — os dois
    * precisam estar limpos. O IP fica so no ramo sem conta: com o telefone
    * provado pelo codigo, duas contas da mesma casa (mesmo IP) sao duas
    * pessoas, e nao um laco. O texto de ajuda do painel diz isso com todas as
@@ -561,7 +915,7 @@ export class CouponsService {
     scope: CouponScope,
     input: {
       accountId: string | null;
-      customerPhone: string;
+      customerPhone: string | null;
       sourceIpHash: string | null;
       now: Date;
     },
@@ -580,30 +934,84 @@ export class CouponsService {
       if (byAccount > 0) return false;
     }
 
-    const byPhone = await this.prisma.publicOrderTicket.count({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        customerPhone: input.customerPhone,
-        status: { notIn: TICKETS_THAT_NEVER_HAPPENED },
-      },
-    });
-    if (byPhone > 0) return false;
-
-    if (!input.accountId && input.sourceIpHash) {
-      const byIp = await this.prisma.publicOrderTicket.count({
+    // `null` so chega das perguntas de ANTES do envio feitas por conta cujo
+    // telefone nao foi provado (ver `CouponIdentity.phoneProven`). O envio
+    // sempre manda o telefone digitado.
+    if (input.customerPhone !== null) {
+      const byPhone = await this.prisma.publicOrderTicket.count({
         where: {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
-          sourceIpHash: input.sourceIpHash,
-          createdAt: {
-            gte: new Date(input.now.getTime() - FIRST_ORDER_IP_WINDOW_MS),
-          },
+          customerPhone: input.customerPhone,
+          status: { notIn: TICKETS_THAT_NEVER_HAPPENED },
         },
       });
-      if (byIp > 0) return false;
+      if (byPhone > 0) return false;
+    }
+
+    if (!input.accountId && input.sourceIpHash) {
+      if (await this.ipAlreadyTookFirstOrder(scope, input)) return false;
     }
     return true;
+  }
+
+  /**
+   * O MESMO ENDERECO JA LEVOU UM CUPOM DE 1o PEDIDO NAS ULTIMAS 24 h?
+   *
+   * O QUE MUDOU EM 02/10/2026, E POR QUE. A versao anterior contava QUALQUER
+   * ticket do mesmo IP na janela. Em producao isso recusou clientes de
+   * verdade no primeiro pedido deles, por dois motivos que se somavam:
+   *
+   *   1. a API nao via o IP do cliente — via o do proxy da Railway (achado
+   *      X11, provado pelo `sourceIpHash`: cinco pedidos do dono do mesmo
+   *      lugar com cinco hashes, e um PC de casa e um iPhone de outra rede com
+   *      o MESMO hash). Qualquer pedido de qualquer pessoa que passasse pelo
+   *      mesmo no do proxy gastava o "1o pedido" de quem viesse depois;
+   *   2. mesmo com o IP real, operadora movel e CGNAT poem centenas de
+   *      pessoas atras de um endereco so. Um vizinho de antena que pediu uma
+   *      pizza SEM cupom nao tem nada a ver com o laco que esta regra barra.
+   *
+   * O laco e "pedir de novo com outro telefone para levar o boas-vindas de
+   * novo". O que o caracteriza nao e ter pedido — e ter LEVADO um cupom de
+   * primeiro pedido. Entao contam so os tickets do mesmo IP, na janela, que
+   * carregam um cupom `firstOrderOnly` desta filial (qualquer um deles: dois
+   * boas-vindas diferentes sao o mesmo laco) e que aconteceram de fato — os
+   * recusados, vencidos e desfeitos pelo cliente nao deram desconto a
+   * ninguem, como nas regras de conta e telefone acima.
+   *
+   * Duas consultas pequenas e nenhuma travessia de relacao: o guard de
+   * isolamento so inspeciona linhas de topo.
+   */
+  private async ipAlreadyTookFirstOrder(
+    scope: CouponScope,
+    input: { sourceIpHash: string | null; now: Date },
+  ): Promise<boolean> {
+    if (!input.sourceIpHash) return false;
+    const welcome = await this.prisma.coupon.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        firstOrderOnly: true,
+      },
+      select: { id: true },
+      // Uma filial tem um punhado de cupons de boas-vindas; o teto so impede
+      // que um cadastro anomalo vire uma lista `IN` sem fim.
+      take: 200,
+    });
+    if (welcome.length === 0) return false;
+    const byIp = await this.prisma.publicOrderTicket.count({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        sourceIpHash: input.sourceIpHash,
+        couponId: { in: welcome.map((coupon) => coupon.id) },
+        status: { notIn: TICKETS_THAT_NEVER_HAPPENED },
+        createdAt: {
+          gte: new Date(input.now.getTime() - FIRST_ORDER_IP_WINDOW_MS),
+        },
+      },
+    });
+    return byIp > 0;
   }
 
   /**

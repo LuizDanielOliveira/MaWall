@@ -564,7 +564,13 @@
   --store-hero-solid: var(--store-brand-strong); --store-hero-a: #2a120b; --store-hero-b: #c63817; --store-hero-on: #ffffff;
   --store-login-a: var(--store-hero-a); --store-login-b: var(--store-hero-b);
   --store-card-face-default: #263f36; --store-card-face-visa: #233c74; --store-card-face-master: #492e20; --store-card-face-elo: #242424; --store-card-face-amex: #32695c; --store-card-face-hiper: #9b231e;
-  --shop-tabbar-height: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  /* A ALTURA REAL da barra de abas no texto padrao (02/10/2026): 1px de borda +
+     .5rem + botao de 63px (icone 24, gap 4, rotulo 14/21, padding 4+4) + .5rem
+     = 80px = 5rem. O `TabBar` mede e grava o valor de verdade; este e so o
+     chute ANTES da medida — e com 4.5rem a pill da sacola nascia 8px abaixo e
+     pulava para cima quando a medida chegava (CLS 0.0043 em todo carregamento
+     com sacola cheia, e a catraca do PUB-03 reprovando por sorteio). */
+  --shop-tabbar-height: calc(5rem + env(safe-area-inset-bottom, 0px));
   --shop-bagbar-height: 4.875rem;
   --shop-z-sticky: 30; --shop-z-tabbar: 40; --shop-z-bagbar: 45; --shop-z-sheet: 60; --shop-z-toast: 70; --shop-z-notification: 75; --shop-z-payment: 80;
 }

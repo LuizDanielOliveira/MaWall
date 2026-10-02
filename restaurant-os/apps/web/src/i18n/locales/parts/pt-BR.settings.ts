@@ -655,8 +655,39 @@ const ptBRSettings = {
       },
       payment: {
         title: "Pagamento pelo site",
+        // SEM PROMESSA FIXA SOBRE ESTADO (relatorio de 01/10/2026, X21). Este
+        // subtitulo dizia "dinheiro, cartao e Pix na entrega estao sempre
+        // disponiveis" desde antes de as tres ganharem interruptor — e a loja
+        // Design tinha duas delas desligadas. O estado de cada forma agora vem
+        // do selo ao lado dela (lib/storefront-payment-status.ts), lido da
+        // loja publicada; o texto so explica como ler o selo.
         subtitle:
-          "Como o cliente pode pagar. Dinheiro, cartão e Pix na entrega estão sempre disponíveis; os dois abaixo dependem de você.",
+          "Como o cliente paga dentro do link. O selo ao lado de cada forma mostra se ela já aparece na loja publicada. O que se paga na porta fica em Pagamento na entrega.",
+        // O estado PUBLICADO de cada forma: ligado aqui e oferecido la.
+        status: {
+          active: "Ativo na loja",
+          off: "Desligado",
+          pending: "Aguardando liberação",
+          unpublished: "Ligado · loja fora do ar",
+          unverified: "Ligado · ainda não conferido",
+        },
+        // Por que uma forma ligada ainda nao aparece. Cada frase nomeia so as
+        // chaves que o servidor de fato confere para aquela forma
+        // (online-pix-policy.ts, online-card-policy.ts, onDeliveryPayment).
+        pending: {
+          onlinePix:
+            "Ligado aqui, mas a loja ainda não mostra o Pix: falta a conta Mercado Pago da filial (em Recebimento) ou a liberação do Pix online na plataforma.",
+          onlineCard:
+            "Ligado aqui, mas a loja ainda não mostra o cartão: falta a conta Mercado Pago da filial (em Recebimento) ou a liberação do cartão online na plataforma.",
+          voucher:
+            "Ligado aqui, mas a loja ainda não mostra o vale: a liberação do vale-refeição na plataforma está desligada.",
+          cashOnDelivery:
+            "Ligado aqui; a loja publicada ainda mostra a versão anterior. Confira de novo em instantes.",
+          cardOnDelivery:
+            "Ligado aqui; a loja publicada ainda mostra a versão anterior. Confira de novo em instantes.",
+          pixOnDelivery:
+            "Ligado aqui; a loja publicada ainda mostra a versão anterior. Confira de novo em instantes.",
+        },
         pixLabel: "Pix online",
         pix: {
           disabled: "Não aceitar",
@@ -683,8 +714,13 @@ const ptBRSettings = {
         // caiu, e este rádio virou a ÚNICA coisa entre a loja e um cliente
         // pagando de verdade. Um aviso que diz "não acontece nada" na frente do
         // gesto que agora acontece é pior do que aviso nenhum.
+        //
+        // E EM 01/10/2026 ELE DEIXOU DE FALAR DE ESTADO. "Quando estiver
+        // disponivel" aparecia igual com o Pix desligado, pendente ou ativo; o
+        // estado agora e o selo. O que sobra aqui e o que vale sempre: para onde
+        // vai o dinheiro.
         releaseNotice:
-          "O Pix pelo site depende da conta Mercado Pago vinculada à filial e das liberações de pagamento. Quando estiver disponível, o cliente poderá pagar por Pix no link público. Confira os recebimentos no extrato dessa conta.",
+          "Pix e cartão pagos no site caem na conta Mercado Pago vinculada à filial, e não na gaveta do caixa. Confira esses recebimentos no extrato dessa conta.",
         voucher: {
           label: "Vale-refeição na entrega",
           // O lado LIGADO diz onde o cliente vê, e o lado DESLIGADO diz o que
@@ -709,8 +745,12 @@ const ptBRSettings = {
           minInstallment: "Valor mínimo por parcela",
           minInstallmentHint:
             "Abaixo disso a loja não oferece a parcela. Zero libera qualquer valor; o teto é o maior pedido que o link aceita — acima dele nenhuma parcela existiria.",
-          releaseNotice:
-            "O cartão fica guardado como preferência e só aparece para o cliente quando o recurso for liberado para a sua conta.",
+          // SEM `releaseNotice` DESDE 01/10/2026 (X21). Ele dizia "so aparece
+          // quando o recurso for liberado" com o cartao ja oferecido em
+          // producao. O estado agora e o selo do cartao (e o motivo, quando
+          // pendente); para onde vai o dinheiro ja esta em `on` e no aviso da
+          // secao. Uma terceira frase repetindo a conta, numa faixa ambar
+          // colada na outra, so ensinava o dono a pular aviso.
         },
         paymentFirst: {
           label: "Pagamento confirmado antes do preparo",

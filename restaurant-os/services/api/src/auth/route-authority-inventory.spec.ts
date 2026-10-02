@@ -984,6 +984,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // Loja App v5 / B2 — o login do cliente: pedir o codigo (202 uniforme, captcha
   // estrito, tetos por IP/telefone/filial/tenant), trocar o codigo pela sessao
   // (400 uniforme, CAS) e revogar a sessao apresentada.
+  // Conta persistente (#405, revisada em 02/10/2026): `email/add` exige o
+  // Bearer do PROPRIO cliente (`@RequireCustomerSession`) mais a senha atual,
+  // com teto por IP (5/h) e por conta (3/h); nada de credencial vai para
+  // recibo HTTP. As duas de `session/*` giram/revogam o cookie HttpOnly do
+  // dispositivo atras da mesma capacidade default-off e da guarda de
+  // transporte (`StoreCustomerDeviceSessionService.assertTransport`: Origin
+  // publica, Sec-Fetch-Site e CSRF de duplo envio), com teto por IP.
+  'POST /public/v1/s/:storeSlug/auth/email/add | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/email/resend | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/email/verify | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/logout | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
@@ -993,6 +1001,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /public/v1/s/:storeSlug/auth/password/login | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/password/register | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/password/reset | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/session/logout | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  'POST /public/v1/s/:storeSlug/auth/session/refresh | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   // Resgate do clube (B3): o Bearer do CLIENTE (`StoreCustomerGuard`, B2) e o
   // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.

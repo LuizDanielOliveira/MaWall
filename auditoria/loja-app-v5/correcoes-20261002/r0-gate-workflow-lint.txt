@@ -1,0 +1,29 @@
+# workflow lint, medido a mao (o passo 11 do gate trava no Windows: actionlint -> shellcheck do WinGet)
+## actionlint 1.7.12 SEM shellcheck, 4 workflows
+exit=0
+## actionlint COM shellcheck 0.11.0: ci.yml
+exit=0
+## actionlint COM shellcheck 0.11.0: go-promotion.yml
+exit=0
+## actionlint COM shellcheck 0.11.0: watchdog-release-tag.yml
+exit=0
+## security.yml COM shellcheck via actionlint: trava > 240 s (exit 124) — medido 2x nesta sessao
+## shellcheck 0.11.0 DIRETO em cada bloco run: de security.yml (${{ }} trocado por X)
+s1.sh rc=0
+s10.sh rc=0
+s11.sh rc=0
+s12.sh rc=0
+s2.sh rc=0
+s3.sh rc=0
+s4.sh rc=0
+s5.sh rc=0
+s6.sh rc=0
+s7.sh rc=0
+s8.sh rc=0
+s9.sh rc=0
+## git: .github sem mudanca nesta onda
+ffb109de Tue Sep 29 15:40:18 2026 -0300
+
+## caminho oficial opt-in do proprio gate: WORKFLOW_LINT_DOCKER=1 node scripts/check-workflow-lint.mjs (rhysd/actionlint:1.7.12, --network=none)
+lint de workflows: 4 arquivo(s), actionlint 1.7.12 + ShellCheck - shell script analysis tool version: 0.11.0 (Docker explicito), sem achados
+exit=0

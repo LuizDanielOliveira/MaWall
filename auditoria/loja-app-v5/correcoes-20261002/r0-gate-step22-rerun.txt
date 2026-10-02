@@ -1,0 +1,4801 @@
+TAP version 13
+# Subtest: artifact lockfile hashing streams more than the captured-command output limit
+ok 1 - artifact lockfile hashing streams more than the captured-command output limit
+  ---
+  duration_ms: 329.7477
+  type: 'test'
+  ...
+# Subtest: artifact drill requires two different full commit identities and no database argument
+ok 2 - artifact drill requires two different full commit identities and no database argument
+  ---
+  duration_ms: 0.9569
+  type: 'test'
+  ...
+# Subtest: artifact rollback refuses every schema difference and non-ancestor
+ok 3 - artifact rollback refuses every schema difference and non-ancestor
+  ---
+  duration_ms: 0.7104
+  type: 'test'
+  ...
+# Subtest: local database guard binds literal host, random port, database name and protocol
+ok 4 - local database guard binds literal host, random port, database name and protocol
+  ---
+  duration_ms: 1.2727
+  type: 'test'
+  ...
+# Subtest: cleanup requires a matching owner in a direct child of the temporary root
+ok 5 - cleanup requires a matching owner in a direct child of the temporary root
+  ---
+  duration_ms: 1.2274
+  type: 'test'
+  ...
+# Subtest: read-smoke retains the egress barriers and read-only database checks
+ok 6 - read-smoke retains the egress barriers and read-only database checks
+  ---
+  duration_ms: 30.5337
+  type: 'test'
+  ...
+# Subtest: backup:run com sessao completa delega para o comando backup do CLI
+ok 7 - backup:run com sessao completa delega para o comando backup do CLI
+  ---
+  duration_ms: 3.8549
+  type: 'test'
+  ...
+# Subtest: backup:run recusa argumento desconhecido e --env divergente
+ok 8 - backup:run recusa argumento desconhecido e --env divergente
+  ---
+  duration_ms: 0.6878
+  type: 'test'
+  ...
+# Subtest: backup:run sem credenciais falha apontando o runbook, sem imprimir valores
+ok 9 - backup:run sem credenciais falha apontando o runbook, sem imprimir valores
+  ---
+  duration_ms: 0.2584
+  type: 'test'
+  ...
+# Subtest: backup:run com --env preenche BACKUP_ENVIRONMENT ausente na sessao
+ok 10 - backup:run com --env preenche BACKUP_ENVIRONMENT ausente na sessao
+  ---
+  duration_ms: 0.1813
+  type: 'test'
+  ...
+# Subtest: backup:verify exige --manifest com a chave completa do R2
+ok 11 - backup:verify exige --manifest com a chave completa do R2
+  ---
+  duration_ms: 0.7775
+  type: 'test'
+  ...
+# Subtest: backup:verify delega para restore com manifest e report
+ok 12 - backup:verify delega para restore com manifest e report
+  ---
+  duration_ms: 0.1775
+  type: 'test'
+  ...
+# Subtest: backup:verify recusa DATABASE_URL na sessao e ambiente divergente da chave
+ok 13 - backup:verify recusa DATABASE_URL na sessao e ambiente divergente da chave
+  ---
+  duration_ms: 0.4213
+  type: 'test'
+  ...
+# Subtest: backup:check delega para verify e nao exige banco nem canal de alerta
+ok 14 - backup:check delega para verify e nao exige banco nem canal de alerta
+  ---
+  duration_ms: 0.3793
+  type: 'test'
+  ...
+# Subtest: backup:check repassa --deep, --max-age-hours e --report na ordem do CLI
+ok 15 - backup:check repassa --deep, --max-age-hours e --report na ordem do CLI
+  ---
+  duration_ms: 0.4336
+  type: 'test'
+  ...
+# Subtest: backup:check so exige a identidade age quando o operador pede --deep
+ok 16 - backup:check so exige a identidade age quando o operador pede --deep
+  ---
+  duration_ms: 0.5607
+  type: 'test'
+  ...
+# Subtest: backup:check recusa alvo ausente, duplicado, classe invalida e typo de flag
+ok 17 - backup:check recusa alvo ausente, duplicado, classe invalida e typo de flag
+  ---
+  duration_ms: 0.482
+  type: 'test'
+  ...
+# Subtest: backup:verify sem ambiente de restore lista as variaveis ausentes
+ok 18 - backup:verify sem ambiente de restore lista as variaveis ausentes
+  ---
+  duration_ms: 0.1993
+  type: 'test'
+  ...
+# Subtest: computed srgb and legacy/modern RGB produce the same channels
+ok 19 - computed srgb and legacy/modern RGB produce the same channels
+  ---
+  duration_ms: 3.3155
+  type: 'test'
+  ...
+# Subtest: unsupported or malformed colors cannot silently become transparent
+ok 20 - unsupported or malformed colors cannot silently become transparent
+  ---
+  duration_ms: 0.42
+  type: 'test'
+  ...
+# Subtest: translucent child backgrounds are composed before their opaque parent
+ok 21 - translucent child backgrounds are composed before their opaque parent
+  ---
+  duration_ms: 1.3336
+  type: 'test'
+  ...
+# Subtest: the CDP-serialized factory has no module closure dependency
+ok 22 - the CDP-serialized factory has no module closure dependency
+  ---
+  duration_ms: 1.8588
+  type: 'test'
+  ...
+# Subtest: other computed color spaces use the browser conversion without bypassing RGB validation
+ok 23 - other computed color spaces use the browser conversion without bypassing RGB validation
+  ---
+  duration_ms: 0.6951
+  type: 'test'
+  ...
+# Subtest: required portal readiness waits for the actual matching DOM
+ok 24 - required portal readiness waits for the actual matching DOM
+  ---
+  duration_ms: 55.9153
+  type: 'test'
+  ...
+# Subtest: a missing required UI fails instead of producing a successful capture
+ok 25 - a missing required UI fails instead of producing a successful capture
+  ---
+  duration_ms: 124.8373
+  type: 'test'
+  ...
+# Subtest: browser evaluation failure is not converted into successful readiness
+ok 26 - browser evaluation failure is not converted into successful readiness
+  ---
+  duration_ms: 1.1676
+  type: 'test'
+  ...
+# Subtest: dentro do turbo pula; fora dele constroi na ordem pedida
+ok 27 - dentro do turbo pula; fora dele constroi na ordem pedida
+  ---
+  duration_ms: 1.7907
+  type: 'test'
+  ...
+# Subtest: invocado direto: --plan mostra a decisao sem construir; sem pacote e erro de uso
+ok 28 - invocado direto: --plan mostra a decisao sem construir; sem pacote e erro de uso
+  ---
+  duration_ms: 444.7531
+  type: 'test'
+  ...
+# Subtest: api, web e menu constroem os pacotes injetados pelo construtor guardado
+ok 29 - api, web e menu constroem os pacotes injetados pelo construtor guardado
+  ---
+  duration_ms: 2.0788
+  type: 'test'
+  ...
+# Subtest: imagem de validacao fixa Caddy e as imagens builder/runtime do Railpack
+ok 30 - imagem de validacao fixa Caddy e as imagens builder/runtime do Railpack
+  ---
+  duration_ms: 12.3678
+  type: 'test'
+  ...
+# Subtest: contrato do adapter exige rotas e todos os filtros de redacao
+ok 31 - contrato do adapter exige rotas e todos os filtros de redacao
+  ---
+  duration_ms: 1.8025
+  type: 'test'
+  ...
+# Subtest: smoke de log exige marcador observavel e ausencia de sentinelas
+ok 32 - smoke de log exige marcador observavel e ausencia de sentinelas
+  ---
+  duration_ms: 0.3804
+  type: 'test'
+  ...
+# Subtest: Docker ausente ou daemon indisponivel e NO_GO, nunca skip
+ok 33 - Docker ausente ou daemon indisponivel e NO_GO, nunca skip
+  ---
+  duration_ms: 0.6323
+  type: 'test'
+  ...
+# Subtest: o autoteste do gate passa e cobre os casos da TENANT_WIDE_ALLOWLIST
+ok 34 - o autoteste do gate passa e cobre os casos da TENANT_WIDE_ALLOWLIST
+  ---
+  duration_ms: 991.4003
+  type: 'test'
+  ...
+# Subtest: o gate inteiro esta verde na arvore atual, e toda leitura de tenant inteiro e uma entrada viva
+ok 35 - o gate inteiro esta verde na arvore atual, e toda leitura de tenant inteiro e uma entrada viva
+  ---
+  duration_ms: 1800.2131
+  type: 'test'
+  ...
+# Subtest: cada entrada da TENANT_WIDE_ALLOWLIST mora em public-store, nomeia identidade e escreve o motivo
+ok 36 - cada entrada da TENANT_WIDE_ALLOWLIST mora em public-store, nomeia identidade e escreve o motivo
+  ---
+  duration_ms: 1.6132
+  type: 'test'
+  ...
+# Subtest: as regras da onda 0 continuam escritas no gate
+ok 37 - as regras da onda 0 continuam escritas no gate
+  ---
+  duration_ms: 1.644
+  type: 'test'
+  ...
+# Subtest: CI executa os contratos operacionais novos antes do candidato de release
+ok 38 - CI executa os contratos operacionais novos antes do candidato de release
+  ---
+  duration_ms: 1.6644
+  type: 'test'
+  ...
+# Subtest: CI materializa a ancora exata antes de cada validacao de Program Truth
+ok 39 - CI materializa a ancora exata antes de cada validacao de Program Truth
+  ---
+  duration_ms: 0.8424
+  type: 'test'
+  ...
+# Subtest: CI exige cupom e vale no mesmo perfil condicional ligado ao SHA do candidato
+ok 40 - CI exige cupom e vale no mesmo perfil condicional ligado ao SHA do candidato
+  ---
+  duration_ms: 1.7677
+  type: 'test'
+  ...
+# Subtest: CLI accepts non-negative warm-up counts and defaults to the prior zero count
+ok 41 - CLI accepts non-negative warm-up counts and defaults to the prior zero count
+  ---
+  duration_ms: 4.5875
+  type: 'test'
+  ...
+# Subtest: commands: one excluded warm-up per latency/movement cell preserves exactly five measured pages
+ok 42 - commands: one excluded warm-up per latency/movement cell preserves exactly five measured pages
+  ---
+  duration_ms: 10.3632
+  type: 'test'
+  ...
+# Subtest: commands: zero warm-up preserves the prior requested execution count
+ok 43 - commands: zero warm-up preserves the prior requested execution count
+  ---
+  duration_ms: 1.7941
+  type: 'test'
+  ...
+# Subtest: quality: all three modes retain warm-up separately and measure five executions each
+ok 44 - quality: all three modes retain warm-up separately and measure five executions each
+  ---
+  duration_ms: 7.1669
+  type: 'test'
+  ...
+# Subtest: V2-M16: o relogio parado — Date.now() e new Date() ficam no instante das fotos; o resto do Date nao muda
+ok 45 - V2-M16: o relogio parado — Date.now() e new Date() ficam no instante das fotos; o resto do Date nao muda
+  ---
+  duration_ms: 33.8655
+  type: 'test'
+  ...
+# Subtest: V2-M16: a preparacao da pagina — movimento reduzido, fuso da loja e relogio parado, nesta ordem
+ok 46 - V2-M16: a preparacao da pagina — movimento reduzido, fuso da loja e relogio parado, nesta ordem
+  ---
+  duration_ms: 1.0272
+  type: 'test'
+  ...
+# Subtest: V2-M16: o roteiro de capturas prepara TODO caso antes de navegar e nao le o relogio real no Node
+ok 47 - V2-M16: o roteiro de capturas prepara TODO caso antes de navegar e nao le o relogio real no Node
+  ---
+  duration_ms: 5.4816
+  type: 'test'
+  ...
+# Subtest: V2-M16: do outro lado, os testes de tempo rodam com movimento ligado e relogio que anda
+ok 48 - V2-M16: do outro lado, os testes de tempo rodam com movimento ligado e relogio que anda
+  ---
+  duration_ms: 4.4022
+  type: 'test'
+  ...
+# Subtest: a CLI executa tambem no Windows e o gate nao vira sucesso vazio
+ok 49 - a CLI executa tambem no Windows e o gate nao vira sucesso vazio
+  ---
+  duration_ms: 220.049
+  type: 'test'
+  ...
+# Subtest: a matriz real e consistente
+ok 50 - a matriz real e consistente
+  ---
+  duration_ms: 3.6443
+  type: 'test'
+  ...
+# Subtest: os 100 cenarios V3 e os 130 herdados continuam registrados
+ok 51 - os 100 cenarios V3 e os 130 herdados continuam registrados
+  ---
+  duration_ms: 0.8164
+  type: 'test'
+  ...
+# Subtest: aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado
+ok 52 - aprovado sem verificacao aprovada, sem evidencia ou so implementado e reprovado
+  ---
+  duration_ms: 0.7128
+  type: 'test'
+  ...
+# Subtest: bloqueado exige motivo e nao conta como aprovado no resumo
+ok 53 - bloqueado exige motivo e nao conta como aprovado no resumo
+  ---
+  duration_ms: 0.5013
+  type: 'test'
+  ...
+# Subtest: rastreabilidade.md e exatamente o que a matriz gera (nunca editada a mao)
+ok 54 - rastreabilidade.md e exatamente o que a matriz gera (nunca editada a mao)
+  ---
+  duration_ms: 15.864
+  type: 'test'
+  ...
+# Subtest: campos de rastreabilidade tem tipo fechado e aparecem no documento
+ok 55 - campos de rastreabilidade tem tipo fechado e aparecem no documento
+  ---
+  duration_ms: 0.8099
+  type: 'test'
+  ...
+# Subtest: V3-MIG06: fonte externa com evidencia de duble, de laboratorio ou sem ambiente NAO aprova
+ok 56 - V3-MIG06: fonte externa com evidencia de duble, de laboratorio ou sem ambiente NAO aprova
+  ---
+  duration_ms: 0.5217
+  type: 'test'
+  ...
+# Subtest: V3-MIG06: sem a fonte, o requisito fica bloqueado com motivo, e o gate imprime o motivo e como destravar
+ok 57 - V3-MIG06: sem a fonte, o requisito fica bloqueado com motivo, e o gate imprime o motivo e como destravar
+  ---
+  duration_ms: 1.0232
+  type: 'test'
+  ...
+# Subtest: V3-MIG06: fonte desconhecida e ambiente fora do vocabulario sao reprovados; o documento nomeia a fonte
+ok 58 - V3-MIG06: fonte desconhecida e ambiente fora do vocabulario sao reprovados; o documento nomeia a fonte
+  ---
+  duration_ms: 1.119
+  type: 'test'
+  ...
+# Subtest: valor fora do vocabulario e reprovado (medido nao e um estado de aceitacao)
+ok 59 - valor fora do vocabulario e reprovado (medido nao e um estado de aceitacao)
+  ---
+  duration_ms: 0.4717
+  type: 'test'
+  ...
+# Subtest: todo leitor de DISPATCHED esta classificado, e toda classificacao tem leitor
+ok 60 - todo leitor de DISPATCHED esta classificado, e toda classificacao tem leitor
+  ---
+  duration_ms: 34.6247
+  type: 'test'
+  ...
+# Subtest: cada classificacao usa o vocabulario fechado e diz o motivo
+ok 61 - cada classificacao usa o vocabulario fechado e diz o motivo
+  ---
+  duration_ms: 0.6496
+  type: 'test'
+  ...
+# Subtest: TENTATIVA e so de quem le a tentativa encerrada ali mesmo
+ok 62 - TENTATIVA e so de quem le a tentativa encerrada ali mesmo
+  ---
+  duration_ms: 0.7069
+  type: 'test'
+  ...
+# Subtest: o varredor acha as duas formas (=== e !==) e ignora comentario
+ok 63 - o varredor acha as duas formas (=== e !==) e ignora comentario
+  ---
+  duration_ms: 0.4321
+  type: 'test'
+  ...
+# Subtest: argumentos: workdir e report obrigatorios, workdir fora do repositorio, alvo padrao pre-V3
+ok 64 - argumentos: workdir e report obrigatorios, workdir fora do repositorio, alvo padrao pre-V3
+  ---
+  duration_ms: 2.8419
+  type: 'test'
+  ...
+# Subtest: sobreposicao: so as migracoes que faltam no alvo, e historia divergente e recusada
+ok 65 - sobreposicao: so as migracoes que faltam no alvo, e historia divergente e recusada
+  ---
+  duration_ms: 1.5314
+  type: 'test'
+  ...
+# Subtest: a lista do alvo vem do git: so os diretorios de `ls-tree`, nunca o arquivo de trava
+ok 66 - a lista do alvo vem do git: so os diretorios de `ls-tree`, nunca o arquivo de trava
+  ---
+  duration_ms: 0.4585
+  type: 'test'
+  ...
+# Subtest: registro do cenario: entra uma vez so, e a lista precisa existir
+ok 67 - registro do cenario: entra uma vez so, e a lista precisa existir
+  ---
+  duration_ms: 0.4249
+  type: 'test'
+  ...
+# Subtest: totais do jest: le a ultima linha de suites e de testes, com falhos e pulados
+ok 68 - totais do jest: le a ultima linha de suites e de testes, com falhos e pulados
+  ---
+  duration_ms: 1.159
+  type: 'test'
+  ...
+# Subtest: veredito: compativel so com TODA suite verde, com testes, sem pulado; o que nao rodou nao aprova
+ok 69 - veredito: compativel so com TODA suite verde, com testes, sem pulado; o que nao rodou nao aprova
+  ---
+  duration_ms: 1.3251
+  type: 'test'
+  ...
+# Subtest: o cenario que o ensaio copia existe e o primeiro da lista e ele
+ok 70 - o cenario que o ensaio copia existe e o primeiro da lista e ele
+  ---
+  duration_ms: 0.9499
+  type: 'test'
+  ...
+# Subtest: portable cluster cleanup requires a new TEMP child and its own random marker
+ok 71 - portable cluster cleanup requires a new TEMP child and its own random marker
+  ---
+  duration_ms: 3.3001
+  type: 'test'
+  ...
+# Subtest: CLI refuses remote Docker, absent image/report and duplicate arguments
+ok 72 - CLI refuses remote Docker, absent image/report and duplicate arguments
+  ---
+  duration_ms: 1.0687
+  type: 'test'
+  ...
+# Subtest: child process environment excludes inherited database, cloud and Docker credentials
+ok 73 - child process environment excludes inherited database, cloud and Docker credentials
+  ---
+  duration_ms: 1.4033
+  type: 'test'
+  ...
+# Subtest: cleanup requires exact immutable ID and this execution's ownership label
+ok 74 - cleanup requires exact immutable ID and this execution's ownership label
+  ---
+  duration_ms: 0.6633
+  type: 'test'
+  ...
+# Subtest: cleanup preserves an unrelated container and still removes the owned earlier resource
+ok 75 - cleanup preserves an unrelated container and still removes the owned earlier resource
+  ---
+  duration_ms: 1.973
+  type: 'test'
+  ...
+# Subtest: an unavailable daemon blocks before image/container operations
+ok 76 - an unavailable daemon blocks before image/container operations
+  ---
+  duration_ms: 1.1797
+  type: 'test'
+  ...
+# Subtest: a colliding name is refused, never removed or reused
+ok 77 - a colliding name is refused, never removed or reused
+  ---
+  duration_ms: 1.0249
+  type: 'test'
+  ...
+# Subtest: failure after PG creation cleans its immutable ID without published ports or a reusable volume
+ok 78 - failure after PG creation cleans its immutable ID without published ports or a reusable volume
+  ---
+  duration_ms: 1.5789
+  type: 'test'
+  ...
+# Subtest: process timeout terminates only its child and returns an explicit error
+ok 79 - process timeout terminates only its child and returns an explicit error
+  ---
+  duration_ms: 134.167
+  type: 'test'
+  ...
+# Subtest: an existing evidence file is refused before Docker and remains byte-identical
+ok 80 - an existing evidence file is refused before Docker and remains byte-identical
+  ---
+  duration_ms: 257.8179
+  type: 'test'
+  ...
+# Subtest: failed ownership cleanup cannot leave a passing verdict
+ok 81 - failed ownership cleanup cannot leave a passing verdict
+  ---
+  duration_ms: 1.6113
+  type: 'test'
+  ...
+# Subtest: restore identico e aprovado
+ok 82 - restore identico e aprovado
+  ---
+  duration_ms: 3.333
+  type: 'test'
+  ...
+# Subtest: UM centavo a menos reprova, com linha e delta
+ok 83 - UM centavo a menos reprova, com linha e delta
+  ---
+  duration_ms: 1.009
+  type: 'test'
+  ...
+# Subtest: o relatorio nomeia a PRIMEIRA divergencia e a sua linha
+ok 84 - o relatorio nomeia a PRIMEIRA divergencia e a sua linha
+  ---
+  duration_ms: 1.951
+  type: 'test'
+  ...
+# Subtest: somas iguais com linhas trocadas REPROVAM pelo digest
+ok 85 - somas iguais com linhas trocadas REPROVAM pelo digest
+  ---
+  duration_ms: 0.5072
+  type: 'test'
+  ...
+# Subtest: recorte por status pega PAID que virou OPEN com total intacto
+ok 86 - recorte por status pega PAID que virou OPEN com total intacto
+  ---
+  duration_ms: 0.5044
+  type: 'test'
+  ...
+# Subtest: tabela ausente no restaurado vira divergencia de presenca
+ok 87 - tabela ausente no restaurado vira divergencia de presenca
+  ---
+  duration_ms: 0.5762
+  type: 'test'
+  ...
+# Subtest: valor acima de 2^53 e comparado sem perder precisao
+ok 88 - valor acima de 2^53 e comparado sem perder precisao
+  ---
+  duration_ms: 0.4077
+  type: 'test'
+  ...
+# Subtest: a ordem das metricas e estavel entre execucoes
+ok 89 - a ordem das metricas e estavel entre execucoes
+  ---
+  duration_ms: 2.0266
+  type: 'test'
+  ...
+# Subtest: a catraca de cobertura acusa coluna de dinheiro nova
+ok 90 - a catraca de cobertura acusa coluna de dinheiro nova
+  ---
+  duration_ms: 1.7344
+  type: 'test'
+  ...
+# Subtest: a catraca acusa tabela de dinheiro inteira fora do contrato
+ok 91 - a catraca acusa tabela de dinheiro inteira fora do contrato
+  ---
+  duration_ms: 1.0458
+  type: 'test'
+  ...
+# Subtest: RefundIntent entra no restore financeiro por status e escopo
+ok 92 - RefundIntent entra no restore financeiro por status e escopo
+  ---
+  duration_ms: 0.3716
+  type: 'test'
+  ...
+# Subtest: o gerador de SQL recusa identificador que nao e identificador
+ok 93 - o gerador de SQL recusa identificador que nao e identificador
+  ---
+  duration_ms: 3.3257
+  type: 'test'
+  ...
+# Subtest: o SQL gerado soma, agrupa e digere cada tabela presente
+ok 94 - o SQL gerado soma, agrupa e digere cada tabela presente
+  ---
+  duration_ms: 1.3789
+  type: 'test'
+  ...
+# Subtest: a consulta de presenca pergunta COLUNAS, nao so tabelas
+ok 95 - a consulta de presenca pergunta COLUNAS, nao so tabelas
+  ---
+  duration_ms: 0.4228
+  type: 'test'
+  ...
+# Subtest: array monetario de Courier e somado por elemento sem multiplicar linhas
+ok 96 - array monetario de Courier e somado por elemento sem multiplicar linhas
+  ---
+  duration_ms: 0.7305
+  type: 'test'
+  ...
+# Subtest: coluna do contrato que ainda nao existe no alvo sai da query em vez de mata-la
+ok 97 - coluna do contrato que ainda nao existe no alvo sai da query em vez de mata-la
+  ---
+  duration_ms: 0.871
+  type: 'test'
+  ...
+# Subtest: coluna ausente vira divergencia numerada, com o token ~ausente~
+ok 98 - coluna ausente vira divergencia numerada, com o token ~ausente~
+  ---
+  duration_ms: 0.5381
+  type: 'test'
+  ...
+# Subtest: tabela sem coluna de identidade nao entra: sem ordem estavel nao ha digest
+ok 99 - tabela sem coluna de identidade nao entra: sem ordem estavel nao ha digest
+  ---
+  duration_ms: 0.2639
+  type: 'test'
+  ...
+# Subtest: escopo ausente encolhe o digest em vez de derrubar a consulta
+ok 100 - escopo ausente encolhe o digest em vez de derrubar a consulta
+  ---
+  duration_ms: 0.2186
+  type: 'test'
+  ...
+# Subtest: origem escrita durante o dump NAO vira acusacao contra o backup
+ok 101 - origem escrita durante o dump NAO vira acusacao contra o backup
+  ---
+  duration_ms: 1.4563
+  type: 'test'
+  ...
+# Subtest: origem parada em volta do dump vira a referencia daquele arquivo
+ok 102 - origem parada em volta do dump vira a referencia daquele arquivo
+  ---
+  duration_ms: 0.4124
+  type: 'test'
+  ...
+# Subtest: leitura financeira que falha nao vira referencia nem derruba o backup
+ok 103 - leitura financeira que falha nao vira referencia nem derruba o backup
+  ---
+  duration_ms: 0.1975
+  type: 'test'
+  ...
+# Subtest: nenhuma tabela do contrato deixa de somar dinheiro
+ok 104 - nenhuma tabela do contrato deixa de somar dinheiro
+  ---
+  duration_ms: 0.3663
+  type: 'test'
+  ...
+# Subtest: a equivalente declarada entra na catraca e e cobrada do contrato
+ok 105 - a equivalente declarada entra na catraca e e cobrada do contrato
+  ---
+  duration_ms: 0.2723
+  type: 'test'
+  ...
+# Subtest: a equivalente declarada que sumiu do schema vira stale, nao silencio
+ok 106 - a equivalente declarada que sumiu do schema vira stale, nao silencio
+  ---
+  duration_ms: 0.1731
+  type: 'test'
+  ...
+# Subtest: as quatro equivalentes do schema real estao no contrato do drill
+ok 107 - as quatro equivalentes do schema real estao no contrato do drill
+  ---
+  duration_ms: 0.2808
+  type: 'test'
+  ...
+# Subtest: somente artefato do commit, da fonte e dos bytes validados passa
+ok 108 - somente artefato do commit, da fonte e dos bytes validados passa
+  ---
+  duration_ms: 2.0027
+  type: 'test'
+  ...
+# Subtest: build quebrado não executa teste no dist anterior
+ok 109 - build quebrado não executa teste no dist anterior
+  ---
+  duration_ms: 0.5571
+  type: 'test'
+  ...
+# Subtest: artefato ausente ou velho interrompe antes dos testes; falha do teste propaga
+ok 110 - artefato ausente ou velho interrompe antes dos testes; falha do teste propaga
+  ---
+  duration_ms: 0.4416
+  type: 'test'
+  ...
+# Subtest: perfil obrigatório recusa skip e saída incompleta
+ok 111 - perfil obrigatório recusa skip e saída incompleta
+  ---
+  duration_ms: 0.7727
+  type: 'test'
+  ...
+# Subtest: o portao tem a etapa do app desktop, com comando e argumentos exatos
+ok 112 - o portao tem a etapa do app desktop, com comando e argumentos exatos
+  ---
+  duration_ms: 1.9295
+  type: 'test'
+  ...
+# Subtest: a etapa do app desktop fica entre a sincronizacao offline e o cliente Prisma
+ok 113 - a etapa do app desktop fica entre a sincronizacao offline e o cliente Prisma
+  ---
+  duration_ms: 0.4632
+  type: 'test'
+  ...
+# Subtest: `pnpm --filter @restaurant-os/desktop test` roda os testes do app, nao um no-op
+ok 114 - `pnpm --filter @restaurant-os/desktop test` roda os testes do app, nao um no-op
+  ---
+  duration_ms: 1.1349
+  type: 'test'
+  ...
+# Subtest: toda etapa do portao com --filter falha quando o filtro nao casa pacote
+ok 115 - toda etapa do portao com --filter falha quando o filtro nao casa pacote
+  ---
+  duration_ms: 2.0956
+  type: 'test'
+  ...
+# Subtest: a conta nova chama um script de raiz que tambem falha sem pacote
+ok 116 - a conta nova chama um script de raiz que tambem falha sem pacote
+  ---
+  duration_ms: 0.3878
+  type: 'test'
+  ...
+# Subtest: `--required` e `--com-banco` acrescentam as duas etapas de banco
+ok 117 - `--required` e `--com-banco` acrescentam as duas etapas de banco
+  ---
+  duration_ms: 2.1551
+  type: 'test'
+  ...
+# Subtest: variavel exigida ausente recusa com saida 2 antes da primeira etapa
+ok 118 - variavel exigida ausente recusa com saida 2 antes da primeira etapa
+  ---
+  duration_ms: 0.7272
+  type: 'test'
+  ...
+# Subtest: o aviso de rodar de novo com banco nao aparece no modo required
+ok 119 - o aviso de rodar de novo com banco nao aparece no modo required
+  ---
+  duration_ms: 0.391
+  type: 'test'
+  ...
+# Subtest: activation binds all canonical trust roots and injects the no-execution candidate verifier
+ok 120 - activation binds all canonical trust roots and injects the no-execution candidate verifier
+  ---
+  duration_ms: 26.9921
+  type: 'test'
+  ...
+# Subtest: activation fails before readers when the verifier cannot reopen the candidate commit
+ok 121 - activation fails before readers when the verifier cannot reopen the candidate commit
+  ---
+  duration_ms: 1.7102
+  type: 'test'
+  ...
+# Subtest: activation refuses main/candidate workflow identity before any credentialed reader
+ok 122 - activation refuses main/candidate workflow identity before any credentialed reader
+  ---
+  duration_ms: 0.9498
+  type: 'test'
+  ...
+# Subtest: canonical roots reject ambiguity, cross-SHA refs and non-JCS bytes
+ok 123 - canonical roots reject ambiguity, cross-SHA refs and non-JCS bytes
+  ---
+  duration_ms: 1.1164
+  type: 'test'
+  ...
+# Subtest: request reopening rejects cross-digest bytes before parsing
+ok 124 - request reopening rejects cross-digest bytes before parsing
+  ---
+  duration_ms: 0.7434
+  type: 'test'
+  ...
+# Subtest: failure decisions expose only stable codes and public identity
+ok 125 - failure decisions expose only stable codes and public identity
+  ---
+  duration_ms: 0.5517
+  type: 'test'
+  ...
+# Subtest: producer writes one canonical dist sidecar using the verifier's own builder
+ok 126 - producer writes one canonical dist sidecar using the verifier's own builder
+  ---
+  duration_ms: 115.1342
+  type: 'test'
+  ...
+# Subtest: producer derives and validates every browser shard payload before PASS
+ok 127 - producer derives and validates every browser shard payload before PASS
+  ---
+  duration_ms: 649.9645
+  type: 'test'
+  ...
+# Subtest: producer validates the complete 370-case aggregate before adding its sidecar
+ok 128 - producer validates the complete 370-case aggregate before adding its sidecar
+  ---
+  duration_ms: 4676.7948
+  type: 'test'
+  ...
+# Subtest: producer derives SPDX and ZAP claims from the exact staged bytes
+ok 129 - producer derives SPDX and ZAP claims from the exact staged bytes
+  ---
+  duration_ms: 17.7529
+  type: 'test'
+  ...
+# Subtest: ZAP producer blocks real High and invalid risk metadata
+ok 130 - ZAP producer blocks real High and invalid risk metadata
+  ---
+  duration_ms: 16.2048
+  type: 'test'
+  ...
+# Subtest: candidate-repository CLI exposes offline verification only
+ok 131 - candidate-repository CLI exposes offline verification only
+  ---
+  duration_ms: 4.0235
+  type: 'test'
+  ...
+# Subtest: direct collect and issue invocations fail before reading credentials
+ok 132 - direct collect and issue invocations fail before reading credentials
+  ---
+  duration_ms: 579.7214
+  type: 'test'
+  ...
+# Subtest: offline trust policy binds every mutable public trust input
+ok 133 - offline trust policy binds every mutable public trust input
+  ---
+  duration_ms: 1.9847
+  type: 'test'
+  ...
+# Subtest: offline verification binds signer, approvers and both Railway identities
+ok 134 - offline verification binds signer, approvers and both Railway identities
+  ---
+  duration_ms: 2.1733
+  type: 'test'
+  ...
+# Subtest: offline verifier requires request binding, all trust roots and no signing options
+ok 135 - offline verifier requires request binding, all trust roots and no signing options
+  ---
+  duration_ms: 1.1477
+  type: 'test'
+  ...
+# Subtest: offline verification rejects a cross-candidate request ref before reading files
+ok 136 - offline verification rejects a cross-candidate request ref before reading files
+  ---
+  duration_ms: 2.7388
+  type: 'test'
+  ...
+# Subtest: assembles all 26 sources in order and signs only after git and five approvals
+ok 137 - assembles all 26 sources in order and signs only after git and five approvals
+  ---
+  duration_ms: 91.9947
+  type: 'test'
+  ...
+# Subtest: gate rejects a synchronous receipt completion boundary
+ok 138 - gate rejects a synchronous receipt completion boundary
+  ---
+  duration_ms: 81.188
+  type: 'test'
+  ...
+# Subtest: request cannot shrink the canonical CI or security job/artifact coverage
+ok 139 - request cannot shrink the canonical CI or security job/artifact coverage
+  ---
+  duration_ms: 13.7538
+  type: 'test'
+  ...
+# Subtest: trusted verifier input is an exact immutable tag identity distinct from the candidate
+ok 140 - trusted verifier input is an exact immutable tag identity distinct from the candidate
+  ---
+  duration_ms: 0.7906
+  type: 'test'
+  ...
+# Subtest: approval body time must equal the immutable GitHub comment creation time
+ok 141 - approval body time must equal the immutable GitHub comment creation time
+  ---
+  duration_ms: 18.3468
+  type: 'test'
+  ...
+# Subtest: main protection is reopened and must be unchanged immediately before signing
+ok 142 - main protection is reopened and must be unchanged immediately before signing
+  ---
+  duration_ms: 63.9481
+  type: 'test'
+  ...
+# Subtest: environment tag proof is reopened with exact verifier ref and must not drift before signing
+ok 143 - environment tag proof is reopened with exact verifier ref and must not drift before signing
+  ---
+  duration_ms: 39.931
+  type: 'test'
+  ...
+# Subtest: canonical workflow specs include the complete current gate surface
+ok 144 - canonical workflow specs include the complete current gate surface
+  ---
+  duration_ms: 0.2976
+  type: 'test'
+  ...
+# Subtest: collection reopens every CI, security and producer artifact and binds internal manifests into evidence
+ok 145 - collection reopens every CI, security and producer artifact and binds internal manifests into evidence
+  ---
+  duration_ms: 17.2465
+  type: 'test'
+  ...
+# Subtest: collection rejects a reopened CI/security archive without the semantic proof
+ok 146 - collection rejects a reopened CI/security archive without the semantic proof
+  ---
+  duration_ms: 4.8317
+  type: 'test'
+  ...
+# Subtest: collection requires raw and bound ZAP artifacts to contain the same report
+ok 147 - collection requires raw and bound ZAP artifacts to contain the same report
+  ---
+  duration_ms: 4.7621
+  type: 'test'
+  ...
+# Subtest: collection rejects a producer archive whose sole file does not match the R2 object
+ok 148 - collection rejects a producer archive whose sole file does not match the R2 object
+  ---
+  duration_ms: 12.0172
+  type: 'test'
+  ...
+# Subtest: collect is stable across verification time and reopens a shared producer run once
+ok 149 - collect is stable across verification time and reopens a shared producer run once
+  ---
+  duration_ms: 24.2673
+  type: 'test'
+  ...
+# Subtest: tampered request bytes fail before any authenticated source is read
+ok 150 - tampered request bytes fail before any authenticated source is read
+  ---
+  duration_ms: 1.8595
+  type: 'test'
+  ...
+# Subtest: Railway tokens are valid, distinct and rejected before collection
+ok 151 - Railway tokens are valid, distinct and rejected before collection
+  ---
+  duration_ms: 4.2561
+  type: 'test'
+  ...
+# Subtest: binds checked-out SHA, validated Program Truth and blocker-free manifest bytes
+ok 152 - binds checked-out SHA, validated Program Truth and blocker-free manifest bytes
+  ---
+  duration_ms: 16.4165
+  type: 'test'
+  ...
+# Subtest: privileged verifier reads only committed git objects and never executes candidate code
+ok 153 - privileged verifier reads only committed git objects and never executes candidate code
+  ---
+  duration_ms: 7.8556
+  type: 'test'
+  ...
+# Subtest: fails closed for a dirty or changing checkout while reading committed blobs
+ok 154 - fails closed for a dirty or changing checkout while reading committed blobs
+  ---
+  duration_ms: 7.4404
+  type: 'test'
+  ...
+# Subtest: fails closed for another checkout SHA or changed Program Truth bytes
+ok 155 - fails closed for another checkout SHA or changed Program Truth bytes
+  ---
+  duration_ms: 8.8525
+  type: 'test'
+  ...
+# Subtest: never promotes a manifest with blockers or promotionEligible already true
+ok 156 - never promotes a manifest with blockers or promotionEligible already true
+  ---
+  duration_ms: 7.7923
+  type: 'test'
+  ...
+# Subtest: binds the receipt release to the canonical manifest release and main
+ok 157 - binds the receipt release to the canonical manifest release and main
+  ---
+  duration_ms: 7.2698
+  type: 'test'
+  ...
+# Subtest: binds schema and restore evidence to the candidate manifest
+ok 158 - binds schema and restore evidence to the candidate manifest
+  ---
+  duration_ms: 3.0087
+  type: 'test'
+  ...
+# Subtest: rejects a security workflow that can ignore ZAP or scan an arbitrary target
+ok 159 - rejects a security workflow that can ignore ZAP or scan an arbitrary target
+  ---
+  duration_ms: 27.0783
+  type: 'test'
+  ...
+# Subtest: security evidence requires the exact trusted workflow bytes
+ok 160 - security evidence requires the exact trusted workflow bytes
+  ---
+  duration_ms: 49.1502
+  type: 'test'
+  ...
+# Subtest: CI evidence requires the exact trusted workflow bytes
+ok 161 - CI evidence requires the exact trusted workflow bytes
+  ---
+  duration_ms: 36.4026
+  type: 'test'
+  ...
+# Subtest: rejects continue-on-error anywhere in the canonical CI workflow
+ok 162 - rejects continue-on-error anywhere in the canonical CI workflow
+  ---
+  duration_ms: 27.8254
+  type: 'test'
+  ...
+# Subtest: authenticated read client sanitizes and freezes all supported GitHub evidence
+ok 163 - authenticated read client sanitizes and freezes all supported GitHub evidence
+  ---
+  duration_ms: 59.066
+  type: 'test'
+  ...
+# Subtest: artifact archive is reopened through one authenticated 302 and streamed without forwarding authorization
+ok 164 - artifact archive is reopened through one authenticated 302 and streamed without forwarding authorization
+  ---
+  duration_ms: 13.0215
+  type: 'test'
+  ...
+# Subtest: required workflow artifact binds canonical semantic manifest, run, attempt, SHA and SPDX counts
+ok 165 - required workflow artifact binds canonical semantic manifest, run, attempt, SHA and SPDX counts
+  ---
+  duration_ms: 11.298
+  type: 'test'
+  ...
+# Subtest: canonical semantic contracts validate dist, browser shard, browser aggregate and ZAP payloads
+ok 166 - canonical semantic contracts validate dist, browser shard, browser aggregate and ZAP payloads
+  ---
+  duration_ms: 191.2699
+  type: 'test'
+  ...
+# Subtest: trusted raw ZAP archive preserves provenance and fails closed
+ok 167 - trusted raw ZAP archive preserves provenance and fails closed
+  ---
+  duration_ms: 7.836
+  type: 'test'
+  ...
+# Subtest: required workflow artifact rejects empty, placeholder, noncanonical and identity-drifting ZIPs
+ok 168 - required workflow artifact rejects empty, placeholder, noncanonical and identity-drifting ZIPs
+  ---
+  duration_ms: 8.3543
+  type: 'test'
+  ...
+# Subtest: artifact redirect target is HTTPS, portless, fragmentless and limited to public artifact hosts
+ok 169 - artifact redirect target is HTTPS, portless, fragmentless and limited to public artifact hosts
+  ---
+  duration_ms: 12.2093
+  type: 'test'
+  ...
+# Subtest: artifact archive rejects digest, declared size, truncation, invalid ZIP and configured byte overflow
+ok 170 - artifact archive rejects digest, declared size, truncation, invalid ZIP and configured byte overflow
+  ---
+  duration_ms: 5.5331
+  type: 'test'
+  ...
+# Subtest: artifact stream timeout fails closed without reading an unbounded body
+ok 171 - artifact stream timeout fails closed without reading an unbounded body
+  ---
+  duration_ms: 16.6822
+  type: 'test'
+  ...
+# Subtest: producer archive requires exactly one regular file matching the R2 object digest
+ok 172 - producer archive requires exactly one regular file matching the R2 object digest
+  ---
+  duration_ms: 1.7215
+  type: 'test'
+  ...
+# Subtest: client validates repository, token, API origin, timeout, and identifiers
+ok 173 - client validates repository, token, API origin, timeout, and identifiers
+  ---
+  duration_ms: 1.3928
+  type: 'test'
+  ...
+# Subtest: client refuses redirects and every non-200 status without exposing response data
+ok 174 - client refuses redirects and every non-200 status without exposing response data
+  ---
+  duration_ms: 2.0622
+  type: 'test'
+  ...
+# Subtest: client refuses a changed final response URL even with status 200
+ok 175 - client refuses a changed final response URL even with status 200
+  ---
+  duration_ms: 0.5777
+  type: 'test'
+  ...
+# Subtest: network and response-secret failures cannot leak the GitHub token
+ok 176 - network and response-secret failures cannot leak the GitHub token
+  ---
+  duration_ms: 1.2348
+  type: 'test'
+  ...
+# Subtest: client times out stalled headers and stalled JSON bodies
+ok 177 - client times out stalled headers and stalled JSON bodies
+  ---
+  duration_ms: 17.7824
+  type: 'test'
+  ...
+# Subtest: pagination collects complete bounded pages and freezes the result
+ok 178 - pagination collects complete bounded pages and freezes the result
+  ---
+  duration_ms: 2.6867
+  type: 'test'
+  ...
+# Subtest: environment deployment policies use bounded pagination and sanitized results
+    # Subtest: hard item limit applies to environment policies
+    ok 1 - hard item limit applies to environment policies
+      ---
+      duration_ms: 0.8952
+      type: 'test'
+      ...
+    1..1
+ok 179 - environment deployment policies use bounded pagination and sanitized results
+  ---
+  duration_ms: 3.4286
+  type: 'test'
+  ...
+# Subtest: environment API proof rejects absent reviewers before policy collection
+ok 180 - environment API proof rejects absent reviewers before policy collection
+  ---
+  duration_ms: 0.6107
+  type: 'test'
+  ...
+# Subtest: effective main protection refuses an ambiguous full page
+ok 181 - effective main protection refuses an ambiguous full page
+  ---
+  duration_ms: 0.845
+  type: 'test'
+  ...
+# Subtest: pagination fails closed on incomplete, duplicate, changing, or excessive collections
+    # Subtest: incomplete page
+    ok 1 - incomplete page
+      ---
+      duration_ms: 0.582
+      type: 'test'
+      ...
+    # Subtest: duplicate identity
+    ok 2 - duplicate identity
+      ---
+      duration_ms: 0.5415
+      type: 'test'
+      ...
+    # Subtest: changing total
+    ok 3 - changing total
+      ---
+      duration_ms: 2.0002
+      type: 'test'
+      ...
+    # Subtest: hard item limit
+    ok 4 - hard item limit
+      ---
+      duration_ms: 0.5128
+      type: 'test'
+      ...
+    1..4
+ok 182 - pagination fails closed on incomplete, duplicate, changing, or excessive collections
+  ---
+  duration_ms: 4.4806
+  type: 'test'
+  ...
+# Subtest: environment proof requires reviewers and one exact trusted verifier tag
+ok 183 - environment proof requires reviewers and one exact trusted verifier tag
+  ---
+  duration_ms: 2.9922
+  type: 'test'
+  ...
+# Subtest: main proof binds active branch rulesets with no bypass and all required controls
+ok 184 - main proof binds active branch rulesets with no bypass and all required controls
+  ---
+  duration_ms: 2.6809
+  type: 'test'
+  ...
+# Subtest: current main ref must still point to the exact candidate commit
+ok 185 - current main ref must still point to the exact candidate commit
+  ---
+  duration_ms: 0.3853
+  type: 'test'
+  ...
+# Subtest: workflow snapshot accepts only the exact successful SHA/run/jobs/artifacts
+ok 186 - workflow snapshot accepts only the exact successful SHA/run/jobs/artifacts
+  ---
+  duration_ms: 1.7445
+  type: 'test'
+  ...
+# Subtest: producer run is reopened on exact main SHA workflow and run id
+ok 187 - producer run is reopened on exact main SHA workflow and run id
+  ---
+  duration_ms: 1.1321
+  type: 'test'
+  ...
+# Subtest: producer attempt rejects every non-completed or non-successful job
+ok 188 - producer attempt rejects every non-completed or non-successful job
+  ---
+  duration_ms: 0.677
+  type: 'test'
+  ...
+# Subtest: current attempt job window rejects artifacts left by an earlier attempt
+ok 189 - current attempt job window rejects artifacts left by an earlier attempt
+  ---
+  duration_ms: 1.2062
+  type: 'test'
+  ...
+# Subtest: workflow and producer evidence reject stale runs and bind the object digest to one artifact
+ok 190 - workflow and producer evidence reject stale runs and bind the object digest to one artifact
+  ---
+  duration_ms: 1.0523
+  type: 'test'
+  ...
+# Subtest: workflow snapshot rejects skipped, missing, duplicate, or cross-run required jobs
+ok 191 - workflow snapshot rejects skipped, missing, duplicate, or cross-run required jobs
+  ---
+  duration_ms: 0.7064
+  type: 'test'
+  ...
+# Subtest: workflow snapshot rejects expired, digestless, duplicate, or cross-SHA artifacts
+ok 192 - workflow snapshot rejects expired, digestless, duplicate, or cross-SHA artifacts
+  ---
+  duration_ms: 1.4404
+  type: 'test'
+  ...
+# Subtest: approval comment binds the exact actor and canonical UTF-8 body hash
+ok 193 - approval comment binds the exact actor and canonical UTF-8 body hash
+  ---
+  duration_ms: 0.9447
+  type: 'test'
+  ...
+# Subtest: supplemental Semgrep cannot substitute mandatory CodeQL or erase skipped security jobs
+ok 194 - supplemental Semgrep cannot substitute mandatory CodeQL or erase skipped security jobs
+  ---
+  duration_ms: 2.3954
+  type: 'test'
+  ...
+# Subtest: the verifier and runbook pin the exact modified security workflow
+ok 195 - the verifier and runbook pin the exact modified security workflow
+  ---
+  duration_ms: 16.9649
+  type: 'test'
+  ...
+# Subtest: CI and security execute and attest the canonical event candidate SHA
+ok 196 - CI and security execute and attest the canonical event candidate SHA
+  ---
+  duration_ms: 1.4055
+  type: 'test'
+  ...
+# Subtest: Chromium shard artifacts are bound to the exact run attempt
+ok 197 - Chromium shard artifacts are bound to the exact run attempt
+  ---
+  duration_ms: 0.5308
+  type: 'test'
+  ...
+# Subtest: web dist is staged with exact release identity and its sidecar is never served
+ok 198 - web dist is staged with exact release identity and its sidecar is never served
+  ---
+  duration_ms: 0.6789
+  type: 'test'
+  ...
+# Subtest: security artifacts are bound to the exact run attempt
+ok 199 - security artifacts are bound to the exact run attempt
+  ---
+  duration_ms: 0.5025
+  type: 'test'
+  ...
+# Subtest: security producer retains every ZAP finding and blocks Critical/High semantically
+ok 200 - security producer retains every ZAP finding and blocks Critical/High semantically
+  ---
+  duration_ms: 0.6553
+  type: 'test'
+  ...
+# Subtest: promotion R2 boundary exposes GET only for content-addressed manifests
+ok 201 - promotion R2 boundary exposes GET only for content-addressed manifests
+  ---
+  duration_ms: 67.0173
+  type: 'test'
+  ...
+# Subtest: promotion client refuses backup prefixes, mutable names and redirects
+ok 202 - promotion client refuses backup prefixes, mutable names and redirects
+  ---
+  duration_ms: 3.2049
+  type: 'test'
+  ...
+# Subtest: promotion client rejects an invalid prefix and oversized body
+ok 203 - promotion client rejects an invalid prefix and oversized body
+  ---
+  duration_ms: 1.7669
+  type: 'test'
+  ...
+# Subtest: promotion client times out while the response body is stalled
+ok 204 - promotion client times out while the response body is stalled
+  ---
+  duration_ms: 8.5584
+  type: 'test'
+  ...
+# Subtest: synthetic complete draft signs with Ed25519 and verifies offline
+ok 205 - synthetic complete draft signs with Ed25519 and verifies offline
+  ---
+  duration_ms: 129.5361
+  type: 'test'
+  ...
+# Subtest: async sign-only receipt signer is bound and immediately verified
+ok 206 - async sign-only receipt signer is bound and immediately verified
+  ---
+  duration_ms: 55.454
+  type: 'test'
+  ...
+# Subtest: receipt signer must be async and expose only sign
+ok 207 - receipt signer must be async and expose only sign
+  ---
+  duration_ms: 67.4694
+  type: 'test'
+  ...
+# Subtest: malformed receipt signer responses fail closed
+ok 208 - malformed receipt signer responses fail closed
+  ---
+  duration_ms: 104.3345
+  type: 'test'
+  ...
+# Subtest: cross-key and cross-digest signer results fail immediate verification
+ok 209 - cross-key and cross-digest signer results fail immediate verification
+  ---
+  duration_ms: 86.1778
+  type: 'test'
+  ...
+# Subtest: legacy receipt schema v3 fails closed after request-byte binding
+ok 210 - legacy receipt schema v3 fails closed after request-byte binding
+  ---
+  duration_ms: 16.2716
+  type: 'test'
+  ...
+# Subtest: canonical digest is deterministic across object key order
+ok 211 - canonical digest is deterministic across object key order
+  ---
+  duration_ms: 0.6131
+  type: 'test'
+  ...
+# Subtest: tampering every top-level signed section fails closed
+ok 212 - tampering every top-level signed section fails closed
+  ---
+  duration_ms: 703.3465
+  type: 'test'
+  ...
+# Subtest: tampering any evidence category or approval is detected by the signature
+ok 213 - tampering any evidence category or approval is detected by the signature
+  ---
+  duration_ms: 448.6148
+  type: 'test'
+  ...
+# Subtest: stale, expired and future receipts cannot be signed
+ok 214 - stale, expired and future receipts cannot be signed
+  ---
+  duration_ms: 106.4389
+  type: 'test'
+  ...
+# Subtest: expected repository, release and full same SHA are mandatory
+ok 215 - expected repository, release and full same SHA are mandatory
+  ---
+  duration_ms: 129.8172
+  type: 'test'
+  ...
+# Subtest: request ref must content-address the exact candidate and raw digest
+ok 216 - request ref must content-address the exact candidate and raw digest
+  ---
+  duration_ms: 22.4088
+  type: 'test'
+  ...
+# Subtest: duplicate artifact refs, digests and nonces fail before signing
+ok 217 - duplicate artifact refs, digests and nonces fail before signing
+  ---
+  duration_ms: 34.6766
+  type: 'test'
+  ...
+# Subtest: omitted category, blocker and missing approval remain NO-GO
+ok 218 - omitted category, blocker and missing approval remain NO-GO
+  ---
+  duration_ms: 37.9847
+  type: 'test'
+  ...
+# Subtest: invalid, unknown and mismatched signing keys fail closed
+ok 219 - invalid, unknown and mismatched signing keys fail closed
+  ---
+  duration_ms: 91.3791
+  type: 'test'
+  ...
+# Subtest: test-only and non-PASS claims cannot produce promotionEligible true
+ok 220 - test-only and non-PASS claims cannot produce promotionEligible true
+  ---
+  duration_ms: 54.6799
+  type: 'test'
+  ...
+# Subtest: mixed release/SHA and approvals not tied to evidence are rejected
+ok 221 - mixed release/SHA and approvals not tied to evidence are rejected
+  ---
+  duration_ms: 45.8072
+  type: 'test'
+  ...
+# Subtest: unsafe secret, PAN and PII fields are refused even when nested
+ok 222 - unsafe secret, PAN and PII fields are refused even when nested
+  ---
+  duration_ms: 90.6549
+  type: 'test'
+  ...
+# Subtest: three backups must be automatic, distinct, COMMITTED and VERIFIED
+ok 223 - three backups must be automatic, distinct, COMMITTED and VERIFIED
+  ---
+  duration_ms: 112.4204
+  type: 'test'
+  ...
+# Subtest: restore requires PG18, current migration/fingerprints, RPO and RTO
+ok 224 - restore requires PG18, current migration/fingerprints, RPO and RTO
+  ---
+  duration_ms: 174.1444
+  type: 'test'
+  ...
+# Subtest: restore rejects an older backup even when its ID and both digests match
+ok 225 - restore rejects an older backup even when its ID and both digests match
+  ---
+  duration_ms: 45.3229
+  type: 'test'
+  ...
+# Subtest: restore selects the freshest timestamp regardless of backup array order
+ok 226 - restore selects the freshest timestamp regardless of backup array order
+  ---
+  duration_ms: 136.8465
+  type: 'test'
+  ...
+# Subtest: equally fresh backups still require the selected ID and exact digests
+ok 227 - equally fresh backups still require the selected ID and exact digests
+  ---
+  duration_ms: 95.0945
+  type: 'test'
+  ...
+# Subtest: restore freshness is exact to the millisecond and cannot accept future backups
+ok 228 - restore freshness is exact to the millisecond and cannot accept future backups
+  ---
+  duration_ms: 30.5783
+  type: 'test'
+  ...
+# Subtest: Railway claims require the exact ordered service roster and lowercase deployment UUIDs
+ok 229 - Railway claims require the exact ordered service roster and lowercase deployment UUIDs
+  ---
+  duration_ms: 88.1347
+  type: 'test'
+  ...
+# Subtest: Railway receipt binds the authenticated capture digest and its real timestamp
+ok 230 - Railway receipt binds the authenticated capture digest and its real timestamp
+  ---
+  duration_ms: 39.2052
+  type: 'test'
+  ...
+# Subtest: rollback carries an explicit Operations owner and exact distinct N-1 target IDs
+ok 231 - rollback carries an explicit Operations owner and exact distinct N-1 target IDs
+  ---
+  duration_ms: 135.6023
+  type: 'test'
+  ...
+# Subtest: payment configuration requires the real Pix, card and reconcile flags
+ok 232 - payment configuration requires the real Pix, card and reconcile flags
+  ---
+  duration_ms: 293.8421
+  type: 'test'
+  ...
+# Subtest: live payments bind production account, sanitized refs and operations
+ok 233 - live payments bind production account, sanitized refs and operations
+  ---
+  duration_ms: 281.3011
+  type: 'test'
+  ...
+# Subtest: live payment money, outcomes and replays are exact and fail closed
+ok 234 - live payment money, outcomes and replays are exact and fail closed
+  ---
+  duration_ms: 573.2363
+  type: 'test'
+  ...
+# Subtest: tenant, ZAP and FIELD category minima are blocking
+ok 235 - tenant, ZAP and FIELD category minima are blocking
+  ---
+  duration_ms: 358.8892
+  type: 'test'
+  ...
+# Subtest: ZAP runs and independent pentest proofs are structurally complete
+ok 236 - ZAP runs and independent pentest proofs are structurally complete
+  ---
+  duration_ms: 183.7259
+  type: 'test'
+  ...
+# Subtest: accepts one exact, ordered, same-SHA promotion request
+ok 237 - accepts one exact, ordered, same-SHA promotion request
+  ---
+  duration_ms: 7.8051
+  type: 'test'
+  ...
+# Subtest: reopened request bytes bind the parsed request, raw digest and content address
+ok 238 - reopened request bytes bind the parsed request, raw digest and content address
+  ---
+  duration_ms: 6.5861
+  type: 'test'
+  ...
+# Subtest: request bytes fail closed on byte, declaration, digest, ref and JSON ambiguity
+ok 239 - request bytes fail closed on byte, declaration, digest, ref and JSON ambiguity
+  ---
+  duration_ms: 7.3424
+  type: 'test'
+  ...
+# Subtest: request rejects cross-SHA, stale, simulated, reordered or reused evidence
+ok 240 - request rejects cross-SHA, stale, simulated, reordered or reused evidence
+  ---
+  duration_ms: 7.7078
+  type: 'test'
+  ...
+# Subtest: collection phase may omit approvals but never canonical Railway coordinates
+ok 241 - collection phase may omit approvals but never canonical Railway coordinates
+  ---
+  duration_ms: 8.044
+  type: 'test'
+  ...
+# Subtest: trust policy requires five distinct role-bound GitHub identities
+ok 242 - trust policy requires five distinct role-bound GitHub identities
+  ---
+  duration_ms: 18.2696
+  type: 'test'
+  ...
+# Subtest: approval statement is exact JSON bound to evidence, request and role
+ok 243 - approval statement is exact JSON bound to evidence, request and role
+  ---
+  duration_ms: 1.6048
+  type: 'test'
+  ...
+# Subtest: exposes only an asynchronous sign operation and exchanges GitHub OIDC per signature
+ok 244 - exposes only an asynchronous sign operation and exchanges GitHub OIDC per signature
+  ---
+  duration_ms: 61.732
+  type: 'test'
+  ...
+# Subtest: fails closed without reflecting OIDC, Authorization or upstream bodies
+ok 245 - fails closed without reflecting OIDC, Authorization or upstream bodies
+  ---
+  duration_ms: 4.1259
+  type: 'test'
+  ...
+# Subtest: bounds signer responses even when content-length is absent
+ok 246 - bounds signer responses even when content-length is absent
+  ---
+  duration_ms: 3.0442
+  type: 'test'
+  ...
+# Subtest: rejects redirectable, local and credential-bearing endpoints
+ok 247 - rejects redirectable, local and credential-bearing endpoints
+  ---
+  duration_ms: 0.7441
+  type: 'test'
+  ...
+# Subtest: refuses to mint OIDC for an endpoint outside the exact audience origin
+ok 248 - refuses to mint OIDC for an endpoint outside the exact audience origin
+  ---
+  duration_ms: 0.5151
+  type: 'test'
+  ...
+# Subtest: does not follow redirects from OIDC or signer services
+ok 249 - does not follow redirects from OIDC or signer services
+  ---
+  duration_ms: 3.7653
+  type: 'test'
+  ...
+# Subtest: reads an immutable R2 manifest only when its exact byte digest matches
+ok 250 - reads an immutable R2 manifest only when its exact byte digest matches
+  ---
+  duration_ms: 12.028
+  type: 'test'
+  ...
+# Subtest: R2 JSON rejects duplicate keys before a hidden secret can be overwritten
+ok 251 - R2 JSON rejects duplicate keys before a hidden secret can be overwritten
+  ---
+  duration_ms: 2.2992
+  type: 'test'
+  ...
+# Subtest: fails closed for missing objects, traversal and a different digest
+ok 252 - fails closed for missing objects, traversal and a different digest
+  ---
+  duration_ms: 0.8513
+  type: 'test'
+  ...
+# Subtest: accepts only fresh, real, blocker-free, same-SHA operational evidence
+ok 253 - accepts only fresh, real, blocker-free, same-SHA operational evidence
+  ---
+  duration_ms: 4.982
+  type: 'test'
+  ...
+# Subtest: rejects simulated, stale, cross-SHA, blocked and tampered evidence
+ok 254 - rejects simulated, stale, cross-SHA, blocked and tampered evidence
+  ---
+  duration_ms: 5.3476
+  type: 'test'
+  ...
+# Subtest: rejects signature tampering, wrong key scope and private key material
+ok 255 - rejects signature tampering, wrong key scope and private key material
+  ---
+  duration_ms: 4.1102
+  type: 'test'
+  ...
+# Subtest: rejects secret-shaped keys and values before they can enter evidence
+ok 256 - rejects secret-shaped keys and values before they can enter evidence
+  ---
+  duration_ms: 1.5228
+  type: 'test'
+  ...
+# Subtest: reopens Railway through the authenticated collector and binds the full SHA
+ok 257 - reopens Railway through the authenticated collector and binds the full SHA
+  ---
+  duration_ms: 3.9789
+  type: 'test'
+  ...
+# Subtest: staging usa os UUIDs da politica sem herdar o ambiente de producao
+ok 258 - staging usa os UUIDs da politica sem herdar o ambiente de producao
+  ---
+  duration_ms: 8.3007
+  type: 'test'
+  ...
+# Subtest: Railway fails closed for partial, stale or cross-SHA inventories
+ok 259 - Railway fails closed for partial, stale or cross-SHA inventories
+  ---
+  duration_ms: 6.3787
+  type: 'test'
+  ...
+# Subtest: Railway authenticated complete literal cannot replace canonical projection validation
+ok 260 - Railway authenticated complete literal cannot replace canonical projection validation
+  ---
+  duration_ms: 15.5674
+  type: 'test'
+  ...
+# Subtest: upstream Railway errors are redacted and never echo tokens
+ok 261 - upstream Railway errors are redacted and never echo tokens
+  ---
+  duration_ms: 0.8497
+  type: 'test'
+  ...
+# Subtest: Railway identity policy pins project, environments and every canonical service UUID
+ok 262 - Railway identity policy pins project, environments and every canonical service UUID
+  ---
+  duration_ms: 3.1002
+  type: 'test'
+  ...
+# Subtest: strict JSON accepts canonical nested values
+ok 263 - strict JSON accepts canonical nested values
+  ---
+  duration_ms: 4.1083
+  type: 'test'
+  ...
+# Subtest: strict JSON rejects direct, nested and escaped duplicate keys
+ok 264 - strict JSON rejects direct, nested and escaped duplicate keys
+  ---
+  duration_ms: 1.0028
+  type: 'test'
+  ...
+# Subtest: strict JSON rejects invalid syntax, trailing values and excessive depth
+ok 265 - strict JSON rejects invalid syntax, trailing values and excessive depth
+  ---
+  duration_ms: 0.6533
+  type: 'test'
+  ...
+# Subtest: promotion runner is manual, protected and serialized
+ok 266 - promotion runner is manual, protected and serialized
+  ---
+  duration_ms: 4.2676
+  type: 'test'
+  ...
+# Subtest: candidate and verifier use distinct exact-SHA credentialless checkouts
+ok 267 - candidate and verifier use distinct exact-SHA credentialless checkouts
+  ---
+  duration_ms: 1.2276
+  type: 'test'
+  ...
+# Subtest: only trusted verifier code receives protected credentials
+ok 268 - only trusted verifier code receives protected credentials
+  ---
+  duration_ms: 0.8655
+  type: 'test'
+  ...
+# Subtest: toolchain, dependencies and Railway binary are supply-chain pinned
+ok 269 - toolchain, dependencies and Railway binary are supply-chain pinned
+  ---
+  duration_ms: 0.4936
+  type: 'test'
+  ...
+# Subtest: a fail-closed decision is always attempt-scoped and uploaded
+ok 270 - a fail-closed decision is always attempt-scoped and uploaded
+  ---
+  duration_ms: 1.588
+  type: 'test'
+  ...
+# Subtest: ZAP severity is independent from the confidence in parentheses
+ok 271 - ZAP severity is independent from the confidence in parentheses
+  ---
+  duration_ms: 3.1209
+  type: 'test'
+  ...
+# Subtest: ZAP risk parsing fails closed on unknown, mismatched or ambiguous values
+ok 272 - ZAP risk parsing fails closed on unknown, mismatched or ambiguous values
+  ---
+  duration_ms: 2.308
+  type: 'test'
+  ...
+# Subtest: no Windows procura chrome.exe e msedge.exe nos tres lugares padrao, CHROME_BIN primeiro
+ok 273 - no Windows procura chrome.exe e msedge.exe nos tres lugares padrao, CHROME_BIN primeiro
+  ---
+  duration_ms: 5.0346
+  type: 'test'
+  ...
+# Subtest: no Windows sem as variaveis de pasta usa Program Files por default e pula LocalAppData
+ok 274 - no Windows sem as variaveis de pasta usa Program Files por default e pula LocalAppData
+  ---
+  duration_ms: 0.8815
+  type: 'test'
+  ...
+# Subtest: em Linux e macOS a lista anterior continua a mesma, sem caminho de Windows
+ok 275 - em Linux e macOS a lista anterior continua a mesma, sem caminho de Windows
+  ---
+  duration_ms: 0.7563
+  type: 'test'
+  ...
+# Subtest: devolve o primeiro candidato que existe, na ordem da lista
+ok 276 - devolve o primeiro candidato que existe, na ordem da lista
+  ---
+  duration_ms: 1.271
+  type: 'test'
+  ...
+# Subtest: CHROME_BIN sem separador e procurado no PATH da plataforma
+ok 277 - CHROME_BIN sem separador e procurado no PATH da plataforma
+  ---
+  duration_ms: 0.7479
+  type: 'test'
+  ...
+# Subtest: sem navegador, o erro cita CHROME_BIN e os caminhos olhados
+ok 278 - sem navegador, o erro cita CHROME_BIN e os caminhos olhados
+  ---
+  duration_ms: 1.6872
+  type: 'test'
+  ...
+# Subtest: perfil beta publico e versionado, sem ativar paredes externas
+ok 279 - perfil beta publico e versionado, sem ativar paredes externas
+  ---
+  duration_ms: 4.1897
+  type: 'test'
+  ...
+# Subtest: ambiente filho usa allowlist e remove VITE, segredos e opcoes de Node herdados
+ok 280 - ambiente filho usa allowlist e remove VITE, segredos e opcoes de Node herdados
+  ---
+  duration_ms: 1.4737
+  type: 'test'
+  ...
+# Subtest: configs reais tornam perfil autoritativo e apontam Vite para envDir vazio
+ok 281 - configs reais tornam perfil autoritativo e apontam Vite para envDir vazio
+  ---
+  duration_ms: 20.5624
+  type: 'test'
+  ...
+# Subtest: arquivo .env.local ignorado fica fora do envDir usado pelo candidato
+ok 282 - arquivo .env.local ignorado fica fora do envDir usado pelo candidato
+  ---
+  duration_ms: 21.5257
+  type: 'test'
+  ...
+# Subtest: manifestos construidos precisam carregar os fingerprints esperados
+ok 283 - manifestos construidos precisam carregar os fingerprints esperados
+  ---
+  duration_ms: 76.6895
+  type: 'test'
+  ...
+# Subtest: preserves the original sum exactly and records excluded input shifts only as diagnostics
+ok 284 - preserves the original sum exactly and records excluded input shifts only as diagnostics
+  ---
+  duration_ms: 2.8317
+  type: 'test'
+  ...
+# Subtest: caps attribution at 50 entries without truncating any later metric contributions
+ok 285 - caps attribution at 50 entries without truncating any later metric contributions
+  ---
+  duration_ms: 1.6319
+  type: 'test'
+  ...
+# Subtest: a throwing source serializer preserves its shift and continues recording the next entry
+ok 286 - a throwing source serializer preserves its shift and continues recording the next entry
+  ---
+  duration_ms: 0.6601
+  type: 'test'
+  ...
+# Subtest: serializes bounded structural identifiers and native rects without reading text, URLs, or forcing layout
+ok 287 - serializes bounded structural identifiers and native rects without reading text, URLs, or forcing layout
+  ---
+  duration_ms: 1.0628
+  type: 'test'
+  ...
+# Subtest: the factory runs in an isolated injected browser context without module dependencies
+ok 288 - the factory runs in an isolated injected browser context without module dependencies
+  ---
+  duration_ms: 1.5745
+  type: 'test'
+  ...
+# Subtest: rodada completa: substitui o medido, preserva o condicional nao pedido, apaga o obsoleto
+ok 289 - rodada completa: substitui o medido, preserva o condicional nao pedido, apaga o obsoleto
+  ---
+  duration_ms: 3.3109
+  type: 'test'
+  ...
+# Subtest: rodada com filtro: tudo o que nao foi medido fica, inclusive o obsoleto
+ok 290 - rodada com filtro: tudo o que nao foi medido fica, inclusive o obsoleto
+  ---
+  duration_ms: 0.5167
+  type: 'test'
+  ...
+# Subtest: percurso condicional PEDIDO nesta rodada e regravado, nao preservado
+ok 291 - percurso condicional PEDIDO nesta rodada e regravado, nao preservado
+  ---
+  duration_ms: 0.3856
+  type: 'test'
+  ...
+# Subtest: baseline vazia: so o medido
+ok 292 - baseline vazia: so o medido
+  ---
+  duration_ms: 0.2534
+  type: 'test'
+  ...
+# Subtest: um espirro da maquina (304, 72, 64) e vencido pela mediana
+ok 293 - um espirro da maquina (304, 72, 64) e vencido pela mediana
+  ---
+  duration_ms: 2.8758
+  type: 'test'
+  ...
+# Subtest: uma regressao real (304, 232, 208) continua reprovando, contra o mesmo orcamento
+ok 294 - uma regressao real (304, 232, 208) continua reprovando, contra o mesmo orcamento
+  ---
+  duration_ms: 0.5856
+  type: 'test'
+  ...
+# Subtest: duas rodadas ruins em tres reprovam: a mediana e a segunda pior, nao a melhor
+ok 295 - duas rodadas ruins em tres reprovam: a mediana e a segunda pior, nao a melhor
+  ---
+  duration_ms: 0.2733
+  type: 'test'
+  ...
+# Subtest: falhas que nao sao de INP em QUALQUER rodada entram no veredito — rodar de novo so pode achar mais
+ok 296 - falhas que nao sao de INP em QUALQUER rodada entram no veredito — rodar de novo so pode achar mais
+  ---
+  duration_ms: 0.4496
+  type: 'test'
+  ...
+# Subtest: rodada sem medicao (cenario interrompido) conta como infinito e reprova
+ok 297 - rodada sem medicao (cenario interrompido) conta como infinito e reprova
+  ---
+  duration_ms: 0.4179
+  type: 'test'
+  ...
+# Subtest: ruido dentro da tolerancia nao reprova nem aparece como desvio
+ok 298 - ruido dentro da tolerancia nao reprova nem aparece como desvio
+  ---
+  duration_ms: 3.1495
+  type: 'test'
+  ...
+# Subtest: LCP que dobra NAO reprova: vira desvio informativo com o numero de antes e o de agora
+ok 299 - LCP que dobra NAO reprova: vira desvio informativo com o numero de antes e o de agora
+  ---
+  duration_ms: 0.7148
+  type: 'test'
+  ...
+# Subtest: CLS continua catraca: piora acima de 0,02 reprova
+ok 300 - CLS continua catraca: piora acima de 0,02 reprova
+  ---
+  duration_ms: 0.4498
+  type: 'test'
+  ...
+# Subtest: melhora nunca reprova: LCP que cai vira desvio, CLS que cai vira instrucao de congelar
+ok 301 - melhora nunca reprova: LCP que cai vira desvio, CLS que cai vira instrucao de congelar
+  ---
+  duration_ms: 0.4722
+  type: 'test'
+  ...
+# Subtest: cenario sem vitais na baseline pede atualizacao em vez de passar em silencio
+ok 302 - cenario sem vitais na baseline pede atualizacao em vez de passar em silencio
+  ---
+  duration_ms: 0.2549
+  type: 'test'
+  ...
+# Subtest: baseline sem uma das metricas e contabilidade quebrada, e reprova
+ok 303 - baseline sem uma das metricas e contabilidade quebrada, e reprova
+  ---
+  duration_ms: 0.224
+  type: 'test'
+  ...
+# Subtest: o cupom conhecido e aplicado com a regra PERCENT e desconto arredondado para baixo
+ok 304 - o cupom conhecido e aplicado com a regra PERCENT e desconto arredondado para baixo
+  ---
+  duration_ms: 3.1535
+  type: 'test'
+  ...
+# Subtest: o codigo e normalizado como o servidor faz: espacos e caixa nao contam
+ok 305 - o codigo e normalizado como o servidor faz: espacos e caixa nao contam
+  ---
+  duration_ms: 0.3597
+  type: 'test'
+  ...
+# Subtest: qualquer outro codigo e recusado com a resposta unica do contrato
+ok 306 - qualquer outro codigo e recusado com a resposta unica do contrato
+  ---
+  duration_ms: 0.3784
+  type: 'test'
+  ...
+# Subtest: sem subtotal nao ha desconto: sacola vazia ou eco ausente recusam
+ok 307 - sem subtotal nao ha desconto: sacola vazia ou eco ausente recusam
+  ---
+  duration_ms: 0.2147
+  type: 'test'
+  ...
+# Subtest: o token da cotacao leva o cupom dentro, e so ele: o corpo do pedido nao tem codigo
+ok 308 - o token da cotacao leva o cupom dentro, e so ele: o corpo do pedido nao tem codigo
+  ---
+  duration_ms: 0.4833
+  type: 'test'
+  ...
+# Subtest: o livro do pedido desconta so o cupom que veio no token, e nunca a taxa de entrega
+ok 309 - o livro do pedido desconta so o cupom que veio no token, e nunca a taxa de entrega
+  ---
+  duration_ms: 0.3844
+  type: 'test'
+  ...
+# Subtest: a forma de pagamento pedida e registrada como veio, e ausente vira null
+ok 310 - a forma de pagamento pedida e registrada como veio, e ausente vira null
+  ---
+  duration_ms: 0.3465
+  type: 'test'
+  ...
+# Subtest: a fabrica e autocontida: serializada, reconstruida e ainda a mesma regra
+ok 311 - a fabrica e autocontida: serializada, reconstruida e ainda a mesma regra
+  ---
+  duration_ms: 0.8198
+  type: 'test'
+  ...
+# Subtest: os tres percursos da parede sao os que o registro nomeia
+ok 312 - os tres percursos da parede sao os que o registro nomeia
+  ---
+  duration_ms: 0.6857
+  type: 'test'
+  ...
+# Subtest: entrega completa CEP e numero antes de esperar resposta (anteriores=0, pino=false)
+ok 313 - entrega completa CEP e numero antes de esperar resposta (anteriores=0, pino=false)
+  ---
+  duration_ms: 1.7939
+  type: 'test'
+  ...
+# Subtest: entrega completa CEP e numero antes de esperar resposta (anteriores=0, pino=true)
+ok 314 - entrega completa CEP e numero antes de esperar resposta (anteriores=0, pino=true)
+  ---
+  duration_ms: 0.6154
+  type: 'test'
+  ...
+# Subtest: entrega completa CEP e numero antes de esperar resposta (anteriores=1, pino=false)
+ok 315 - entrega completa CEP e numero antes de esperar resposta (anteriores=1, pino=false)
+  ---
+  duration_ms: 0.3716
+  type: 'test'
+  ...
+# Subtest: entrega completa CEP e numero antes de esperar resposta (anteriores=1, pino=true)
+ok 316 - entrega completa CEP e numero antes de esperar resposta (anteriores=1, pino=true)
+  ---
+  duration_ms: 0.9348
+  type: 'test'
+  ...
+# Subtest: historical twenty findings remain blocked without verified convergence
+ok 317 - historical twenty findings remain blocked without verified convergence
+  ---
+  duration_ms: 741.4134
+  type: 'test'
+  ...
+# Subtest: exact published fallback closes only its twenty unchanged statements
+ok 318 - exact published fallback closes only its twenty unchanged statements
+  ---
+  duration_ms: 1027.6966
+  type: 'test'
+  ...
+# Subtest: older, missing, candidate and unavailable rollback artifacts cannot authorize history
+ok 319 - older, missing, candidate and unavailable rollback artifacts cannot authorize history
+  ---
+  duration_ms: 4.1028
+  type: 'test'
+  ...
+# Subtest: changed schema, receipt or published SQL invalidates convergence
+ok 320 - changed schema, receipt or published SQL invalidates convergence
+  ---
+  duration_ms: 1450.8955
+  type: 'test'
+  ...
+# Subtest: nenhum comando do historico cai no balde desconhecido
+ok 321 - nenhum comando do historico cai no balde desconhecido
+  ---
+  duration_ms: 2100.4703
+  type: 'test'
+  ...
+# [rollback] 293 migrations: 201 voltam por SQL, 92 so por restore.
+# Subtest: todo plano do historico responde REVERSIVEL ou IRREVERSIVEL, sem meio-termo
+ok 322 - todo plano do historico responde REVERSIVEL ou IRREVERSIVEL, sem meio-termo
+  ---
+  duration_ms: 2116.2295
+  type: 'test'
+  ...
+# Subtest: toda migration classificada como reversivel emite SQL de volta nao vazio
+ok 323 - toda migration classificada como reversivel emite SQL de volta nao vazio
+  ---
+  duration_ms: 356.9261
+  type: 'test'
+  ...
+# Subtest: o down de uma migration executavel derruba TODA coluna que o forward criou
+ok 324 - o down de uma migration executavel derruba TODA coluna que o forward criou
+  ---
+  duration_ms: 217.5727
+  type: 'test'
+  ...
+# Subtest: nenhum comando do historico chega ao classificador com varias acoes juntas
+ok 325 - nenhum comando do historico chega ao classificador com varias acoes juntas
+  ---
+  duration_ms: 250.9694
+  type: 'test'
+  ...
+# Subtest: migration drill accepts no source database or inherited connection override
+ok 326 - migration drill accepts no source database or inherited connection override
+  ---
+  duration_ms: 3.5353
+  type: 'test'
+  ...
+# Subtest: migration drill cleanup checks exact private-directory ownership
+ok 327 - migration drill cleanup checks exact private-directory ownership
+  ---
+  duration_ms: 1.1475
+  type: 'test'
+  ...
+# Subtest: twenty-six reviewed findings bind the complete migration including replacement protection
+ok 328 - twenty-six reviewed findings bind the complete migration including replacement protection
+  ---
+  duration_ms: 149.3099
+  type: 'test'
+  ...
+# Subtest: Entregas V3 exceptions are exactly the findings of the bytes the PG18 proof executed
+ok 329 - Entregas V3 exceptions are exactly the findings of the bytes the PG18 proof executed
+  ---
+  duration_ms: 95.439
+  type: 'test'
+  ...
+# Subtest: Entregas V3 3.6: the notify migration exceptions are exactly the findings of the bytes the PG18 proof executed
+ok 330 - Entregas V3 3.6: the notify migration exceptions are exactly the findings of the bytes the PG18 proof executed
+  ---
+  duration_ms: 11.22
+  type: 'test'
+  ...
+# Subtest: Entregas V3 4.4: the incident migration exceptions are exactly the findings of the bytes the PG18 proof executed
+ok 331 - Entregas V3 4.4: the incident migration exceptions are exactly the findings of the bytes the PG18 proof executed
+  ---
+  duration_ms: 20.2307
+  type: 'test'
+  ...
+# Subtest: Entregas V3 5.5: the plan-trigger migration exception is exactly the finding of the bytes the PG18 proof executed
+ok 332 - Entregas V3 5.5: the plan-trigger migration exception is exactly the finding of the bytes the PG18 proof executed
+  ---
+  duration_ms: 11.4476
+  type: 'test'
+  ...
+# Subtest: terminal enum exceptions require a production hard-off even when configured true
+ok 333 - terminal enum exceptions require a production hard-off even when configured true
+  ---
+  duration_ms: 760.9239
+  type: 'test'
+  ...
+# Subtest: backfills with remaining preference, authority or replay concerns stay blocked
+ok 334 - backfills with remaining preference, authority or replay concerns stay blocked
+  ---
+  duration_ms: 279.9901
+  type: 'test'
+  ...
+# Subtest: Sinapse Chegada 8.3: the one exception is exactly the finding of the bytes the PG18 proof executed
+ok 335 - Sinapse Chegada 8.3: the one exception is exactly the finding of the bytes the PG18 proof executed
+  ---
+  duration_ms: 70.92
+  type: 'test'
+  ...
+# Subtest: o ; dentro de string e de corpo $$ nao termina comando
+ok 336 - o ; dentro de string e de corpo $$ nao termina comando
+  ---
+  duration_ms: 2.7869
+  type: 'test'
+  ...
+# Subtest: comentario de linha e de bloco nao viram comando
+ok 337 - comentario de linha e de bloco nao viram comando
+  ---
+  duration_ms: 0.3335
+  type: 'test'
+  ...
+# Subtest: identificador entre aspas com ; dentro sobrevive
+ok 338 - identificador entre aspas com ; dentro sobrevive
+  ---
+  duration_ms: 1.9918
+  type: 'test'
+  ...
+# Subtest: CREATE TABLE volta com DROP TABLE
+ok 339 - CREATE TABLE volta com DROP TABLE
+  ---
+  duration_ms: 3.157
+  type: 'test'
+  ...
+# Subtest: ADD COLUMN volta com perda declarada
+ok 340 - ADD COLUMN volta com perda declarada
+  ---
+  duration_ms: 2.6378
+  type: 'test'
+  ...
+# Subtest: ALTER TABLE com 12 ADD COLUMN derruba as 12, nao a primeira
+ok 341 - ALTER TABLE com 12 ADD COLUMN derruba as 12, nao a primeira
+  ---
+  duration_ms: 1.979
+  type: 'test'
+  ...
+# Subtest: virgula dentro de parenteses e de string nao vira acao separada
+ok 342 - virgula dentro de parenteses e de string nao vira acao separada
+  ---
+  duration_ms: 0.6193
+  type: 'test'
+  ...
+# Subtest: uma acao IRREVERSIVEL no meio contamina o comando inteiro
+ok 343 - uma acao IRREVERSIVEL no meio contamina o comando inteiro
+  ---
+  duration_ms: 1.8991
+  type: 'test'
+  ...
+# Subtest: ALTER TABLE multi-acao classificado inteiro e RECUSADO, nunca invertido pela metade
+ok 344 - ALTER TABLE multi-acao classificado inteiro e RECUSADO, nunca invertido pela metade
+  ---
+  duration_ms: 0.9917
+  type: 'test'
+  ...
+# Subtest: drop-not-null como primeira acao nao esconde os ADD COLUMN seguintes
+ok 345 - drop-not-null como primeira acao nao esconde os ADD COLUMN seguintes
+  ---
+  duration_ms: 2.3557
+  type: 'test'
+  ...
+# Subtest: ADD CONSTRAINT NOT VALID + VALIDATE volta com um unico DROP
+ok 346 - ADD CONSTRAINT NOT VALID + VALIDATE volta com um unico DROP
+  ---
+  duration_ms: 0.8885
+  type: 'test'
+  ...
+# Subtest: UPDATE nao tem volta por SQL e o plano diz isso
+ok 347 - UPDATE nao tem volta por SQL e o plano diz isso
+  ---
+  duration_ms: 2.5558
+  type: 'test'
+  ...
+# Subtest: ALTER TYPE ADD VALUE e irreversivel porque o PostgreSQL nao remove valor
+ok 348 - ALTER TYPE ADD VALUE e irreversivel porque o PostgreSQL nao remove valor
+  ---
+  duration_ms: 0.3864
+  type: 'test'
+  ...
+# Subtest: DROP COLUMN e irreversivel: a coluna levou o dado
+ok 349 - DROP COLUMN e irreversivel: a coluna levou o dado
+  ---
+  duration_ms: 0.3909
+  type: 'test'
+  ...
+# Subtest: controle de transacao e de sessao nao bloqueia rollback
+ok 350 - controle de transacao e de sessao nao bloqueia rollback
+  ---
+  duration_ms: 0.4478
+  type: 'test'
+  ...
+# Subtest: o SQL de volta sai na ordem INVERSA e apaga a linha de _prisma_migrations
+ok 351 - o SQL de volta sai na ordem INVERSA e apaga a linha de _prisma_migrations
+  ---
+  duration_ms: 0.4904
+  type: 'test'
+  ...
+# Subtest: aspas simples no nome da migration nao escapam do literal
+ok 352 - aspas simples no nome da migration nao escapam do literal
+  ---
+  duration_ms: 0.2628
+  type: 'test'
+  ...
+# Subtest: migration sem nenhum inverso nao vira arquivo que finge desfazer
+ok 353 - migration sem nenhum inverso nao vira arquivo que finge desfazer
+  ---
+  duration_ms: 0.3744
+  type: 'test'
+  ...
+# Subtest: comando desconhecido e tratado como irreversivel, nunca ignorado
+ok 354 - comando desconhecido e tratado como irreversivel, nunca ignorado
+  ---
+  duration_ms: 1.1453
+  type: 'test'
+  ...
+# Subtest: SET NOT NULL e DROP NOT NULL sao inversos um do outro
+ok 355 - SET NOT NULL e DROP NOT NULL sao inversos um do outro
+  ---
+  duration_ms: 0.3654
+  type: 'test'
+  ...
+# Subtest: accepts complete human-received drill evidence
+ok 356 - accepts complete human-received drill evidence
+  ---
+  duration_ms: 334.9601
+  type: 'test'
+  ...
+# Subtest: fails when acknowledgement or recovery is missing
+ok 357 - fails when acknowledgement or recovery is missing
+  ---
+  duration_ms: 519.7236
+  type: 'test'
+  ...
+# Subtest: rejects PII and credential-like evidence
+ok 358 - rejects PII and credential-like evidence
+  ---
+  duration_ms: 417.3715
+  type: 'test'
+  ...
+# Subtest: um pack completo e sanitizado e aceito, com e sem amarra ao SHA e a filial
+ok 359 - um pack completo e sanitizado e aceito, com e sem amarra ao SHA e a filial
+  ---
+  duration_ms: 21.8699
+  type: 'test'
+  ...
+# Subtest: o pack e preso ao SHA e a filial esperados
+ok 360 - o pack e preso ao SHA e a filial esperados
+  ---
+  duration_ms: 26.338
+  type: 'test'
+  ...
+# Subtest: cada caso obrigatorio precisa existir exatamente uma vez, e id fora da matriz reprova
+ok 361 - cada caso obrigatorio precisa existir exatamente uma vez, e id fora da matriz reprova
+  ---
+  duration_ms: 10.0907
+  type: 'test'
+  ...
+# Subtest: trilho e desfecho sao os do caso, nao os que o operador preferir
+ok 362 - trilho e desfecho sao os do caso, nao os que o operador preferir
+  ---
+  duration_ms: 9.2316
+  type: 'test'
+  ...
+# Subtest: ids seguem o formato do sistema real e do provedor
+ok 363 - ids seguem o formato do sistema real e do provedor
+  ---
+  duration_ms: 24.1628
+  type: 'test'
+  ...
+# Subtest: campos exigidos e proibidos por caso
+ok 364 - campos exigidos e proibidos por caso
+  ---
+  duration_ms: 14.7458
+  type: 'test'
+  ...
+# Subtest: a cadeia do Pix e uma cobranca so, em ordem; desfechos distintos exigem cobrancas distintas
+ok 365 - a cadeia do Pix e uma cobranca so, em ordem; desfechos distintos exigem cobrancas distintas
+  ---
+  duration_ms: 11.3969
+  type: 'test'
+  ...
+# Subtest: schema fechado: chave desconhecida, sandbox e comprovante sem digest reprovam
+ok 366 - schema fechado: chave desconhecida, sandbox e comprovante sem digest reprovam
+  ---
+  duration_ms: 9.0636
+  type: 'test'
+  ...
+# Subtest: nenhum segredo, PAN ou CPF passa, em chave ou em valor
+ok 367 - nenhum segredo, PAN ou CPF passa, em chave ou em valor
+  ---
+  duration_ms: 22.7514
+  type: 'test'
+  ...
+# Subtest: um digest sha256 com digitos seguidos nao e confundido com cartao
+ok 368 - um digest sha256 com digitos seguidos nao e confundido com cartao
+  ---
+  duration_ms: 3.6352
+  type: 'test'
+  ...
+# Subtest: heuristicas de CPF e cartao
+ok 369 - heuristicas de CPF e cartao
+  ---
+  duration_ms: 0.6377
+  type: 'test'
+  ...
+# Subtest: a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e aceita o pack valido
+ok 370 - a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e aceita o pack valido
+  ---
+  duration_ms: 3615.6828
+  type: 'test'
+  ...
+# Subtest: v1 nao pode ser reetiquetado como evidencia v2
+ok 371 - v1 nao pode ser reetiquetado como evidencia v2
+  ---
+  duration_ms: 3.7235
+  type: 'test'
+  ...
+# Subtest: o perfil e externo: o proprio pack nao pode dispensar Point
+ok 372 - o perfil e externo: o proprio pack nao pode dispensar Point
+  ---
+  duration_ms: 19.8661
+  type: 'test'
+  ...
+# Subtest: cada caso continua obrigatorio no perfil aprovado, inclusive Pix, cartao e negativos
+ok 373 - cada caso continua obrigatorio no perfil aprovado, inclusive Pix, cartao e negativos
+  ---
+  duration_ms: 43.5676
+  type: 'test'
+  ...
+# Subtest: manifesto nunca pode dispensar Pix ou cartao reais
+ok 374 - manifesto nunca pode dispensar Pix ou cartao reais
+  ---
+  duration_ms: 0.6916
+  type: 'test'
+  ...
+# Subtest: nenhuma captura ou devolucao financeira pode ser substituida por sandbox
+ok 375 - nenhuma captura ou devolucao financeira pode ser substituida por sandbox
+  ---
+  duration_ms: 9.9014
+  type: 'test'
+  ...
+# Subtest: cenarios controlados ficam na filial isolada e conservam o ambiente honesto
+ok 376 - cenarios controlados ficam na filial isolada e conservam o ambiente honesto
+  ---
+  duration_ms: 6.9983
+  type: 'test'
+  ...
+# Subtest: desafio exige autenticacao confirmada e comprovante vinculavel ao provedor
+ok 377 - desafio exige autenticacao confirmada e comprovante vinculavel ao provedor
+  ---
+  duration_ms: 15.411
+  type: 'test'
+  ...
+# Subtest: refund e disputa da mesma cobranca reprovam mesmo usando so um identificador coincidente
+ok 378 - refund e disputa da mesma cobranca reprovam mesmo usando so um identificador coincidente
+  ---
+  duration_ms: 4.2026
+  type: 'test'
+  ...
+# Subtest: valor, cronologia e ambiente da referencia financeira devem coincidir
+ok 379 - valor, cronologia e ambiente da referencia financeira devem coincidir
+  ---
+  duration_ms: 7.3701
+  type: 'test'
+  ...
+# Subtest: comprovantes malformados reprovam sem crash e nao aceitam segredos
+ok 380 - comprovantes malformados reprovam sem crash e nao aceitam segredos
+  ---
+  duration_ms: 6.3944
+  type: 'test'
+  ...
+# Subtest: Prisma reuses the API pool without reinterpreting it as connection options
+ok 381 - Prisma reuses the API pool without reinterpreting it as connection options
+  ---
+  duration_ms: 4.3569
+  type: 'test'
+  ...
+# Subtest: canonical production template has an active versioned contract
+ok 382 - canonical production template has an active versioned contract
+  ---
+  duration_ms: 8.6645
+  type: 'test'
+  ...
+# Subtest: comments cannot satisfy the active production contract
+ok 383 - comments cannot satisfy the active production contract
+  ---
+  duration_ms: 1.3521
+  type: 'test'
+  ...
+# Subtest: a placeholder moved into a comment fails closed
+ok 384 - a placeholder moved into a comment fails closed
+  ---
+  duration_ms: 0.5196
+  type: 'test'
+  ...
+# Subtest: remote write allowlist must keep every panel-backing series
+ok 385 - remote write allowlist must keep every panel-backing series
+  ---
+  duration_ms: 1.4617
+  type: 'test'
+  ...
+# Subtest: remote write allowlist must keep the API pool gauges the pool alerts read
+ok 386 - remote write allowlist must keep the API pool gauges the pool alerts read
+  ---
+  duration_ms: 18.6101
+  type: 'test'
+  ...
+# Subtest: renderer resolves only validated values and never embeds secret contents
+ok 387 - renderer resolves only validated values and never embeds secret contents
+  ---
+  duration_ms: 4.4574
+  type: 'test'
+  ...
+# Subtest: missing environment input and unsafe endpoints fail without echoing values
+ok 388 - missing environment input and unsafe endpoints fail without echoing values
+  ---
+  duration_ms: 3.2318
+  type: 'test'
+  ...
+# Subtest: hosts and secret files reject schemes, traversal and reuse
+ok 389 - hosts and secret files reject schemes, traversal and reuse
+  ---
+  duration_ms: 1.3482
+  type: 'test'
+  ...
+# Subtest: file renderer writes a complete config and refuses to overwrite the template
+ok 390 - file renderer writes a complete config and refuses to overwrite the template
+  ---
+  duration_ms: 70.8772
+  type: 'test'
+  ...
+# Subtest: file renderer fails closed when a mounted secret file is absent
+ok 391 - file renderer fails closed when a mounted secret file is absent
+  ---
+  duration_ms: 17.6845
+  type: 'test'
+  ...
+# Subtest: checkout raso materializa somente o SHA exato e depois deixa a ancestralidade para o gate
+ok 392 - checkout raso materializa somente o SHA exato e depois deixa a ancestralidade para o gate
+  ---
+  duration_ms: 4.7921
+  type: 'test'
+  ...
+# Subtest: baseline malformado nunca vira argumento de git fetch
+ok 393 - baseline malformado nunca vira argumento de git fetch
+  ---
+  duration_ms: 1.0852
+  type: 'test'
+  ...
+# Subtest: falha ao buscar o objeto nao fabrica PASS e permanece indisponivel
+ok 394 - falha ao buscar o objeto nao fabrica PASS e permanece indisponivel
+  ---
+  duration_ms: 0.5477
+  type: 'test'
+  ...
+# Subtest: metadados do Program Truth sao identicos em LF e CRLF
+ok 395 - metadados do Program Truth sao identicos em LF e CRLF
+  ---
+  duration_ms: 1.9733
+  type: 'test'
+  ...
+# Subtest: chave ausente ou documento sem cerca yaml continuam invalidos
+ok 396 - chave ausente ou documento sem cerca yaml continuam invalidos
+  ---
+  duration_ms: 0.3991
+  type: 'test'
+  ...
+# Subtest: duas execucoes sobre o mesmo SHA produzem bytes identicos e generated_at e a data do commit alvo
+ok 397 - duas execucoes sobre o mesmo SHA produzem bytes identicos e generated_at e a data do commit alvo
+  ---
+  duration_ms: 12009.3761
+  type: 'test'
+  ...
+# Subtest: reancorar num commit posterior recalcula todo Δ, muda o digest e registra o baseline substituido
+ok 398 - reancorar num commit posterior recalcula todo Δ, muda o digest e registra o baseline substituido
+  ---
+  duration_ms: 11760.9901
+  type: 'test'
+  ...
+# Subtest: a catraca check-program-truth.mjs aprova a saida do projetor, e --check reprova edicao manual
+ok 399 - a catraca check-program-truth.mjs aprova a saida do projetor, e --check reprova edicao manual
+  ---
+  duration_ms: 20713.5473
+  type: 'test'
+  ...
+# Subtest: source invalido ou SHA citado inexistente falham fechado, sem escrever documento
+ok 400 - source invalido ou SHA citado inexistente falham fechado, sem escrever documento
+  ---
+  duration_ms: 4231.8509
+  type: 'test'
+  ...
+# Subtest: prosa quebra em 80 colunas sem partir codigo ou link e tabelas saem alinhadas como o prettier
+ok 401 - prosa quebra em 80 colunas sem partir codigo ou link e tabelas saem alinhadas como o prettier
+  ---
+  duration_ms: 0.5291
+  type: 'test'
+  ...
+# Subtest: variable list e projetado por nome e nunca persiste valores
+ok 402 - variable list e projetado por nome e nunca persiste valores
+  ---
+  duration_ms: 4.1326
+  type: 'test'
+  ...
+# Subtest: collector valida a projecao integral antes da serializacao
+ok 403 - collector valida a projecao integral antes da serializacao
+  ---
+  duration_ms: 74.0176
+  type: 'test'
+  ...
+# Subtest: coletor imprime a lista de problems depois do codigo NO_GO
+ok 404 - coletor imprime a lista de problems depois do codigo NO_GO
+  ---
+  duration_ms: 43.5248
+  type: 'test'
+  ...
+# Subtest: snapshot completo captura identidade, deploys, config, dominio e volume
+ok 405 - snapshot completo captura identidade, deploys, config, dominio e volume
+  ---
+  duration_ms: 67.2913
+  type: 'test'
+  ...
+# Subtest: UUIDs autenticam projeto renomeado e ambiente antes da coleta
+ok 406 - UUIDs autenticam projeto renomeado e ambiente antes da coleta
+  ---
+  duration_ms: 13.8618
+  type: 'test'
+  ...
+# Subtest: cron crashed permanece parcial com status observado sem deployment atual fabricado
+ok 407 - cron crashed permanece parcial com status observado sem deployment atual fabricado
+  ---
+  duration_ms: 27.9266
+  type: 'test'
+  ...
+# Subtest: cron em execucao preserva buildOnly=false e identidade exata no inventario
+ok 408 - cron em execucao preserva buildOnly=false e identidade exata no inventario
+  ---
+  duration_ms: 27.6397
+  type: 'test'
+  ...
+# Subtest: complete exige IDs, proveniencia canonica e runtime material
+    # Subtest: service id
+    ok 1 - service id
+      ---
+      duration_ms: 7.8908
+      type: 'test'
+      ...
+    # Subtest: environment service instance id
+    ok 2 - environment service instance id
+      ---
+      duration_ms: 6.9325
+      type: 'test'
+      ...
+    # Subtest: service name
+    ok 3 - service name
+      ---
+      duration_ms: 9.2385
+      type: 'test'
+      ...
+    # Subtest: source repository
+    ok 4 - source repository
+      ---
+      duration_ms: 7.9459
+      type: 'test'
+      ...
+    # Subtest: source branch
+    ok 5 - source branch
+      ---
+      duration_ms: 4.4409
+      type: 'test'
+      ...
+    # Subtest: root directory
+    ok 6 - root directory
+      ---
+      duration_ms: 6.039
+      type: 'test'
+      ...
+    # Subtest: config file
+    ok 7 - config file
+      ---
+      duration_ms: 5.9535
+      type: 'test'
+      ...
+    # Subtest: runtime plan
+    ok 8 - runtime plan
+      ---
+      duration_ms: 4.536
+      type: 'test'
+      ...
+    # Subtest: runtime engine
+    ok 9 - runtime engine
+      ---
+      duration_ms: 4.6227
+      type: 'test'
+      ...
+    # Subtest: runtime replicas
+    ok 10 - runtime replicas
+      ---
+      duration_ms: 6.0829
+      type: 'test'
+      ...
+    1..10
+ok 409 - complete exige IDs, proveniencia canonica e runtime material
+  ---
+  duration_ms: 73.7272
+  type: 'test'
+  ...
+# Subtest: snapshot e deterministico mesmo quando a CLI muda a ordem
+ok 410 - snapshot e deterministico mesmo quando a CLI muda a ordem
+  ---
+  duration_ms: 12.1142
+  type: 'test'
+  ...
+# Subtest: drift, servico ausente, variavel, volume e autoridade ambigua falham fechado
+ok 411 - drift, servico ausente, variavel, volume e autoridade ambigua falham fechado
+  ---
+  duration_ms: 5.627
+  type: 'test'
+  ...
+# Subtest: cada servico falha fechado se perder uma variavel exigida por seu contrato
+    # Subtest: api
+    ok 1 - api
+      ---
+      duration_ms: 18.1156
+      type: 'test'
+      ...
+    # Subtest: db-backup
+    ok 2 - db-backup
+      ---
+      duration_ms: 5.3562
+      type: 'test'
+      ...
+    # Subtest: db-backup-watchdog
+    ok 3 - db-backup-watchdog
+      ---
+      duration_ms: 4.5553
+      type: 'test'
+      ...
+    # Subtest: kafka-consumer
+    ok 4 - kafka-consumer
+      ---
+      duration_ms: 4.5738
+      type: 'test'
+      ...
+    # Subtest: menu
+    ok 5 - menu
+      ---
+      duration_ms: 5.8618
+      type: 'test'
+      ...
+    # Subtest: synthetic-monitor
+    ok 6 - synthetic-monitor
+      ---
+      duration_ms: 3.9701
+      type: 'test'
+      ...
+    # Subtest: web
+    ok 7 - web
+      ---
+      duration_ms: 3.7591
+      type: 'test'
+      ...
+    # Subtest: worker
+    ok 8 - worker
+      ---
+      duration_ms: 21.9829
+      type: 'test'
+      ...
+    # Subtest: worker-analytics
+    ok 9 - worker-analytics
+      ---
+      duration_ms: 7.3849
+      type: 'test'
+      ...
+    # Subtest: worker-outbound
+    ok 10 - worker-outbound
+      ---
+      duration_ms: 6.0494
+      type: 'test'
+      ...
+    1..10
+ok 412 - cada servico falha fechado se perder uma variavel exigida por seu contrato
+  ---
+  duration_ms: 84.2984
+  type: 'test'
+  ...
+# Subtest: metadado Railway suspeito nunca atravessa a projecao nem o erro
+    # Subtest: service name
+    ok 1 - service name
+      ---
+      duration_ms: 9.8002
+      type: 'test'
+      ...
+    # Subtest: repository
+    ok 2 - repository
+      ---
+      duration_ms: 6.3995
+      type: 'test'
+      ...
+    # Subtest: runtime plan
+    ok 3 - runtime plan
+      ---
+      duration_ms: 5.7352
+      type: 'test'
+      ...
+    1..3
+ok 413 - metadado Railway suspeito nunca atravessa a projecao nem o erro
+  ---
+  duration_ms: 23.137
+  type: 'test'
+  ...
+# Subtest: autoridade Redis exige exatamente um servico plataforma
+    # Subtest: ausente
+    ok 1 - ausente
+      ---
+      duration_ms: 42.9032
+      type: 'test'
+      ...
+    # Subtest: duplicada
+    ok 2 - duplicada
+      ---
+      duration_ms: 5.7944
+      type: 'test'
+      ...
+    1..2
+ok 414 - autoridade Redis exige exatamente um servico plataforma
+  ---
+  duration_ms: 49.3388
+  type: 'test'
+  ...
+# Subtest: autoridades plataforma exigem identidade, deploy, runtime e volume
+    # Subtest: Postgres sem IDs
+    ok 1 - Postgres sem IDs
+      ---
+      duration_ms: 7.2338
+      type: 'test'
+      ...
+    # Subtest: Postgres sem material operacional
+    ok 2 - Postgres sem material operacional
+      ---
+      duration_ms: 8.1209
+      type: 'test'
+      ...
+    # Subtest: Redis sem IDs
+    ok 3 - Redis sem IDs
+      ---
+      duration_ms: 6.614
+      type: 'test'
+      ...
+    # Subtest: Redis sem material operacional
+    ok 4 - Redis sem material operacional
+      ---
+      duration_ms: 5.8791
+      type: 'test'
+      ...
+    1..4
+ok 415 - autoridades plataforma exigem identidade, deploy, runtime e volume
+  ---
+  duration_ms: 29.4849
+  type: 'test'
+  ...
+# Subtest: mapeamento por config path e ambiguo falha em vez de adivinhar
+ok 416 - mapeamento por config path e ambiguo falha em vez de adivinhar
+  ---
+  duration_ms: 1.5232
+  type: 'test'
+  ...
+# Subtest: mapeamento falha quando config e nome apontam para identidades distintas
+ok 417 - mapeamento falha quando config e nome apontam para identidades distintas
+  ---
+  duration_ms: 1.7659
+  type: 'test'
+  ...
+# Subtest: collector recusa reutilizacao global de identidades entre roles
+    # Subtest: railwayServiceId canonico reutilizado por plataforma
+    ok 1 - railwayServiceId canonico reutilizado por plataforma
+      ---
+      duration_ms: 1.8143
+      type: 'test'
+      ...
+    # Subtest: environmentServiceInstanceId canonico reutilizado por plataforma
+    ok 2 - environmentServiceInstanceId canonico reutilizado por plataforma
+      ---
+      duration_ms: 1.1403
+      type: 'test'
+      ...
+    # Subtest: UUID reutilizado entre namespaces de identidade
+    ok 3 - UUID reutilizado entre namespaces de identidade
+      ---
+      duration_ms: 1.0368
+      type: 'test'
+      ...
+    # Subtest: deploymentId canonico reutilizado por plataforma
+    ok 4 - deploymentId canonico reutilizado por plataforma
+      ---
+      duration_ms: 3.2156
+      type: 'test'
+      ...
+    # Subtest: projectId reutilizado como environmentId
+    ok 5 - projectId reutilizado como environmentId
+      ---
+      duration_ms: 3.7602
+      type: 'test'
+      ...
+    # Subtest: domainId reutilizado como railwayServiceId
+    ok 6 - domainId reutilizado como railwayServiceId
+      ---
+      duration_ms: 3.4106
+      type: 'test'
+      ...
+    # Subtest: runtimeInstanceId reutilizado como projectId
+    ok 7 - runtimeInstanceId reutilizado como projectId
+      ---
+      duration_ms: 3.12
+      type: 'test'
+      ...
+    # Subtest: volumeId nao pode pertencer a dois owners
+    ok 8 - volumeId nao pode pertencer a dois owners
+      ---
+      duration_ms: 4.2514
+      type: 'test'
+      ...
+    1..8
+ok 418 - collector recusa reutilizacao global de identidades entre roles
+  ---
+  duration_ms: 23.7506
+  type: 'test'
+  ...
+# Subtest: deploy anterior ignora skipped/failed e escolhe sucesso mais recente
+ok 419 - deploy anterior ignora skipped/failed e escolhe sucesso mais recente
+  ---
+  duration_ms: 5.1191
+  type: 'test'
+  ...
+# Subtest: rollback anterior exige canRedeploy true inclusive para REMOVED
+ok 420 - rollback anterior exige canRedeploy true inclusive para REMOVED
+  ---
+  duration_ms: 24.0991
+  type: 'test'
+  ...
+# Subtest: deployment atual prova canRedeploy pelo history e falha fechado quando falso
+ok 421 - deployment atual prova canRedeploy pelo history e falha fechado quando falso
+  ---
+  duration_ms: 9.3609
+  type: 'test'
+  ...
+# Subtest: rollback anterior exige timestamp valido e estritamente mais antigo
+    # Subtest: 2026-08-20T15:00:00.000Z
+    ok 1 - 2026-08-20T15:00:00.000Z
+      ---
+      duration_ms: 4.9527
+      type: 'test'
+      ...
+    # Subtest: 2026-08-20T16:00:00.000Z
+    ok 2 - 2026-08-20T16:00:00.000Z
+      ---
+      duration_ms: 5.743
+      type: 'test'
+      ...
+    # Subtest: 2026-02-30T14:00:00.000Z
+    ok 3 - 2026-02-30T14:00:00.000Z
+      ---
+      duration_ms: 13.9222
+      type: 'test'
+      ...
+    1..3
+ok 422 - rollback anterior exige timestamp valido e estritamente mais antigo
+  ---
+  duration_ms: 25.4678
+  type: 'test'
+  ...
+# Subtest: deploy ativo continua autoridade enquanto latest nao assentou
+ok 423 - deploy ativo continua autoridade enquanto latest nao assentou
+  ---
+  duration_ms: 6.8287
+  type: 'test'
+  ...
+# Subtest: runtime Railway diferencia historico terminal, falha ativa e replicas
+    # Subtest: RUNNING com instancia REMOVED historica continua saudavel
+    ok 1 - RUNNING com instancia REMOVED historica continua saudavel
+      ---
+      duration_ms: 3.8004
+      type: 'test'
+      ...
+    # Subtest: instancia continua CRASHED falha fechado
+    ok 2 - instancia continua CRASHED falha fechado
+      ---
+      duration_ms: 4.3028
+      type: 'test'
+      ...
+    # Subtest: instancia continua EXITED falha fechado
+    ok 3 - instancia continua EXITED falha fechado
+      ---
+      duration_ms: 6.65
+      type: 'test'
+      ...
+    # Subtest: instancia continua RESTARTING falha fechado
+    ok 4 - instancia continua RESTARTING falha fechado
+      ---
+      duration_ms: 4.0236
+      type: 'test'
+      ...
+    # Subtest: instancia continua STOPPED falha fechado
+    ok 5 - instancia continua STOPPED falha fechado
+      ---
+      duration_ms: 4.2983
+      type: 'test'
+      ...
+    # Subtest: replicas e soma regional precisam ser coerentes
+    ok 6 - replicas e soma regional precisam ser coerentes
+      ---
+      duration_ms: 20.8353
+      type: 'test'
+      ...
+    1..6
+ok 424 - runtime Railway diferencia historico terminal, falha ativa e replicas
+  ---
+  duration_ms: 45.7783
+  type: 'test'
+  ...
+# Subtest: convergencia conta o conjunto ativo bruto sem esconder sobreposicao
+    # Subtest: SUCCESS + SUCCESS
+    ok 1 - SUCCESS + SUCCESS
+      ---
+      duration_ms: 4.2548
+      type: 'test'
+      ...
+    # Subtest: SUCCESS + CRASHED
+    ok 2 - SUCCESS + CRASHED
+      ---
+      duration_ms: 4.1266
+      type: 'test'
+      ...
+    1..2
+ok 425 - convergencia conta o conjunto ativo bruto sem esconder sobreposicao
+  ---
+  duration_ms: 9.0986
+  type: 'test'
+  ...
+# Subtest: cron idle usa schedule canonico e exige evidencia de instancia
+ok 426 - cron idle usa schedule canonico e exige evidencia de instancia
+  ---
+  duration_ms: 8.6174
+  type: 'test'
+  ...
+# Subtest: cron divergente e projetado como finding parcial fail-closed
+ok 427 - cron divergente e projetado como finding parcial fail-closed
+  ---
+  duration_ms: 4.0465
+  type: 'test'
+  ...
+# Subtest: autoridade plataforma dispensa SHA Git mas exige active e latest iguais
+ok 428 - autoridade plataforma dispensa SHA Git mas exige active e latest iguais
+  ---
+  duration_ms: 47.8254
+  type: 'test'
+  ...
+# Subtest: history mais novo e a autoridade de latestAttempt mesmo se status.latest e o current
+ok 429 - history mais novo e a autoridade de latestAttempt mesmo se status.latest e o current
+  ---
+  duration_ms: 5.7199
+  type: 'test'
+  ...
+# Subtest: policy estrutural recusa qualquer campo de valor em variables
+ok 430 - policy estrutural recusa qualquer campo de valor em variables
+  ---
+  duration_ms: 7.827
+  type: 'test'
+  ...
+# Subtest: drift de manifesto persiste somente caminho e classificacao
+ok 431 - drift de manifesto persiste somente caminho e classificacao
+  ---
+  duration_ms: 11.6858
+  type: 'test'
+  ...
+# Subtest: drift efetivo compara somente campos operacionais declarados
+ok 432 - drift efetivo compara somente campos operacionais declarados
+  ---
+  duration_ms: 15.726
+  type: 'test'
+  ...
+# Subtest: output fica confinado e replace versionado exige autorizacao propria
+ok 433 - output fica confinado e replace versionado exige autorizacao propria
+  ---
+  duration_ms: 2.0366
+  type: 'test'
+  ...
+# Subtest: confinamento fisico recusa symlink ou junction
+ok 434 - confinamento fisico recusa symlink ou junction
+  ---
+  duration_ms: 93.4132
+  type: 'test'
+  ...
+# Subtest: contratos UTF-8 recebem a mesma fonte em LF e CRLF sem alterar espaços ou literais
+ok 435 - contratos UTF-8 recebem a mesma fonte em LF e CRLF sem alterar espaços ou literais
+  ---
+  duration_ms: 65.6505
+  type: 'test'
+  ...
+# Subtest: refuses Redis tooling outside the owned path: /var/tmp
+ok 436 - refuses Redis tooling outside the owned path: /var/tmp
+  ---
+  duration_ms: 4.2311
+  type: 'test'
+  ...
+# Subtest: refuses Redis tooling outside the owned path: /var/tmp/mawall-recovery-redis-../x
+ok 437 - refuses Redis tooling outside the owned path: /var/tmp/mawall-recovery-redis-../x
+  ---
+  duration_ms: 0.4811
+  type: 'test'
+  ...
+# Subtest: refuses Redis tooling outside the owned path: /var/tmp/mawall-recovery-redis-00000000000000000000000000000000;id
+ok 438 - refuses Redis tooling outside the owned path: /var/tmp/mawall-recovery-redis-00000000000000000000000000000000;id
+  ---
+  duration_ms: 0.2675
+  type: 'test'
+  ...
+# Subtest: refuses Redis tooling outside the owned path: /tmp/mawall-recovery-redis-00000000000000000000000000000000
+ok 439 - refuses Redis tooling outside the owned path: /tmp/mawall-recovery-redis-00000000000000000000000000000000
+  ---
+  duration_ms: 0.2667
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: db.railway.internal/mawall_test_drill_00000000000000000000000000000000
+ok 440 - refuses database target before loading dependencies: db.railway.internal/mawall_test_drill_00000000000000000000000000000000
+  ---
+  duration_ms: 0.5587
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: 127.0.0.1/railway
+ok 441 - refuses database target before loading dependencies: 127.0.0.1/railway
+  ---
+  duration_ms: 0.4814
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: localhost/mawall_test_drill_00000000000000000000000000000000
+ok 442 - refuses database target before loading dependencies: localhost/mawall_test_drill_00000000000000000000000000000000
+  ---
+  duration_ms: 1.5887
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_
+ok 443 - refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_
+  ---
+  duration_ms: 0.4272
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+ok 444 - refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+  ---
+  duration_ms: 1.0995
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+ok 445 - refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+  ---
+  duration_ms: 1.0847
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+ok 446 - refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+  ---
+  duration_ms: 0.5244
+  type: 'test'
+  ...
+# Subtest: refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+ok 447 - refuses database target before loading dependencies: 127.0.0.1/mawall_test_drill_00000000000000000000000000000000
+  ---
+  duration_ms: 0.2879
+  type: 'test'
+  ...
+# Subtest: refuses a loopback database without an ephemeral password
+ok 448 - refuses a loopback database without an ephemeral password
+  ---
+  duration_ms: 0.3023
+  type: 'test'
+  ...
+# Subtest: evidencia REL-00 fresca de producao vira RPO e RTO MEDIDOS
+ok 449 - evidencia REL-00 fresca de producao vira RPO e RTO MEDIDOS
+  ---
+  duration_ms: 3.4668
+  type: 'test'
+  ...
+# Subtest: a evidencia versionada VENCE, e o motivo fica escrito
+ok 450 - a evidencia versionada VENCE, e o motivo fica escrito
+  ---
+  duration_ms: 0.7139
+  type: 'test'
+  ...
+# Subtest: o ultimo dia dentro do prazo ainda conta
+ok 451 - o ultimo dia dentro do prazo ainda conta
+  ---
+  duration_ms: 0.4076
+  type: 'test'
+  ...
+# Subtest: ensaio que nao terminou nao mede nada
+ok 452 - ensaio que nao terminou nao mede nada
+  ---
+  duration_ms: 1.0198
+  type: 'test'
+  ...
+# Subtest: restore que nao conferiu o dinheiro nao vale como prova
+ok 453 - restore que nao conferiu o dinheiro nao vale como prova
+  ---
+  duration_ms: 0.5098
+  type: 'test'
+  ...
+# Subtest: restore com contagem de migrations divergente tambem nao vale
+ok 454 - restore com contagem de migrations divergente tambem nao vale
+  ---
+  duration_ms: 0.3604
+  type: 'test'
+  ...
+# Subtest: ensaio de staging nao responde nada sobre o dado do cliente
+ok 455 - ensaio de staging nao responde nada sobre o dado do cliente
+  ---
+  duration_ms: 0.3148
+  type: 'test'
+  ...
+# Subtest: entre varios ensaios, vale o mais RECENTE
+ok 456 - entre varios ensaios, vale o mais RECENTE
+  ---
+  duration_ms: 0.331
+  type: 'test'
+  ...
+# Subtest: sem nenhuma evidencia, o auditor nao inventa numero
+ok 457 - sem nenhuma evidencia, o auditor nao inventa numero
+  ---
+  duration_ms: 0.481
+  type: 'test'
+  ...
+# Subtest: a cobertura mede contra a evidencia mais FORTE, nao contra a local
+ok 458 - a cobertura mede contra a evidencia mais FORTE, nao contra a local
+  ---
+  duration_ms: 0.9322
+  type: 'test'
+  ...
+# Subtest: evidencia de producao VENCIDA volta a medir pela local
+ok 459 - evidencia de producao VENCIDA volta a medir pela local
+  ---
+  duration_ms: 0.4699
+  type: 'test'
+  ...
+# Subtest: nenhuma evidencia de restore e falha, nao silencio
+ok 460 - nenhuma evidencia de restore e falha, nao silencio
+  ---
+  duration_ms: 0.2706
+  type: 'test'
+  ...
+# Subtest: cobertura completa nao reprova
+ok 461 - cobertura completa nao reprova
+  ---
+  duration_ms: 0.2397
+  type: 'test'
+  ...
+# Subtest: drill com MAIS migrations que o repositorio e evidencia incomparavel, nunca folga
+ok 462 - drill com MAIS migrations que o repositorio e evidencia incomparavel, nunca folga
+  ---
+  duration_ms: 0.2641
+  type: 'test'
+  ...
+# Subtest: cobertura exata continua passando — o guard so pega o EXCESSO
+ok 463 - cobertura exata continua passando — o guard so pega o EXCESSO
+  ---
+  duration_ms: 0.1673
+  type: 'test'
+  ...
+# Subtest: os artefatos REL-00 versionados sao reconhecidos como evidencia
+ok 464 - os artefatos REL-00 versionados sao reconhecidos como evidencia
+  ---
+  duration_ms: 293.2839
+  type: 'test'
+  ...
+# Subtest: importar o auditor nao executa a auditoria
+ok 465 - importar o auditor nao executa a auditoria
+  ---
+  duration_ms: 0.5494
+  type: 'test'
+  ...
+# Subtest: REL-ROLLBACK-001 plano de rollback contra Railway falsa
+    # Subtest: CONTRACT: o veredito tem shape fixo e so declara estrutura valida com todo alvo observado e ancestral do HEAD
+    ok 1 - CONTRACT: o veredito tem shape fixo e so declara estrutura valida com todo alvo observado e ancestral do HEAD
+      ---
+      duration_ms: 55.9702
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: alvos mistos preservam o deployment escolhido por servico, sem substituir previous pelo current
+    ok 2 - CONTRACT: alvos mistos preservam o deployment escolhido por servico, sem substituir previous pelo current
+      ---
+      duration_ms: 7.2135
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: alvo igual ao proprio HEAD e recusado — rollback no-op nao e rollback
+    ok 3 - CONTRACT: alvo igual ao proprio HEAD e recusado — rollback no-op nao e rollback
+      ---
+      duration_ms: 5.2054
+      type: 'test'
+      ...
+    # Subtest: FAKE_ADAPTER: o cliente git falso e consultado uma vez por alvo, so com SHA de 40 hex, e nada mais e chamado
+    ok 4 - FAKE_ADAPTER: o cliente git falso e consultado uma vez por alvo, so com SHA de 40 hex, e nada mais e chamado
+      ---
+      duration_ms: 5.0353
+      type: 'test'
+      ...
+    # Subtest: FAKE_ADAPTER: a classificacao dos alvos nao consulta git nenhuma vez
+    ok 5 - FAKE_ADAPTER: a classificacao dos alvos nao consulta git nenhuma vez
+      ---
+      duration_ms: 4.1964
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: git indisponivel propaga erro e nao produz veredito parcial
+    ok 6 - FAULT_INJECTION: git indisponivel propaga erro e nao produz veredito parcial
+      ---
+      duration_ms: 20.7881
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: alvo inexistente, fora da ancestralidade ou inventario nao autenticado nunca viram estrutura valida
+    ok 7 - FAULT_INJECTION: alvo inexistente, fora da ancestralidade ou inventario nao autenticado nunca viram estrutura valida
+      ---
+      duration_ms: 32.7082
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: artefato de inventario corrompido vira erro nomeado, nunca objeto meia-boca
+    ok 8 - FAULT_INJECTION: artefato de inventario corrompido vira erro nomeado, nunca objeto meia-boca
+      ---
+      duration_ms: 1.275
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: planejar duas vezes o mesmo alvo da o mesmo veredito e nao muta manifesto nem inventario
+    ok 9 - REPLAY_IDEMPOTENCY: planejar duas vezes o mesmo alvo da o mesmo veredito e nao muta manifesto nem inventario
+      ---
+      duration_ms: 13.8764
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: o comando release:rollback-check roda duas vezes com o mesmo veredito e recusa argumento
+    ok 10 - REPLAY_IDEMPOTENCY: o comando release:rollback-check roda duas vezes com o mesmo veredito e recusa argumento
+      ---
+      duration_ms: 5229.741
+      type: 'test'
+      ...
+    1..10
+ok 466 - REL-ROLLBACK-001 plano de rollback contra Railway falsa
+  ---
+  duration_ms: 5381.5448
+  type: 'suite'
+  ...
+# Subtest: REL-SHA-001 sonda do SHA publicado contra origem HTTP falsa
+    # Subtest: CONTRACT: com as duas origens e a frota no mesmo SHA a promocao passa e o relatorio nomeia cada superficie
+    ok 1 - CONTRACT: com as duas origens e a frota no mesmo SHA a promocao passa e o relatorio nomeia cada superficie
+      ---
+      duration_ms: 3763.8973
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: origens em SHAs diferentes reprovam a promocao — mistura de versoes nao e estado publicavel
+    ok 2 - CONTRACT: origens em SHAs diferentes reprovam a promocao — mistura de versoes nao e estado publicavel
+      ---
+      duration_ms: 1839.7105
+      type: 'test'
+      ...
+    # Subtest: CONTRACT: bundle certo no endereco errado reprova pelo carimbo, mesmo com o SHA correto
+    ok 3 - CONTRACT: bundle certo no endereco errado reprova pelo carimbo, mesmo com o SHA correto
+      ---
+      duration_ms: 1277.3718
+      type: 'test'
+      ...
+    # Subtest: FAKE_ADAPTER: a origem falsa registra uma leitura por superficie, com no-cache e com o token so no cabecalho
+    ok 4 - FAKE_ADAPTER: a origem falsa registra uma leitura por superficie, com no-cache e com o token so no cabecalho
+      ---
+      duration_ms: 1229.5545
+      type: 'test'
+      ...
+    # Subtest: REGRESSION: origem NUA (a forma que o CI passa) alcanca /api/health/fleet, e nao /health/fleet
+    ok 5 - REGRESSION: origem NUA (a forma que o CI passa) alcanca /api/health/fleet, e nao /health/fleet
+      ---
+      duration_ms: 1271.3914
+      type: 'test'
+      ...
+    # Subtest: REGRESSION: origem JA com /api nao vira /api/api — runbook e workflow escrevem as duas formas
+    ok 6 - REGRESSION: origem JA com /api nao vira /api/api — runbook e workflow escrevem as duas formas
+      ---
+      duration_ms: 1073.4415
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: origem fora do ar (503) nunca vira PASS de promocao
+    ok 7 - FAULT_INJECTION: origem fora do ar (503) nunca vira PASS de promocao
+      ---
+      duration_ms: 1033.7334
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: version.json malformado vira malformed e bloqueia, sem inventar commit
+    ok 8 - FAULT_INJECTION: version.json malformado vira malformed e bloqueia, sem inventar commit
+      ---
+      duration_ms: 984.5301
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: frota escondida por credencial errada (404) reprova e acusa a credencial, nao o deploy
+    ok 9 - FAULT_INJECTION: frota escondida por credencial errada (404) reprova e acusa a credencial, nao o deploy
+      ---
+      duration_ms: 1088.0605
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: frota em outro commit e DIVERGENCIA declarada, nunca silencio
+    ok 10 - FAULT_INJECTION: frota em outro commit e DIVERGENCIA declarada, nunca silencio
+      ---
+      duration_ms: 1101.5145
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: duas execucoes contra o mesmo alvo dao o mesmo veredito, as mesmas leituras e um resumo por execucao
+    ok 11 - REPLAY_IDEMPOTENCY: duas execucoes contra o mesmo alvo dao o mesmo veredito, as mesmas leituras e um resumo por execucao
+      ---
+      duration_ms: 2449.8557
+      type: 'test'
+      ...
+    1..11
+ok 467 - REL-SHA-001 sonda do SHA publicado contra origem HTTP falsa
+  ---
+  duration_ms: 17166.5251
+  type: 'suite'
+  ...
+# Subtest: REL-SHA-001 gate do carimbo no artefato construido
+    # Subtest: CONTRACT: as quatro chaves do manifesto e as tres metas do index.html precisam concordar
+    ok 1 - CONTRACT: as quatro chaves do manifesto e as tres metas do index.html precisam concordar
+      ---
+      duration_ms: 158.0274
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: meta app-commit divergente do version.json reprova — mistura dentro do MESMO artefato
+    ok 2 - FAULT_INJECTION: meta app-commit divergente do version.json reprova — mistura dentro do MESMO artefato
+      ---
+      duration_ms: 138.4359
+      type: 'test'
+      ...
+    # Subtest: FAULT_INJECTION: chave a mais, fingerprint fora do formato e dist ausente reprovam com motivo proprio
+    ok 3 - FAULT_INJECTION: chave a mais, fingerprint fora do formato e dist ausente reprovam com motivo proprio
+      ---
+      duration_ms: 237.6488
+      type: 'test'
+      ...
+    # Subtest: REPLAY_IDEMPOTENCY: rodar o gate duas vezes sobre o mesmo dist da o mesmo veredito e nao toca o artefato
+    ok 4 - REPLAY_IDEMPOTENCY: rodar o gate duas vezes sobre o mesmo dist da o mesmo veredito e nao toca o artefato
+      ---
+      duration_ms: 237.8174
+      type: 'test'
+      ...
+    1..4
+ok 468 - REL-SHA-001 gate do carimbo no artefato construido
+  ---
+  duration_ms: 785.1581
+  type: 'suite'
+  ...
+# Subtest: REL-SHA-001 o commit esperado por entradas num historico com merges
+    # Subtest: REGRESSION: o esperado por entradas e o merge PUSHADO em main, nao o commit de dentro do branch
+    ok 1 - REGRESSION: o esperado por entradas e o merge PUSHADO em main, nao o commit de dentro do branch
+      ---
+      duration_ms: 618.0282
+      type: 'test'
+      ...
+    # Subtest: REGRESSION: com a vitrine parada no passado o alarme nomeia um commit que existe na main
+    ok 2 - REGRESSION: com a vitrine parada no passado o alarme nomeia um commit que existe na main
+      ---
+      duration_ms: 875.3669
+      type: 'test'
+      ...
+    1..2
+ok 469 - REL-SHA-001 o commit esperado por entradas num historico com merges
+  ---
+  duration_ms: 5120.7368
+  type: 'suite'
+  ...
+# Subtest: freshness Railway exige relogio explicito e respeita limites exatos
+ok 470 - freshness Railway exige relogio explicito e respeita limites exatos
+  ---
+  duration_ms: 23.0439
+  type: 'test'
+  ...
+# Subtest: binding do inventario preserva bytes invalidos sem colisao por normalizacao UTF-8
+ok 471 - binding do inventario preserva bytes invalidos sem colisao por normalizacao UTF-8
+  ---
+  duration_ms: 40.4495
+  type: 'test'
+  ...
+# Subtest: volume retido por decisao do dono e declarado, nunca escondido
+ok 472 - volume retido por decisao do dono e declarado, nunca escondido
+  ---
+  duration_ms: 34.9252
+  type: 'test'
+  ...
+# Subtest: inventario prende UUIDs de producao e aceita renome de exibicao
+ok 473 - inventario prende UUIDs de producao e aceita renome de exibicao
+  ---
+  duration_ms: 33.5065
+  type: 'test'
+  ...
+# Subtest: inventario Railway aceita somente schema v2 sanitizado e fechado
+ok 474 - inventario Railway aceita somente schema v2 sanitizado e fechado
+  ---
+  duration_ms: 196.7039
+  type: 'test'
+  ...
+# Subtest: arrays Railway exigem ordem e unicidade semantica
+    # Subtest: domains duplicados por kind+domain
+    ok 1 - domains duplicados por kind+domain
+      ---
+      duration_ms: 3.1242
+      type: 'test'
+      ...
+    # Subtest: regions fora de ordem
+    ok 2 - regions fora de ordem
+      ---
+      duration_ms: 2.8577
+      type: 'test'
+      ...
+    # Subtest: instances fora de ordem
+    ok 3 - instances fora de ordem
+      ---
+      duration_ms: 3.8378
+      type: 'test'
+      ...
+    1..3
+ok 475 - arrays Railway exigem ordem e unicidade semantica
+  ---
+  duration_ms: 11.5983
+  type: 'test'
+  ...
+# Subtest: COMPLETE aceita latest distinto somente material SKIPPED/SUCCESS e preserva RETAIN no-git
+ok 476 - COMPLETE aceita latest distinto somente material SKIPPED/SUCCESS e preserva RETAIN no-git
+  ---
+  duration_ms: 8.0103
+  type: 'test'
+  ...
+# Subtest: P1.2 recusa cronologia, ownership e RETAIN incoerentes no binding canonico
+ok 477 - P1.2 recusa cronologia, ownership e RETAIN incoerentes no binding canonico
+  ---
+  duration_ms: 115.9821
+  type: 'test'
+  ...
+# Subtest: P1.2 exige semantica latest=current inclusive em inventario parcial
+ok 478 - P1.2 exige semantica latest=current inclusive em inventario parcial
+  ---
+  duration_ms: 6.1731
+  type: 'test'
+  ...
+# Subtest: P1.2 rederiva findings operacionais inclusive em inventario parcial
+    # Subtest: convergencia ativa
+    ok 1 - convergencia ativa
+      ---
+      duration_ms: 4.5368
+      type: 'test'
+      ...
+    # Subtest: saude runtime
+    ok 2 - saude runtime
+      ---
+      duration_ms: 5.838
+      type: 'test'
+      ...
+    # Subtest: cron sintetico
+    ok 3 - cron sintetico
+      ---
+      duration_ms: 4.6804
+      type: 'test'
+      ...
+    # Subtest: saude da autoridade plataforma
+    ok 4 - saude da autoridade plataforma
+      ---
+      duration_ms: 5.1964
+      type: 'test'
+      ...
+    1..4
+ok 479 - P1.2 rederiva findings operacionais inclusive em inventario parcial
+  ---
+  duration_ms: 21.494
+  type: 'test'
+  ...
+# Subtest: veredito da projecao Railway nomeia o reu: o erro carrega problems
+ok 480 - veredito da projecao Railway nomeia o reu: o erro carrega problems
+  ---
+  duration_ms: 5.1005
+  type: 'test'
+  ...
+# Subtest: P1.2 inclui o SHA do latestAttempt na prova Git do candidate
+ok 481 - P1.2 inclui o SHA do latestAttempt na prova Git do candidate
+  ---
+  duration_ms: 1.0232
+  type: 'test'
+  ...
+# Subtest: binding prende objeto aos bytes exatos e nao aceita troca sem novo hash
+ok 482 - binding prende objeto aos bytes exatos e nao aceita troca sem novo hash
+  ---
+  duration_ms: 21.1473
+  type: 'test'
+  ...
+# Subtest: binding exige bytes canonicos mesmo com hash recalculado
+ok 483 - binding exige bytes canonicos mesmo com hash recalculado
+  ---
+  duration_ms: 20.8146
+  type: 'test'
+  ...
+# Subtest: binding deriva requiredNames do candidato e missing dos nomes observados
+ok 484 - binding deriva requiredNames do candidato e missing dos nomes observados
+  ---
+  duration_ms: 43.6725
+  type: 'test'
+  ...
+# Subtest: fingerprints Railway sao lidos do candidateSha e ignoram somente $schema
+ok 485 - fingerprints Railway sao lidos do candidateSha e ignoram somente $schema
+  ---
+  duration_ms: 7.4862
+  type: 'test'
+  ...
+# Subtest: rollback v2 exige targetRef literal, redeployable, N-1 e anterior a captura
+ok 486 - rollback v2 exige targetRef literal, redeployable, N-1 e anterior a captura
+  ---
+  duration_ms: 0.497
+  type: 'test'
+  ...
+# Subtest: parser de artefato versionado recusa UTF-8 invalido em vez de substituir bytes
+ok 487 - parser de artefato versionado recusa UTF-8 invalido em vez de substituir bytes
+  ---
+  duration_ms: 0.3472
+  type: 'test'
+  ...
+# Subtest: toolchain exige versoes exatas declaradas no package raiz
+ok 488 - toolchain exige versoes exatas declaradas no package raiz
+  ---
+  duration_ms: 0.7504
+  type: 'test'
+  ...
+# Subtest: identidade do candidato exige SHA completo e igualdade com HEAD e branch
+ok 489 - identidade do candidato exige SHA completo e igualdade com HEAD e branch
+  ---
+  duration_ms: 0.3841
+  type: 'test'
+  ...
+# Subtest: worktree aceita somente o settings local exato e recusa toda outra sujeira
+ok 490 - worktree aceita somente o settings local exato e recusa toda outra sujeira
+  ---
+  duration_ms: 0.6213
+  type: 'test'
+  ...
+# Subtest: manifesto v2 separa policy de migration e rollback observado por servico
+ok 491 - manifesto v2 separa policy de migration e rollback observado por servico
+  ---
+  duration_ms: 3.0817
+  type: 'test'
+  ...
+# Subtest: FULL_CAPABILITY_SANDBOX enumera tudo e nunca promove adapter fake/manual/shadow/disabled
+ok 492 - FULL_CAPABILITY_SANDBOX enumera tudo e nunca promove adapter fake/manual/shadow/disabled
+  ---
+  duration_ms: 36.4641
+  type: 'test'
+  ...
+# Subtest: adapter obrigatorio nao-real reprova em TODOS os modos, um por um
+ok 493 - adapter obrigatorio nao-real reprova em TODOS os modos, um por um
+  ---
+  duration_ms: 1.3331
+  type: 'test'
+  ...
+# Subtest: promotion.waivers nao aceita waiver silencioso
+ok 494 - promotion.waivers nao aceita waiver silencioso
+  ---
+  duration_ms: 8.702
+  type: 'test'
+  ...
+# Subtest: perfil beta usa exatamente as chaves canonicas do backend
+ok 495 - perfil beta usa exatamente as chaves canonicas do backend
+  ---
+  duration_ms: 0.8766
+  type: 'test'
+  ...
+# Subtest: mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado
+ok 496 - mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado
+  ---
+  duration_ms: 0.5457
+  type: 'test'
+  ...
+# Subtest: perfil beta versionado acompanha o catalogo canonico real do backend
+ok 497 - perfil beta versionado acompanha o catalogo canonico real do backend
+  ---
+  duration_ms: 21.3089
+  type: 'test'
+  ...
+# Subtest: migration policy barra operacoes destrutivas inclusive em ALTER multiacao
+ok 498 - migration policy barra operacoes destrutivas inclusive em ALTER multiacao
+  ---
+  duration_ms: 10.9222
+  type: 'test'
+  ...
+# Subtest: migration exceptions are exact path, rule and statement digests
+ok 499 - migration exceptions are exact path, rule and statement digests
+  ---
+  duration_ms: 0.9142
+  type: 'test'
+  ...
+# Subtest: os cinco enums pos-base so passam com os bytes exatos e hard-offs revisados
+ok 500 - os cinco enums pos-base so passam com os bytes exatos e hard-offs revisados
+  ---
+  duration_ms: 40.836
+  type: 'test'
+  ...
+# Subtest: PUB-01 scrub exception authorizes only the fail-closed legacy transition
+ok 501 - PUB-01 scrub exception authorizes only the fail-closed legacy transition
+  ---
+  duration_ms: 2.3582
+  type: 'test'
+  ...
+# Subtest: historico de migration recusa alteracao, delete e rename
+ok 502 - historico de migration recusa alteracao, delete e rename
+  ---
+  duration_ms: 0.4019
+  type: 'test'
+  ...
+# Subtest: identidade strict recusa commit null, SHA divergente e chaves extras
+ok 503 - identidade strict recusa commit null, SHA divergente e chaves extras
+  ---
+  duration_ms: 1.5832
+  type: 'test'
+  ...
+# Subtest: sanitizacao remove credenciais e tokens sem registrar o valor
+ok 504 - sanitizacao remove credenciais e tokens sem registrar o valor
+  ---
+  duration_ms: 1.2502
+  type: 'test'
+  ...
+# Subtest: evidence JSON e gravado atomicamente sem deixar temporario
+ok 505 - evidence JSON e gravado atomicamente sem deixar temporario
+  ---
+  duration_ms: 18.726
+  type: 'test'
+  ...
+# Subtest: a arvore de verdade passa — senao os casos vermelhos nao valem nada
+ok 506 - a arvore de verdade passa — senao os casos vermelhos nao valem nada
+  ---
+  duration_ms: 1813.8535
+  type: 'test'
+  ...
+# Subtest: O INCIDENTE DE 18/09: capacidade na API e ausente nos quatro workers
+ok 507 - O INCIDENTE DE 18/09: capacidade na API e ausente nos quatro workers
+  ---
+  duration_ms: 1170.7076
+  type: 'test'
+  ...
+# Subtest: servico que roda pre-deploy e nao esta no inventario reprova
+ok 508 - servico que roda pre-deploy e nao esta no inventario reprova
+  ---
+  duration_ms: 526.1439
+  type: 'test'
+  ...
+# Subtest: declaracao velha de capacidade que saiu do catalogo reprova
+ok 509 - declaracao velha de capacidade que saiu do catalogo reprova
+  ---
+  duration_ms: 522.0023
+  type: 'test'
+  ...
+# Subtest: catalogo ilegivel reprova em vez de passar lendo zero chave
+ok 510 - catalogo ilegivel reprova em vez de passar lendo zero chave
+  ---
+  duration_ms: 266.351
+  type: 'test'
+  ...
+# Subtest: a lista de servicos e DERIVADA dos railway.json, nao escrita a mao
+ok 511 - a lista de servicos e DERIVADA dos railway.json, nao escrita a mao
+  ---
+  duration_ms: 335.7186
+  type: 'test'
+  ...
+# Subtest: as fases do preflight sao subconjunto ordenado do catalogo REL-00
+ok 512 - as fases do preflight sao subconjunto ordenado do catalogo REL-00
+  ---
+  duration_ms: 17.4789
+  type: 'test'
+  ...
+# Subtest: preflight limpo aprova todas as fases e registra o cliente PostgreSQL
+ok 513 - preflight limpo aprova todas as fases e registra o cliente PostgreSQL
+  ---
+  duration_ms: 6.0332
+  type: 'test'
+  ...
+# Subtest: preflight reprova worktree suja simulada e para na fase, fail-closed
+ok 514 - preflight reprova worktree suja simulada e para na fase, fail-closed
+  ---
+  duration_ms: 2.3775
+  type: 'test'
+  ...
+# Subtest: migration failure preserves every finding beyond the bounded error text
+ok 515 - migration failure preserves every finding beyond the bounded error text
+  ---
+  duration_ms: 19.528
+  type: 'test'
+  ...
+# Subtest: migration evidence redacts paths and never copies arbitrary error metadata
+ok 516 - migration evidence redacts paths and never copies arbitrary error metadata
+  ---
+  duration_ms: 2.1663
+  type: 'test'
+  ...
+# Subtest: toolchain divergente reprova antes de olhar worktree ou manifesto
+ok 517 - toolchain divergente reprova antes de olhar worktree ou manifesto
+  ---
+  duration_ms: 0.5105
+  type: 'test'
+  ...
+# Subtest: patch Node anterior reprova antes de consultar estado externo
+ok 518 - patch Node anterior reprova antes de consultar estado externo
+  ---
+  duration_ms: 0.5378
+  type: 'test'
+  ...
+# Subtest: pg_dump ausente vira registro null com motivo, nunca erro
+ok 519 - pg_dump ausente vira registro null com motivo, nunca erro
+  ---
+  duration_ms: 1.7257
+  type: 'test'
+  ...
+# Subtest: program truth reprovado encerra o preflight em NO_GO
+ok 520 - program truth reprovado encerra o preflight em NO_GO
+  ---
+  duration_ms: 1.3166
+  type: 'test'
+  ...
+# Subtest: pgClientVersion extrai a versao real do pg_dump quando presente
+ok 521 - pgClientVersion extrai a versao real do pg_dump quando presente
+  ---
+  duration_ms: 1.2947
+  type: 'test'
+  ...
+# Subtest: ambiente com o canário do Pix revertido continua íntegro
+ok 522 - ambiente com o canário do Pix revertido continua íntegro
+  ---
+  duration_ms: 108.6086
+  type: 'test'
+  ...
+# Subtest: ambiente com o cartão revertido continua íntegro
+ok 523 - ambiente com o cartão revertido continua íntegro
+  ---
+  duration_ms: 34.2984
+  type: 'test'
+  ...
+# Subtest: cupom e vale ligados ou desligados no ambiente não custam evidência
+ok 524 - cupom e vale ligados ou desligados no ambiente não custam evidência
+  ---
+  duration_ms: 136.5585
+  type: 'test'
+  ...
+# Subtest: cupom e vale com um terceiro valor continuam reprovando
+ok 525 - cupom e vale com um terceiro valor continuam reprovando
+  ---
+  duration_ms: 206.4743
+  type: 'test'
+  ...
+# Subtest: pedidos do iFood ligados ou desligados no ambiente não custam evidência
+ok 526 - pedidos do iFood ligados ou desligados no ambiente não custam evidência
+  ---
+  duration_ms: 71.2037
+  type: 'test'
+  ...
+# Subtest: pedidos do iFood com terceiro valor, ou a parede INT-01 ligada, continuam reprovando
+ok 527 - pedidos do iFood com terceiro valor, ou a parede INT-01 ligada, continuam reprovando
+  ---
+  duration_ms: 232.1685
+  type: 'test'
+  ...
+# Subtest: divergência em capacidade NÃO reversível continua reprovando
+ok 528 - divergência em capacidade NÃO reversível continua reprovando
+  ---
+  duration_ms: 60.3366
+  type: 'test'
+  ...
+# Subtest: accepts a complete staging release and measured rollback
+ok 529 - accepts a complete staging release and measured rollback
+  ---
+  duration_ms: 29.7604
+  type: 'test'
+  ...
+# Subtest: refuses stale backup, missing service and secret-bearing evidence
+ok 530 - refuses stale backup, missing service and secret-bearing evidence
+  ---
+  duration_ms: 53.7182
+  type: 'test'
+  ...
+# Subtest: REL and FIELD timestamps require a strict ISO roundtrip
+ok 531 - REL and FIELD timestamps require a strict ISO roundtrip
+  ---
+  duration_ms: 95.4724
+  type: 'test'
+  ...
+# Subtest: measured release metrics never coerce strings or booleans
+ok 532 - measured release metrics never coerce strings or booleans
+  ---
+  duration_ms: 184.4101
+  type: 'test'
+  ...
+# Subtest: REL and FIELD textual schema values reject arrays and objects
+ok 533 - REL and FIELD textual schema values reject arrays and objects
+  ---
+  duration_ms: 329.6254
+  type: 'test'
+  ...
+# Subtest: rejects dispositions outside the versioned candidate plan
+ok 534 - rejects dispositions outside the versioned candidate plan
+  ---
+  duration_ms: 29.5011
+  type: 'test'
+  ...
+# Subtest: validates service-specific identity shapes instead of one global fingerprint
+ok 535 - validates service-specific identity shapes instead of one global fingerprint
+  ---
+  duration_ms: 28.8477
+  type: 'test'
+  ...
+# Subtest: rejects deployment and rollback evidence that do not align
+ok 536 - rejects deployment and rollback evidence that do not align
+  ---
+  duration_ms: 25.3422
+  type: 'test'
+  ...
+# Subtest: separa a base da policy de migrations dos rollbacks por servico
+ok 537 - separa a base da policy de migrations dos rollbacks por servico
+  ---
+  duration_ms: 83.4184
+  type: 'test'
+  ...
+# Subtest: REL-01 template separa policy de migration e rollback observado
+ok 538 - REL-01 template separa policy de migration e rollback observado
+  ---
+  duration_ms: 1.255
+  type: 'test'
+  ...
+# Subtest: accepts all FIELD-01 flows with zero violated invariants
+ok 539 - accepts all FIELD-01 flows with zero violated invariants
+  ---
+  duration_ms: 27.6712
+  type: 'test'
+  ...
+# Subtest: FIELD-01 template starts fail-closed with a training evidence slot
+ok 540 - FIELD-01 template starts fail-closed with a training evidence slot
+  ---
+  duration_ms: 1.2611
+  type: 'test'
+  ...
+# Subtest: FIELD-01 cannot claim GO with a duplicate effect or missing flow
+ok 541 - FIELD-01 cannot claim GO with a duplicate effect or missing flow
+  ---
+  duration_ms: 26.4966
+  type: 'test'
+  ...
+# Subtest: REL-01 binds the exact REL-00 bytes, candidate SHA, branch and schema
+ok 542 - REL-01 binds the exact REL-00 bytes, candidate SHA, branch and schema
+  ---
+  duration_ms: 133.1973
+  type: 'test'
+  ...
+# Subtest: REL-01 binds Program Truth and keeps every smoke inside the release window
+ok 543 - REL-01 binds Program Truth and keeps every smoke inside the release window
+  ---
+  duration_ms: 54.1132
+  type: 'test'
+  ...
+# Subtest: REL-01 binds candidate bytes, release id, runtime prerequisites and expected config
+ok 544 - REL-01 binds candidate bytes, release id, runtime prerequisites and expected config
+  ---
+  duration_ms: 128.7236
+  type: 'test'
+  ...
+# Subtest: REL-01 exige snapshot staging fresco e anterior ao inicio
+ok 545 - REL-01 exige snapshot staging fresco e anterior ao inicio
+  ---
+  duration_ms: 63.6905
+  type: 'test'
+  ...
+# Subtest: REL-01 exige candidate inventory em ate 24h do evidence local
+ok 546 - REL-01 exige candidate inventory em ate 24h do evidence local
+  ---
+  duration_ms: 53.4574
+  type: 'test'
+  ...
+# Subtest: REL-01 recusa janela futura alem do clock skew
+ok 547 - REL-01 recusa janela futura alem do clock skew
+  ---
+  duration_ms: 44.9139
+  type: 'test'
+  ...
+# Subtest: REL-01 exige bytes staging UTF-8 fatais e canonicamente exatos antes do digest
+ok 548 - REL-01 exige bytes staging UTF-8 fatais e canonicamente exatos antes do digest
+  ---
+  duration_ms: 105.3141
+  type: 'test'
+  ...
+# Subtest: REL-01 usa staging-before mesmo se production selecionar outro targetRef
+ok 549 - REL-01 usa staging-before mesmo se production selecionar outro targetRef
+  ---
+  duration_ms: 39.1689
+  type: 'test'
+  ...
+# Subtest: REL-01 prova existencia e ancestralidade dos SHAs de rollback staging
+ok 550 - REL-01 prova existencia e ancestralidade dos SHAs de rollback staging
+  ---
+  duration_ms: 9.4633
+  type: 'test'
+  ...
+# Subtest: REL-01 aceita somente artefatos vindos dos paths canonicos do candidate tree
+ok 551 - REL-01 aceita somente artefatos vindos dos paths canonicos do candidate tree
+  ---
+  duration_ms: 4.2886
+  type: 'test'
+  ...
+# Subtest: REL-00 evidence requires the exact ordered all-green phase catalog
+ok 552 - REL-00 evidence requires the exact ordered all-green phase catalog
+  ---
+  duration_ms: 43.6907
+  type: 'test'
+  ...
+# Subtest: REL-00 reopens every canonical phase log and verifies its exact bytes
+ok 553 - REL-00 reopens every canonical phase log and verifies its exact bytes
+  ---
+  duration_ms: 9.4543
+  type: 'test'
+  ...
+# Subtest: FIELD-01 binds the exact validated REL manifest and candidate SHA
+ok 554 - FIELD-01 binds the exact validated REL manifest and candidate SHA
+  ---
+  duration_ms: 55.673
+  type: 'test'
+  ...
+# Subtest: FIELD-01 requires the moderated 8-12 person accessibility study
+ok 555 - FIELD-01 requires the moderated 8-12 person accessibility study
+  ---
+  duration_ms: 70.4552
+  type: 'test'
+  ...
+# Subtest: FIELD-01 binds backup age and requires opaque training evidence
+ok 556 - FIELD-01 binds backup age and requires opaque training evidence
+  ---
+  duration_ms: 50.2267
+  type: 'test'
+  ...
+# Subtest: REL cross-binds the exact schema-2 restore identity and byte digests
+ok 557 - REL cross-binds the exact schema-2 restore identity and byte digests
+  ---
+  duration_ms: 66.3866
+  type: 'test'
+  ...
+# Subtest: FIELD requires a new restore assessment at its own startedAt
+ok 558 - FIELD requires a new restore assessment at its own startedAt
+  ---
+  duration_ms: 19.0961
+  type: 'test'
+  ...
+# Subtest: REL and FIELD CLIs reject well-formed evidence not sourced from candidate tree
+ok 559 - REL and FIELD CLIs reject well-formed evidence not sourced from candidate tree
+  ---
+  duration_ms: 6555.3643
+  type: 'test'
+  ...
+# Subtest: REL CLI fails closed on schema-1, non-canonical bytes and a linked parent
+ok 560 - REL CLI fails closed on schema-1, non-canonical bytes and a linked parent
+  ---
+  duration_ms: 6583.2917
+  type: 'test'
+  ...
+# Subtest: REL and FIELD CLIs report missing inputs as sanitized structured JSON
+ok 561 - REL and FIELD CLIs report missing inputs as sanitized structured JSON
+  ---
+  duration_ms: 251.2276
+  type: 'test'
+  ...
+# Subtest: REL and FIELD require both restore artifacts and reject receipt injection
+ok 562 - REL and FIELD require both restore artifacts and reject receipt injection
+  ---
+  duration_ms: 604.1815
+  type: 'test'
+  ...
+# Subtest: canonical evidence digest is independent of object insertion order
+ok 563 - canonical evidence digest is independent of object insertion order
+  ---
+  duration_ms: 0.3402
+  type: 'test'
+  ...
+# Subtest: REL refuses a legacy schema-1 restore report in place of schema-2 artifacts
+ok 564 - REL refuses a legacy schema-1 restore report in place of schema-2 artifacts
+  ---
+  duration_ms: 21.7238
+  type: 'test'
+  ...
+# Subtest: inventario parcial classifica 7 rollbacks, 2 BUILD_ONLY, 1 RETAIN e 1 alvo nao reexecutavel sem PASS silencioso
+ok 565 - inventario parcial classifica 7 rollbacks, 2 BUILD_ONLY, 1 RETAIN e 1 alvo nao reexecutavel sem PASS silencioso
+  ---
+  duration_ms: 48.5859
+  type: 'test'
+  ...
+# Subtest: inventario autodeclarado completo produz somente estrutura valida, nunca PASS
+ok 566 - inventario autodeclarado completo produz somente estrutura valida, nunca PASS
+  ---
+  duration_ms: 9.8598
+  type: 'test'
+  ...
+# Subtest: rollback recusa inventario stale ou futuro com relogio explicito
+ok 567 - rollback recusa inventario stale ou futuro com relogio explicito
+  ---
+  duration_ms: 12.4597
+  type: 'test'
+  ...
+# Subtest: alvo igual ao proprio candidato e NO_GO, nunca rollback executavel
+ok 568 - alvo igual ao proprio candidato e NO_GO, nunca rollback executavel
+  ---
+  duration_ms: 6.7718
+  type: 'test'
+  ...
+# Subtest: estado livre como DONE e recusado estruturalmente
+ok 569 - estado livre como DONE e recusado estruturalmente
+  ---
+  duration_ms: 6.8888
+  type: 'test'
+  ...
+# Subtest: targetRef escolhe exatamente current ou previous observado
+ok 570 - targetRef escolhe exatamente current ou previous observado
+  ---
+  duration_ms: 4.5919
+  type: 'test'
+  ...
+# Subtest: alvo Git inexistente ou fora da ancestralidade do HEAD reprova
+ok 571 - alvo Git inexistente ou fora da ancestralidade do HEAD reprova
+  ---
+  duration_ms: 10.5706
+  type: 'test'
+  ...
+# Subtest: manifesto estruturalmente quebrado reprova antes de olhar targets
+ok 572 - manifesto estruturalmente quebrado reprova antes de olhar targets
+  ---
+  duration_ms: 5.0995
+  type: 'test'
+  ...
+# Subtest: HEAD irresoluvel e NO_GO com motivo proprio
+ok 573 - HEAD irresoluvel e NO_GO com motivo proprio
+  ---
+  duration_ms: 3.9858
+  type: 'test'
+  ...
+# Subtest: smoke sem --base-url falha fechado com mensagem clara, nunca 'pulou'
+ok 574 - smoke sem --base-url falha fechado com mensagem clara, nunca 'pulou'
+  ---
+  duration_ms: 2.2647
+  type: 'test'
+  ...
+# Subtest: smoke exige --env staging|production e recusa argumento desconhecido
+ok 575 - smoke exige --env staging|production e recusa argumento desconhecido
+  ---
+  duration_ms: 0.8434
+  type: 'test'
+  ...
+# Subtest: smoke aceita as duas formas de flag e normaliza URLs
+ok 576 - smoke aceita as duas formas de flag e normaliza URLs
+  ---
+  duration_ms: 1.4853
+  type: 'test'
+  ...
+# Subtest: api-url sem token de observabilidade falha fechado
+ok 577 - api-url sem token de observabilidade falha fechado
+  ---
+  duration_ms: 0.8803
+  type: 'test'
+  ...
+# Subtest: smoke completo aprova identidades e emite bloco no formato do ensaio REL-01
+ok 578 - smoke completo aprova identidades e emite bloco no formato do ensaio REL-01
+  ---
+  duration_ms: 4.6598
+  type: 'test'
+  ...
+# Subtest: SHA servido divergente reprova a superficie e o resultado
+ok 579 - SHA servido divergente reprova a superficie e o resultado
+  ---
+  duration_ms: 0.9148
+  type: 'test'
+  ...
+# Subtest: vitrine sem o marcador de identidade reprova mesmo com healthz verde
+ok 580 - vitrine sem o marcador de identidade reprova mesmo com healthz verde
+  ---
+  duration_ms: 1.2088
+  type: 'test'
+  ...
+# Subtest: candidate verifier binds the full local release battery to one SHA
+ok 581 - candidate verifier binds the full local release battery to one SHA
+  ---
+  duration_ms: 8.0277
+  type: 'test'
+  ...
+# Subtest: migration policy runs before any dependency or database work
+ok 582 - migration policy runs before any dependency or database work
+  ---
+  duration_ms: 0.4205
+  type: 'test'
+  ...
+# Subtest: verify persists complete migration failure evidence and exits NO_GO
+ok 583 - verify persists complete migration failure evidence and exits NO_GO
+  ---
+  duration_ms: 16.6773
+  type: 'test'
+  ...
+# Subtest: Prisma generate sobrescreve DATABASE_URL somente na propria fase
+ok 584 - Prisma generate sobrescreve DATABASE_URL somente na propria fase
+  ---
+  duration_ms: 0.6632
+  type: 'test'
+  ...
+# Subtest: database, browser and process proofs are not represented as skips
+ok 585 - database, browser and process proofs are not represented as skips
+  ---
+  duration_ms: 0.5229
+  type: 'test'
+  ...
+# Subtest: release verifier covers the R2 read-only adapter in unit and Workers runtime
+ok 586 - release verifier covers the R2 read-only adapter in unit and Workers runtime
+  ---
+  duration_ms: 0.5423
+  type: 'test'
+  ...
+# Subtest: release verifier cannot omit schema-2 restore and REL/FIELD contracts
+ok 587 - release verifier cannot omit schema-2 restore and REL/FIELD contracts
+  ---
+  duration_ms: 0.3805
+  type: 'test'
+  ...
+# Subtest: browser proofs preserve provisioned engines without reopening Vite inputs
+ok 588 - browser proofs preserve provisioned engines without reopening Vite inputs
+  ---
+  duration_ms: 1.2652
+  type: 'test'
+  ...
+# Subtest: storefront bundle budgets measure the freshly built candidate artifact
+ok 589 - storefront bundle budgets measure the freshly built candidate artifact
+  ---
+  duration_ms: 1.0825
+  type: 'test'
+  ...
+# Subtest: REL-00 phase evidence is candidate-bound, hashed and sanitized
+ok 590 - REL-00 phase evidence is candidate-bound, hashed and sanitized
+  ---
+  duration_ms: 1.0606
+  type: 'test'
+  ...
+# Subtest: Program Truth attestation hashes only the canonical docs/program sources
+ok 591 - Program Truth attestation hashes only the canonical docs/program sources
+  ---
+  duration_ms: 1.0891
+  type: 'test'
+  ...
+# Subtest: SITE is explicitly excluded from this candidate
+ok 592 - SITE is explicitly excluded from this candidate
+  ---
+  duration_ms: 0.4625
+  type: 'test'
+  ...
+# Subtest: rollback guidance starts the RTO probe before the selected deployment is redeployed
+ok 593 - rollback guidance starts the RTO probe before the selected deployment is redeployed
+  ---
+  duration_ms: 1.5881
+  type: 'test'
+  ...
+# Subtest: rollback guidance never presents Railway redeploy as a way to select N-1
+ok 594 - rollback guidance never presents Railway redeploy as a way to select N-1
+  ---
+  duration_ms: 0.5178
+  type: 'test'
+  ...
+# Subtest: studio build launches the inherited pnpm with literal arguments and preserves failure
+ok 595 - studio build launches the inherited pnpm with literal arguments and preserves failure
+  ---
+  duration_ms: 677.3524
+  type: 'test'
+  ...
+# Subtest: studio reports a launcher failure without treating an unstarted build as success
+ok 596 - studio reports a launcher failure without treating an unstarted build as success
+  ---
+  duration_ms: 525.0402
+  type: 'test'
+  ...
+# Subtest: schema identity muda com SQL e publica o ultimo head
+ok 597 - schema identity muda com SQL e publica o ultimo head
+  ---
+  duration_ms: 22.2137
+  type: 'test'
+  ...
+# Subtest: schema identity canoniza LF e CRLF para ser portavel entre checkouts
+ok 598 - schema identity canoniza LF e CRLF para ser portavel entre checkouts
+  ---
+  duration_ms: 19.8314
+  type: 'test'
+  ...
+# Subtest: inherits SARIF rule defaults when result.level is omitted (04/09 regression)
+ok 599 - inherits SARIF rule defaults when result.level is omitted (04/09 regression)
+  ---
+  duration_ms: 21.6842
+  type: 'test'
+  ...
+# Subtest: explicit level overrides default, explicit none survives, and absent defaults mean warning
+ok 600 - explicit level overrides default, explicit none survives, and absent defaults mean warning
+  ---
+  duration_ms: 0.5396
+  type: 'test'
+  ...
+# Subtest: rule defaults are resolved inside each run and every raw finding remains counted
+ok 601 - rule defaults are resolved inside each run and every raw finding remains counted
+  ---
+  duration_ms: 0.4506
+  type: 'test'
+  ...
+# Subtest: valid no-findings report is not promoted to CodeQL evidence
+ok 602 - valid no-findings report is not promoted to CodeQL evidence
+  ---
+  duration_ms: 0.2212
+  type: 'test'
+  ...
+# Subtest: malformed or unresolvable reports fail closed instead of emitting clean summary
+ok 603 - malformed or unresolvable reports fail closed instead of emitting clean summary
+  ---
+  duration_ms: 1.5637
+  type: 'test'
+  ...
+# Subtest: workflow uses the tested parser and does not promise an unsupported CodeQL equivalence
+ok 604 - workflow uses the tested parser and does not promise an unsupported CodeQL equivalence
+  ---
+  duration_ms: 70.937
+  type: 'test'
+  ...
+# Subtest: CLI writes the inherited-level summary and rejects invalid input before replacing output
+ok 605 - CLI writes the inherited-level summary and rejects invalid input before replacing output
+  ---
+  duration_ms: 958.9631
+  type: 'test'
+  ...
+# Subtest: abre store/deflate, ignora diretorios e autentica archive e arquivos
+ok 606 - abre store/deflate, ignora diretorios e autentica archive e arquivos
+  ---
+  duration_ms: 11.3457
+  type: 'test'
+  ...
+# Subtest: recusa traversal, paths absolutos, drive paths e separador Windows
+ok 607 - recusa traversal, paths absolutos, drive paths e separador Windows
+  ---
+  duration_ms: 3.8487
+  type: 'test'
+  ...
+# Subtest: recusa nomes duplicados e colisao arquivo/diretorio
+ok 608 - recusa nomes duplicados e colisao arquivo/diretorio
+  ---
+  duration_ms: 2.0742
+  type: 'test'
+  ...
+# Subtest: recusa criptografia e aceita somente data descriptor assinado e exato
+ok 609 - recusa criptografia e aceita somente data descriptor assinado e exato
+  ---
+  duration_ms: 6.0685
+  type: 'test'
+  ...
+# Subtest: recusa ZIP64 por sentinela ou extra field
+ok 610 - recusa ZIP64 por sentinela ou extra field
+  ---
+  duration_ms: 1.7452
+  type: 'test'
+  ...
+# Subtest: recusa archives multi-disk
+ok 611 - recusa archives multi-disk
+  ---
+  duration_ms: 0.7923
+  type: 'test'
+  ...
+# Subtest: recusa symlink e outros tipos Unix especiais
+ok 612 - recusa symlink e outros tipos Unix especiais
+  ---
+  duration_ms: 1.9651
+  type: 'test'
+  ...
+# Subtest: central directory e local header precisam concordar byte a byte
+ok 613 - central directory e local header precisam concordar byte a byte
+  ---
+  duration_ms: 1.9047
+  type: 'test'
+  ...
+# Subtest: recusa CRC e tamanho descompactado divergentes
+ok 614 - recusa CRC e tamanho descompactado divergentes
+  ---
+  duration_ms: 4.8913
+  type: 'test'
+  ...
+# Subtest: recusa deflate invalido e bytes escondidos depois do stream
+ok 615 - recusa deflate invalido e bytes escondidos depois do stream
+  ---
+  duration_ms: 3.1124
+  type: 'test'
+  ...
+# Subtest: limites bloqueiam archive, arquivos, total, contagem e compression ratio
+ok 616 - limites bloqueiam archive, arquivos, total, contagem e compression ratio
+  ---
+  duration_ms: 2.9383
+  type: 'test'
+  ...
+# Subtest: recusa metodo, versao, comments e layout nao modelados
+ok 617 - recusa metodo, versao, comments e layout nao modelados
+  ---
+  duration_ms: 3.8298
+  type: 'test'
+  ...
+# Subtest: opcoes e tipos de entrada invalidos falham fechados
+ok 618 - opcoes e tipos de entrada invalidos falham fechados
+  ---
+  duration_ms: 0.8101
+  type: 'test'
+  ...
+# Subtest: toda truncagem estrutural vira erro tipado, nunca RangeError nativo
+ok 619 - toda truncagem estrutural vira erro tipado, nunca RangeError nativo
+  ---
+  duration_ms: 9.2448
+  type: 'test'
+  ...
+# Subtest: GO-TOOL-06 harness de tenant contra API dublada
+    # Subtest: CONTRACT: API isolada -> codigo 0, toda sonda conclusiva, mesas limpas e evidencia sem segredo nem identificador
+    ok 1 - CONTRACT: API isolada -> codigo 0, toda sonda conclusiva, mesas limpas e evidencia sem segredo nem identificador
+      ---
+      duration_ms: 550.3622
+      type: 'test'
+      ...
+    # Subtest: VIOLACAO: leitura cruzada devolvendo a linha de outro tenant -> codigo 1, e a limpeza ainda acontece
+    ok 2 - VIOLACAO: leitura cruzada devolvendo a linha de outro tenant -> codigo 1, e a limpeza ainda acontece
+      ---
+      duration_ms: 575.9291
+      type: 'test'
+      ...
+    # Subtest: VIOLACAO: escrita cruzada que 'nega' mas deixa EFEITO -> codigo 1 pela conferencia do dono
+    ok 3 - VIOLACAO: escrita cruzada que 'nega' mas deixa EFEITO -> codigo 1 pela conferencia do dono
+      ---
+      duration_ms: 544.7276
+      type: 'test'
+      ...
+    # Subtest: VIOLACAO: exclusao cruzada aceita -> codigo 1
+    ok 4 - VIOLACAO: exclusao cruzada aceita -> codigo 1
+      ---
+      duration_ms: 416.6148
+      type: 'test'
+      ...
+    # Subtest: KILL-SWITCH: codigo 3 sem UMA requisicao sequer
+    ok 5 - KILL-SWITCH: codigo 3 sem UMA requisicao sequer
+      ---
+      duration_ms: 277.9042
+      type: 'test'
+      ...
+    # Subtest: RECUSA: as duas credenciais no MESMO tenant -> codigo 3, nenhuma escrita
+    ok 6 - RECUSA: as duas credenciais no MESMO tenant -> codigo 3, nenhuma escrita
+      ---
+      duration_ms: 342.5901
+      type: 'test'
+      ...
+    # Subtest: RECUSA: e-mail que nao e sintetico -> codigo 3, nenhuma escrita
+    ok 7 - RECUSA: e-mail que nao e sintetico -> codigo 3, nenhuma escrita
+      ---
+      duration_ms: 302.3628
+      type: 'test'
+      ...
+    # Subtest: RECUSA: super-admin nunca serve de tenant sintetico
+    ok 8 - RECUSA: super-admin nunca serve de tenant sintetico
+      ---
+      duration_ms: 271.7442
+      type: 'test'
+      ...
+    # Subtest: INCONCLUSIVO: MFA exigido no login -> codigo 2, e nunca 0
+    ok 9 - INCONCLUSIVO: MFA exigido no login -> codigo 2, e nunca 0
+      ---
+      duration_ms: 175.0377
+      type: 'test'
+      ...
+    # Subtest: INCONCLUSIVO: controle quebrado (a API nem le a propria mesa) nao vira PASS
+    ok 10 - INCONCLUSIVO: controle quebrado (a API nem le a propria mesa) nao vira PASS
+      ---
+      duration_ms: 309.2458
+      type: 'test'
+      ...
+    # Subtest: INCONCLUSIVO: API fora do ar -> codigo 2 sem excecao crua
+    ok 11 - INCONCLUSIVO: API fora do ar -> codigo 2 sem excecao crua
+      ---
+      duration_ms: 134.3268
+      type: 'test'
+      ...
+    # Subtest: FROTA: --expect-mode=enforce com um processo em log recusa sondar (codigo 2, zero escrita)
+    ok 12 - FROTA: --expect-mode=enforce com um processo em log recusa sondar (codigo 2, zero escrita)
+      ---
+      duration_ms: 239.3356
+      type: 'test'
+      ...
+    # Subtest: FROTA: --expect-mode=enforce com a frota inteira em enforce passa e registra o modo por processo
+    ok 13 - FROTA: --expect-mode=enforce com a frota inteira em enforce passa e registra o modo por processo
+      ---
+      duration_ms: 246.7829
+      type: 'test'
+      ...
+    # Subtest: FROTA: --expect-mode=canary codifica o contrato do canario: API em canary, workers em log
+    ok 14 - FROTA: --expect-mode=canary codifica o contrato do canario: API em canary, workers em log
+      ---
+      duration_ms: 527.9188
+      type: 'test'
+      ...
+    # Subtest: FROTA: o processo anterior do componente, mais velho e no modo antigo, e predecessor superado — nao divergencia
+    ok 15 - FROTA: o processo anterior do componente, mais velho e no modo antigo, e predecessor superado — nao divergencia
+      ---
+      duration_ms: 656.9396
+      type: 'test'
+      ...
+    # Subtest: FROTA: --expect-mode sem METRICS_TOKEN e erro de configuracao (codigo 3, zero requisicao)
+    ok 16 - FROTA: --expect-mode sem METRICS_TOKEN e erro de configuracao (codigo 3, zero requisicao)
+      ---
+      duration_ms: 100.1287
+      type: 'test'
+      ...
+    # Subtest: DRY-RUN: autentica, confere pre-condicoes e frota, e NAO escreve
+    ok 17 - DRY-RUN: autentica, confere pre-condicoes e frota, e NAO escreve
+      ---
+      duration_ms: 220.3007
+      type: 'test'
+      ...
+    # Subtest: TOKEN: com JWT pre-emitido nao ha login, e o restante e identico
+    ok 18 - TOKEN: com JWT pre-emitido nao ha login, e o restante e identico
+      ---
+      duration_ms: 245.5828
+      type: 'test'
+      ...
+    # Subtest: SAIDA: --out em diretorio inexistente -> codigo 2 (nunca 1), JSON no stdout, OUT_WRITE_FAILED e mesas limpas
+    ok 19 - SAIDA: --out em diretorio inexistente -> codigo 2 (nunca 1), JSON no stdout, OUT_WRITE_FAILED e mesas limpas
+      ---
+      duration_ms: 245.2288
+      type: 'test'
+      ...
+    # Subtest: SAIDA: violacao com --out invalido continua 1 — a violacao e o fato mais grave
+    ok 20 - SAIDA: violacao com --out invalido continua 1 — a violacao e o fato mais grave
+      ---
+      duration_ms: 255.7568
+      type: 'test'
+      ...
+    # Subtest: SAIDA: --out gravado e identico ao stdout
+    ok 21 - SAIDA: --out gravado e identico ao stdout
+      ---
+      duration_ms: 235.9174
+      type: 'test'
+      ...
+    # Subtest: RESIDUO: rede cai no meio das sondas -> codigo 2 e as mesas ja criadas sao apagadas
+    ok 22 - RESIDUO: rede cai no meio das sondas -> codigo 2 e as mesas ja criadas sao apagadas
+      ---
+      duration_ms: 237.3522
+      type: 'test'
+      ...
+    # Subtest: INCONCLUSIVO: login limitado por taxa (429) -> RATE_LIMITED, codigo 2, e nao AUTH_FAILED
+    ok 23 - INCONCLUSIVO: login limitado por taxa (429) -> RATE_LIMITED, codigo 2, e nao AUTH_FAILED
+      ---
+      duration_ms: 141.4487
+      type: 'test'
+      ...
+    # Subtest: ORIGEM: aceita a origem nua e a origem ja com /api
+    ok 24 - ORIGEM: aceita a origem nua e a origem ja com /api
+      ---
+      duration_ms: 440.1982
+      type: 'test'
+      ...
+    1..24
+ok 620 - GO-TOOL-06 harness de tenant contra API dublada
+  ---
+  duration_ms: 7729.4792
+  type: 'suite'
+  ...
+# Subtest: accepts scoped left prefix: @@id([tenantId, branchId])
+ok 621 - accepts scoped left prefix: @@id([tenantId, branchId])
+  ---
+  duration_ms: 1.7251
+  type: 'test'
+  ...
+# Subtest: accepts scoped left prefix: @@index([tenantId, branchId, capturedAt, id])
+ok 622 - accepts scoped left prefix: @@index([tenantId, branchId, capturedAt, id])
+  ---
+  duration_ms: 0.4526
+  type: 'test'
+  ...
+# Subtest: accepts scoped left prefix: @@unique([tenantId, branchId, id])
+ok 623 - accepts scoped left prefix: @@unique([tenantId, branchId, id])
+  ---
+  duration_ms: 5.677
+  type: 'test'
+  ...
+# Subtest: rejects missing or reordered scope prefix: @@id([branchId, tenantId])
+ok 624 - rejects missing or reordered scope prefix: @@id([branchId, tenantId])
+  ---
+  duration_ms: 0.3484
+  type: 'test'
+  ...
+# Subtest: rejects missing or reordered scope prefix: @@id([tenantId, id])
+ok 625 - rejects missing or reordered scope prefix: @@id([tenantId, id])
+  ---
+  duration_ms: 0.1976
+  type: 'test'
+  ...
+# Subtest: rejects missing or reordered scope prefix: @@index([tenantId, branchIdSuffix])
+ok 626 - rejects missing or reordered scope prefix: @@index([tenantId, branchIdSuffix])
+  ---
+  duration_ms: 0.1554
+  type: 'test'
+  ...
+# Subtest: rejects missing or reordered scope prefix: @@unique([id, tenantId, branchId])
+ok 627 - rejects missing or reordered scope prefix: @@unique([id, tenantId, branchId])
+  ---
+  duration_ms: 0.2808
+  type: 'test'
+  ...
+# Subtest: rejects missing or reordered scope prefix: tenantId String\\nbranchId String
+ok 628 - rejects missing or reordered scope prefix: tenantId String\\nbranchId String
+  ---
+  duration_ms: 0.1407
+  type: 'test'
+  ...
+# Subtest: a medicao de bytes ignora o fim de linha
+ok 629 - a medicao de bytes ignora o fim de linha
+  ---
+  duration_ms: 22.3732
+  type: 'test'
+  ...
+# Subtest: a medicao de bytes ignora a grafia da unidade de tipografia
+ok 630 - a medicao de bytes ignora a grafia da unidade de tipografia
+  ---
+  duration_ms: 5.8147
+  type: 'test'
+  ...
+# Subtest: a normalizacao so alcanca tipografia — o resto conta byte a byte
+ok 631 - a normalizacao so alcanca tipografia — o resto conta byte a byte
+  ---
+  duration_ms: 5.4433
+  type: 'test'
+  ...
+# Subtest: a baseline gravada esta na unidade normalizada em LF
+ok 632 - a baseline gravada esta na unidade normalizada em LF
+  ---
+  duration_ms: 17.9571
+  type: 'test'
+  ...
+# Subtest: a concorrencia e por SHA publicado e vive no job, nao no workflow
+ok 633 - a concorrencia e por SHA publicado e vive no job, nao no workflow
+  ---
+  duration_ms: 2.0442
+  type: 'test'
+  ...
+# Subtest: o job continua so com leitura de conteudo e o checkout traz historico completo
+ok 634 - o job continua so com leitura de conteudo e o checkout traz historico completo
+  ---
+  duration_ms: 0.6142
+  type: 'test'
+  ...
+# Subtest: a guarda vem logo depois do checkout e todos os passos seguintes dependem dela
+ok 635 - a guarda vem logo depois do checkout e todos os passos seguintes dependem dela
+  ---
+  duration_ms: 0.5854
+  type: 'test'
+  ...
+# Subtest: guarda: deployment_status do proprio HEAD de main segue
+ok 636 - guarda: deployment_status do proprio HEAD de main segue
+  ---
+  duration_ms: 4813.8914
+  type: 'test'
+  ...
+# Subtest: guarda: deployment_status atrasado de um commit anterior de main para, verde
+ok 637 - guarda: deployment_status atrasado de um commit anterior de main para, verde
+  ---
+  duration_ms: 3440.531
+  type: 'test'
+  ...
+# Subtest: guarda: le o main DESTE instante, nao o do checkout
+ok 638 - guarda: le o main DESTE instante, nao o do checkout
+  ---
+  duration_ms: 4104.2561
+  type: 'test'
+  ...
+# Subtest: guarda: commit fora de main (ramo publicado de proposito) segue
+ok 639 - guarda: commit fora de main (ramo publicado de proposito) segue
+  ---
+  duration_ms: 3599.4435
+  type: 'test'
+  ...
+# Subtest: guarda: workflow_dispatch nunca e barrado, mesmo para um commit antigo
+ok 640 - guarda: workflow_dispatch nunca e barrado, mesmo para um commit antigo
+  ---
+  duration_ms: 2625.7771
+  type: 'test'
+  ...
+# Subtest: canonical 185-case matrix partitions every N without duplicates or gaps
+ok 641 - canonical 185-case matrix partitions every N without duplicates or gaps
+  ---
+  duration_ms: 8.0048
+  type: 'test'
+  ...
+# Subtest: CLI keeps integral defaults and rejects unsafe shard combinations
+ok 642 - CLI keeps integral defaults and rejects unsafe shard combinations
+  ---
+  duration_ms: 1.7471
+  type: 'test'
+  ...
+# Subtest: killed atomic write and missing case are rejected as partial evidence
+ok 643 - killed atomic write and missing case are rejected as partial evidence
+  ---
+  duration_ms: 64.2002
+  type: 'test'
+  ...
+# Subtest: atomic JSON publication never overwrites prior evidence
+ok 644 - atomic JSON publication never overwrites prior evidence
+  ---
+  duration_ms: 115.6821
+  type: 'test'
+  ...
+# Subtest: aggregator rejects mixed SHA, dist, baseline, policy and Chrome
+    # Subtest: source SHA
+    ok 1 - source SHA
+      ---
+      duration_ms: 5.9956
+      type: 'test'
+      ...
+    # Subtest: dist
+    ok 2 - dist
+      ---
+      duration_ms: 7.3847
+      type: 'test'
+      ...
+    # Subtest: baseline set
+    ok 3 - baseline set
+      ---
+      duration_ms: 6.2825
+      type: 'test'
+      ...
+    # Subtest: selected baseline
+    ok 4 - selected baseline
+      ---
+      duration_ms: 26.7994
+      type: 'test'
+      ...
+    # Subtest: policy
+    ok 5 - policy
+      ---
+      duration_ms: 4.9564
+      type: 'test'
+      ...
+    # Subtest: Chrome
+    ok 6 - Chrome
+      ---
+      duration_ms: 6.5556
+      type: 'test'
+      ...
+    1..6
+ok 645 - aggregator rejects mixed SHA, dist, baseline, policy and Chrome
+  ---
+  duration_ms: 60.548
+  type: 'test'
+  ...
+# Subtest: aggregator rejects incomplete or mixed shard manifests
+ok 646 - aggregator rejects incomplete or mixed shard manifests
+  ---
+  duration_ms: 37.8036
+  type: 'test'
+  ...
+# Subtest: aggregator rejects a forged Chrome payload even when all files agree
+ok 647 - aggregator rejects a forged Chrome payload even when all files agree
+  ---
+  duration_ms: 9.9619
+  type: 'test'
+  ...
+# Subtest: integral theme report has parity with the exact aggregate
+ok 648 - integral theme report has parity with the exact aggregate
+  ---
+  duration_ms: 62.6454
+  type: 'test'
+  ...
+# Subtest: aggregate baseline evaluation matches the integral 185-case verifier
+ok 649 - aggregate baseline evaluation matches the integral 185-case verifier
+  ---
+  duration_ms: 364.1713
+  type: 'test'
+  ...
+# Subtest: authoritative root CI shards both themes and aggregates all evidence
+ok 650 - authoritative root CI shards both themes and aggregates all evidence
+  ---
+  duration_ms: 2.325
+  type: 'test'
+  ...
+# Subtest: map snapshot preserves the current visual fixture for default, false and true query values
+ok 651 - map snapshot preserves the current visual fixture for default, false and true query values
+  ---
+  duration_ms: 42.7612
+  type: 'test'
+  ...
+# Subtest: returned deliveries are opt-in, have no route geometry, and do not change aggregate stats
+ok 652 - returned deliveries are opt-in, have no route geometry, and do not change aggregate stats
+  ---
+  duration_ms: 26.3608
+  type: 'test'
+  ...
+# Subtest: summary serves identical operational badge counts without customer or route payloads
+ok 653 - summary serves identical operational badge counts without customer or route payloads
+  ---
+  duration_ms: 93.0142
+  type: 'test'
+  ...
+# Subtest: fixture enforces snapshot query validation and still fails for unknown endpoints
+ok 654 - fixture enforces snapshot query validation and still fails for unknown endpoints
+  ---
+  duration_ms: 17.8858
+  type: 'test'
+  ...
+# Subtest: delivery readiness waits for the lazy engine and its populated controls after the shell renders
+ok 655 - delivery readiness waits for the lazy engine and its populated controls after the shell renders
+  ---
+  duration_ms: 439.7838
+  type: 'test'
+  ...
+# Subtest: delivery readiness waits for marker geometry to settle even when control counts stay constant
+ok 656 - delivery readiness waits for marker geometry to settle even when control counts stay constant
+  ---
+  duration_ms: 438.4299
+  type: 'test'
+  ...
+# Subtest: delivery readiness rejects a missing map with the existing per-route timeout
+ok 657 - delivery readiness rejects a missing map with the existing per-route timeout
+  ---
+  duration_ms: 220.0976
+  type: 'test'
+  ...
+# Subtest: delivery readiness rejects continuously changing map geometry instead of capturing it
+ok 658 - delivery readiness rejects continuously changing map geometry instead of capturing it
+  ---
+  duration_ms: 218.4447
+  type: 'test'
+  ...
+# Subtest: a missing or wrong linter cannot become a passed workflow gate
+ok 659 - a missing or wrong linter cannot become a passed workflow gate
+  ---
+  duration_ms: 1.8482
+  type: 'test'
+  ...
+# Subtest: missing ShellCheck stops before lint rather than silently disabling shell checks
+ok 660 - missing ShellCheck stops before lint rather than silently disabling shell checks
+  ---
+  duration_ms: 0.458
+  type: 'test'
+  ...
+# Subtest: findings and execution errors propagate
+ok 661 - findings and execution errors propagate
+  ---
+  duration_ms: 4.8936
+  type: 'test'
+  ...
+# Subtest: all files are checked in an explicit read-only offline container
+ok 662 - all files are checked in an explicit read-only offline container
+  ---
+  duration_ms: 1.599
+  type: 'test'
+  ...
+# Subtest: o CI pina uma versao com digests nesta tabela, e o linux_amd64 e o mesmo
+ok 663 - o CI pina uma versao com digests nesta tabela, e o linux_amd64 e o mesmo
+  ---
+  duration_ms: 2.0225
+  type: 'test'
+  ...
+# Subtest: todo digest da tabela e um sha256 em hex minusculo
+ok 664 - todo digest da tabela e um sha256 em hex minusculo
+  ---
+  duration_ms: 0.6298
+  type: 'test'
+  ...
+# Subtest: seleciona o asset pela plataforma e arquitetura do Node
+ok 665 - seleciona o asset pela plataforma e arquitetura do Node
+  ---
+  duration_ms: 1.7916
+  type: 'test'
+  ...
+# Subtest: plataforma ou arquitetura sem asset conhecido nao vira download
+ok 666 - plataforma ou arquitetura sem asset conhecido nao vira download
+  ---
+  duration_ms: 1.0383
+  type: 'test'
+  ...
+# Subtest: versao sem digests pinados reprova com a instrucao do checksums.txt
+ok 667 - versao sem digests pinados reprova com a instrucao do checksums.txt
+  ---
+  duration_ms: 0.3429
+  type: 'test'
+  ...
+# Subtest: tabela e ci.yml discordando reprovam em qualquer plataforma
+ok 668 - tabela e ci.yml discordando reprovam em qualquer plataforma
+  ---
+  duration_ms: 0.4709
+  type: 'test'
+  ...
+# Subtest: a triagem versionada cobre todos os alertas do baseline de 02/09/2026
+ok 669 - a triagem versionada cobre todos os alertas do baseline de 02/09/2026
+  ---
+  duration_ms: 3.3339
+  type: 'test'
+  ...
+# Subtest: Medium sem linha de triagem reprova, e com linha valida passa
+ok 670 - Medium sem linha de triagem reprova, e com linha valida passa
+  ---
+  duration_ms: 1.6947
+  type: 'test'
+  ...
+# Subtest: High reprova mesmo triado, e prazo vencido reprova o Medium
+ok 671 - High reprova mesmo triado, e prazo vencido reprova o Medium
+  ---
+  duration_ms: 0.3909
+  type: 'test'
+  ...
+# Subtest: Low e Informational nao exigem triagem, mas nunca escondem Medium
+ok 672 - Low e Informational nao exigem triagem, mas nunca escondem Medium
+  ---
+  duration_ms: 0.3993
+  type: 'test'
+  ...
+# Subtest: a tabela de triagem falha fechada em toda forma invalida
+ok 673 - a tabela de triagem falha fechada em toda forma invalida
+  ---
+  duration_ms: 2.1473
+  type: 'test'
+  ...
+# Subtest: a catraca de linha de comando reprova o relatorio que a triagem nao cobre
+ok 674 - a catraca de linha de comando reprova o relatorio que a triagem nao cobre
+  ---
+  duration_ms: 955.4361
+  type: 'test'
+  ...
+# Subtest: varredura que nao mediu nada reprova em vez de passar verde
+ok 675 - varredura que nao mediu nada reprova em vez de passar verde
+  ---
+  duration_ms: 282.5162
+  type: 'test'
+  ...
+# Subtest: o prazo tem teto: `ate` alem de um ano nao e prazo, e aceitacao permanente
+ok 676 - o prazo tem teto: `ate` alem de um ano nao e prazo, e aceitacao permanente
+  ---
+  duration_ms: 1.0263
+  type: 'test'
+  ...
+# Subtest: `ref=` precisa apontar para uma secao que existe no documento
+ok 677 - `ref=` precisa apontar para uma secao que existe no documento
+  ---
+  duration_ms: 2.2725
+  type: 'test'
+  ...
+# Subtest: linha orfa avisa sem reprovar quando o alerta some do relatorio
+ok 678 - linha orfa avisa sem reprovar quando o alerta some do relatorio
+  ---
+  duration_ms: 157.9557
+  type: 'test'
+  ...
+1..678
+# tests 790
+# suites 5
+# pass 790
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 50660.7372
+EXIT=0

@@ -743,9 +743,19 @@ export function menuViteConfig(document: MenuDocument) {
         optimization: { inlineConst: { mode: 'all' } },
         // Agrupa modulos que a Home ja baixa; reduz o custo de varios chunks
         // sem puxar telas ou SDKs para a entrada nem mudar os limites.
+        //
+        // 02/10/2026 (reparo do orcamento da Home, achado m16): as regras do
+        // FECHAMENTO que o App importa estaticamente — e que por isso nao podem
+        // virar `import()`: `checkout-rules`/`checkout-failure` sao arquivos
+        // congelados do trilho de pagamento, com a origem do import conferida —
+        // e a captura da mesa no boot (`table-tab-proof`/`table-context`/
+        // `table-navigation`) saem da entrada para este pedaco ja pre-carregado,
+        // junto da cotacao e do cupom (`quote-session`, `coupon*`,
+        // `public-capabilities`). O que so a mesa usa depois do boot
+        // (`table-lifecycle`) virou `import()` de verdade no App.
         ...(document === 'store' ? { output: { minify: true, codeSplitting: { groups: [
           { name: 'store-secondary-text', test: /[\\/]src[\\/]strings-(?:order|account)\.ts$/ },
-          { name: 'store-core', test: /[\\/]src[\\/](?:api(?:-customer)?|strings(?:-app)?|format|public-response-schemas)\.ts$|[\\/]state[\\/](?:customer-context|table-order|public-order-transaction|turnstile|online-payment)\.ts$|[\\/]node_modules[\\/]react[\\/]/ },
+          { name: 'store-core', test: /[\\/]src[\\/](?:api(?:-customer)?|strings(?:-app)?|format|public-response-schemas)\.ts$|[\\/]state[\\/](?:customer-context|table-order|table-tab-proof|table-context|table-navigation|public-order-transaction|checkout-rules|checkout-failure|quote-session|coupon|coupon-reason|public-capabilities|turnstile|online-payment)\.ts$|[\\/]node_modules[\\/]react[\\/]/ },
         ] } } } : {}),
         ...(document === 'courier'
           ? {

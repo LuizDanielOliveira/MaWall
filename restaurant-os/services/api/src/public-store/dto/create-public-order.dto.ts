@@ -320,6 +320,32 @@ export class CreatePublicOrderDto {
   quoteToken?: string;
 
   /**
+   * O CUPOM QUE A TELA MOSTROU APLICADO quando a pessoa tocou em "Fazer
+   * pedido" (02/10/2026) — o `coupon.code` da cotacao cujo `quoteToken` vai
+   * neste mesmo corpo.
+   *
+   * NAO E DINHEIRO E NAO APLICA NADA. O desconto continua saindo SO do token
+   * assinado (`quoteToken`); este campo e a outra metade de uma conferencia:
+   * "o token que voce esta mandando carrega o cupom que voce viu?". Se nao
+   * carrega (ou carrega outro), o envio recusa com 422
+   * `PUBLIC_COUPON_UNAVAILABLE` + `couponReason: 'QUOTE_STALE'` ANTES de
+   * qualquer escrita ou cobranca — o defeito de 01/10 era exatamente o
+   * contrario: o token da cotacao refeita no login saiu sem o cupom, e o
+   * pedido nasceu pelo preco cheio, calado.
+   *
+   * OPCIONAL, e ausente significa o comportamento de sempre: bundle anterior
+   * nao manda e continua funcionando. A loja so o manda quando o status
+   * anuncia `capabilities.couponConfirmation` — com `forbidNonWhitelisted`,
+   * um campo novo contra uma API anterior seria 400 em todo pedido com cupom.
+   *
+   * ENTRA NA IDENTIDADE DO PEDIDO (`canonicalIdempotencyRequest`) — ver la.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  confirmedCouponCode?: string;
+
+  /**
    * Como o cliente vai pagar. OBRIGATORIO e sem default: sem isso o pedido
    * chega na cozinha e alguem descobre na porta que ninguem sabe como receber.
    */

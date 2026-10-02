@@ -1,0 +1,155 @@
+TAP version 13
+# Subtest: disabled monitor is inert
+ok 1 - disabled monitor is inert
+  ---
+  duration_ms: 2.7808
+  type: 'test'
+  ...
+# Subtest: enabled config requires an exact sandbox proof and effects acknowledgement
+ok 2 - enabled config requires an exact sandbox proof and effects acknowledgement
+  ---
+  duration_ms: 4.255
+  type: 'test'
+  ...
+# Subtest: http adapter always claims the attested public origin
+ok 3 - http adapter always claims the attested public origin
+  ---
+  duration_ms: 24.6822
+  type: 'test'
+  ...
+# Subtest: enabled config refuses a missing or non-origin public origin
+ok 4 - enabled config refuses a missing or non-origin public origin
+  ---
+  duration_ms: 0.7829
+  type: 'test'
+  ...
+# Subtest: enabled config fails closed when the Railway volume is missing or mounted elsewhere
+ok 5 - enabled config fails closed when the Railway volume is missing or mounted elsewhere
+  ---
+  duration_ms: 0.2668
+  type: 'test'
+  ...
+# Subtest: deployment bootstrap owns only the required mount and drops privileges before Node
+ok 6 - deployment bootstrap owns only the required mount and drops privileges before Node
+  ---
+  duration_ms: 13.7203
+  type: 'test'
+  ...
+# Subtest: creates, tracks and cancels one pickup/cash sandbox order
+ok 7 - creates, tracks and cancels one pickup/cash sandbox order
+  ---
+  duration_ms: 3.8853
+  type: 'test'
+  ...
+# Subtest: loja de teste NAO pode oferecer Pix ao publico
+ok 8 - loja de teste NAO pode oferecer Pix ao publico
+  ---
+  duration_ms: 0.4665
+  type: 'test'
+  ...
+# Subtest: `required` reprova pelo mesmo motivo, e nao por um motivo pior
+ok 9 - `required` reprova pelo mesmo motivo, e nao por um motivo pior
+  ---
+  duration_ms: 0.5617
+  type: 'test'
+  ...
+# Subtest: loja de teste NAO pode oferecer cartao — o buraco que a versao antiga tinha
+ok 10 - loja de teste NAO pode oferecer cartao — o buraco que a versao antiga tinha
+  ---
+  duration_ms: 0.7464
+  type: 'test'
+  ...
+# Subtest: cartao ausente e cartao DESLIGADO sao os dois estados que passam
+ok 11 - cartao ausente e cartao DESLIGADO sao os dois estados que passam
+  ---
+  duration_ms: 1.1869
+  type: 'test'
+  ...
+# Subtest: loja que DESLIGOU dinheiro na porta reprova antes de pedir
+ok 12 - loja que DESLIGOU dinheiro na porta reprova antes de pedir
+  ---
+  duration_ms: 0.4493
+  type: 'test'
+  ...
+# Subtest: API sem o campo novo continua passando
+ok 13 - API sem o campo novo continua passando
+  ---
+  duration_ms: 0.7036
+  type: 'test'
+  ...
+# Subtest: persists before submit and replays byte-identical state after unknown outcome
+ok 14 - persists before submit and replays byte-identical state after unknown outcome
+  ---
+  duration_ms: 0.5495
+  type: 'test'
+  ...
+# Subtest: keeps recovery state and emits only a safe failure code
+ok 15 - keeps recovery state and emits only a safe failure code
+  ---
+  duration_ms: 0.3794
+  type: 'test'
+  ...
+# Subtest: reconciles a prior journal before making a new order
+ok 16 - reconciles a prior journal before making a new order
+  ---
+  duration_ms: 0.485
+  type: 'test'
+  ...
+# Subtest: commercial 409 identifies its stage while preserving the exact pending journal
+ok 17 - commercial 409 identifies its stage while preserving the exact pending journal
+  ---
+  duration_ms: 2.0223
+  type: 'test'
+  ...
+# Subtest: rejected bodies cannot inject logs or force an unbounded JSON read
+ok 18 - rejected bodies cannot inject logs or force an unbounded JSON read
+  ---
+  duration_ms: 1.5674
+  type: 'test'
+  ...
+# Subtest: admission secret is optional, strict when present, and outside the sandbox proof
+ok 19 - admission secret is optional, strict when present, and outside the sandbox proof
+  ---
+  duration_ms: 0.7147
+  type: 'test'
+  ...
+# Subtest: only the order POST carries the admission header; cancel and reads never do
+ok 20 - only the order POST carries the admission header; cancel and reads never do
+  ---
+  duration_ms: 0.6608
+  type: 'test'
+  ...
+# Subtest: without the secret the order POST is byte-identical to before
+ok 21 - without the secret the order POST is byte-identical to before
+  ---
+  duration_ms: 0.5093
+  type: 'test'
+  ...
+# Subtest: the admission secret never reaches the journal, even when the submit fails
+ok 22 - the admission secret never reaches the journal, even when the submit fails
+  ---
+  duration_ms: 5.4958
+  type: 'test'
+  ...
+# Subtest: http adapter forwards the admission header to fetch without touching it
+ok 23 - http adapter forwards the admission header to fetch without touching it
+  ---
+  duration_ms: 1.0543
+  type: 'test'
+  ...
+# Subtest: an account wall on the sentinel store names itself in the failure log
+ok 24 - an account wall on the sentinel store names itself in the failure log
+  ---
+  duration_ms: 1.751
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 283.7295
+EXIT=0

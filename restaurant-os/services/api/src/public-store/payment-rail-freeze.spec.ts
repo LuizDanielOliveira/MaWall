@@ -248,6 +248,38 @@ const FROZEN: ReadonlyArray<{
     sha256: 'c71c559efa19e9b84ca0c03a99741585a7efbb1bd06a6620600eaba313858c4c',
     what: 'CreatePublicOrderDto.card — o unico lugar por onde o cartao entra',
   },
+  /*
+   * A AUTORIZACAO DO CARTAO SALVO (revisao de pagamento da onda R0, achado F3,
+   * 02/10/2026). Ela ficava FORA de todo bloco: `preflightSavedCard` e
+   * `authorizeSavedCard` estao logo depois do fim de `cobrarCartaoSeNecessario`,
+   * e a carteira (`StoreCustomerWalletService`) nem era lida por este spec — foi
+   * por esse vao que o #405 mudou a cobranca com cartao salvo sem disparar
+   * hash nenhum. Com a carteira LIGADA (decisao D1) e sem GitHub Actions, este
+   * congelamento e a unica barreira. Gravados em 02/10/2026 com os marcadores
+   * desta onda (so comentarios de linha), cada corpo byte-identico ao HEAD
+   * `6a7196bd` — o estado revisado em `r0-review-payment.md` §2.2/F2.
+   */
+  {
+    file: 'public-order.service.ts',
+    block: 'savedCard:authorization',
+    // 59 linhas
+    sha256: 'ffac5b9f72ef1aeb338cde38314d55253e48b181a67dee64986fc2f838dfb077',
+    what: 'authorizeSavedCard() + preflightSavedCard() — quem pode cobrar com cartao salvo, e quando',
+  },
+  {
+    file: 'customer/store-customer-wallet.service.ts',
+    block: 'wallet:gate',
+    // 59 linhas
+    sha256: 'a77884188d89c0a637088e9f65045c6e39846ade35529bd0b33dfca1696fa244',
+    what: 'StoreCustomerWalletService.enabled()/context()/profile() — env + interruptor da filial + e-mail verificado + perfil do PSP',
+  },
+  {
+    file: 'customer/store-customer-wallet.service.ts',
+    block: 'wallet:authorizePayment',
+    // 32 linhas
+    sha256: '3a28cfdd300add13fe1a88264a1b6f7b11132a39e03a5082446ff4e20873f8d7',
+    what: 'StoreCustomerWalletService.authorizePayment() — as tres provas (cliente, cartao, token) antes da cobranca com cartao salvo',
+  },
 ];
 
 /**
@@ -300,9 +332,50 @@ const FROZEN_FILES: ReadonlyArray<{
  * ganha um caso nao e o trilho mudando.
  */
 const PAYMENTS_DIR = join(__dirname, '..', 'payments');
+/*
+ * REPINADO EM 02/10/2026: 46 → 47 arquivos. O #405 (`69fca707`, "conta
+ * persistente por telefone") mudou `payments/**` e foi mesclado SEM repinar —
+ * a main ficou vermelha aqui (achado X6 da analise de 01/10). Aprovacao do
+ * dono na mesma conversa de 02/10: "te dou autorizacao para fazer tudo isso",
+ * sobre a regra escrita "Pix e cartao precisam continuar funcionando; repinar
+ * so depois de revisar o diff exato e escrever o motivo ao lado do pino".
+ *
+ * O DIFF REVISADO (`git diff fad1d80f 6a7196bd -- services/api/src/payments`,
+ * fora specs, exatamente dois arquivos):
+ *
+ *   1. `payment-profile-recovery.ts` (NOVO, 29 linhas): funcao pura que deriva
+ *      o `SecretScope` do cofre onde mora a prova de recuperacao do perfil da
+ *      CARTEIRA (sha256 de perfil+merchant+ambiente). Usada so por
+ *      `store-customer-wallet.service.ts` (salvar/gerir cartao) e
+ *      `secret-rewrap.service.ts` (rotacao de chave). Nao fala com rede nem
+ *      com cobranca.
+ *   2. `mercadopago-wallet.client.ts`: `createCustomer` passou a delegar a
+ *      recuperacao do create incerto a `recoverCustomer`, que ficou MAIS
+ *      estrito (dois clientes nossos ou resposta paginada truncada → recusa, em
+ *      vez de adotar o primeiro); e ganhou `assertProfile` (gestao/eliminacao
+ *      sem e-mail). Os dois so rodam no cofre da carteira.
+ *
+ * O QUE NAO MUDOU, conferido: `payment-charges.service.ts`,
+ * `mercadopago-card.client.ts`, `mercadopago.client.ts` (Pix) e todo o resto
+ * do manifesto tem o MESMO sha256 do pino anterior. A cobranca com cartao
+ * salvo (`authorizePayment` → `assertCustomer`/`cards`/`assertToken`) nao
+ * chama nenhuma das funcoes alteradas; payload, valor e chave de idempotencia
+ * do cartao novo e do Pix sao byte-identicos. Repinar NAO certifica cobranca
+ * real nem muda a decisao D1 (carteira ligada, teste real com o dono).
+ *
+ * O QUE O MANIFESTO NAO VIU (revisao de pagamento da onda R0, achado F2): o
+ * #405 TAMBEM mudou a cobranca com cartao salvo FORA de `payments/**` —
+ * `StoreCustomerWalletService.enabled()` passou a exigir, alem da env, a
+ * coluna nova `BranchSettings.publicCustomerSavedCardsEnabled` (padrao
+ * `false`, migration `20261001005000`). Sem o interruptor "Permitir cartoes
+ * salvos nesta filial" ligado no painel, `preflightSavedCard` recusa o pedido
+ * com `savedCardId` ANTES de qualquer escrita (nada e cobrado). Por isso o
+ * teste real D1 comeca ligando esse interruptor; e por isso a autorizacao do
+ * cartao salvo ganhou o proprio congelamento logo abaixo (F3).
+ */
 const PAYMENTS_MANIFEST = {
-  files: 46,
-  sha256: 'c91900ce303df147c4ee6f538dc0a7499dfc31f5061bd35bbd1babcc607fdb5c',
+  files: 47,
+  sha256: '95eee35b4aca0243b93943ee7e088694415d01807ca526547a504739e7ecf7e2',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {
@@ -352,6 +425,12 @@ const FROZEN_IMPORTS: ReadonlyArray<{
       ['PaymentAccountMismatchError', '../payments/payment-account-mismatch'],
       ['hasPaymentMethodUnresolved', '../payments/payment-method-unresolved'],
       ['PaymentMethodUnresolvedError', '../payments/payment-method-unresolved'],
+      // F3 (02/10/2026): o bloco `savedCard:authorization`.
+      ['invalidSavedCard', '../payments/mercadopago-wallet.client'],
+      [
+        'StoreCustomerWalletService',
+        './customer/store-customer-wallet.service',
+      ],
     ],
   },
   {
@@ -369,6 +448,15 @@ const FROZEN_IMPORTS: ReadonlyArray<{
       ['PIX_ONLINE_PROVIDER_REGISTRY', '../payments/pix-online-provider.port'],
       ['OPEN_STORE_ACCOUNT_GATE', './store-account-gate'],
       ['StoreAccountGate', './store-account-gate'],
+    ],
+  },
+  // F3 (02/10/2026): os nomes que os blocos do cartao salvo chamam.
+  {
+    file: 'customer/store-customer-wallet.service.ts',
+    bindings: [
+      ['invalidSavedCard', '../../payments/mercadopago-wallet.client'],
+      ['walletUnavailable', '../../payments/mercadopago-wallet.client'],
+      ['MercadoPagoCardRegistry', '../../payments/mercadopago-card.registry'],
     ],
   },
 ];
@@ -390,6 +478,7 @@ const MARKED_FILES = [
   'public-order.service.ts',
   'public-store.controller.ts',
   'dto/create-public-order.dto.ts',
+  'customer/store-customer-wallet.service.ts',
 ];
 
 const APPROVAL_HINT =

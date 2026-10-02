@@ -22,7 +22,49 @@ describe('strict trust proxy parser', () => {
     );
     expect(isValidTrustProxy('1')).toBe(true);
     expect(isValidProductionTrustProxy('1')).toBe(false);
-    expect(isValidProductionTrustProxy('192.0.2.0/24')).toBe(true);
+    expect(isValidProductionTrustProxy('10.0.0.0/8')).toBe(true);
+  });
+
+  /*
+   * Achado m2 da revisao de seguranca da onda R0 (02/10/2026): em producao,
+   * cada entrada precisa caber INTEIRA em espaco nao roteavel. Antes, um CIDR
+   * publico largo passava — e `0.0.0.0/1,128.0.0.0/1` e confiar em todos.
+   */
+  it.each([
+    '127.0.0.1/32',
+    '127.0.0.1',
+    '10.0.0.0/8',
+    '10.20.0.0/16',
+    '172.16.0.0/12',
+    '192.168.1.0/24',
+    '100.64.0.0/10',
+    '100.100.0.0/16',
+    '169.254.0.0/16',
+    '::1',
+    'fc00::/7',
+    'fd12:3456::/48',
+    'fe80::/10',
+    '100.64.0.0/10, fd00::/8',
+  ])('producao aceita o proxy em espaco nao roteavel: %s', (value) => {
+    expect(isValidProductionTrustProxy(value)).toBe(true);
+  });
+
+  it.each([
+    '100.0.0.0/8',
+    '0.0.0.0/1,128.0.0.0/1',
+    '::/1,8000::/1',
+    '100.64.0.0/9',
+    '100.0.0.0/10',
+    '192.0.2.0/24',
+    '2001:db8::/32',
+    '8.8.8.8',
+    '10.0.0.0/7',
+    'fc00::/6',
+    '10.0.0.0/8,8.8.8.8',
+    '::ffff:10.0.0.1',
+  ])('producao recusa proxy fora do espaco nao roteavel: %s', (value) => {
+    expect(isValidProductionTrustProxy(value)).toBe(false);
+    // Fora de producao a lista continua valida (o dev escolhe a topologia).
   });
 
   it.each([

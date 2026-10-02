@@ -206,7 +206,13 @@ function pedido(
  * dublado devolveria o payload combinado com o teste e a adulteracao passaria.
  */
 function servicoDePedido(cupons: CupomFalso[]) {
-  const { quotes, coupons, banco, config } = cotador(cupons);
+  const {
+    quotes,
+    coupons,
+    banco,
+    config,
+    prisma: prismaDoCupom,
+  } = cotador(cupons);
   const criados: Array<Record<string, unknown>> = [];
 
   const prisma: Record<string, unknown> = {
@@ -270,7 +276,10 @@ function servicoDePedido(cupons: CupomFalso[]) {
     coupons,
   );
 
-  return { service, quotes, banco, criados };
+  // `prismaDoCupom` e o banco que o `CouponsService` (cotacao E envio) le:
+  // quem testa conta e "so no 1o pedido" pendura nele as tabelas de conta e
+  // ticket que esta suite original nao precisava.
+  return { service, quotes, banco, criados, prismaDoCupom };
 }
 
 const DEZ_PORCENTO: CupomFalso = {
@@ -283,7 +292,9 @@ const DEZ_PORCENTO: CupomFalso = {
 describe('cotacao da mesa preserva o subtotal sem aplicar cupons', () => {
   it('mantem o valor e a assinatura sem consultar desconto, mesmo com codigo valido', async () => {
     const { quotes, coupons, banco } = cotador([DEZ_PORCENTO]);
-    const resolver = jest.spyOn(coupons, 'resolveForQuote');
+    // `quoteCoupon` e a porta que a cotacao chama desde 02/10 (o cupom com o
+    // motivo da conta); `resolveForQuote` virou o atalho que devolve so o cupom.
+    const resolver = jest.spyOn(coupons, 'quoteCoupon');
     const quoted = await quotes.quotePickup(STORE, {
       couponCode: 'BEMVINDO10',
       subtotalCents: 10_000,
@@ -319,7 +330,7 @@ describe('cotacao da mesa preserva o subtotal sem aplicar cupons', () => {
 
   it('tambem impede a busca de promocao automatica sem codigo', async () => {
     const { quotes, coupons } = cotador([DEZ_PORCENTO]);
-    const resolver = jest.spyOn(coupons, 'resolveForQuote');
+    const resolver = jest.spyOn(coupons, 'quoteCoupon');
     const quoted = await quotes.quotePickup(STORE, {
       subtotalCents: 10_000,
       allowCoupons: false,
@@ -754,4 +765,500 @@ describe('revogacao do mapa entre cotacao e pedido', () => {
       precisionMeters: null,
     });
   });
+});
+
+/*
+ * O MOTIVO DA CONTA NO CORPO DA COTACAO (02/10/2026).
+ *
+ * O defeito de producao (loja `design`, 01/10): a conta do dono, que ja tinha
+ * pedido, recebia `BEMVINDO10 aplicado · Desconto de R$ 12,60` na sacola e o
+ * 422 so no envio. Agora a cotacao COM conta confere "so no 1o pedido" pelo
+ * telefone da conta e devolve `reason` — e a cotacao SEM conta continua
+ * byte-identica, sem a chave.
+ */
+describe('cotacao com conta explica a recusa de um cupom publico', () => {
+  const PRIMEIRO_PEDIDO = {
+    ...DEZ_PORCENTO,
+    firstOrderOnly: true,
+    isPublic: true,
+  };
+
+  function cotadorComConta(ticketsDaConta: number) {
+    const montado = cotador([PRIMEIRO_PEDIDO]);
+    Object.assign(montado.prisma, {
+      storeCustomerAccount: {
+        findFirst: jest.fn().mockResolvedValue({ phoneE164: '+5511988887777' }),
+      },
+      publicOrderTicket: {
+        count: jest.fn().mockResolvedValue(ticketsDaConta),
+      },
+    });
+    return montado;
+  }
+
+  it('conta que ja pediu: applied false com FIRST_ORDER_ONLY, desconto zero e token sem cupom', async () => {
+    const { quotes } = cotadorComConta(1);
+    const cotacao = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 4_200,
+      accountId: 'conta-dono',
+    });
+    expect(cotacao.coupon).toStrictEqual({
+      applied: false,
+      code: null,
+      discountCents: 0,
+      rule: null,
+      reason: 'FIRST_ORDER_ONLY',
+    });
+    expect(cotacao.totals).toEqual({
+      subtotalCents: 4_200,
+      feeCents: 0,
+      discountCents: 0,
+      totalCents: 4_200,
+    });
+    expect(quotes.verifyQuoteToken(cotacao.quoteToken, STORE)).toMatchObject({
+      couponId: null,
+      discountCents: 0,
+    });
+  });
+
+  it('visitante com o MESMO cupom: igual a antes — aplicado, sem `reason`', async () => {
+    const { quotes } = cotadorComConta(1);
+    const cotacao = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 4_200,
+    });
+    expect(cotacao.coupon).toMatchObject({ applied: true, discountCents: 420 });
+    expect(cotacao.coupon).not.toHaveProperty('reason');
+  });
+
+  it('visitante com codigo que nao vale: a recusa uniforme continua SEM a chave `reason`', async () => {
+    const { quotes } = cotadorComConta(1);
+    const cotacao = await quotes.quotePickup(STORE, {
+      couponCode: 'NAOEXISTE',
+      subtotalCents: 4_200,
+    });
+    expect(cotacao.coupon).toStrictEqual({
+      applied: false,
+      code: null,
+      discountCents: 0,
+      rule: null,
+    });
+  });
+});
+
+/*
+ * =====================================================================
+ * O CUPOM DE QUEM AINDA NAO TINHA CONTA (02/10/2026) — o fluxo do dono,
+ * passo a passo, contra cotador, cupom e servico de pedido REAIS.
+ * =====================================================================
+ *
+ * PRODUCAO, loja `design` (exige conta antes de pagar), 01/10, iPhone novo:
+ * 18:23 quatro cotacoes anonimas com `BEMVINDO10` aplicado; 18:24:14 cadastro
+ * por senha; 18:24:15 duas cotacoes COM a sessao e SEM o codigo; 18:24:35
+ * `POST /orders` 202 — ticket SEM cupom, preco cheio; 18:25:33 o cliente
+ * reaplica e leva `NOT_FIRST_ORDER` (agora era mesmo o 2o pedido). O mesmo
+ * desenho num Android as 23:25.
+ *
+ * A causa mora na loja (o login zerava a cotacao e a recotacao saia sem o
+ * codigo). O que ESTE bloco prende e a defesa do lado que cobra: a tela
+ * declara o cupom que mostrou (`confirmedCouponCode`), e o token que nao o
+ * carrega e recusado com `QUOTE_STALE` antes de qualquer escrita — o cliente
+ * nunca mais paga um total diferente do que confirmou.
+ */
+describe('o cupom confirmado na tela precisa estar no token (QUOTE_STALE)', () => {
+  const BEMVINDO = {
+    id: 'cupom-bemvindo',
+    code: 'BEMVINDO10',
+    type: CouponType.PERCENT,
+    percentOff: 30,
+    firstOrderOnly: true,
+    isPublic: true,
+  } as CupomFalso;
+  const CONTA_NOVA = 'conta-nova-7033';
+
+  /** O cupom real com as tabelas de conta e ticket de um cliente NOVO. */
+  function lojaQueExigeConta(cupons: CupomFalso[] = [BEMVINDO]) {
+    const montado = servicoDePedido(cupons);
+    Object.assign(montado.prismaDoCupom, {
+      storeCustomerAccount: {
+        // A conta recem-criada por SENHA (o caminho do dono em 01/10).
+        findFirst: jest.fn().mockResolvedValue({
+          phoneE164: '+5511988887777',
+          passwordChangedAt: new Date('2026-10-01T18:24:14.000Z'),
+        }),
+      },
+      // Cliente novo de verdade: nenhum ticket na conta nem no telefone.
+      publicOrderTicket: { count: jest.fn().mockResolvedValue(0) },
+    });
+    return montado;
+  }
+
+  async function recusa(promise: Promise<unknown>) {
+    try {
+      await promise;
+    } catch (error) {
+      return {
+        status: (error as { getStatus(): number }).getStatus(),
+        body: (error as { getResponse(): unknown }).getResponse(),
+      };
+    }
+    throw new Error('esperava recusa');
+  }
+
+  it('o fluxo de 01/10: cupom na sacola anonima, cadastro, recotacao SEM o codigo — o envio recusa com QUOTE_STALE e nada e gravado', async () => {
+    const { service, quotes, criados } = lojaQueExigeConta();
+
+    // 1. Aparelho novo, sem conta: o cupom aplica na sacola.
+    const anonima = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 10_000,
+    });
+    expect(anonima.coupon).toMatchObject({
+      applied: true,
+      code: 'BEMVINDO10',
+      discountCents: 3_000,
+    });
+
+    // 2. A loja exige conta; o cadastro troca a sessao e a cotacao refeita
+    //    sai SEM o codigo (a corrida do login).
+    const semCodigo = await quotes.quotePickup(STORE, {
+      subtotalCents: 10_000,
+      accountId: CONTA_NOVA,
+    });
+    expect(semCodigo.coupon).toBeNull();
+
+    // 3. A tela ainda mostra "BEMVINDO10 aplicado" e envia o token errado.
+    const refused = await recusa(
+      service.create(
+        STORE,
+        pedido({
+          quoteToken: semCodigo.quoteToken,
+          confirmedCouponCode: 'BEMVINDO10',
+        }),
+        '203.0.113.7',
+        CONTA_NOVA,
+      ),
+    );
+    expect(refused.status).toBe(422);
+    const corpo = refused.body as Record<string, unknown>;
+    // Exatamente estas tres chaves: nada sobre o cupom alem do motivo.
+    expect(Object.keys(corpo).sort()).toEqual([
+      'code',
+      'couponReason',
+      'message',
+    ]);
+    expect(corpo).toMatchObject({
+      code: 'PUBLIC_COUPON_UNAVAILABLE',
+      couponReason: 'QUOTE_STALE',
+    });
+    expect(String(corpo.message)).toContain('nada foi cobrado');
+    // Antes de qualquer escrita: nenhum ticket, nenhuma cobranca.
+    expect(criados).toHaveLength(0);
+  });
+
+  it('o mesmo envio de um bundle ANTERIOR (sem o campo) segue como antes — e por isso a loja precisa mandar o campo', async () => {
+    const { service, quotes, criados } = lojaQueExigeConta();
+    const semCodigo = await quotes.quotePickup(STORE, {
+      subtotalCents: 10_000,
+      accountId: CONTA_NOVA,
+    });
+    await service.create(
+      STORE,
+      pedido({ quoteToken: semCodigo.quoteToken }),
+      '203.0.113.7',
+      CONTA_NOVA,
+    );
+    // O defeito de 01/10, preservado para cliente antigo: compatibilidade
+    // nao pode virar recusa de todo pedido sem cupom.
+    expect(criados[0]).toMatchObject({ couponId: null, totalCents: 10_000 });
+  });
+
+  it('a recotacao COM o codigo depois do cadastro: o ticket nasce com o cupom e o desconto que a tela mostrou', async () => {
+    const { service, quotes, criados } = lojaQueExigeConta();
+    const comCodigo = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 10_000,
+      accountId: CONTA_NOVA,
+    });
+    // Conta nova, primeiro pedido: aplica — sem motivo, sem recusa a mais.
+    expect(comCodigo.coupon).toMatchObject({
+      applied: true,
+      code: 'BEMVINDO10',
+      discountCents: 3_000,
+    });
+    expect(comCodigo.coupon).not.toHaveProperty('reason');
+
+    await service.create(
+      STORE,
+      pedido({
+        quoteToken: comCodigo.quoteToken,
+        confirmedCouponCode: 'BEMVINDO10',
+      }),
+      '203.0.113.7',
+      CONTA_NOVA,
+    );
+    expect(criados[0]).toMatchObject({
+      couponId: 'cupom-bemvindo',
+      subtotalCents: 10_000,
+      discountCents: 3_000,
+      totalCents: 7_000,
+      storeCustomerAccountId: CONTA_NOVA,
+    });
+  });
+
+  it('o codigo confirmado e comparado normalizado (caixa e espaco nao contam)', async () => {
+    const { service, quotes, criados } = lojaQueExigeConta();
+    const comCodigo = await quotes.quotePickup(STORE, {
+      couponCode: 'bemvindo10',
+      subtotalCents: 10_000,
+    });
+    await service.create(
+      STORE,
+      pedido({
+        quoteToken: comCodigo.quoteToken,
+        confirmedCouponCode: ' Bemvindo 10 ',
+      }),
+      '203.0.113.7',
+    );
+    expect(criados[0]).toMatchObject({ couponId: 'cupom-bemvindo' });
+  });
+
+  it('token com OUTRO cupom do que o confirmado: QUOTE_STALE (a tela mostrava um, o token cobraria outro)', async () => {
+    const OUTRO = {
+      id: 'cupom-outro',
+      code: 'OUTRO5',
+      type: CouponType.PERCENT,
+      percentOff: 5,
+    } as CupomFalso;
+    const { service, quotes, criados } = lojaQueExigeConta([BEMVINDO, OUTRO]);
+    const comOutro = await quotes.quotePickup(STORE, {
+      couponCode: 'OUTRO5',
+      subtotalCents: 10_000,
+    });
+    expect(comOutro.coupon).toMatchObject({ applied: true, code: 'OUTRO5' });
+
+    const refused = await recusa(
+      service.create(
+        STORE,
+        pedido({
+          quoteToken: comOutro.quoteToken,
+          confirmedCouponCode: 'BEMVINDO10',
+        }),
+        '203.0.113.7',
+      ),
+    );
+    expect(refused).toMatchObject({
+      status: 422,
+      body: { couponReason: 'QUOTE_STALE' },
+    });
+    expect(criados).toHaveLength(0);
+  });
+
+  it('retirada SEM token nenhum mas com cupom confirmado: QUOTE_STALE (a tela prometeu um desconto que nao viajou)', async () => {
+    const { service, criados } = lojaQueExigeConta();
+    const refused = await recusa(
+      service.create(
+        STORE,
+        pedido({ confirmedCouponCode: 'BEMVINDO10' }),
+        '203.0.113.7',
+      ),
+    );
+    expect(refused).toMatchObject({
+      status: 422,
+      body: { couponReason: 'QUOTE_STALE' },
+    });
+    expect(criados).toHaveLength(0);
+  });
+
+  it('entrega: token de endereco sem o cupom confirmado tambem e QUOTE_STALE', async () => {
+    const { service, quotes, criados } = lojaQueExigeConta();
+    const entrega = await quotes.quote(STORE, {
+      address: {
+        street: 'Rua da Prova',
+        district: 'Centro',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01310100',
+      },
+      number: '100',
+      complement: null,
+      reference: null,
+      coordinate: {
+        latitude: -23.56,
+        longitude: -46.64,
+        source: 'GEOCODE',
+        meters: 15,
+      } as never,
+      inputsFingerprint: 'fingerprint-confirmado',
+      subtotalCents: 10_000,
+    });
+    expect(entrega.coupon).toBeNull();
+    const refused = await recusa(
+      service.create(
+        STORE,
+        pedido({
+          fulfillment: 'DELIVERY',
+          quoteToken: entrega.quoteToken,
+          confirmedCouponCode: 'BEMVINDO10',
+        }),
+        '203.0.113.7',
+      ),
+    );
+    expect(refused).toMatchObject({
+      status: 422,
+      body: { couponReason: 'QUOTE_STALE' },
+    });
+    expect(criados).toHaveLength(0);
+  });
+
+  it('campo vazio ou so espaco: a tela nao declarou cupom — caminho de antes', async () => {
+    const { service, criados } = lojaQueExigeConta();
+    await service.create(
+      STORE,
+      pedido({ confirmedCouponCode: '   ' }),
+      '203.0.113.7',
+    );
+    expect(criados[0]).toMatchObject({ couponId: null, totalCents: 10_000 });
+  });
+
+  it('o cupom confirmado ENTRA na identidade do pedido (preco e identidade)', () => {
+    const base = pedido({ clientRequestId: 'fixo', quoteToken: 'token-1' });
+    const comCupom = { ...base, confirmedCouponCode: 'BEMVINDO10' };
+    expect(
+      PublicOrderService.canonicalIdempotencyRequest(comCupom),
+    ).toHaveProperty('confirmedCouponCode', 'BEMVINDO10');
+    expect(PublicOrderService.requestFingerprint(comCupom)).not.toBe(
+      PublicOrderService.requestFingerprint(base),
+    );
+    // A retentativa legitima (mesmo corpo) continua sendo o mesmo pedido.
+    expect(PublicOrderService.requestFingerprint({ ...comCupom })).toBe(
+      PublicOrderService.requestFingerprint(comCupom),
+    );
+  });
+});
+
+/*
+ * =====================================================================
+ * O VISITANTE SEM CONTA E O IP DA NOSSA PROPRIA BORDA (02/10/2026)
+ * =====================================================================
+ *
+ * O pedido do dono, depois da correcao do login: "o problema do cupom estava
+ * em aparelhos que nao tinham conta ... que nao tinham feito ainda seu
+ * primeiro pedido". Sem conta, "so no 1o pedido" confere o telefone E o IP
+ * das ultimas 24 h. Em producao a API via o proxy da Railway no lugar do
+ * cliente (X11): aparelhos de redes diferentes com o MESMO `sourceIpHash`.
+ * Um cliente que levou o boas-vindas recusava o primeiro pedido de quem
+ * viesse depois pelo mesmo no do proxy — o desenho exato da queixa.
+ *
+ * O que fica preso aqui, contra cotador, cupom e servico de pedido REAIS:
+ *   - IP publico que JA levou um cupom de 1o pedido continua recusado (o laco
+ *     "mesmo aparelho, outro telefone" segue fechado);
+ *   - endereco que nao e de cliente nenhum (loopback, privado, CGNAT,
+ *     link-local, IPv6 local) nao entra na regra: o pedido do visitante novo
+ *     nasce com o cupom e o desconto que a tela mostrou.
+ */
+describe('visitante sem conta: o IP so conta como pessoa quando e o IP de alguem', () => {
+  const BOAS_VINDAS = {
+    id: 'cupom-boas-vindas',
+    code: 'BEMVINDO10',
+    type: CouponType.PERCENT,
+    percentOff: 30,
+    firstOrderOnly: true,
+    isPublic: true,
+  } as CupomFalso;
+
+  /**
+   * A loja SEM exigencia de conta: telefone nunca visto, e o banco diz que
+   * QUALQUER `sourceIpHash` consultado ja levou um boas-vindas hoje — o pior
+   * caso do proxy compartilhado. Se o IP entrar na regra, o pedido e recusado.
+   */
+  function lojaAberta() {
+    const montado = servicoDePedido([BOAS_VINDAS]);
+    const contagens: Array<Record<string, unknown>> = [];
+    const findMany = montado.banco.coupon.findMany;
+    Object.assign(montado.prismaDoCupom, {
+      coupon: {
+        ...montado.banco.coupon,
+        findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+          args.where.firstOrderOnly === true
+            ? Promise.resolve([{ id: BOAS_VINDAS.id }])
+            : findMany(args),
+        ),
+      },
+      publicOrderTicket: {
+        count: jest.fn(({ where }: { where: Record<string, unknown> }) => {
+          contagens.push(where);
+          return Promise.resolve('sourceIpHash' in where ? 1 : 0);
+        }),
+      },
+    });
+    return { ...montado, contagens };
+  }
+
+  async function cotarComCupom(quotes: DeliveryQuoteService) {
+    const cotacao = await quotes.quotePickup(STORE, {
+      couponCode: 'BEMVINDO10',
+      subtotalCents: 10_000,
+    });
+    expect(cotacao.coupon).toMatchObject({
+      applied: true,
+      code: 'BEMVINDO10',
+      discountCents: 3_000,
+    });
+    return cotacao.quoteToken;
+  }
+
+  it('IP publico que ja levou um boas-vindas hoje: continua recusado, sem ticket', async () => {
+    const { service, quotes, criados, contagens } = lojaAberta();
+    const quoteToken = await cotarComCupom(quotes);
+    // Um IP publico de verdade: desde 02/10/2026 (achado M1 da revisao de
+    // seguranca) as faixas de EXEMPLO, como 203.0.113.0/24, sao a classe
+    // `documentation` — so aparecem forjadas — e nao identificam ninguem.
+    await expect(
+      service.create(
+        STORE,
+        pedido({ quoteToken, confirmedCouponCode: 'BEMVINDO10' }),
+        '187.180.162.21',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'PUBLIC_COUPON_UNAVAILABLE' },
+    });
+    expect(criados).toHaveLength(0);
+    expect(contagens.some((where) => 'sourceIpHash' in where)).toBe(true);
+  });
+
+  it.each([
+    ['proxy da Railway (CGNAT)', '100.64.12.34'],
+    ['rede privada', '10.1.2.3'],
+    ['loopback', '127.0.0.1'],
+    ['IPv4 mapeado em IPv6 de rede privada', '::ffff:172.16.5.4'],
+    ['IPv6 local', '::1'],
+    ['link-local', '169.254.10.20'],
+    // Faixa de EXEMPLO (RFC 5737): nunca e cliente de verdade; so aparece
+    // num X-Forwarded-For escrito a mao (a sonda de producao do M1).
+    ['documentacao (so aparece forjada)', '203.0.113.7'],
+  ])(
+    'endereco de %s nao identifica cliente: o 1o pedido nasce COM o cupom',
+    async (_label, ip) => {
+      const { service, quotes, criados, contagens } = lojaAberta();
+      const quoteToken = await cotarComCupom(quotes);
+      await service.create(
+        STORE,
+        pedido({ quoteToken, confirmedCouponCode: 'BEMVINDO10' }),
+        ip,
+      );
+      expect(criados).toHaveLength(1);
+      expect(criados[0]).toMatchObject({
+        couponId: BOAS_VINDAS.id,
+        discountCents: 3_000,
+        totalCents: 7_000,
+      });
+      // O telefone foi conferido; o IP de infraestrutura, nao.
+      expect(contagens.some((where) => 'customerPhone' in where)).toBe(true);
+      expect(contagens.some((where) => 'sourceIpHash' in where)).toBe(false);
+      // O ticket continua com o hash de sempre (auditoria e teto do aceite).
+      expect(criados[0].sourceIpHash).toMatch(/^[0-9a-f]{64}$/);
+    },
+  );
 });

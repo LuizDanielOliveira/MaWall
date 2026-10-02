@@ -45,6 +45,11 @@ function montar(linha: Record<string, unknown>, contagens: number[] = []) {
     couponRedemption: { count: jest.fn().mockResolvedValue(0) },
     publicOrderTicket: { count },
     product: { findFirst: jest.fn().mockResolvedValue({ priceCents: 800 }) },
+    // Desde 02/10 a cotacao COM conta le o telefone dela para aplicar as
+    // regras de identidade antes do envio (ver `coupon-reason-for-account`).
+    storeCustomerAccount: {
+      findFirst: jest.fn().mockResolvedValue({ phoneE164: '+5511988887777' }),
+    },
   };
   return { prisma, service: new CouponsService(prisma as never) };
 }
@@ -229,31 +234,88 @@ describe('so no primeiro pedido (S-05)', () => {
       ),
     ).rejects.toBeInstanceOf(CouponUnavailableException);
 
-    // Telefone novo, mas o mesmo IP pediu hoje.
+    // Telefone novo, mas o mesmo IP JA LEVOU um cupom de 1o pedido hoje.
     const porIp = montar(cupom({ firstOrderOnly: true }), [0, 1]);
+    porIp.prisma.coupon.findMany.mockResolvedValue([
+      { id: 'cupom-1' },
+      { id: 'cupom-boas-vindas-2' },
+    ]);
     await expect(
       porIp.service.resolveForOrder(
         ESCOPO,
         pedido({ sourceIpHash: 'a'.repeat(64) }),
       ),
     ).rejects.toBeInstanceOf(CouponUnavailableException);
+    expect(porIp.prisma.coupon.findMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        firstOrderOnly: true,
+      },
+      select: { id: true },
+      take: 200,
+    });
     expect(porIp.prisma.publicOrderTicket.count).toHaveBeenLastCalledWith({
       where: {
         tenantId: 'tenant-1',
         branchId: 'branch-1',
         sourceIpHash: 'a'.repeat(64),
+        couponId: { in: ['cupom-1', 'cupom-boas-vindas-2'] },
+        status: { notIn: ['REJECTED', 'EXPIRED', 'CANCELLED_BY_CUSTOMER'] },
         createdAt: { gte: new Date(AGORA.getTime() - 24 * 3_600_000) },
       },
     });
 
     // Os dois limpos: passa, e o desconto sai.
     const limpo = montar(cupom({ firstOrderOnly: true }), [0, 0]);
+    limpo.prisma.coupon.findMany.mockResolvedValue([{ id: 'cupom-1' }]);
     await expect(
       limpo.service.resolveForOrder(
         ESCOPO,
         pedido({ sourceIpHash: 'a'.repeat(64) }),
       ),
     ).resolves.toMatchObject({ couponId: 'cupom-1', discountCents: 1_000 });
+  });
+
+  /*
+   * O DEFEITO DE 01/10 (achados X11 + "cupom em aparelho sem conta"): a regra
+   * antiga contava QUALQUER ticket do mesmo IP. Com a API vendo o IP do proxy
+   * — e, mesmo com o IP real, com CGNAT de operadora —, o pedido SEM cupom de
+   * um estranho gastava o boas-vindas de quem chegava depois. Agora o mesmo IP
+   * so barra quando LEVOU um cupom de 1o pedido: a contagem filtra por eles.
+   */
+  it('sem conta: o pedido SEM cupom de outra pessoa no mesmo IP nao gasta o 1o pedido de ninguem', async () => {
+    // A contagem por IP so enxerga tickets com cupom de 1o pedido; o pedido
+    // comum do vizinho de CGNAT nao entra nela, e o banco responde zero.
+    const h = montar(cupom({ firstOrderOnly: true }), [0, 0]);
+    h.prisma.coupon.findMany.mockResolvedValue([{ id: 'cupom-1' }]);
+    await expect(
+      h.service.resolveForOrder(
+        ESCOPO,
+        pedido({ sourceIpHash: 'b'.repeat(64) }),
+      ),
+    ).resolves.toMatchObject({ couponId: 'cupom-1', discountCents: 1_000 });
+    const chamadas = h.prisma.publicOrderTicket.count.mock.calls as Array<
+      [{ where: Record<string, unknown> }]
+    >;
+    const [ultima] = chamadas[chamadas.length - 1];
+    expect(ultima.where).toMatchObject({
+      sourceIpHash: 'b'.repeat(64),
+      couponId: { in: ['cupom-1'] },
+    });
+  });
+
+  it('sem conta e sem nenhum cupom de 1o pedido cadastrado: o IP nem e consultado', async () => {
+    // Defensivo: so chega aqui um cupom `firstOrderOnly`, entao a lista vazia
+    // e uma corrida com o dono apagando o cupom — e "ninguem levou" e o certo.
+    const h = montar(cupom({ firstOrderOnly: true }), [0]);
+    await expect(
+      h.service.resolveForOrder(
+        ESCOPO,
+        pedido({ sourceIpHash: 'c'.repeat(64) }),
+      ),
+    ).resolves.toMatchObject({ couponId: 'cupom-1' });
+    expect(h.prisma.publicOrderTicket.count).toHaveBeenCalledTimes(1);
   });
 
   it('cupom comum nao consulta ticket nenhum', async () => {
