@@ -1,3 +1,12 @@
+// PRIMEIRO de todos, ANTES ATE DO App (02/10/2026): e esta folha que declara
+// a ORDEM das camadas (`@layer reset, tokens, ..., screens, a11y;`), e a ordem
+// e fixada pela PRIMEIRA mencao no CSS construido. O Vite emite o CSS na ordem
+// do grafo de imports, e o App importa estaticamente componentes com folha
+// propria (o banner do Clube): com o App antes, um `@layer screens {}` dele
+// saia no topo do bundle e rebaixava a camada de telas inteira para a ultima
+// prioridade — a barra da sacola caiu por cima das abas. Tambem e ela que
+// define os tokens que todas as outras folhas consomem.
+import "./shop-tokens.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -12,10 +21,6 @@ import { armStorefrontTelemetry } from "./telemetry";
 // prato na primeira tela.
 import "@fontsource-variable/space-grotesk/wght.css";
 import "@fontsource-variable/hanken-grotesk/wght.css";
-// PRIMEIRO de todos: e ele que define os tokens que todas as outras folhas
-// consomem. Importado depois, o cascade ainda funcionaria (variavel CSS resolve
-// no uso, nao na declaracao), mas a ordem aqui documenta a hierarquia real.
-import "./shop-tokens.css";
 import "./shop.css";
 // Depois de shop.css de proposito: aquele traz as telas de endereco/checkout;
 // este acrescenta a vitrine nova sem colidir de nome.

@@ -19,13 +19,57 @@ import { MetricsService } from './metrics.service';
 import { RequestContextService } from './request-context.service';
 import { resolveBuildIdentity } from '../config/build-identity';
 import { pseudonymousOperationalRef } from './safe-log';
+import {
+  CLIENT_IP_BRIDGE,
+  clientIpKindOf,
+  ipRangeOf,
+} from '../security/client-ip';
 
 type HttpRequest = CorrelatedHttpRequest & {
   method?: string;
   route?: { path?: unknown };
   user?: { tenantId?: unknown };
   store?: { tenantId?: unknown };
+  ip?: unknown;
+  originalUrl?: string;
+  url?: string;
+  socket?: { remoteAddress?: unknown };
+  headers?: Record<string, string | string[] | undefined>;
+  [CLIENT_IP_BRIDGE]?: string;
 };
+
+/**
+ * DE ONDE VEM O IP DE QUEM PEDE, SEM O IP (02/10/2026, achado X11).
+ *
+ * So nas rotas `/api/public/` — as do cliente final, onde todo teto por IP e
+ * o "1o pedido" dependem de `req.ip` ser o cliente e nao o proxy. Quatro
+ * campos, todos de cardinalidade fechada e nenhum com endereco:
+ *
+ *   - `clientIpKind`: a classe de `req.ip` depois do `trust proxy` — em
+ *     producao saudavel e `public`; `private` quer dizer que um salto interno
+ *     da Railway ainda esta fora de `TRUST_PROXY`;
+ *   - `peerIpRange`: a faixa de quem CONECTOU no processo (o proxy) — e o
+ *     numero que diz qual CIDR `TRUST_PROXY` precisa listar;
+ *   - `forwardedHops`: quantos enderecos o X-Forwarded-For trouxe (ate 9);
+ *   - `clientIpBridge`: o que aconteceu com o cabecalho assinado da ponte da
+ *     loja, quando veio (`accepted` ou o motivo da recusa).
+ */
+function clientIpDiagnostics(request: HttpRequest) {
+  const path = request.originalUrl ?? request.url ?? '';
+  if (!path.startsWith('/api/public/')) return {};
+  const forwarded = request.headers?.['x-forwarded-for'];
+  const chain = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
+  const forwardedHops = chain
+    ? Math.min(9, chain.split(',').filter((hop) => hop.trim()).length)
+    : 0;
+  const bridge = request[CLIENT_IP_BRIDGE];
+  return {
+    clientIpKind: clientIpKindOf(request.ip),
+    peerIpRange: ipRangeOf(request.socket?.remoteAddress),
+    forwardedHops,
+    ...(bridge ? { clientIpBridge: bridge } : {}),
+  };
+}
 
 type HttpResponse = {
   statusCode?: number;
@@ -92,6 +136,7 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
         : typeof request.store?.tenantId === 'string'
           ? request.store.tenantId
           : null;
+    const ipDiagnostics = clientIpDiagnostics(request);
 
     return new Observable((subscriber) =>
       this.requestContext.run(correlation, () => {
@@ -125,6 +170,7 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
                   this.config.get<string>('LOG_PSEUDONYM_KEY'),
                 )
               : null,
+            ipDiagnostics,
           });
         };
 
@@ -166,6 +212,7 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
     requestId: string;
     traceId: string;
     tenantRef: string | null;
+    ipDiagnostics: ReturnType<typeof clientIpDiagnostics>;
   }) {
     const enabled =
       this.config.get<string>('HTTP_ACCESS_LOG_ENABLED', 'true') === 'true';
@@ -185,6 +232,7 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
       traceId: entry.traceId,
       releaseSha: this.releaseSha,
       ...(entry.tenantRef ? { tenantRef: entry.tenantRef } : {}),
+      ...entry.ipDiagnostics,
     };
 
     const serialized = JSON.stringify(event);

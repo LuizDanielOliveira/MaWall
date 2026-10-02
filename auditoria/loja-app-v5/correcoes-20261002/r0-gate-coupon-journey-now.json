@@ -1,0 +1,708 @@
+{
+  "schema": "mawall-menu-coupon-journey/1",
+  "startedAt": "2026-10-02T04:29:28.738Z",
+  "sourceSha": "6a7196bd15751b1eb2f25e16455ac6a64faf264e",
+  "distribution": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\dist",
+  "proof": "Artefato construido, servidor de producao da loja e Chromium; backend (conta, cotacao, envio) e Turnstile sao dubles com latencia. Nao e um iPhone fisico.",
+  "cases": [
+    {
+      "id": "welcome-register-new",
+      "title": "Aparelho novo: cupom do pop-up de boas-vindas, cadastro no checkout, pedido com desconto",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": null,
+      "review": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "beforeSubmit": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "remediation": null,
+      "quotes": [
+        {
+          "at": 1,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 2,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 4,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 7,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 5,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 6,
+          "applied": true,
+          "reason": null
+        }
+      ],
+      "orders": [
+        {
+          "at": 8,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+          "tokenCoupon": "QUALIDADE10",
+          "hasConfirmedField": true,
+          "confirmedCouponCode": "QUALIDADE10",
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "register",
+          "at": 3
+        }
+      ],
+      "couponLists": [],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+        "couponCode": "QUALIDADE10",
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 320,
+        "totalCents": 2880
+      },
+      "confirmationTotal": "R$ 28,80"
+    },
+    {
+      "id": "welcome-delivery-register-new",
+      "title": "Aparelho novo: cupom do pop-up, sacola na retirada, troca para ENTREGA no checkout, cadastro, pedido com desconto",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": null,
+      "review": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 36,70R$ 36,70",
+        "submitLabel": "Fazer pedido·R$ 36,70R$ 36,70",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "beforeSubmit": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 36,70R$ 36,70",
+        "submitLabel": "Fazer pedido·R$ 36,70R$ 36,70",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "remediation": null,
+      "quotes": [
+        {
+          "at": 1,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 2,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 3,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 4,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 6,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 9,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 7,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 8,
+          "applied": true,
+          "reason": null
+        }
+      ],
+      "orders": [
+        {
+          "at": 10,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-DELIVERY+coupon:QUALIDADE10",
+          "tokenCoupon": "QUALIDADE10",
+          "hasConfirmedField": true,
+          "confirmedCouponCode": "QUALIDADE10",
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "register",
+          "at": 5
+        }
+      ],
+      "couponLists": [],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-DELIVERY+coupon:QUALIDADE10",
+        "couponCode": "QUALIDADE10",
+        "subtotalCents": 3200,
+        "feeCents": 790,
+        "discountCents": 320,
+        "totalCents": 3670
+      },
+      "confirmationTotal": "R$ 36,70"
+    },
+    {
+      "id": "welcome-reload-register-new",
+      "title": "Aparelho novo: cupom do pop-up, a aba RECARREGA com a sacola montada, cadastro no checkout, pedido com desconto",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": ""
+      },
+      "review": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": ""
+      },
+      "beforeSubmit": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": ""
+      },
+      "remediation": null,
+      "quotes": [
+        {
+          "at": 1,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 2,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 4,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 7,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 5,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 6,
+          "applied": true,
+          "reason": null
+        }
+      ],
+      "orders": [
+        {
+          "at": 8,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+          "tokenCoupon": "QUALIDADE10",
+          "hasConfirmedField": true,
+          "confirmedCouponCode": "QUALIDADE10",
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "register",
+          "at": 3
+        }
+      ],
+      "couponLists": [],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+        "couponCode": "QUALIDADE10",
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 320,
+        "totalCents": 2880
+      },
+      "confirmationTotal": "R$ 28,80"
+    },
+    {
+      "id": "coupons-login-new",
+      "title": "Aparelho novo: cupom da tela Cupons, login (conta ainda sem pedido) no checkout, pedido com desconto",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": null,
+      "review": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "beforeSubmit": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "remediation": null,
+      "quotes": [
+        {
+          "at": 2,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 3,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 5,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 8,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 6,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 7,
+          "applied": true,
+          "reason": null
+        }
+      ],
+      "orders": [
+        {
+          "at": 9,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+          "tokenCoupon": "QUALIDADE10",
+          "hasConfirmedField": true,
+          "confirmedCouponCode": "QUALIDADE10",
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "login",
+          "at": 4
+        }
+      ],
+      "couponLists": [
+        {
+          "authorized": false,
+          "at": 1
+        }
+      ],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+        "couponCode": "QUALIDADE10",
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 320,
+        "totalCents": 2880
+      },
+      "confirmationTotal": "R$ 28,80"
+    },
+    {
+      "id": "coupons-login-returning",
+      "title": "Conta que ja pediu: a recusa do cupom de 1o pedido aparece antes do envio, com motivo, e o pedido sai pelo total cheio mostrado",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": null,
+      "review": {
+        "discountRow": null,
+        "totalRow": "TotalR$ 32,00R$ 32,00",
+        "submitLabel": "Fazer pedido·R$ 32,00R$ 32,00",
+        "chip": null,
+        "refusal": "QUALIDADE10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover",
+        "live": "Cupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui"
+      },
+      "beforeSubmit": {
+        "discountRow": null,
+        "totalRow": "TotalR$ 32,00R$ 32,00",
+        "submitLabel": "Fazer pedido·R$ 32,00R$ 32,00",
+        "chip": null,
+        "refusal": null,
+        "live": "Cupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui"
+      },
+      "remediation": null,
+      "quotes": [
+        {
+          "at": 2,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 3,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 5,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 8,
+          "applied": false,
+          "reason": "FIRST_ORDER_ONLY"
+        },
+        {
+          "at": 6,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 7,
+          "applied": false,
+          "reason": "FIRST_ORDER_ONLY"
+        }
+      ],
+      "orders": [
+        {
+          "at": 9,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP",
+          "tokenCoupon": null,
+          "hasConfirmedField": false,
+          "confirmedCouponCode": null,
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "login",
+          "at": 4
+        }
+      ],
+      "couponLists": [
+        {
+          "authorized": false,
+          "at": 1
+        }
+      ],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP",
+        "couponCode": null,
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 0,
+        "totalCents": 3200
+      },
+      "confirmationTotal": "R$ 32,00"
+    },
+    {
+      "id": "welcome-login-returning-submit",
+      "title": "Conta que ja pediu toca em Fazer pedido com o cupom recusado: nada sai pela rede; 'Remover cupom e fazer o pedido' pede pelo total cheio do botao",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": null,
+      "review": {
+        "discountRow": null,
+        "totalRow": "TotalR$ 32,00R$ 32,00",
+        "submitLabel": "Fazer pedido·R$ 32,00R$ 32,00",
+        "chip": null,
+        "refusal": "QUALIDADE10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover",
+        "live": "Cupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui"
+      },
+      "beforeSubmit": {
+        "discountRow": null,
+        "totalRow": "TotalR$ 32,00R$ 32,00",
+        "submitLabel": "Fazer pedido·R$ 32,00R$ 32,00",
+        "chip": null,
+        "refusal": "QUALIDADE10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiRemover",
+        "live": "Cupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui"
+      },
+      "remediation": {
+        "ordersBefore": 0,
+        "card": "QUALIDADE10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiCupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover",
+        "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+        "focused": true,
+        "alert": "Cupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado."
+      },
+      "quotes": [
+        {
+          "at": 1,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 2,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 4,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 7,
+          "applied": false,
+          "reason": "FIRST_ORDER_ONLY"
+        },
+        {
+          "at": 5,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 6,
+          "applied": false,
+          "reason": "FIRST_ORDER_ONLY"
+        }
+      ],
+      "orders": [
+        {
+          "at": 8,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP",
+          "tokenCoupon": null,
+          "hasConfirmedField": false,
+          "confirmedCouponCode": null,
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "login",
+          "at": 3
+        }
+      ],
+      "couponLists": [],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP",
+        "couponCode": null,
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 0,
+        "totalCents": 3200
+      },
+      "confirmationTotal": "R$ 32,00"
+    },
+    {
+      "id": "welcome-login-legacy-422",
+      "title": "Cotacao que ainda promete o cupom (API sem o motivo) e envio que recusa 422: a recusa fica ao lado do cupom, com o motivo, e 'Remover cupom e fazer o pedido' recota e pede pelo total cheio",
+      "status": "PASS",
+      "problems": [],
+      "bag": {
+        "discountRow": "Cupom− R$ 3,20",
+        "totalRow": null,
+        "submitLabel": null,
+        "chip": "QUALIDADE10 aplicadoDesconto de R$ 3,20Remover",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "bagAfterReload": null,
+      "review": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "beforeSubmit": {
+        "discountRow": "Desconto · QUALIDADE10-R$ 3,20",
+        "totalRow": "TotalR$ 28,80R$ 28,80",
+        "submitLabel": "Fazer pedido·R$ 28,80R$ 28,80",
+        "chip": "QUALIDADE10−R$ 3,20",
+        "refusal": null,
+        "live": "Sanduiche Simples adicionado ao pedido. Total R$ 32,00."
+      },
+      "remediation": {
+        "ordersBefore": 1,
+        "card": "QUALIDADE10Não aplicadoSó no 1º pedido — sua conta já tem pedido aquiCupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado.Remover cupom e fazer o pedido · R$ 32,00Remover",
+        "fix": "Remover cupom e fazer o pedido · R$ 32,00",
+        "focused": true,
+        "alert": "Cupom QUALIDADE10 não aplicado. Só no 1º pedido — sua conta já tem pedido aqui Remova o cupom e envie de novo. Nada foi cobrado."
+      },
+      "quotes": [
+        {
+          "at": 1,
+          "authorized": false,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": null,
+          "answeredAt": 2,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 4,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 7,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 5,
+          "authorized": true,
+          "couponCode": "QUALIDADE10",
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 6,
+          "applied": true,
+          "reason": null
+        },
+        {
+          "at": 9,
+          "authorized": true,
+          "couponCode": null,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "answeredAt": 10,
+          "applied": false,
+          "reason": null
+        }
+      ],
+      "orders": [
+        {
+          "at": 8,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP+coupon:QUALIDADE10",
+          "tokenCoupon": "QUALIDADE10",
+          "hasConfirmedField": true,
+          "confirmedCouponCode": "QUALIDADE10",
+          "status": 422,
+          "couponReason": "FIRST_ORDER_ONLY"
+        },
+        {
+          "at": 11,
+          "authorized": true,
+          "customerContextRef": "account:v1:00000000-0000-4000-8000-0000000c0ffe",
+          "quoteToken": "quality-quote-token-PICKUP",
+          "tokenCoupon": null,
+          "hasConfirmedField": false,
+          "confirmedCouponCode": null,
+          "status": 200,
+          "couponReason": null
+        }
+      ],
+      "auth": [
+        {
+          "kind": "login",
+          "at": 3
+        }
+      ],
+      "couponLists": [],
+      "serverOrder": {
+        "paymentIntent": "CASH_ON_DELIVERY",
+        "quoteToken": "quality-quote-token-PICKUP",
+        "couponCode": null,
+        "subtotalCents": 3200,
+        "feeCents": 0,
+        "discountCents": 0,
+        "totalCents": 3200
+      },
+      "confirmationTotal": "R$ 32,00"
+    }
+  ],
+  "htmlSha256": "09776ca2a87ff2103341e9e3d915824c609f9f4f1005dc25bbd0d76304e76b1c",
+  "browser": "Chrome/154.0.8037.95",
+  "status": "PASS",
+  "finishedAt": "2026-10-02T04:30:12.701Z"
+}

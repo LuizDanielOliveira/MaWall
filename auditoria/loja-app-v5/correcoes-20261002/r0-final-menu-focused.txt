@@ -1,0 +1,229 @@
+TAP version 13
+# Subtest: new account gate refuses a new anonymous command while replay preserves the old frozen command
+ok 1 - new account gate refuses a new anonymous command while replay preserves the old frozen command
+  ---
+  duration_ms: 4.3424
+  type: 'test'
+  ...
+# Subtest: delivery re-quote after authentication remains possible when coupons are disabled
+ok 2 - delivery re-quote after authentication remains possible when coupons are disabled
+  ---
+  duration_ms: 11.313
+  type: 'test'
+  ...
+# Subtest: a recotacao com a conta leva o cupom escolhido, guarda a recusa a vista e descarta a resposta superada
+ok 3 - a recotacao com a conta leva o cupom escolhido, guarda a recusa a vista e descarta a resposta superada
+  ---
+  duration_ms: 16.4564
+  type: 'test'
+  ...
+# Subtest: a conferencia que cai na rede fica registrada para o codigo; a que volta limpa o registro
+ok 4 - a conferencia que cai na rede fica registrada para o codigo; a que volta limpa o registro
+  ---
+  duration_ms: 15.7225
+  type: 'test'
+  ...
+# Subtest: only customer cookie families and bounded values cross the bridge
+ok 5 - only customer cookie families and bounded values cross the bridge
+  ---
+  duration_ms: 2.434
+  type: 'test'
+  ...
+# Subtest: untrusted clients cannot choose quota identity through XFF or X-Real-IP
+ok 6 - untrusted clients cannot choose quota identity through XFF or X-Real-IP
+  ---
+  duration_ms: 4.1828
+  type: 'test'
+  ...
+# Subtest: only the Railway edge may speak for the client in the signed header
+ok 7 - only the Railway edge may speak for the client in the signed header
+  ---
+  duration_ms: 2.0497
+  type: 'test'
+  ...
+# Subtest: route, origin, method, JSON, size and redirect boundaries precede upstream side effects
+ok 8 - route, origin, method, JSON, size and redirect boundaries precede upstream side effects
+  ---
+  duration_ms: 78.5309
+  type: 'test'
+  ...
+# Subtest: invalid upstream credentials/scheme fail before listening
+ok 9 - invalid upstream credentials/scheme fail before listening
+  ---
+  duration_ms: 1.0494
+  type: 'test'
+  ...
+# Subtest: upstream redirects, non-JSON and oversized declared responses are refused before cookies cross
+ok 10 - upstream redirects, non-JSON and oversized declared responses are refused before cookies cross
+  ---
+  duration_ms: 24.26
+  type: 'test'
+  ...
+# Subtest: chunked upstream response is cancelled at 64 KiB without collecting its remaining body
+ok 11 - chunked upstream response is cancelled at 64 KiB without collecting its remaining body
+  ---
+  duration_ms: 8.0076
+  type: 'test'
+  ...
+# Subtest: o cabecalho assinado segue o contrato da API, byte a byte
+ok 12 - o cabecalho assinado segue o contrato da API, byte a byte
+  ---
+  duration_ms: 1.8146
+  type: 'test'
+  ...
+# Subtest: a ponte assina o IP do cliente para o caminho EXATO da API, e o navegador nao consegue escolher o seu
+ok 13 - a ponte assina o IP do cliente para o caminho EXATO da API, e o navegador nao consegue escolher o seu
+  ---
+  duration_ms: 14.5781
+  type: 'test'
+  ...
+# Subtest: sem o segredo configurado a ponte nao inventa cabecalho (a API segue como antes)
+ok 14 - sem o segredo configurado a ponte nao inventa cabecalho (a API segue como antes)
+  ---
+  duration_ms: 9.5116
+  type: 'test'
+  ...
+# Subtest: os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+ok 15 - os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+  ---
+  duration_ms: 7.1003
+  type: 'test'
+  ...
+# Subtest: os dez arquivos congelados do trilho tem exatamente o hash aprovado
+ok 16 - os dez arquivos congelados do trilho tem exatamente o hash aprovado
+  ---
+  duration_ms: 5.1505
+  type: 'test'
+  ...
+# Subtest: App.tsx importa cada simbolo congelado da origem congelada, e so dela
+ok 17 - App.tsx importa cada simbolo congelado da origem congelada, e so dela
+  ---
+  duration_ms: 25.1116
+  type: 'test'
+  ...
+# Subtest: os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+ok 18 - os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+  ---
+  duration_ms: 9.7726
+  type: 'test'
+  ...
+# Subtest: nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+ok 19 - nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+  ---
+  duration_ms: 5.1467
+  type: 'test'
+  ...
+# Subtest: a extracao por marcadores nao depende do fim de linha do clone
+ok 20 - a extracao por marcadores nao depende do fim de linha do clone
+  ---
+  duration_ms: 2.456
+  type: 'test'
+  ...
+# Subtest: bundle publico respeita budgets de JS, CSS e fontes
+not ok 21 - bundle publico respeita budgets de JS, CSS e fontes
+  ---
+  duration_ms: 2240.9326
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\performance-budget.test.mjs:148:1'
+  failureType: 'testCodeFailure'
+  error: 'JS TOTAL Brotli 251401 > 246525'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/menu/performance-budget.test.mjs:190:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Brotli Q11: entrada 93263 B; entrada + preloads 121518 B; JS total 251401 B
+# Subtest: as telas de depois da escolha nao viajam no chunk de entrada
+ok 22 - as telas de depois da escolha nao viajam no chunk de entrada
+  ---
+  duration_ms: 1.3931
+  type: 'test'
+  ...
+# Subtest: toda folha emitida tem quem a carregue
+ok 23 - toda folha emitida tem quem a carregue
+  ---
+  duration_ms: 11.8006
+  type: 'test'
+  ...
+# Subtest: escolhido e sem veredito: nada de desconto, e o botao de pedir espera a cotacao que pergunta pelo cupom
+ok 24 - escolhido e sem veredito: nada de desconto, e o botao de pedir espera a cotacao que pergunta pelo cupom
+  ---
+  duration_ms: 186.6833
+  type: 'test'
+  ...
+# Subtest: recusado para a conta: motivo ao lado do cupom, nunca 'aplicado', e Fazer pedido nao sai sem a pessoa tirar o cupom
+ok 25 - recusado para a conta: motivo ao lado do cupom, nunca 'aplicado', e Fazer pedido nao sai sem a pessoa tirar o cupom
+  ---
+  duration_ms: 170.5744
+  type: 'test'
+  ...
+# Subtest: 422 do envio com motivo: o pedido nao nasceu, a saida fica ao lado do cupom e o envio refeito vai sem ele
+ok 26 - 422 do envio com motivo: o pedido nao nasceu, a saida fica ao lado do cupom e o envio refeito vai sem ele
+  ---
+  duration_ms: 187.797
+  type: 'test'
+  ...
+# Subtest: 422 QUOTE_STALE: o cupom nao e tirado — a cotacao e refeita COM ele e a tela pede para conferir o total
+ok 27 - 422 QUOTE_STALE: o cupom nao e tirado — a cotacao e refeita COM ele e a tela pede para conferir o total
+  ---
+  duration_ms: 79.3102
+  type: 'test'
+  ...
+# Subtest: aplicado: chip com codigo e valor, e o pedido sai
+ok 28 - aplicado: chip com codigo e valor, e o pedido sai
+  ---
+  duration_ms: 79.7273
+  type: 'test'
+  ...
+# Subtest: sacola: o chip diz conferindo, recusado (com motivo) ou aplicado — e Remover passa pelo App
+ok 29 - sacola: o chip diz conferindo, recusado (com motivo) ou aplicado — e Remover passa pelo App
+  ---
+  duration_ms: 91.3267
+  type: 'test'
+  ...
+# Subtest: M1: com a saida aberta, o rodape espelha a mesma acao, com o consentimento escrito no botao
+ok 30 - M1: com a saida aberta, o rodape espelha a mesma acao, com o consentimento escrito no botao
+  ---
+  duration_ms: 110.7152
+  type: 'test'
+  ...
+# Subtest: M2: recusado ou conferindo aparece no passo Pagar; aplicado so na revisao
+ok 31 - M2: recusado ou conferindo aparece no passo Pagar; aplicado so na revisao
+  ---
+  duration_ms: 63.1093
+  type: 'test'
+  ...
+# Subtest: m5 + M4: na revisao ha um Conferir cupom so; conferido, a nota diz e o foco vai para Fazer pedido
+ok 32 - m5 + M4: na revisao ha um Conferir cupom so; conferido, a nota diz e o foco vai para Fazer pedido
+  ---
+  duration_ms: 79.2058
+  type: 'test'
+  ...
+# Subtest: M4 sacola: recusa leva o foco ao Remover; remover e dito e leva ao Adicionar cupom
+ok 33 - M4 sacola: recusa leva o foco ao Remover; remover e dito e leva ao Adicionar cupom
+  ---
+  duration_ms: 78.1567
+  type: 'test'
+  ...
+# Subtest: M3 tela Cupons: conta que ja pediu nao le 'Válidos', e o codigo que a lista sabe que nao vale nao vira 'selecionado'
+ok 34 - M3 tela Cupons: conta que ja pediu nao le 'Válidos', e o codigo que a lista sabe que nao vale nao vira 'selecionado'
+  ---
+  duration_ms: 109.9084
+  type: 'test'
+  ...
+1..34
+# tests 34
+# suites 0
+# pass 33
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3708.8652

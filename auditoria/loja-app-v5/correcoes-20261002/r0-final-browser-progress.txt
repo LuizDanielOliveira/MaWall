@@ -1,0 +1,7 @@
+﻿== beta ==
+beta exit=1
+online exit=1
+public-link exit=1
+recovery exit=0
+journey exit=0
+ALL DONE

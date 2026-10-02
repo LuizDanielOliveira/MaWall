@@ -1,5 +1,11 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -35,6 +41,11 @@ import { StorefrontTablesQrBlock } from "./StorefrontTablesQrBlock";
 import { StorefrontAccountsBlock } from "./StorefrontAccountsBlock";
 import { StorefrontWorkspace } from "./StorefrontWorkspace";
 import { StorefrontClubTeaserEditor } from "./StorefrontClubTeaserEditor";
+import { StorefrontPaymentStatus } from "./StorefrontPaymentStatus";
+import {
+  storefrontPaymentStates,
+  touchesStorefrontPayment,
+} from "../../lib/storefront-payment-status";
 import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import { useStorefrontCommand } from "./storefront-admin-command";
 import {
@@ -135,6 +146,10 @@ export function StorefrontPanel({
     Partial<Record<keyof StorefrontConfigInput, StorefrontFieldState>>
   >({});
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  // Quando a ultima gravacao que mexe em pagamento terminou: a leitura publica
+  // anterior a ela nao serve para acusar "aguardando liberacao" (ver
+  // `StorefrontPaymentReading`). 0 = nenhuma gravacao nesta sessao da aba.
+  const [paymentSavedAt, setPaymentSavedAt] = useState(0);
   const [mediaPreview, setMediaPreview] = useState<
     Partial<Pick<StorefrontConfig, "logoUrl" | "coverUrl">>
   >({});
@@ -353,6 +368,7 @@ export function StorefrontPanel({
         return next;
       });
       toast.success(t("settings.storefront.saved"));
+      if (touchesStorefrontPayment(patch)) setPaymentSavedAt(Date.now());
       void invalidate();
       void queryClient.invalidateQueries({
         queryKey: ["storefront-v5-published"],
@@ -492,6 +508,17 @@ export function StorefrontPanel({
     t("settings.storefront.identity.storeNameFallback");
 
   const view: StorefrontConfig = { ...data, ...draft };
+  /*
+   * O SELO DE CADA FORMA DE PAGAMENTO compara o que esta GRAVADO (`data`, nao
+   * o rascunho) com o que a loja publicada oferece — a mesma leitura anonima
+   * que o cliente faz. Leitura que falhou nao confirma nada, e leitura feita
+   * antes da ultima gravacao de pagamento nao acusa parede nenhuma.
+   */
+  const paymentStates = storefrontPaymentStates(
+    data,
+    published.isError ? undefined : published.data,
+    { predatesSave: paymentSavedAt > published.dataUpdatedAt },
+  );
   const blockProps = {
     data: view,
     disabled: !canManage,
@@ -557,7 +584,7 @@ export function StorefrontPanel({
       <header className="sfp__head">
         <div className="sfw__heading">
           <h3>{t("settings.storefront.title")}</h3>
-          <small>{storeName} · Ajuste uma coisa por vez</small>
+          <small>{t("storefrontV5.setup.headline", { name: storeName })}</small>
         </div>
         <div className="sfw__head-actions">
           <p className={`sfv__save-summary is-${saveStatus}`} role="status">
@@ -570,7 +597,9 @@ export function StorefrontPanel({
             onClick={() => setPreviewExpanded(!previewExpanded)}
           >
             <Eye size={16} />
-            {previewExpanded ? "Voltar aos ajustes" : "Ver prévia"}
+            {previewExpanded
+              ? t("storefrontV5.setup.previewHide")
+              : t("storefrontV5.setup.previewShow")}
           </button>
         </div>
       </header>
@@ -579,9 +608,9 @@ export function StorefrontPanel({
         aria-label={t("settings.storefront.nav.label")}
       >
         <label>
-          <span>Assunto</span>
+          <span>{t("storefrontV5.setup.topicLabel")}</span>
           <select
-            aria-label="Assunto"
+            aria-label={t("storefrontV5.setup.topicLabel")}
             value={step.id}
             onChange={(event) => {
               const next = STOREFRONT_SETUP_STEPS.find(
@@ -598,9 +627,9 @@ export function StorefrontPanel({
           </select>
         </label>
         <label>
-          <span>O que você quer ajustar?</span>
+          <span>{t("storefrontV5.setup.taskLabel")}</span>
           <select
-            aria-label="O que você quer ajustar?"
+            aria-label={t("storefrontV5.setup.taskLabel")}
             value={previewExpanded ? "preview" : task}
             onChange={(event) => {
               if (event.target.value === "preview") setPreviewExpanded(true);
@@ -609,12 +638,12 @@ export function StorefrontPanel({
           >
             {step.tasks.map((item) => (
               <option key={item} value={item}>
-                {item === "clube-banner"
-                  ? "Banner do Clube"
-                  : t(`storefrontV5.setup.tasks.${item}`)}
+                {t(`storefrontV5.setup.tasks.${item}`)}
               </option>
             ))}
-            <option value="preview">Prévia da sua loja</option>
+            <option value="preview">
+              {t("storefrontV5.setup.previewOption")}
+            </option>
           </select>
         </label>
       </nav>
@@ -622,10 +651,8 @@ export function StorefrontPanel({
         context={`${saveIdentity}:${task}:${previewExpanded}`}
         title={
           previewExpanded
-            ? "Prévia da sua loja"
-            : task === "clube-banner"
-              ? "Banner do Clube"
-              : t(`storefrontV5.setup.tasks.${task}`)
+            ? t("storefrontV5.setup.previewOption")
+            : t(`storefrontV5.setup.tasks.${task}`)
         }
       >
         {transition.blocked ? (
@@ -750,6 +777,11 @@ export function StorefrontPanel({
         (`payment.releaseNotice`), porque manter o texto antigo seria colocar um
         "nao acontece nada" exatamente na frente do gesto que passou a
         acontecer.
+
+        Em 01/10/2026 o ESTADO saiu de vez das frases fixas (X21): cada forma
+        ganhou um selo lido da loja publicada — ativo, desligado ou aguardando
+        liberacao —, e o aviso ficou so com o que vale sempre (para onde vai o
+        dinheiro).
       */}
             {/*
         O FUNIL — a primeira vez que o dono consegue ver se o link VENDE.
@@ -815,6 +847,10 @@ export function StorefrontPanel({
                 <legend className="sfp__label">
                   {t("settings.storefront.payment.pixLabel")}
                 </legend>
+                <StorefrontPaymentStatus
+                  method="onlinePix"
+                  state={paymentStates.onlinePix}
+                />
                 <div className="sfp__theme-options">
                   {(["DISABLED", "OFFERED", "REQUIRED"] as const).map(
                     (mode) => (
@@ -858,15 +894,23 @@ export function StorefrontPanel({
           (public-store.controller.ts, `onDeliveryPayment.voucher`). A trava de
           certificacao dela caiu em 14/09/2026 e o dono decidiu ligar a global
           depois (tarefa 22); enquanto ela estiver desligada, ligar aqui GUARDA
-          a politica e nada aparece para o cliente — e esta tela ainda nao diz
-          isso ao dono. No dia em que a global virar, toda filial com este
-          interruptor ligado passa a oferecer o vale na mesma hora.
+          a politica e nada aparece para o cliente. Desde 01/10/2026 a tela diz
+          isso ao dono: o selo ao lado le a loja publicada e mostra "Aguardando
+          liberacao" (lib/storefront-payment-status.ts). No dia em que a global
+          virar, toda filial com este interruptor ligado passa a oferecer o
+          vale na mesma hora.
 
           O texto do lado desligado diz o custo, e nao so o estado: "esta
           desligado" nao informa nada a quem nunca soube que podia ligar.
         */}
               <Toggle
                 label={t("settings.storefront.payment.voucher.label")}
+                status={
+                  <StorefrontPaymentStatus
+                    method="voucher"
+                    state={paymentStates.voucher}
+                  />
+                }
                 hint={
                   data.acceptsVoucher
                     ? t("settings.storefront.payment.voucher.on")
@@ -893,6 +937,12 @@ export function StorefrontPanel({
         */}
               <Toggle
                 label={t("settings.storefront.payment.card.label")}
+                status={
+                  <StorefrontPaymentStatus
+                    method="onlineCard"
+                    state={paymentStates.onlineCard}
+                  />
+                }
                 hint={
                   data.acceptsOnlineCard
                     ? t("settings.storefront.payment.card.on")
@@ -946,10 +996,9 @@ export function StorefrontPanel({
                     {t("settings.storefront.payment.card.installmentsHint")}{" "}
                     {t("settings.storefront.payment.card.minInstallmentHint")}
                   </p>
-                  <p className="sfp__note">
-                    <TriangleAlert size={14} aria-hidden="true" />
-                    {t("settings.storefront.payment.card.releaseNotice")}
-                  </p>
+                  {/* O aviso ambar proprio do cartao saiu em 01/10/2026 (X21):
+                  o estado e o selo acima, e a conta que recebe ja esta no
+                  aviso da secao. Ver `payment.card` no catalogo. */}
                 </>
               ) : null}
 
@@ -1046,6 +1095,12 @@ export function StorefrontPanel({
 
               <Toggle
                 label={t("settings.storefront.onDelivery.cash.label")}
+                status={
+                  <StorefrontPaymentStatus
+                    method="cashOnDelivery"
+                    state={paymentStates.cashOnDelivery}
+                  />
+                }
                 hint={
                   data.acceptsCashOnDelivery
                     ? t("settings.storefront.onDelivery.cash.on")
@@ -1059,6 +1114,12 @@ export function StorefrontPanel({
               />
               <Toggle
                 label={t("settings.storefront.onDelivery.card.label")}
+                status={
+                  <StorefrontPaymentStatus
+                    method="cardOnDelivery"
+                    state={paymentStates.cardOnDelivery}
+                  />
+                }
                 hint={
                   data.acceptsCardOnDelivery
                     ? t("settings.storefront.onDelivery.card.on")
@@ -1072,6 +1133,12 @@ export function StorefrontPanel({
               />
               <Toggle
                 label={t("settings.storefront.onDelivery.pix.label")}
+                status={
+                  <StorefrontPaymentStatus
+                    method="pixOnDelivery"
+                    state={paymentStates.pixOnDelivery}
+                  />
+                }
                 hint={
                   data.acceptsPixOnDelivery
                     ? t("settings.storefront.onDelivery.pix.on")
@@ -1518,12 +1585,15 @@ export function StorefrontPanel({
 function Toggle({
   label,
   hint,
+  status,
   checked,
   disabled,
   onChange,
 }: {
   label: string;
   hint: string;
+  /** Selo do estado publicado (so as formas de pagamento passam). */
+  status?: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (value: boolean) => void;
@@ -1532,6 +1602,7 @@ function Toggle({
     <div className="sfp__toggle">
       <div className="sfp__toggle-text">
         <span className="sfp__label">{label}</span>
+        {status}
         <p className="sfp__hint">{hint}</p>
       </div>
       <label className="sfp__switch">

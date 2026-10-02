@@ -40,6 +40,7 @@ export default {
         cupons: "Cupons",
         avaliacoes: "Avaliações",
         clube: "Clube de pontos",
+        "clube-banner": "Banner do Clube",
         contas: "Contas e privacidade",
         publicacao: "Link e conferência",
         capacidade: "Diagnóstico e proteção",
@@ -57,6 +58,12 @@ export default {
       stepActions: "Navegar entre os passos",
       previousStep: "Voltar: {{name}}",
       nextStep: "Continuar: {{name}}",
+      headline: "{{name}} · Ajuste uma coisa por vez",
+      topicLabel: "Assunto",
+      taskLabel: "O que você quer ajustar?",
+      previewOption: "Prévia da sua loja",
+      previewShow: "Ver prévia",
+      previewHide: "Voltar aos ajustes",
       optional: "opcional",
       optionalTools: "Recursos opcionais",
       optionalHint:
@@ -540,6 +547,57 @@ export default {
         rate: "Há muitos envios. Aguarde e tente novamente.",
         upload: "O envio não foi concluído. Tente novamente.",
         aborted: "Envio cancelado.",
+      },
+    },
+    // O paginador da aba (StorefrontWorkspace). Sai junto com ele no redesenho.
+    workspace: {
+      previous: "Anterior",
+      next: "Próximo",
+      goToPage: "Ir para a página",
+      pageOf: "Página {{page}} de {{total}}",
+      pageStatus: "Página {{page}} de {{total}}. {{label}}",
+      checkField: "Confira este campo antes de salvar.",
+    },
+    club: {
+      heading: "Banner do Clube",
+      intro:
+        "Convide seus clientes a ganhar recompensas no meio do cardápio. O saldo e a regra de pontos vêm do Clube.",
+      previewLabel: "Prévia do banner do Clube",
+      show: "Mostrar o banner no cardápio",
+      messageGroup: "Mensagem",
+      artGroup: "Arte e cores",
+      actionsGroup: "O que o cliente pode fazer",
+      fields: {
+        eyebrow: "Chamada curta",
+        title: "Título",
+        description: "Descrição opcional",
+        buttonLabel: "Texto do botão",
+      },
+      artLabel: "Arte do banner",
+      artHint:
+        "Sem imagem personalizada, usamos a arte 3D do Clube. Escolha uma imagem quadrada, de preferência com fundo transparente.",
+      colors: {
+        backgroundFrom: "Fundo inicial",
+        backgroundTo: "Fundo final",
+        textColor: "Texto",
+        accentColor: "Botão",
+      },
+      contrastHint: "O sistema verifica o contraste do texto antes de salvar.",
+      destination: "Ao tocar, abrir",
+      destinationACCOUNT: "Conta e Clube",
+      destinationCOUPONS: "Cupons desta filial",
+      showRate: "Mostrar quantos pontos cada R$ 1 rende",
+      showPoints: "Mostrar o saldo do cliente conectado",
+      save: "Salvar banner",
+      reset: "Usar visual padrão",
+      // Conteudo da LOJA, nao do painel: o mesmo DEFAULT_LOYALTY_TEASER de
+      // services/api/src/public-store/storefront-loyalty-teaser.ts. "Usar
+      // visual padrao" restaura exatamente o banner que o cliente veria.
+      defaults: {
+        eyebrow: "CLUBE DA CASA",
+        title: "Seu pedido vale recompensas",
+        description: "Peça o que você gosta e troque seus pontos por recompensas.",
+        buttonLabel: "Conhecer o Clube",
       },
     },
   },

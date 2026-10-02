@@ -75,6 +75,7 @@ import { PaymentAccountPanel } from "./PaymentAccountPanel";
 import { PointTerminalPanel } from "./PointTerminalPanel";
 import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
 import { SettingsSectionNavigation } from "./SettingsSectionNavigation";
+import { sinapseLauncherYieldRef } from "../layout/sinapse-launcher-yield";
 
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -347,7 +348,22 @@ export function SettingsCenter({
   } as Record<string, string>)[active] ?? `settings.tabs.${active}`;
 
   return (
-    <div className="set-page" data-settings-active={active}>
+    <div
+      className="set-page"
+      data-settings-active={active}
+      /*
+       * A LOJA ONLINE TRABALHA NO CANTO INFERIOR DIREITO — paginador, salvar,
+       * publicar —, e o botao flutuante da Sinapse cobria esses controles em
+       * todas as paginas da aba (X23). O ref so existe com a aba aberta: ao
+       * trocar de aba o React desfaz o ref e o botao volta sozinho. Fica AQUI,
+       * e nao dentro do painel, para sobreviver ao redesenho da aba.
+       */
+      ref={
+        active === "storefront" && canManageStorefront
+          ? sinapseLauncherYieldRef
+          : undefined
+      }
+    >
       <header className="set-head">
         <span className="cc-kicker">
           <Settings2 size={13} />

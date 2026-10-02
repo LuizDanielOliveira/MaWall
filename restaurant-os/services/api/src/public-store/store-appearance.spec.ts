@@ -18,6 +18,14 @@
  * HONESTIDADE do Pix — gravar o modo nao pode fazer a loja anunciar Pix quando
  * a release desliga a capacidade.
  */
+/*
+ * PRIMEIRO, antes de qualquer DTO: `@Type(() => LoyaltyTeaserDto)` (#406) chama
+ * `Reflect.getMetadata` no carregamento de `update-storefront.dto.ts`. O Nest
+ * importa o polyfill no boot; um spec que carrega o DTO sozinho precisa
+ * importa-lo, senao a suite inteira nem roda — e esta e a suite que prova a
+ * politica de Pix online (achado m1 de 01/10/2026).
+ */
+import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { plainToInstance } from 'class-transformer';

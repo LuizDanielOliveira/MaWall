@@ -1,0 +1,147 @@
+/*
+ * O CUPOM QUE NAO VALEU (02/10/2026) — cartao da sacola e do checkout.
+ *
+ * Ambar e nao vermelho: nada deu errado com o pedido, o cupom e que nao vale
+ * para ele. O codigo continua legivel (a pessoa confere a digitacao), a
+ * etiqueta "Nao aplicado" fica colada a ele e o motivo vem numa linha so. Mora
+ * numa folha propria, importada pelo componente, para viajar no pedaco
+ * preguicoso da sacola/checkout e nao no CSS que toda Home baixa.
+ */
+@layer screens {
+  .shop-coupon-refusal {
+    --shop-refusal-tint: color-mix(in srgb, var(--store-warning) 11%, var(--store-surface));
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+    align-items: start;
+    gap: .25rem .75rem;
+    margin-block: .5rem;
+    padding: .75rem .75rem .75rem .875rem;
+    border: 1px solid color-mix(in srgb, var(--store-warning) 38%, transparent);
+    border-radius: var(--store-radius-md);
+    background: var(--shop-refusal-tint);
+    color: var(--store-text);
+  }
+  .shop-coupon-refusal__icon {
+    display: grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--store-warning) 18%, var(--store-surface));
+    color: var(--store-warning);
+  }
+  .shop-coupon-refusal__icon .shop-icon { inline-size: 1.125rem; block-size: 1.125rem; }
+  /* O CORPO NAO E UMA COLUNA ESTREITA (revisao de UX da onda R0, M1): o
+     codigo e o "Remover" dividem a primeira linha, e o motivo usa a largura
+     inteira do cartao a partir da segunda — antes a coluna do "Remover"
+     roubava ~100 px de cada linha do motivo. */
+  .shop-coupon-refusal__body { display: contents; }
+  .shop-coupon-refusal__icon { grid-row: 1 / span 2; }
+  .shop-coupon-refusal__head { grid-column: 2; grid-row: 1; align-self: center; min-inline-size: 0; }
+  .shop-coupon-refusal__why,
+  .shop-coupon-refusal__retry { grid-column: 2 / -1; justify-self: start; }
+  .shop-coupon-refusal__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .375rem .5rem;
+    margin: 0;
+  }
+  .shop-coupon-refusal__head code {
+    font-family: var(--store-font-display);
+    font-size: var(--store-text-support);
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--store-text) 45%, transparent);
+    overflow-wrap: anywhere;
+  }
+  .shop-coupon-refusal__badge {
+    padding: .125rem .5rem;
+    border-radius: var(--store-radius-pill);
+    background: color-mix(in srgb, var(--store-warning) 16%, var(--store-surface));
+    color: var(--store-warning);
+    font-size: var(--store-text-label);
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .shop-coupon-refusal__why {
+    margin: .25rem 0 0;
+    color: var(--store-text);
+    font-size: var(--store-text-support);
+    line-height: 1.4;
+  }
+  /* O "Remover" fica na primeira linha, alinhado ao codigo — e nao no meio
+     do cartao, flutuando conforme o texto cresce (revisao de UX da onda R0, M1). */
+  .shop-coupon-refusal__remove {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: center;
+    min-block-size: 2.75rem;
+    padding: .5rem .75rem;
+    border: 0;
+    border-radius: var(--store-radius-pill);
+    background: transparent;
+    color: var(--store-text);
+    font: inherit;
+    font-size: var(--store-text-label);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    cursor: pointer;
+  }
+  .shop-coupon-refusal__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--store-warning) 14%, transparent); }
+  .shop-coupon-refusal__remove:focus-visible,
+  .shop-coupon-refusal__fix:focus-visible { outline: 2px solid var(--store-brand-ring); outline-offset: 2px; }
+  /* A acao do envio recusado ganha a linha inteira do cartao (M1): na coluna
+     do texto ela tinha ~155 px em 390 e quebrava em tres linhas. A anatomia e a
+     do botao do rodape — verbo · valor —, com o valor nunca partido. */
+  .shop-coupon-refusal__actions { grid-column: 1 / -1; min-inline-size: 0; }
+  .shop-coupon-refusal__fix {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    inline-size: 100%;
+    margin-block-start: .5rem;
+    padding-inline: 1.125rem;
+    white-space: normal;
+    text-align: start;
+  }
+  .shop-coupon-refusal__fixlabel { flex: 1 1 8rem; }
+  .shop-coupon-refusal__fix .shop-price { flex: 0 0 auto; margin: 0; white-space: nowrap; }
+  .shop-coupon-refusal :disabled { cursor: not-allowed; opacity: .6; }
+  /* CONFERINDO (02/10/2026): o mesmo cartao, em tom NEUTRO — nada deu errado
+     ainda, o cupom so espera a cotacao que pergunta por ele. O codigo nao vem
+     riscado: ele ainda pode valer. Cinza e nao a cor da marca (revisao de UX
+     da onda R0, m11): o rosa/terracota ao lado do ambar da recusa lia como erro. */
+  .shop-coupon-refusal.is-pending {
+    --shop-refusal-tint: color-mix(in srgb, var(--store-text) 4%, var(--store-surface));
+    border-color: var(--store-border-strong);
+  }
+  .shop-coupon-refusal.is-pending .shop-coupon-refusal__icon,
+  .shop-coupon-refusal.is-pending .shop-coupon-refusal__badge {
+    background: color-mix(in srgb, var(--store-text) 9%, var(--store-surface));
+    color: var(--store-text);
+  }
+  .shop-coupon-refusal.is-pending .shop-coupon-refusal__head code { text-decoration: none; }
+  .shop-coupon-refusal.is-pending .shop-coupon-refusal__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--store-text) 8%, transparent); }
+  .shop-coupon-refusal__retry {
+    min-block-size: 2.75rem;
+    margin-block-start: .5rem;
+    padding: .5rem .875rem;
+    border: 1px solid var(--store-border-strong);
+    border-radius: var(--store-radius-pill);
+    background: var(--store-surface);
+    color: var(--store-text);
+    font: inherit;
+    font-size: var(--store-text-label);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .shop-coupon-refusal__retry:focus-visible { outline: 2px solid var(--store-brand-ring); outline-offset: 2px; }
+  @media (forced-colors: active) {
+    .shop-coupon-refusal { border-color: CanvasText; background: Canvas; }
+    .shop-coupon-refusal__badge { border: 1px solid CanvasText; }
+  }
+}

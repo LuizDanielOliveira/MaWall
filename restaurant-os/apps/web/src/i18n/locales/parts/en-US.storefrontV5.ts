@@ -40,6 +40,7 @@ export default {
         cupons: "Coupons",
         avaliacoes: "Reviews",
         clube: "Loyalty",
+        "clube-banner": "Loyalty banner",
         contas: "Accounts and privacy",
         publicacao: "Link and review",
         capacidade: "Diagnostics and protection",
@@ -57,6 +58,12 @@ export default {
       stepActions: "Navigate setup steps",
       previousStep: "Back: {{name}}",
       nextStep: "Continue: {{name}}",
+      headline: "{{name}} · Adjust one thing at a time",
+      topicLabel: "Topic",
+      taskLabel: "What do you want to adjust?",
+      previewOption: "Preview your store",
+      previewShow: "View preview",
+      previewHide: "Back to settings",
       optional: "optional",
       optionalTools: "Optional features",
       optionalHint:
@@ -537,6 +544,57 @@ export default {
         rate: "Too many uploads. Wait and try again.",
         upload: "The upload did not finish. Try again.",
         aborted: "Upload canceled.",
+      },
+    },
+    workspace: {
+      previous: "Previous",
+      next: "Next",
+      goToPage: "Go to page",
+      pageOf: "Page {{page}} of {{total}}",
+      pageStatus: "Page {{page}} of {{total}}. {{label}}",
+      checkField: "Check this field before saving.",
+    },
+    club: {
+      heading: "Loyalty banner",
+      intro:
+        "Invite your customers to earn rewards right inside the menu. The balance and the points rule come from the loyalty program.",
+      previewLabel: "Loyalty banner preview",
+      show: "Show the banner in the menu",
+      messageGroup: "Message",
+      artGroup: "Art and colors",
+      actionsGroup: "What the customer can do",
+      fields: {
+        eyebrow: "Short eyebrow",
+        title: "Title",
+        description: "Optional description",
+        buttonLabel: "Button text",
+      },
+      artLabel: "Banner art",
+      artHint:
+        "Without a custom image we use the 3D loyalty art. Pick a square image, ideally with a transparent background.",
+      colors: {
+        backgroundFrom: "Background start",
+        backgroundTo: "Background end",
+        textColor: "Text",
+        accentColor: "Button",
+      },
+      contrastHint: "The system checks text contrast before saving.",
+      destination: "On tap, open",
+      destinationACCOUNT: "Account and loyalty",
+      destinationCOUPONS: "This branch's coupons",
+      showRate: "Show how many points each R$ 1 earns",
+      showPoints: "Show the signed-in customer's balance",
+      save: "Save banner",
+      reset: "Use default look",
+      // Conteudo da LOJA PUBLICA, que fala pt-BR: o mesmo
+      // DEFAULT_LOYALTY_TEASER do servidor, e nao uma traducao. Traduzir aqui
+      // faria "Use default look" gravar um banner em ingles numa loja em
+      // portugues — e diferente do que a loja mostra sem personalizacao.
+      defaults: {
+        eyebrow: "CLUBE DA CASA",
+        title: "Seu pedido vale recompensas",
+        description: "Peça o que você gosta e troque seus pontos por recompensas.",
+        buttonLabel: "Conhecer o Clube",
       },
     },
   },

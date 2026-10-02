@@ -59,6 +59,11 @@ import {
   captchaAdmission,
   type CaptchaVerdict,
 } from '../antifraud/captcha.service';
+import {
+  SYNTHETIC_MONITOR_ADMISSION_HEADER,
+  SyntheticMonitorAdmission,
+  isSyntheticCanaryShape,
+} from '../antifraud/synthetic-monitor-admission';
 import { CheckoutAttemptGuardService } from './checkout-attempt-guard.service';
 import {
   addressMapUnavailable,
@@ -284,6 +289,14 @@ export class PublicStoreController {
     @Optional()
     private readonly trackingV5?: TrackingV5EnrichmentService,
     @Optional() private readonly orderContexts?: PublicOrderContextService,
+    /*
+     * A ADMISSAO DO CANARIO (02/10/2026, decisao D6) — ver
+     * `antifraud/synthetic-monitor-admission.ts`. POR ULTIMO e `@Optional()`
+     * pela regra de todos os parametros acima (specs constroem por posicao).
+     * Ausente significa o que precisa significar: ninguem pula o captcha.
+     */
+    @Optional()
+    private readonly syntheticMonitor?: SyntheticMonitorAdmission,
   ) {}
 
   /**
@@ -610,6 +623,15 @@ export class PublicStoreController {
       },
       capabilities: {
         coupon: release.PUBLIC_COUPON,
+        /*
+         * "ESTA API CONFERE O CUPOM CONFIRMADO" (02/10/2026): o `POST /orders`
+         * aceita `confirmedCouponCode` e recusa com `QUOTE_STALE` o token que
+         * nao carrega o cupom que a tela mostrou. A loja so manda o campo
+         * quando le `true` aqui — contra uma API anterior a chave nao vem, e
+         * o `forbidNonWhitelisted` transformaria o campo novo em 400 em todo
+         * pedido com cupom. Sem cupom ligado, nada a confirmar.
+         */
+        couponConfirmation: release.PUBLIC_COUPON,
         addressMap: release.PUBLIC_ADDRESS_MAP,
         // As seis da Loja App v5 (D29): release × settings, resolvidas no
         // servico da vitrine. `false` e "esta API nao tem", e a tela some
@@ -1191,6 +1213,7 @@ export class PublicStoreController {
     @Headers('idempotency-key') key?: string,
     @Headers('authorization') authorization?: string,
     @Headers('x-public-order-protocol') protocol?: string,
+    @Headers(SYNTHETIC_MONITOR_ADMISSION_HEADER) syntheticAdmission?: string,
   ) {
     assertPublicOrderCaller(dto, protocol);
     const release = this.releaseCapabilities();
@@ -1260,9 +1283,33 @@ export class PublicStoreController {
      * `canonicalIdempotencyRequest`: token novo com a mesma chave continua
      * sendo o mesmo pedido.
      */
-    const verdict: CaptchaVerdict = this.captcha
-      ? await this.captcha.verify(dto.captchaToken, ip)
-      : 'skipped';
+    const strictCaptcha =
+      onlinePayment || scheduledOrderRequiresStrictCaptcha(dto);
+    /*
+     * O CANARIO DE PRODUCAO NAO RESOLVE CAPTCHA (achado X1, 01/10/2026) — e
+     * ganhou a propria porta, auditavel, em vez de uma excecao escondida.
+     * Ela SO troca o veredito (e poupa a ida paga a Cloudflare): segredo
+     * certo, slug-sentinela e o FORMATO EXATO do pedido do robo (retirada,
+     * dinheiro na entrega, para agora, sem cartao e sem mesa — lista
+     * positiva, `isSyntheticCanaryShape`). Fora disso `admits` devolve
+     * `false` e o pedido segue exatamente o caminho de quem nao mandou o
+     * cabecalho. Tetos, isca, `looksAutomated`, conta
+     * exigida e idempotencia nao sabem que a admissao existe.
+     */
+    const syntheticAdmitted =
+      this.captcha !== undefined &&
+      this.captcha.enabled !== false &&
+      this.syntheticMonitor?.admits({
+        storeSlug: store.slug,
+        header: syntheticAdmission,
+        canaryShape: isSyntheticCanaryShape(dto),
+        sourceIp: ip,
+      }) === true;
+    const verdict: CaptchaVerdict = syntheticAdmitted
+      ? 'passed'
+      : this.captcha
+        ? await this.captcha.verify(dto.captchaToken, ip)
+        : 'skipped';
 
     /*
      * `strict` SÓ PARA PAGAMENTO ONLINE — a assimetria está explicada inteira
@@ -1279,11 +1326,7 @@ export class PublicStoreController {
      * A regra mora em `scheduledOrderRequiresStrictCaptcha` para o servico e
      * o controller dizerem a mesma coisa.
      */
-    if (
-      captchaAdmission(verdict, {
-        strict: onlinePayment || scheduledOrderRequiresStrictCaptcha(dto),
-      }) === 'refuse'
-    ) {
+    if (captchaAdmission(verdict, { strict: strictCaptcha }) === 'refuse') {
       /*
        * RECUSA EXPLÍCITA, ao contrário da isca `website`.
        *

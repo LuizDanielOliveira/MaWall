@@ -13,7 +13,7 @@ export const tt = {
   nameOptional:'Seu nome (opcional)',accountPhone:'Telefone da sua conta',accountHint:'Este pedido fica na sua conta e no atendimento desta mesa.',
   items:'Itens do pedido', note:'Observações (opcional)', subtotal:'Subtotal', total:'Total', fee:'Sem taxa de entrega',
   coupon:'Cupons não se aplicam à conta compartilhada da mesa.', invalidQuote:'Confira novamente o resumo da mesa antes de enviar.',
-  privacy:'Aviso de privacidade', privacyAccepted:'Li o aviso de privacidade da loja.',
+  privacy:'Aviso de privacidade',
   submit:'Enviar pedido à mesa', sending:'Enviando…', offline:'Você está sem conexão. Volte à internet antes de enviar ou conferir o pedido.',
   unknownTitle:'Vamos conferir o envio anterior', unknown:'O envio ainda não foi confirmado. Mantivemos o mesmo pedido para evitar repetir a sacola.',
   recover:'Conferir envio', recovering:'Conferindo…', retrySame:'Repetir o mesmo pedido', waiting:'A confirmação ainda está pendente. Conferir não cria outro pedido.',

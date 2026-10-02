@@ -744,6 +744,69 @@
 }
 
 /*
+ * O SELO DO ESTADO PUBLICADO de cada forma de pagamento (X21, relatorio de
+ * 01/10/2026): o que a loja OFERECE, lido da projecao publica, e nao o que o
+ * painel gravou. Verde so para "ativo na loja"; ambar para "aguardando
+ * liberacao", que e a unica situacao em que o dono precisa agir em outro
+ * lugar. O resto e neutro — "desligado" e escolha, nao defeito.
+ *
+ * O ponto e `currentColor`, e o texto carrega o estado sozinho: sem cor
+ * (forced-colors, daltonismo) o selo continua dizendo a mesma coisa.
+ */
+.sfp__pub-wrap {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0.375rem;
+}
+
+.sfp__pub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* A borda de 1px sai do respiro vertical, e nao soma: o paginador da aba
+   * empacota por altura medida, e 2px a mais por selo empurravam o cartao
+   * para outra pagina em 1440. */
+  padding: calc(0.125rem - 1px) 0.625rem calc(0.125rem - 1px) 0.5rem;
+  /* Neutro e contornado: sobre o cartao, `--ros-surface` sozinho sumia e o
+   * "Desligado" virava um ponto solto, sem cara de selo. */
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.sfp__pub::before {
+  content: "";
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sfp__pub[data-state="active"] {
+  border-color: transparent;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.sfp__pub[data-state="pending"] {
+  border-color: transparent;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.sfp__pub-why {
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/*
  * "Quando fecha" e "Com 0" ficam SEMPRE visiveis, um sob o outro.
  *
  * A alternativa obvia era esconder as duas atras de um "saiba mais". Mas

@@ -473,7 +473,7 @@ function productionEnvironment(
     REDIS_URL: 'rediss://user:REDIS_PASSWORD_PLACEHOLDER@redis.internal:6379',
     KAFKA_ENABLED: 'false',
     OUTBOX_RELAY_ENABLED: 'false',
-    TRUST_PROXY: '192.0.2.0/24',
+    TRUST_PROXY: '10.0.0.0/8',
     CORS_ORIGIN: 'https://admin.restaurant.example',
     TENANT_GUARD_MODE: 'enforce',
     METRICS_TOKEN: 'm'.repeat(32),

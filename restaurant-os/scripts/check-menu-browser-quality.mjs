@@ -589,6 +589,16 @@ const PUBLIC_LINK_COUPON = Object.freeze({
 });
 
 /**
+ * A REGIAO VIVA DA CASCA (`App.tsx`): o unico `span.shop-sr` com
+ * `role="status"` e `aria-live="polite"`. E por ela que a loja fala o que
+ * aconteceu fora da vista — item removido da sacola (o "Desfazer" saiu em
+ * 01/10/2026, a pedido do dono), cupom recusado — sem cartao flutuante. O
+ * `<output>` do total do checkout tambem e `polite`, por isso o seletor exige
+ * a tag e o papel.
+ */
+const SHELL_LIVE_REGION = "span.shop-sr[role='status'][aria-live='polite']";
+
+/**
  * AS REGRAS PURAS DO LINK PUBLICO — e por que sao uma FABRICA.
  *
  * `deterministicEnvironment` viaja para dentro da pagina por `toString()` e
@@ -2199,6 +2209,8 @@ function pub03PerformanceAudit() {
         "largest-contentful-paint",
       ),
     cumulativeLayoutShift: Number(Number(vitals.cls ?? 0).toFixed(4)),
+    // So diagnostico (02/10/2026): o que se deslocou, quando o CLS nao e zero.
+    layoutShiftSources: Number(vitals.cls ?? 0) > 0 ? (vitals.clsSources ?? []) : [],
     interactionToNextPaintMs: Math.round(observedInp),
     interactionToNextPaintUpperBoundMs:
       samples > 0 ? Math.round(observedInp) : 16,
@@ -2529,7 +2541,17 @@ async function openOrderSurface(session) {
  */
 async function fillIdentityAndSend(
   session,
-  { nameSelector = ".shop-co__block input[type='text']" } = {},
+  {
+    nameSelector = ".shop-co__block input[type='text']",
+    /*
+     * CUPOM RECUSADO NA TELA (02/10/2026): "Fazer pedido" com a recusa a vista
+     * NAO envia — a loja mostra, ao lado do cupom, "Remover cupom e fazer o
+     * pedido · <total sem desconto>", com o foco nela. Nenhum pedido pode ter
+     * saido antes desse segundo toque: e a pessoa dizendo que quer pedir sem
+     * o desconto, e nao o cupom sumindo calado.
+     */
+    couponRemediation = false,
+  } = {},
 ) {
   await session.fill(".shop-co__block input[type='tel']", "11987654321", {
     label: "Telefone com DDD",
@@ -2573,6 +2595,18 @@ async function fillIdentityAndSend(
   await session.tap(".shop-bar button[type='submit']", {
     label: "Enviar pedido",
   });
+  if (couponRemediation) {
+    await session.waitFor(".shop-coupon-refusal__fix");
+    const before = await session.attestOrderOutcome();
+    assert(
+      before.order === null,
+      `MENU_COUPON_REFUSAL_SENT_EARLY: o pedido saiu antes de a pessoa tirar o cupom recusado (${JSON.stringify(before.order)})`,
+    );
+    session.attest("couponRemediation", await session.textOf(".shop-coupon-refusal__fix"));
+    await session.tap(".shop-coupon-refusal__fix", {
+      label: "Remover cupom e fazer o pedido",
+    });
+  }
   await session.waitFor("[data-screen='tracking'], [data-screen='pix'], .shop-done2");
   await session.probe("confirmacao");
 }
@@ -2754,27 +2788,25 @@ const JOURNEYS = [
       await session.waitFor(".shop-card__add");
       const scope = await openOrderSurface(session);
       await session.recordFold(`${scope} .shop-order__cta`, "CTA da sacola");
-      // UX2, o defeito nomeado: o "Desfazer" (`z-index: 50`,
-      // `shop-v2.css:1417`) nasce ATRAS da camada (`z-index: 60`, `:964`). No
-      // celular, onde Remover so existe dentro da camada, isso torna a remocao
-      // IRREVERSIVEL. A sonda generica de cobertura nao pega este caso — ela se
-      // limita ao topo da pilha quando ha modal aberto, que e a semantica certa
-      // para conteudo de fundo. Aqui a pergunta e outra e especifica: o unico
-      // caminho de volta de uma remocao esta ao alcance do dedo?
+      // UX2 perguntava se o "Desfazer" ficava ao alcance do dedo depois de uma
+      // remocao. Em 01/10/2026 o dono pediu para tira-lo (o mockup aprovado
+      // nao o tem e a tela de operacao nao empilha cartao flutuante): a
+      // remocao grava na hora e e ANUNCIADA na regiao viva da casca. A
+      // pergunta passa a ser a que sobrou — a remocao foi percebida? — e a
+      // prova e a linha sumir com o anuncio "<item> removido do pedido.".
+      const lines = scope === ".shop-cart" ? `${scope} .shop-cart__line` : `${scope} .shop-order__line`;
+      const before = await session.count(lines);
       if (scope === ".shop-cart") {
         // Quantity-one lines expose their real removal action in the stepper.
         await session.tap(`${scope} .shop-cart__line .shop-stepper button[aria-label^="Remover "]`, {
-          label: "Remover item (para testar o Desfazer)",
+          label: "Remover item (remocao anunciada)",
         });
       } else {
         await session.tapByText(`${scope} .shop-order__link.is-danger`, "Remover", {
-          label: "Remover item (para testar o Desfazer)",
+          label: "Remover item (remocao anunciada)",
         });
       }
-      await session.recordReach(
-        scope === ".shop-cart" ? ".shop-cart__undo button" : ".shop-undo button",
-        "Desfazer depois de remover na camada",
-      );
+      await session.recordRemovalAnnounced(lines, before, "remocao anunciada na regiao viva");
     },
   },
   {
@@ -2912,12 +2944,36 @@ const JOURNEYS = [
         { label: "E-mail do pagador" },
       );
 
-      await fillIdentityAndSend(session);
+      // A PAGINA DO CARTAO (#402/#405): os campos vivem numa pagina propria e
+      // o checkout so volta depois de "Confirmar dados do cartao", que acende
+      // quando o provedor declara os tres campos validos (`validityChange`).
+      // Antes deste toque o percurso tentava digitar o telefone numa tela
+      // escondida e morria em "elemento sem area visivel", com tokenRequests 0
+      // — o gate ficou um dia inteiro sem provar o cartao (achado X4).
+      await session.tap(".shop-cardpay__confirm", {
+        label: "Confirmar dados do cartao",
+      });
+      await session.waitFor(".shop-co__block input[type='tel']");
+
+      // O nome pelo `autocomplete` que so ele tem: o formulario do cartao
+      // (titular, `input[type='text']`) continua montado, escondido, dentro de
+      // um `.shop-co__block` ANTES dele — o seletor historico tocava o campo
+      // invisivel e morria em "elemento sem area visivel".
+      await fillIdentityAndSend(session, {
+        nameSelector: ".shop-co__block input[autocomplete='name']",
+      });
       // O SELO DE PAGO. `.shop-done2` ja foi esperado dentro do envio; o que
       // falta e o desfecho do DINHEIRO chegando a tela.
       await session.waitFor(".shop-order__paid, .shop-paid");
       await session.probe("confirmacao (cartao pago)");
-      await session.recordCspEvidence();
+      const evidence = await session.recordCspEvidence();
+      // Explicito, alem do veredito de CSP: sem token emitido nao houve
+      // cartao nenhum, so formulario.
+      assert(
+        evidence.tokenRequests >= 1 && evidence.chargedCard?.token,
+        `MENU_CARD_TOKEN_NOT_ISSUED: tokenRequests=${evidence.tokenRequests}; o percurso do cartao terminou sem token emitido pelo provedor.`,
+      );
+      session.attest("cardTokenRequests", evidence.tokenRequests);
     },
   },
   {
@@ -2960,7 +3016,7 @@ const JOURNEYS = [
     id: "coupon-refused",
     title: "Retirada com cupom recusado (link publico)",
     notes:
-      "Prova da parede BLK-PUBLIC-LINK-001, 2 de 3. O mesmo caminho com um codigo que o servidor recusa (EXPIRADO): a frase unica de recusa aparece, nenhum chip nasce, o pedido sai SEM cupom e o total da confirmacao e o subtotal cheio. O campo do cupom fica aberto ate o fim — por isso o nome e preenchido pelo seletor de autocomplete.",
+      "Prova da parede BLK-PUBLIC-LINK-001, 2 de 3. O mesmo caminho com um codigo que o servidor recusa (EXPIRADO): o cartao Nao aplicado com a frase generica aparece (e e anunciado), nenhum chip nasce, Fazer pedido NAO envia enquanto o cupom recusado estiver escolhido (02/10/2026) — a saida Remover cupom e fazer o pedido e o toque que envia —, o pedido sai SEM cupom e o total da confirmacao e o subtotal cheio. O nome e preenchido pelo seletor de autocomplete, que so o nome tem.",
     async drive(session) {
       await session.waitFor(".shop-card__add");
       await session.probe("cardapio");
@@ -2971,17 +3027,24 @@ const JOURNEYS = [
       await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
       await session.waitFor(".shop-co");
       await openCouponAndApply(session, "EXPIRADO");
-      // A recusa e um `<p role="alert">` no bloco do cupom, com a frase unica
-      // do contrato (`t.coupon.refused`). O `<span role="alert">` do telefone
-      // e outro elemento e outra tag; `p` desambigua.
-      await session.waitFor(".shop-co__block p.shop-field__hint[role='alert']");
-      const refusal = await session.textOf(
-        ".shop-co__block p.shop-field__hint[role='alert']",
-      );
+      // A recusa e o cartao "Nao aplicado" no bloco do cupom (02/10/2026): o
+      // codigo continua a vista, a etiqueta nunca diz "aplicado" e, para o
+      // VISITANTE, a linha de baixo e a frase generica de sempre — nenhum
+      // motivo, nenhum oraculo. A mesma frase e anunciada pela regiao viva da
+      // casca, que e o que o leitor de tela ouve.
+      await session.waitFor(".shop-co__block .shop-coupon-refusal");
+      const refusal = await session.textOf(".shop-co__block .shop-coupon-refusal");
       assert(
         typeof refusal === "string" &&
-          refusal.includes("Não foi possível aplicar este cupom."),
-        `MENU_PUBLIC_LINK_REFUSAL_MISSING: a recusa nao trouxe a frase do contrato (${JSON.stringify(refusal)})`,
+          refusal.includes("EXPIRADO") &&
+          refusal.includes("Não aplicado") &&
+          refusal.includes("Confira o código com a loja"),
+        `MENU_PUBLIC_LINK_REFUSAL_MISSING: a recusa nao trouxe o codigo, a etiqueta e a frase generica (${JSON.stringify(refusal)})`,
+      );
+      const spoken = await session.textOf(SHELL_LIVE_REGION);
+      assert(
+        typeof spoken === "string" && spoken.includes("Cupom EXPIRADO não aplicado."),
+        `MENU_PUBLIC_LINK_REFUSAL_SILENT: a regiao viva nao anunciou a recusa (${JSON.stringify(spoken)})`,
       );
       session.attest("refusal", refusal);
       assert(
@@ -2991,6 +3054,7 @@ const JOURNEYS = [
       await session.probe("checkout (cupom recusado)");
       await fillIdentityAndSend(session, {
         nameSelector: ".shop-co__block input[autocomplete='name']",
+        couponRemediation: true,
       });
       const outcome = await session.attestOrderOutcome();
       assert(
@@ -3615,6 +3679,40 @@ function createSession({ cdp, viewport, journey }) {
       probes.push(result);
     },
 
+    /** Quantos elementos casam com `selector` agora (sem tocar em nada). */
+    count(selector) {
+      return evaluate(cdp, (candidate) => document.querySelectorAll(candidate).length, selector);
+    },
+
+    /**
+     * A REMOCAO FOI PERCEBIDA? (01/10/2026, no lugar da sonda do "Desfazer".)
+     *
+     * O dono pediu para tirar o "Desfazer" e o mockup aprovado nao o tem; a
+     * pergunta que a sonda antiga fazia continua valendo — o cliente que tirou
+     * um item sem querer FICA SABENDO? — e a resposta agora sao duas provas
+     * juntas: a linha some da sacola e a regiao viva da casca anuncia
+     * "<item> removido do pedido.". Sem as duas no prazo o percurso para com
+     * `MENU_TIMEOUT_WAITING`, que e falha dura, e nao uma catraca que se
+     * acostuma.
+     */
+    async recordRemovalAnnounced(lineSelector, before, label) {
+      const result = await waitForCondition(
+        cdp,
+        ({ lines, previous, region }) => {
+          const spoken = document.querySelector(region)?.textContent?.trim() ?? "";
+          const remaining = document.querySelectorAll(lines).length;
+          return remaining < previous && /removido do pedido\.$/.test(spoken)
+            ? { remaining, spoken }
+            : false;
+        },
+        { lines: lineSelector, previous: before, region: SHELL_LIVE_REGION },
+        5_000,
+        label,
+      );
+      attested.removalAnnounced = result.spoken;
+      return result;
+    },
+
     /**
      * O controle esta ao alcance do dedo AGORA? Pergunta sem clicar: e a mesma
      * checagem de `elementFromPoint` do toque, feita sobre um controle que o
@@ -3909,6 +4007,7 @@ function mergeProbes(probes) {
     ctaBelowFold: [],
     lowContrastText: [],
     unmeasurableContrast: 0,
+    unmeasurableContrastEvidence: [],
   };
   const seen = new Set();
   for (const probe of probes) {
@@ -3926,6 +4025,9 @@ function mergeProbes(probes) {
       }
     }
     merged.unmeasurableContrast += probe.unmeasurableContrast;
+    for (const element of probe.unmeasurableContrastEvidence ?? []) {
+      merged.unmeasurableContrastEvidence.push(`${probe.surface}: ${element}`);
+    }
   }
   return merged;
 }
@@ -3944,6 +4046,10 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
   const undersizedDestructive = [];
   const lowContrastText = [];
   let unmeasurableContrast = 0;
+  // QUAL texto ficou sem medida (02/10/2026): o numero sozinho dizia "piorou
+  // de 0 para 1" e mandava a pessoa adivinhar onde. So diagnostico — a
+  // catraca continua contando `unmeasurableContrast`.
+  const unmeasurableContrastEvidence = [];
 
   const visible = (element) => {
     const style = getComputedStyle(element);
@@ -4126,7 +4232,13 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
   // catraca, porque ensina a ignorar o vermelho. O caso oposto (afordancia que
   // nasce ATRAS da camada, como o "Desfazer" da UX2) e medido pontualmente pelo
   // percurso que o provoca, com `recordReach`.
-  const layer = document.querySelector(".shop-sheet");
+  // `.shop-sheet` ou qualquer dialogo modal declarado (o selo "Pagamento
+  // aprovado" e um `<section role="dialog" aria-modal="true">` em tela cheia,
+  // fora do Sheet): o fundo atras de um modal nao e alvo de toque, por
+  // construcao — e a mesma semantica escrita logo acima.
+  const layer =
+    document.querySelector(".shop-sheet") ??
+    document.querySelector("[role='dialog'][aria-modal='true']");
   const layerScope = layer ?? document;
   for (const element of layerScope.querySelectorAll(INTERACTIVE)) {
     if (!visible(element)) continue;
@@ -4350,6 +4462,9 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
     const background = backgroundOf(element);
     if (!background) {
       unmeasurableContrast += 1;
+      if (unmeasurableContrastEvidence.length < 12) {
+        unmeasurableContrastEvidence.push(describe(element));
+      }
       continue;
     }
     const composed =
@@ -4383,6 +4498,7 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
     undersizedDestructive,
     lowContrastText,
     unmeasurableContrast,
+    unmeasurableContrastEvidence,
   };
 }
 
@@ -4514,6 +4630,9 @@ function deterministicEnvironment(config, rules) {
     },
     vitals: {
       cls: 0,
+      // QUEM se mexeu (02/10/2026, so diagnostico): a catraca de CLS reprovou
+      // por sorteio "de 0 para 0.0248" e o numero sozinho nao diz o que andou.
+      clsSources: [],
       lcp: 0,
       inp: 0,
       inpWorst: null,
@@ -4531,7 +4650,31 @@ function deterministicEnvironment(config, rules) {
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        if (!entry.hadRecentInput) gate.vitals.cls += entry.value;
+        if (!entry.hadRecentInput) {
+          gate.vitals.cls += entry.value;
+          // Ate 8 deslocamentos, com o elemento e os retangulos de antes e
+          // depois — evidencia para quem for consertar; o veredito continua
+          // sendo so a soma acima.
+          if (gate.vitals.clsSources.length < 8) {
+            const rect = (r) =>
+              r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null;
+            gate.vitals.clsSources.push({
+              value: Number(entry.value.toFixed(4)),
+              atMs: Math.round(entry.startTime),
+              sources: (entry.sources ?? []).slice(0, 3).map((source) => {
+                const node = source.node;
+                const element = node?.nodeType === 1 ? node : node?.parentElement;
+                return {
+                  node: element
+                    ? `${element.tagName.toLowerCase()}${element.id ? "#" + element.id : ""}${typeof element.className === "string" && element.className ? "." + element.className.trim().split(/\s+/).slice(0, 3).join(".") : ""}`
+                    : null,
+                  previous: rect(source.previousRect),
+                  current: rect(source.currentRect),
+                };
+              }),
+            });
+          }
+        }
       }
     }).observe({ type: "layout-shift", buffered: true });
   } catch {
@@ -4648,6 +4791,20 @@ function deterministicEnvironment(config, rules) {
     }
     if (payload.type === "input") {
       provider.typed[payload.kind] = payload.length;
+      // validityChange COMO O SDK DOCUMENTA (01/10/2026): a cada edicao o
+      // campo do provedor avisa { field, errorMessages }, vazio quando o valor
+      // esta completo. O botao "Confirmar dados do cartao" so acende com os
+      // tres validos (CardPaymentForm), e um duble que nunca emitia o evento
+      // deixava o percurso preso num botao cinza com tokenRequests 0.
+      try {
+        const minimum = { cardNumber: 16, expirationDate: 4, securityCode: 3 }[payload.kind] ?? 1;
+        provider.onValidity?.[payload.kind]?.({
+          field: payload.kind,
+          errorMessages: payload.length >= minimum ? [] : [{ code: "incomplete" }],
+        });
+      } catch {
+        /* handler da loja com erro: quem mede e a tela, nao o duble. */
+      }
       if (payload.kind === "cardNumber") {
         // `binChange` DISPARA NA MUDANCA, e nao a cada tecla — o nome do evento
         // ja diz. A primeira versao deste dublê avisava a cada caractere, e o
@@ -5467,6 +5624,10 @@ function cardSdkDouble() {
             node = null;
           },
           on: function (evento, handler) {
+            if (evento === "validityChange") {
+              livro.onValidity = livro.onValidity || {};
+              livro.onValidity[kind] = handler;
+            }
             if (evento === "binChange" && kind === "cardNumber") {
               livro.onBin = function (bin) {
                 handler({ bin: bin });
@@ -5963,6 +6124,8 @@ async function auditRatchet(results, { update, scoped }) {
             result.measurement.abandonment.undersizedDestructive,
           ctaBelowFold: result.measurement.abandonment.ctaBelowFold,
           lowContrastText: result.measurement.abandonment.lowContrastText,
+          unmeasurableContrast:
+            result.measurement.abandonment.unmeasurableContrastEvidence ?? [],
           runtimeErrors: result.measurement.runtimeErrors,
           interactions: result.measurement.interactions.map(
             (interaction) => `${interaction.kind}: ${interaction.label}`,

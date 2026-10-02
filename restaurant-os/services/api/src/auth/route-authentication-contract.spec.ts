@@ -336,6 +336,17 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /public/v1/s/:storeSlug/auth/email/verify',
   'POST /public/v1/s/:storeSlug/auth/email/resend',
   'POST /public/v1/s/:storeSlug/auth/logout',
+  // Conta persistente (#405), revisadas em 02/10/2026 e registradas aqui com
+  // atraso — o merge as publicou sem passar por este contrato. `email/add`
+  // exige o Bearer do proprio cliente E a senha atual (teto por IP e por
+  // conta). `session/refresh` e `session/logout` so operam o cookie HttpOnly
+  // do dispositivo com Origin publica, Sec-Fetch-Site nao cross-site, header
+  // de transporte `cookie-v1` e CSRF de duplo envio conferido contra o hash
+  // no banco; refresh reusado revoga a familia. Mesma capacidade default-off
+  // (PUBLIC_CUSTOMER_PASSWORD_LOGIN → 404 desligada).
+  'POST /public/v1/s/:storeSlug/auth/email/add',
+  'POST /public/v1/s/:storeSlug/auth/session/refresh',
+  'POST /public/v1/s/:storeSlug/auth/session/logout',
   'GET /public/v1/s/:storeSlug/me',
   'GET /public/v1/s/:storeSlug/me/addresses/:id',
   'GET /public/v1/s/:storeSlug/me/orders',

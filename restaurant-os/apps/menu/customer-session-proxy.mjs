@@ -1,4 +1,5 @@
 /** First-party customer session bridge. It cannot proxy staff or payment routes. */
+import { createHmac, randomBytes } from "node:crypto";
 import { BlockList, isIP } from "node:net";
 const edgePeers = new BlockList();
 for (const [address, prefix] of [
@@ -23,6 +24,36 @@ export function customerClientIp(request) {
   const claimed = request.headers["x-real-ip"];
   if (
     edgePeers.check(peer, family === 4 ? "ipv4" : "ipv6") &&
+    typeof claimed === "string" &&
+    isIP(claimed)
+  )
+    return claimed;
+  return peer;
+}
+/*
+ * QUEM PODE FALAR PELO CLIENTE NO CABECALHO ASSINADO (achado m12 da revisao de
+ * seguranca da onda R0, 02/10/2026). `customerClientIp` aceita o `x-real-ip`
+ * de QUALQUER par privado (RFC 1918, ULA, loopback) — o que era inofensivo
+ * enquanto a API ignorava esse `x-real-ip`. Assinado, ele vira o `req.ip` da
+ * API: um servico irmao na rede privada da Railway escolheria o IP do cliente.
+ * Por isso so o par na faixa da BORDA (100.64.0.0/10, a mesma do `TRUST_PROXY`
+ * da API, ainda a confirmar pela sonda do `docs/deploy-railway.md`) tem o
+ * `x-real-ip` assinado; qualquer outro par assina o PROPRIO endereco — no pior
+ * caso, o balde de teto de antes.
+ */
+const signingEdge = new BlockList();
+signingEdge.addSubnet("100.64.0.0", 10, "ipv4");
+export function signableClientIp(request) {
+  const peer = String(request.socket?.remoteAddress ?? "").replace(
+    /^::ffff:/,
+    "",
+  );
+  const family = isIP(peer);
+  if (!family) return null;
+  const claimed = request.headers["x-real-ip"];
+  if (
+    family === 4 &&
+    signingEdge.check(peer, "ipv4") &&
     typeof claimed === "string" &&
     isIP(claimed)
   )
@@ -97,10 +128,67 @@ export function customerSetCookies(headers) {
   });
 }
 
+/*
+ * O IP DO CLIENTE, ASSINADO, ATE A API (02/10/2026, achado X11).
+ *
+ * Login, cadastro e renovacao de sessao passam por esta ponte, e ela chama a
+ * API pela URL publica: para a API, o "cliente" dessas rotas era a SAIDA da
+ * ponte — um balde de teto (10 logins, 30 cadastros...) dividido por todas as
+ * lojas e todos os clientes. `x-real-ip`/`x-forwarded-for` nao resolvem: a API
+ * nao confia neles vindos de fora, e nao deve. A ponte passa entao o IP que ela
+ * mesma viu (`signableClientIp`, que so aceita o `x-real-ip` da BORDA da
+ * Railway) num cabecalho ASSINADO com um segredo que so ela e a API conhecem.
+ * A API so o aceita nas cinco rotas de `ROUTE`, com `POST` (achado M2).
+ *
+ * O CONTRATO e o da API (`services/api/src/security/client-ip.ts`), byte a
+ * byte:
+ *
+ *   x-storefront-client-ip: v1;<ms>;<nonce>;<ip>;<assinatura>
+ *   assinatura = base64url(HMAC-SHA256(segredo,
+ *     "mawall-storefront-client-ip:v1\n<ms>\n<nonce>\n<ip>\n<METODO>\n<caminho>"))
+ *
+ * com `<ms>` o relogio desta ponte (13 digitos), `<nonce>` 16 bytes aleatorios
+ * em base64url (uso unico), e `<caminho>` o `pathname` da URL chamada NA API —
+ * o verbo e o caminho dentro da assinatura impedem levar o cabecalho para outra
+ * rota. Segredo ausente ou curto (< 32): o cabecalho nao sai, e a API segue
+ * como antes. Nada que o navegador mande atravessa: os cabecalhos de saida sao
+ * montados do zero logo abaixo.
+ */
+export const CLIENT_IP_HEADER = "x-storefront-client-ip";
+export const CLIENT_IP_SECRET_ENV = "STOREFRONT_CLIENT_IP_SECRET";
+const CLIENT_IP_CONTEXT = "mawall-storefront-client-ip:v1";
+
+/** O valor do cabecalho, ou `null` quando nao ha como assina-lo com seguranca. */
+export function signedClientIp({
+  secret,
+  ip,
+  method,
+  path,
+  now = Date.now(),
+  nonce = randomBytes(16).toString("base64url"),
+}) {
+  if (typeof secret !== "string" || secret.trim().length < 32) return null;
+  if (typeof ip !== "string" || !isIP(ip) || ip.length > 45) return null;
+  const timestamp = String(Math.trunc(now));
+  if (!/^\d{13}$/.test(timestamp) || !/^[A-Za-z0-9_-]{22}$/.test(nonce)) return null;
+  const signature = createHmac("sha256", secret.trim())
+    .update(
+      [CLIENT_IP_CONTEXT, timestamp, nonce, ip, String(method).toUpperCase(), path].join("\n"),
+      "utf8",
+    )
+    .digest("base64url");
+  return `v1;${timestamp};${nonce};${ip};${signature}`;
+}
+
 export function createCustomerSessionProxy({
   upstream,
   publicOrigin,
   fetcher = fetch,
+  // O mesmo nome de variavel nos servicos `menu` e `api`. Lido aqui, e nao no
+  // `serve.mjs` (arquivo congelado do trilho de pagamento), para a ponte
+  // ganhar o cabecalho sem tocar no servidor da loja.
+  clientIpSecret = process.env[CLIENT_IP_SECRET_ENV],
+  now = Date.now,
 }) {
   let target = null;
   if (upstream && publicOrigin) {
@@ -169,16 +257,25 @@ export function createCustomerSessionProxy({
         "x-customer-session-transport": "cookie-v1",
       };
       const clientIp = customerClientIp(request);
+      const upstreamUrl = `${target}${request.url.slice(4)}`;
       if (clientIp) {
         headers["x-real-ip"] = clientIp;
         headers["x-forwarded-for"] = clientIp;
+        const signed = signedClientIp({
+          secret: clientIpSecret,
+          ip: signableClientIp(request),
+          method: "POST",
+          path: new URL(upstreamUrl).pathname,
+          now: now(),
+        });
+        if (signed) headers[CLIENT_IP_HEADER] = signed;
       }
       const cookies = customerCookies(request.headers.cookie);
       if (cookies) headers.cookie = cookies;
       const csrf = request.headers["x-customer-csrf"];
       if (typeof csrf === "string" && /^[A-Za-z0-9._~-]{20,2048}$/.test(csrf))
         headers["x-customer-csrf"] = csrf;
-      const result = await fetcher(`${target}${request.url.slice(4)}`, {
+      const result = await fetcher(upstreamUrl, {
         method: "POST",
         headers,
         body,

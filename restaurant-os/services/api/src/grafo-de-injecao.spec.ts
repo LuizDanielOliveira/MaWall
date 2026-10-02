@@ -18,6 +18,10 @@ import { POINT_TERMINAL_REGISTRY } from './payments/point-terminal.port';
 import { MercadoPagoPointRegistry } from './payments/mercadopago-point.registry';
 import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
+import { SyntheticMonitorAdmission } from './antifraud/synthetic-monitor-admission';
+import { PublicCatalogController } from './public-store/public-catalog.controller';
+import { PublicBranchesService } from './public-store/public-branches.service';
+import { StoreCustomerSessionResolver } from './public-store/customer/store-customer.guard';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
 import { OrdersService } from './orders/orders.service';
@@ -300,6 +304,28 @@ describe('o grafo de injecao monta', () => {
     expect(
       (portal as unknown as { receipts?: unknown }).receipts,
     ).toBeInstanceOf(DeliveryRunReceiptService);
+    /*
+     * OS TRES `@Optional()` DE 02/10/2026, cada um com o seu defeito
+     * silencioso se sumir:
+     *
+     *   - `syntheticMonitor` no controller da loja: sem ele o canario de
+     *     producao volta a morrer no captcha (achado X1) com o boot verde;
+     *   - `customerSessions` no catalogo: sem ele a aba Cupons nunca diz ao
+     *     cliente logado que o boas-vindas ja foi usado;
+     *   - `coupons` no servico de filiais: idem, pela outra ponta.
+     */
+    expect(
+      (controller as unknown as { syntheticMonitor?: unknown })
+        .syntheticMonitor,
+    ).toBeInstanceOf(SyntheticMonitorAdmission);
+    const catalogo = modulo.get(PublicCatalogController, { strict: false });
+    expect(
+      (catalogo as unknown as { customerSessions?: unknown }).customerSessions,
+    ).toBeInstanceOf(StoreCustomerSessionResolver);
+    const filiais = modulo.get(PublicBranchesService, { strict: false });
+    expect(
+      (filiais as unknown as { coupons?: unknown }).coupons,
+    ).toBeInstanceOf(CouponsService);
     await modulo.close();
   }, 120_000);
 

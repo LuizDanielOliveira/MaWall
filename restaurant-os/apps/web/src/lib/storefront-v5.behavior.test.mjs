@@ -46,6 +46,10 @@ test("both lazy catalogs have identical keys and every upload error has a readab
     assert.ok(pt.storefrontV5.hints[field]); assert.ok(en.storefrontV5.hints[field]);
   }
   for (const code of ['type', 'size', 'image', 'configuration', 'permission', 'rate', 'upload', 'timeout', 'origin']) { assert.ok(pt.storefrontV5.media.errors[code]); assert.ok(en.storefrontV5.media.errors[code]); }
+  // Todo assunto do seletor tem rotulo no catalogo: o "Banner do Clube" era um
+  // texto cru no componente e virou `setup.tasks.clube-banner` como os outros.
+  const { STOREFRONT_SETUP_STEPS } = loadComponent('lib/storefront-setup.ts');
+  for (const task of STOREFRONT_SETUP_STEPS.flatMap((step) => step.tasks)) { assert.ok(pt.storefrontV5.setup.tasks[task], task); assert.ok(en.storefrontV5.setup.tasks[task], task); }
 });
 test("public availability lookup omits operator credentials and wires cancellation into the HTTP contract", async () => {
   const calls = []; const transport = loadComponent('lib/http-contract.ts');
@@ -56,12 +60,12 @@ test("public availability lookup omits operator credentials and wires cancellati
   assert.equal(calls[0][2].signal, controller.signal); assert.equal(calls[0][2].timeoutMs, 20000);
 });
 
-async function panel({ save, permissions = ["branch.manage"], branching = false, realHours = false, hoursSave, strict = false, realCampaigns = false } = {}) {
-  const savedByBranch = new Map([['branch-1', config()], ['branch-2', { ...config(), slug: 'branch-2', branchLabel: 'Segunda filial' }]]); const calls = []; const signals = []; const toasts = [];
+async function panel({ save, permissions = ["branch.manage"], branching = false, realHours = false, hoursSave, strict = false, realCampaigns = false, configPatch = {}, published = publicState } = {}) {
+  const savedByBranch = new Map([['branch-1', { ...config(), ...configPatch }], ['branch-2', { ...config(), slug: 'branch-2', branchLabel: 'Segunda filial' }]]); const calls = []; const signals = []; const toasts = [];
   const auth = { user: { id: "operator", tenantId: "tenant", branchId: "branch-1", roles: ["owner"], permissions }, sessionVersion: 1, authorizationIdentity: 1 };
   const hoursCalls = []; const hoursByBranch = new Map(['branch-1', 'branch-2'].map((id) => [id, { windows: (branching || realHours) && id === 'branch-1' ? [{ weekday: 0, opensAt: '10:00', closesAt: '20:00' }] : [], exceptions: [], pause: null, timezone: 'America/Sao_Paulo' }]));
   const api = { branchesCurrent: async () => ({ name: "Filial real" }), products: async () => [], categories: async () => [], storefront: {
-    config: async () => savedByBranch.get(auth.user.branchId), openingHours: async () => hoursByBranch.get(auth.user.branchId), publishedState: async () => publicState,
+    config: async () => savedByBranch.get(auth.user.branchId), openingHours: async () => hoursByBranch.get(auth.user.branchId), publishedState: async () => (typeof published === 'function' ? published() : published),
     update: async (_token, patch, signal) => { const origin = auth.user.branchId; calls.push(patch); signals.push(signal); if (save) await save(patch); const saved = { ...savedByBranch.get(origin), ...patch }; savedByBranch.set(origin, saved); return saved; }, claimSlug: async () => savedByBranch.get(auth.user.branchId),
     pause: async (_token, minutes, reason, signal) => { const origin = auth.user.branchId; hoursCalls.push({ origin, minutes, signal }); if (hoursSave) await hoursSave(); const snapshot = { ...hoursByBranch.get(origin), pause: minutes ? { until: '2026-10-01T12:00:00Z', reason: reason ?? null } : null }; hoursByBranch.set(origin, snapshot); return snapshot; },
   } };
@@ -126,8 +130,8 @@ async function blur(element) { await act(async () => element.dispatchEvent(new w
 test("topic selectors and checklist preserve all setup tasks and preview without writing config", async () => {
   const app = await panel(); const previous = HTMLElement.prototype.scrollIntoView; HTMLElement.prototype.scrollIntoView = () => {};
   try {
-    assert.equal(app.element.querySelector('.sfw__directory select').getAttribute('aria-label'), 'Assunto');
-    assert.equal(app.element.querySelectorAll('.sfw__directory select')[1].getAttribute('aria-label'), 'O que você quer ajustar?');
+    assert.equal(app.element.querySelector('.sfw__directory select').getAttribute('aria-label'), 'storefrontV5.setup.topicLabel');
+    assert.equal(app.element.querySelectorAll('.sfw__directory select')[1].getAttribute('aria-label'), 'storefrontV5.setup.taskLabel');
     assert.equal(app.element.querySelector('.sfw__directory select').options.length, 5);
     await input(app.element.querySelector('.sfw__directory select'), 'display');
     assert.equal(app.element.querySelector('.sfv-shell').dataset.sfpActive, 'vitrine');
@@ -327,4 +331,63 @@ test("media removal works without storage; draft URL commits even when preview a
     await click([...app.element.querySelectorAll('button')].find((node) => node.textContent.includes('storefrontV5.media.remove'))); await click([...app.element.querySelectorAll('button')].find((node) => node.textContent.includes('storefrontV5.media.removeConfirm'))); assert.deepEqual(calls, [null]);
     await app.render({ ...props, storageConfigured: true, value: 'https://media.example.com/new.webp' }); const url = app.element.querySelector('input[type="url"]'); await input(url, 'https://media.example.com/typed.webp'); await app.render({ ...props, storageConfigured: true, value: 'https://media.example.com/typed.webp' }); await blur(url); assert.equal(calls.at(-1), 'https://media.example.com/typed.webp');
   } finally { await app.unmount(); }
+});
+
+test("payment badges read the published store, so the owner sees active, off and awaiting release apart", async () => {
+  // A filial liga Pix, cartao e vale; a loja publicada so oferece o cartao.
+  // Era exatamente a tela que dizia "sempre disponiveis" e "so quando liberado".
+  const app = await panel({
+    configPatch: { onlinePixMode: 'OFFERED', acceptsOnlineCard: true, acceptsVoucher: true, acceptsCardOnDelivery: false },
+    published: { ...publicState, onlinePayment: { pix: 'disabled', card: { mode: 'offered' } }, onDeliveryPayment: { cash: true, card: false, pix: true, voucher: false } },
+  });
+  try {
+    const state = (method) => app.element.querySelector(`[data-payment-method="${method}"] .sfp__pub`)?.dataset.state;
+    await waitFor(() => state('onlineCard') === 'active');
+    assert.deepEqual(
+      ['onlinePix', 'onlineCard', 'voucher', 'cashOnDelivery', 'cardOnDelivery', 'pixOnDelivery'].map(state),
+      ['pending', 'active', 'pending', 'active', 'off', 'active'],
+    );
+    // So o pendente explica o que falta; ativo e desligado nao precisam de frase.
+    assert.equal(app.element.querySelectorAll('.sfp__pub-why').length, 2);
+    assert.ok(app.element.querySelector('[data-payment-method="onlinePix"] .sfp__pub-why').textContent.includes('settings.storefront.payment.pending.onlinePix'));
+    assert.equal(app.calls.length, 0, 'reading the published state never writes config');
+  } finally { await app.unmount(); }
+});
+
+test("a payment save never shows the pre-save reading as a release wall, and a routine re-read never blinks the badge", async () => {
+  // O dono liga o vale; a liberacao global esta fechada, entao a loja vai
+  // continuar sem vale. Enquanto a releitura pos-gravacao nao chega, a leitura
+  // velha nao pode acusar "aguardando liberacao"; quando chega, acusa. E uma
+  // releitura de rotina (foco da janela) nao troca o selo nem por um instante.
+  let gate = null; let reads = 0;
+  const live = { ...publicState, onlinePayment: { pix: 'disabled', card: null }, onDeliveryPayment: { cash: true, card: true, pix: true, voucher: false } };
+  const app = await panel({ published: async () => { reads += 1; if (gate) await gate.promise; return live; } });
+  try {
+    const state = (method) => app.element.querySelector(`[data-payment-method="${method}"] .sfp__pub`)?.dataset.state;
+    await waitFor(() => state('voucher') === 'off' && state('cashOnDelivery') === 'active');
+    const toggle = [...app.element.querySelectorAll('.sfp__toggle')].find((node) => node.querySelector('.sfp__label')?.textContent === 'settings.storefront.payment.voucher.label')?.querySelector('input');
+    gate = deferred();
+    const before = reads;
+    await click(toggle);
+    await waitFor(() => app.calls.some((patch) => patch.acceptsVoucher === true) && reads > before);
+    await flush(); await flush();
+    assert.equal(state('voucher'), 'unverified', 'the reading from before the save cannot accuse a wall');
+    assert.equal(app.element.querySelector('[data-payment-method="voucher"] .sfp__pub-why'), null);
+    gate.resolve(); gate = null;
+    await waitFor(() => state('voucher') === 'pending');
+    gate = deferred();
+    const routine = reads;
+    let refetch;
+    await act(async () => { refetch = app.client.refetchQueries({ queryKey: ['storefront-v5-published'] }); });
+    await waitFor(() => reads > routine);
+    // A tela ja pintou o 'buscando' antes da afirmacao: sem isto a checagem
+    // rodaria antes do render e passaria ate com o selo piscando.
+    await waitFor(() => app.client.getQueryState(['storefront-v5-published', 'demo'])?.fetchStatus === 'fetching');
+    await flush(); await flush();
+    assert.equal(state('voucher'), 'pending', 'a routine re-read keeps the badge still');
+    assert.ok(app.element.querySelector('[data-payment-method="voucher"] .sfp__pub-why'));
+    gate.resolve(); gate = null;
+    await act(async () => { await refetch; });
+    assert.equal(state('voucher'), 'pending');
+  } finally { gate?.resolve(); await app.unmount(); }
 });

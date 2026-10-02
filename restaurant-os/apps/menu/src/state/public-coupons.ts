@@ -9,7 +9,15 @@ export type PublicCoupon = {
   percentOff: number | null; amountOffCents: number | null;
   minSubtotalCents: number; appliesToPickup: boolean; appliesToDelivery: boolean;
   endsAt: string | null; isWelcome: boolean; firstOrderOnly: boolean;
+  /**
+   * SO COM A CONTA (contrato de 02/10/2026): a lista lida com Bearer diz, por
+   * cupom, se ele ainda vale para quem esta logado. Sem conta o campo nao
+   * existe e a resposta continua a mesma, cacheavel, de sempre.
+   */
+  eligibility?: CouponEligibility;
 };
+export type CouponEligibility = 'ELIGIBLE' | 'FIRST_ORDER_USED' | 'LIMIT_REACHED';
+const ELIGIBILITY: readonly string[] = ['ELIGIBLE', 'FIRST_ORDER_USED', 'LIMIT_REACHED'];
 const KEYS = ['code', 'headline', 'description', 'type', 'percentOff', 'amountOffCents',
   'minSubtotalCents', 'appliesToPickup', 'appliesToDelivery', 'endsAt', 'isWelcome', 'firstOrderOnly'];
 function object(value: unknown): Record<string, unknown> {
@@ -31,7 +39,13 @@ export function parsePublicCoupons(value: unknown): { coupons: PublicCoupon[] } 
   if (Object.keys(envelope).length !== 1 || !Array.isArray(envelope.coupons) || envelope.coupons.length > 50) throw new Error('coupons:envelope');
   const coupons = envelope.coupons.map((raw) => {
     const row = object(raw);
-    if (Object.keys(row).length !== KEYS.length || KEYS.some((key) => !(key in row))) throw new Error('coupons:keys');
+    // `eligibility` e a UNICA chave extra aceita: contador de uso ou dono do
+    // cupom continuam reprovando a lista inteira. Um valor que esta tela nao
+    // conhece (API mais nova) vira "sem informacao" — o cupom aparece como
+    // sempre e a sacola decide —, em vez de derrubar a lista toda.
+    const personal = 'eligibility' in row;
+    if (Object.keys(row).length !== KEYS.length + (personal ? 1 : 0) || KEYS.some((key) => !(key in row))) throw new Error('coupons:keys');
+    if (personal && !ELIGIBILITY.includes(row.eligibility as string)) delete row.eligibility;
     if (!text(row.code, 32) || !/^[A-Z0-9]{3,32}$/.test(row.code as string) ||
       !text(row.headline, 48) || !text(row.description, 120, true) || !cents(row.minSubtotalCents) ||
       ['appliesToPickup', 'appliesToDelivery', 'isWelcome', 'firstOrderOnly'].some((key) => typeof row[key] !== 'boolean') ||
@@ -47,6 +61,10 @@ export function parsePublicCoupons(value: unknown): { coupons: PublicCoupon[] } 
   return { coupons };
 }
 export const publicCouponsSchema = { id: 'publicStore.coupons', parse: parsePublicCoupons };
+/** Why the signed-in account can no longer use this coupon; null = usable or unknown (the quote decides). */
+export function couponIneligibility(coupon: PublicCoupon): Exclude<CouponEligibility, 'ELIGIBLE'> | null {
+  return coupon.eligibility === 'FIRST_ORDER_USED' || coupon.eligibility === 'LIMIT_REACHED' ? coupon.eligibility : null;
+}
 /** Selecting a code is distinct from the server applying it to this quote. */
 export function couponChoice(code: string, selected: string, quote: Quote | null): 'available' | 'selected' | 'applied' {
   if (quote && requestedCouponApplied(code, quote)) return 'applied';

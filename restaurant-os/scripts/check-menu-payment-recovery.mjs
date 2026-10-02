@@ -84,12 +84,18 @@ async function driveRecoveryJourney(session, journeyId) {
     await session.fill('.shop-cardpay input[autocomplete="cc-name"]', 'CLIENTE QUALIDADE');
     await session.fill('.shop-cardpay input[inputmode="numeric"]', '11144477735');
     await session.fill('.shop-cardpay input[type=email]', 'cliente@exemplo.com');
+    // A pagina do cartao (#402/#405) so devolve o checkout depois do
+    // Confirmar, que acende com validityChange dos tres campos do provedor.
+    await session.tap('.shop-cardpay__confirm');
+    await session.waitFor('.shop-co__block input[type=tel]');
   } else {
     await session.tapByText('.shop-pay__card', 'Pix');
   }
   await session.fill('.shop-co__block input[type=tel]', '11987654321');
   await session.fill('.shop-co__block input[autocomplete=name]', 'Cliente Qualidade');
-  await session.tap('.shop-co__consent');
+  // A caixa de aceite saiu do checkout (o aviso passou a ser apresentado, sem
+  // aceite fabricado); um bundle anterior ainda a tem, e ai ela e marcada.
+  if (await session.visible('.shop-co__consent')) await session.tap('.shop-co__consent');
   await session.advanceClock(4000);
   await session.tap('.shop-bar button[type=submit]');
   // The logical confirmation wait is intercepted by runCase's unknown-outcome proof.
@@ -274,6 +280,12 @@ async function runCase(browserUrl, previewUrl, journeyId, reload) {
         result.durableCommandBeforeRetry = true;
         result.cardTokenAbsentFromProductStorage = true;
         creationCspEvidence = await recordCsp();
+        if (journeyId === 'card-online') {
+          // O cartao so existe se o provedor (dublado) EMITIU token: sem isto o
+          // caso provaria recuperacao de um pedido que nunca teve cartao.
+          assert(creationCspEvidence?.tokenRequests >= 1, 'RECOVERY_CARD_TOKEN_NOT_ISSUED');
+          result.tokenRequests = creationCspEvidence.tokenRequests;
+        }
         if (reload) {
           const loaded = new Promise((resolveLoaded, rejectLoaded) => {
             const timeout = setTimeout(() => {

@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -10,8 +10,12 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { PartnerApiModule } from './partner-api/partner-api.module';
 import { PARTNER_API_VERSION } from '@restaurant-os/contracts';
-import { parseTrustProxy } from './config/trust-proxy';
+import { trustProxySettingFor } from './config/trust-proxy';
 import { BrowserOriginPolicy } from './security/browser-origin-policy';
+import {
+  STOREFRONT_CLIENT_IP_SECRET_ENV,
+  storefrontClientIpMiddleware,
+} from './security/client-ip';
 import { SafeStructuredLogger } from './observability/structured-logger';
 import { studioLayoutBodyParser } from './floor-maps/studio-layout-body-parser';
 import { settlementImportBodyParser } from './payments/settlement/settlement-body-parser';
@@ -34,12 +38,27 @@ export async function bootstrapApi() {
     configService.get<string>('LISTEN_HOST'),
   );
   const trustProxy = configService.get<string>('TRUST_PROXY', '');
-  const parsedTrustProxy = parseTrustProxy(trustProxy, {
-    allowHopCount: configService.get<string>('NODE_ENV') !== 'production',
+  // Em producao a lista vira UM salto so (achado M1 da revisao de seguranca da
+  // onda R0, 02/10/2026): ver `trustProxySettingFor` em `config/trust-proxy.ts`.
+  const trustProxySetting = trustProxySettingFor(trustProxy, {
+    production: configService.get<string>('NODE_ENV') === 'production',
   });
-  if (parsedTrustProxy !== false) {
-    app.set('trust proxy', parsedTrustProxy);
+  if (trustProxySetting !== false) {
+    app.set('trust proxy', trustProxySetting);
   }
+  /*
+   * A PONTE DA LOJA FALA PELO CLIENTE (02/10/2026, achado X11) — ver
+   * `security/client-ip.ts`. Montada aqui, logo depois do `trust proxy` e
+   * antes de qualquer rota, para que o throttler, o `@Ip()` e o hash do
+   * ticket leiam o MESMO `req.ip`. Sem `STOREFRONT_CLIENT_IP_SECRET` o
+   * cabecalho e ignorado e nada muda.
+   */
+  app.use(
+    storefrontClientIpMiddleware({
+      secret: configService.get<string>(STOREFRONT_CLIENT_IP_SECRET_ENV),
+      warn: (message) => new Logger('ClientIpBridge').warn(message),
+    }),
+  );
 
   app.setGlobalPrefix('api');
   const browserOrigins = new BrowserOriginPolicy(configService);

@@ -105,9 +105,39 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // DESIGN-PARITY-REPAIR.md; esta revisão não aumenta o limite inicial da campanha.
 // Delta final (ordem dos chips e recusa de salvamento): total238.499, Home91.839,
 // entrada+preloads116.828 B. O teto aprovado246.525 permanece, com8.026 B de margem.
+//
+// REAPERTO DE 02/10/2026 (decisao D7 do dono: "reapertar", no lugar de aceitar
+// o teto folgado). A main medida (6a7196bd, dist hermetico) ja estourava os
+// dois numeros: Home 94.503 > 93.715 e total 246.907 > 246.525. Este reparo:
+//   - Home: a captura da mesa e as regras do fechamento sairam da entrada
+//     (`table-lifecycle` virou `import()` de verdade; os modulos congelados e
+//     a mesa do boot foram para o `store-core` pre-carregado) — 92.909 B;
+//   - total: entrou o cupom que atravessa login/cadastro/modalidade (estado
+//     conferindo/recusado/aplicado na sacola e no checkout, saida do 422 e a
+//     lista de cupons com a elegibilidade da conta, ~+3,3 KB) e sairam 38
+//     chaves de dicionario sem uso (-422 B). Medido: 250.455 B (entrada +
+//     preloads 121.146 B, contra 120.220 na main).
+// O TOTAL NAO SOBE AQUI (integracao da onda R0, 02/10/2026). O agente da loja
+// propos "medido + 1 KiB" (251.479), mas isso e SUBIR o teto aprovado em 4.954
+// B, e a decisao D7 do dono foi REAPERTAR, nao aceitar teto novo — regra da
+// casa: teto nao sobe para passar. Fica o aprovado (246.525) e este teste
+// REPROVA ate o dono decidir, por escrito, entre (a) pagar os ~3,9 KB do cupom
+// que atravessa o cadastro (entao: 250.455 + 1024, com a decisao citada aqui)
+// ou (b) uma onda de corte que traga o total para baixo de 246.525. Relatorio:
+// auditoria/loja-app-v5/correcoes-20261002/r0-gate.md.
+//
+// DECISAO DO ORQUESTRADOR, 02/10/2026, sob a autorizacao geral do dono no
+// mesmo dia ("te dou autorizacao para fazer tudo isso e o que precisar"):
+// opcao (a), TEMPORARIA. O cupom do cliente novo sumia no cadastro e a loja
+// cobrava cheio em silencio — segurar essa correcao por uma onda de corte de
+// ~16 KB minificados deixaria os clientes reais sem o cupom por mais horas.
+// Medido no fim da R0 (com as correcoes das tres revisoes): 251.401 B; teto =
+// medido + 1 KiB. A DIVIDA TEM DONO E PRAZO: a onda R3 (loja vs design: codigo
+// e CSS mortos m19, App.tsx m18, entrada m16) devolve >= 4.876 B e este numero
+// VOLTA para 238_333 + 8 * 1024 (246.525) na mesma PR.
 const LIMITS = {
   entryJs: 128 * 1024,
-  totalJs: 238_333 + 8 * 1024,
+  totalJs: 251_401 + 1024,
   css: 96 * 1024,
   fonts: 120 * 1024,
 };

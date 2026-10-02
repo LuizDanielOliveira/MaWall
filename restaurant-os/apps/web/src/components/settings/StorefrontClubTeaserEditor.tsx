@@ -1,32 +1,53 @@
-import { useId, useRef, type CSSProperties, type FormEvent } from "react";
+import { useId, useMemo, useRef, type CSSProperties, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { ChevronRight, Sparkles } from "lucide-react";
 import type { StorefrontLoyaltyTeaser } from "../../lib/api";
+import {
+  STOREFRONT_CLUB_TEASER_COLORS,
+  storefrontReadableInk,
+} from "../../lib/storefront-gradient-presets";
 import { StoreMediaField } from "../../ui/components/StoreMediaField";
 import { StorefrontFieldStatus, type StorefrontBlockProps } from "./storefront-v5-fields";
 import "./storefront-club-teaser.css";
 
-const DEFAULTS: StorefrontLoyaltyTeaser = {
-  enabled: true, eyebrow: "CLUBE DA CASA", title: "Seu pedido vale recompensas",
-  description: "Peça o que você gosta e troque seus pontos por recompensas.", imageUrl: null,
-  backgroundFrom: "#173F36", backgroundTo: "#0C2B25", textColor: "#FFFFFF", accentColor: "#F8CD81",
-  buttonLabel: "Conhecer o Clube", destination: "ACCOUNT", showPoints: true, showRate: true,
-};
-function accentText(hex: string) {
-  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255)
-    .map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
-  const luminance = .2126 * red + .7152 * green + .0722 * blue;
-  return (luminance + .05) / .05 >= 1.05 / (luminance + .05) ? "#000000" : "#FFFFFF";
+/*
+ * O PADRAO DO BANNER E CONTEUDO DA LOJA, E A LOJA FALA PT-BR.
+ *
+ * Os textos saem do catalogo (`storefrontV5.club.defaults`) so para o painel
+ * nao carregar texto cru; o valor e o mesmo `DEFAULT_LOYALTY_TEASER` do
+ * servidor nos dois idiomas. As cores vem de `storefront-gradient-presets`
+ * pelo mesmo motivo dos gradientes: sao arte de campanha, nao paleta do painel.
+ */
+function clubTeaserDefaults(t: TFunction): StorefrontLoyaltyTeaser {
+  return {
+    enabled: true,
+    eyebrow: t("storefrontV5.club.defaults.eyebrow"),
+    title: t("storefrontV5.club.defaults.title"),
+    description: t("storefrontV5.club.defaults.description"),
+    imageUrl: null,
+    ...STOREFRONT_CLUB_TEASER_COLORS,
+    buttonLabel: t("storefrontV5.club.defaults.buttonLabel"),
+    destination: "ACCOUNT",
+    showPoints: true,
+    showRate: true,
+  };
 }
+
+const COLOR_FIELDS = ["backgroundFrom", "backgroundTo", "textColor", "accentColor"] as const;
+
 export function StorefrontClubTeaserEditor(props: StorefrontBlockProps) {
+  const { t } = useTranslation();
   const id = useId();
-  const design = { ...DEFAULTS, ...props.data.loyaltyTeaser };
+  const defaults = useMemo(() => clubTeaserDefaults(t), [t]);
+  const design = { ...defaults, ...props.data.loyaltyTeaser };
   const latestDesign = useRef(design);
   latestDesign.current = design;
   const busy = props.disabled || props.states.loyaltyTeaser?.state === "saving";
   const change = (patch: Partial<StorefrontLoyaltyTeaser>) => props.onDraft({ loyaltyTeaser: { ...latestDesign.current, ...patch } });
-  const text = (key: "eyebrow" | "title" | "description" | "buttonLabel", label: string, maxLength: number) =>
+  const text = (key: "eyebrow" | "title" | "description" | "buttonLabel", maxLength: number) =>
     <div className="sfv__field" key={key}>
-      <label htmlFor={`${id}-${key}`}>{label}</label>
+      <label htmlFor={`${id}-${key}`}>{t(`storefrontV5.club.fields.${key}`)}</label>
       <input id={`${id}-${key}`} value={design[key] ?? ""} maxLength={maxLength} disabled={busy}
         required={key !== "description"} onChange={(event) => change({ [key]: event.target.value || (key === "description" ? null : "") })} />
     </div>;
@@ -40,56 +61,54 @@ export function StorefrontClubTeaserEditor(props: StorefrontBlockProps) {
   const style = {
     "--sfc-from": design.backgroundFrom, "--sfc-to": design.backgroundTo,
     "--sfc-text": design.textColor, "--sfc-accent": design.accentColor,
-    "--sfc-button-text": accentText(design.accentColor),
+    "--sfc-button-text": storefrontReadableInk(design.accentColor),
   } as CSSProperties;
   return <section className="sfp__block sfv__block sfc-editor" aria-labelledby={`${id}-heading`}>
-    <h4 id={`${id}-heading`}>Banner do Clube</h4>
-    <p className="sfv__hint">Convide seus clientes a ganhar recompensas no meio do cardápio. O saldo e a regra de pontos vêm do Clube.</p>
+    <h4 id={`${id}-heading`}>{t("storefrontV5.club.heading")}</h4>
+    <p className="sfv__hint">{t("storefrontV5.club.intro")}</p>
     <form onSubmit={(event) => void save(event)}>
-      <div className="sfc-preview" data-custom-art={Boolean(design.imageUrl)} style={style} aria-label="Prévia do banner do Clube">
+      <div className="sfc-preview" data-custom-art={Boolean(design.imageUrl)} style={style} aria-label={t("storefrontV5.club.previewLabel")}>
         <div><small><Sparkles size={12} />{design.eyebrow}</small><strong>{design.title}</strong>
           {design.description ? <p>{design.description}</p> : null}</div>
         <img src={design.imageUrl ?? "/assets/club-rewards-v1.webp"} width={512} height={512} alt="" />
         <span className="sfc-preview__action">{design.buttonLabel}<ChevronRight size={14} /></span>
       </div>
       <div className="sfv__field sfc-check">
-        <label><input type="checkbox" checked={design.enabled} disabled={busy} onChange={(event) => change({ enabled: event.target.checked })} />Mostrar o banner no cardápio</label>
+        <label><input type="checkbox" checked={design.enabled} disabled={busy} onChange={(event) => change({ enabled: event.target.checked })} />{t("storefrontV5.club.show")}</label>
       </div>
-      <fieldset className="sfc-group"><legend>Mensagem</legend>
-        {text("eyebrow", "Chamada curta", 24)}
-        {text("title", "Título", 48)}
-        {text("description", "Descrição opcional", 96)}
+      <fieldset className="sfc-group"><legend>{t("storefrontV5.club.messageGroup")}</legend>
+        {text("eyebrow", 24)}
+        {text("title", 48)}
+        {text("description", 96)}
       </fieldset>
-      <fieldset className="sfc-group"><legend>Arte e cores</legend>
-        <StoreMediaField kind="STORE_LOGO" value={design.imageUrl} label="Arte do banner" aspect={1}
-          hint="Sem imagem personalizada, usamos a arte 3D do Clube. Escolha uma imagem quadrada, de preferência com fundo transparente."
+      <fieldset className="sfc-group"><legend>{t("storefrontV5.club.artGroup")}</legend>
+        <StoreMediaField kind="STORE_LOGO" value={design.imageUrl} label={t("storefrontV5.club.artLabel")} aspect={1}
+          hint={t("storefrontV5.club.artHint")}
           disabled={busy} storageConfigured={props.data.imageStorageActive}
           onDraft={(imageUrl) => change({ imageUrl })}
           onChange={(imageUrl) => props.onCommit({ loyaltyTeaser: { ...latestDesign.current, imageUrl } })} />
-        <div className="sfc-colors">{([
-          ["backgroundFrom", "Fundo inicial"], ["backgroundTo", "Fundo final"],
-          ["textColor", "Texto"], ["accentColor", "Botão"],
-        ] as const).map(([key, label]) => <div className="sfv__field" key={key}>
-          <label htmlFor={`${id}-${key}`}>{label}</label>
+        <div className="sfc-colors">{COLOR_FIELDS.map((key) => <div className="sfv__field" key={key}>
+          <label htmlFor={`${id}-${key}`}>{t(`storefrontV5.club.colors.${key}`)}</label>
           <div className="sfc-color"><input id={`${id}-${key}`} type="color" value={design[key]} disabled={busy}
             onChange={(event) => change({ [key]: event.target.value.toUpperCase() })} /><span>{design[key]}</span></div>
         </div>)}</div>
-        <p className="sfv__hint">O sistema verifica o contraste do texto antes de salvar.</p>
+        <p className="sfv__hint">{t("storefrontV5.club.contrastHint")}</p>
       </fieldset>
-      <fieldset className="sfc-group"><legend>O que o cliente pode fazer</legend>
-        {text("buttonLabel", "Texto do botão", 32)}
-        <div className="sfv__field"><label htmlFor={`${id}-destination`}>Ao tocar, abrir</label>
+      <fieldset className="sfc-group"><legend>{t("storefrontV5.club.actionsGroup")}</legend>
+        {text("buttonLabel", 32)}
+        <div className="sfv__field"><label htmlFor={`${id}-destination`}>{t("storefrontV5.club.destination")}</label>
           <select id={`${id}-destination`} value={design.destination} disabled={busy}
             onChange={(event) => change({ destination: event.target.value as StorefrontLoyaltyTeaser["destination"] })}>
-            <option value="ACCOUNT">Conta e Clube</option><option value="COUPONS">Cupons desta filial</option>
+            <option value="ACCOUNT">{t("storefrontV5.club.destinationACCOUNT")}</option>
+            <option value="COUPONS">{t("storefrontV5.club.destinationCOUPONS")}</option>
           </select></div>
         <div className="sfv__field sfc-check"><label><input type="checkbox" checked={design.showRate} disabled={busy}
-          onChange={(event) => change({ showRate: event.target.checked })} />Mostrar quantos pontos cada R$ 1 rende</label></div>
+          onChange={(event) => change({ showRate: event.target.checked })} />{t("storefrontV5.club.showRate")}</label></div>
         <div className="sfv__field sfc-check"><label><input type="checkbox" checked={design.showPoints} disabled={busy}
-          onChange={(event) => change({ showPoints: event.target.checked })} />Mostrar o saldo do cliente conectado</label></div>
+          onChange={(event) => change({ showPoints: event.target.checked })} />{t("storefrontV5.club.showPoints")}</label></div>
       </fieldset>
-      <div className="sfc-actions"><button className="sfp__btn sfp__btn--primary" type="submit" disabled={busy}>Salvar banner</button>
-        <button className="sfp__btn" type="button" disabled={busy} onClick={() => change(DEFAULTS)}>Usar visual padrão</button>
+      <div className="sfc-actions"><button className="sfp__btn sfp__btn--primary" type="submit" disabled={busy}>{t("storefrontV5.club.save")}</button>
+        <button className="sfp__btn" type="button" disabled={busy} onClick={() => change(defaults)}>{t("storefrontV5.club.reset")}</button>
         <StorefrontFieldStatus {...props} field="loyaltyTeaser" />
       </div>
     </form>

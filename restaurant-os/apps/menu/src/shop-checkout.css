@@ -329,6 +329,26 @@
     position: sticky;
     top: 1.5rem;
   }
+  /* O PAINEL CABE NA JANELA (02/10/2026, achado X17). Preso na lateral e mais
+     alto que a tela (1.281 px num 1280x800, com UM item), o painel nunca
+     deixava o fim dele aparecer: "+ Adicionar mais itens" e o proprio "Fazer
+     pedido" ficavam abaixo da dobra ate o fim da pagina, e o gate de
+     navegador reprovava os dois. Agora o painel tem a altura da janela, o
+     RESUMO rola dentro dele e o rodape com o total e o verbo fica sempre a
+     vista — o CTA nao depende mais do tamanho do pedido. */
+  .shop-co__aside > .shop-co__asidepanel {
+    max-block-size: calc(100dvh - 3rem);
+  }
+  .shop-co__asidepanel > .shop-co__summary {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .shop-co__asidepanel > :not(.shop-co__summary) {
+    flex-shrink: 0;
+  }
 }
 
 /* O ASIDE "Seu pedido" como painel de app (diretiva 8): sombra media e

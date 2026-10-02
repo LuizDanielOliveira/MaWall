@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import {
   createCustomerSessionProxy,
   customerClientIp,
   customerCookies,
   customerSetCookies,
+  signableClientIp,
+  signedClientIp,
 } from "./customer-session-proxy.mjs";
 
 const tenant = "a".repeat(22);
@@ -67,6 +70,40 @@ test("untrusted clients cannot choose quota identity through XFF or X-Real-IP", 
     }),
     "10.0.0.4",
   );
+});
+/*
+ * Achado m12 (revisao de seguranca da onda R0, 02/10/2026): o IP que vai
+ * ASSINADO para a API so vem do `x-real-ip` quando quem conecta e a borda da
+ * Railway (100.64.0.0/10). Um servico irmao na rede privada (RFC 1918, ULA) ou
+ * o loopback assinam o proprio endereco.
+ */
+test("only the Railway edge may speak for the client in the signed header", () => {
+  const claimed = { "x-real-ip": "187.180.162.21" };
+  for (const [peer, expected] of [
+    ["100.64.0.1", "187.180.162.21"],
+    ["::ffff:100.127.255.254", "187.180.162.21"],
+    ["10.0.0.4", "10.0.0.4"],
+    ["172.16.5.5", "172.16.5.5"],
+    ["192.168.1.9", "192.168.1.9"],
+    ["fd12:3456::9", "fd12:3456::9"],
+    ["127.0.0.1", "127.0.0.1"],
+    ["203.0.113.8", "203.0.113.8"],
+  ]) {
+    assert.equal(
+      signableClientIp({ socket: { remoteAddress: peer }, headers: claimed }),
+      expected,
+      peer,
+    );
+  }
+  // Mesmo da borda, um `x-real-ip` que nao e UM endereco nao e assinado.
+  assert.equal(
+    signableClientIp({
+      socket: { remoteAddress: "100.64.0.1" },
+      headers: { "x-real-ip": "198.51.100.1, 127.0.0.1" },
+    }),
+    "100.64.0.1",
+  );
+  assert.equal(signableClientIp({ socket: {}, headers: claimed }), null);
 });
 test("route, origin, method, JSON, size and redirect boundaries precede upstream side effects", async () => {
   let calls = 0;
@@ -292,6 +329,137 @@ test("chunked upstream response is cancelled at 64 KiB without collecting its re
     );
     assert.equal(cancelled, true);
     assert.ok(reads < 20, `read ${reads} chunks from a refused response`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+/*
+ * O IP DO CLIENTE, ASSINADO, ATE A API (02/10/2026, achado X11). A conta abaixo
+ * refaz, por conta propria, o contrato documentado em
+ * `services/api/src/security/client-ip.ts` — e nao importa a funcao da ponte:
+ * se as duas metades divergirem, este teste e o primeiro a saber.
+ */
+const CONTRACT_SECRET = "segredo-de-teste-da-ponte-com-32-bytes-ou-mais";
+function contractSignature(secret, { ms, nonce, ip, method, path }) {
+  return createHmac("sha256", secret)
+    .update(["mawall-storefront-client-ip:v1", ms, nonce, ip, method, path].join("\n"), "utf8")
+    .digest("base64url");
+}
+test("o cabecalho assinado segue o contrato da API, byte a byte", () => {
+  const value = signedClientIp({
+    secret: CONTRACT_SECRET, ip: "187.180.162.21", method: "post",
+    path: "/api/public/v1/s/design/auth/password/register",
+    now: 1_790_878_000_123, nonce: "AAAAAAAAAAAAAAAAAAAAAA",
+  });
+  const [version, ms, nonce, ip, signature] = value.split(";");
+  assert.equal(version, "v1");
+  assert.equal(ms, "1790878000123");
+  assert.equal(nonce, "AAAAAAAAAAAAAAAAAAAAAA");
+  assert.equal(ip, "187.180.162.21");
+  assert.match(signature, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(signature, contractSignature(CONTRACT_SECRET, {
+    ms, nonce, ip, method: "POST", path: "/api/public/v1/s/design/auth/password/register",
+  }));
+  // O formato inteiro que a API aceita (HEADER_SHAPE la).
+  assert.match(value, /^v1;(\d{13});([A-Za-z0-9_-]{22});([0-9A-Fa-f:.]{2,45});([A-Za-z0-9_-]{43})$/);
+  // Sem segredo, segredo curto, IP invalido ou relogio fora de forma: nada sai.
+  for (const broken of [
+    { secret: undefined }, { secret: "" }, { secret: "curto-demais" },
+    { ip: "nao-e-ip" }, { ip: "198.51.100.1, 127.0.0.1" }, { now: 12 },
+  ]) {
+    assert.equal(signedClientIp({ secret: CONTRACT_SECRET, ip: "198.51.100.1", method: "POST", path: "/api/x", ...broken }), null);
+  }
+  // Cada chamada sorteia o proprio nonce.
+  const first = signedClientIp({ secret: CONTRACT_SECRET, ip: "198.51.100.1", method: "POST", path: "/api/x" });
+  const second = signedClientIp({ secret: CONTRACT_SECRET, ip: "198.51.100.1", method: "POST", path: "/api/x" });
+  assert.notEqual(first.split(";")[2], second.split(";")[2]);
+});
+
+test("a ponte assina o IP do cliente para o caminho EXATO da API, e o navegador nao consegue escolher o seu", async () => {
+  const calls = [];
+  const proxy = createCustomerSessionProxy({
+    upstream: "https://api.example.com/api",
+    publicOrigin: "https://store.example.com",
+    clientIpSecret: CONTRACT_SECRET,
+    now: () => 1_790_878_000_000,
+    fetcher: async (url, init) => {
+      calls.push({ url, init });
+      return new Response('{"ok":true}', { headers: { "content-type": "application/json" } });
+    },
+  });
+  const server = createServer(async (req, res) => {
+    if (!(await proxy(req, res))) res.writeHead(404).end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = {
+    origin: "https://store.example.com",
+    "content-type": "application/json",
+    "x-customer-session-transport": "cookie-v1",
+    // O que o navegador tentar escolher nao atravessa.
+    "x-storefront-client-ip": "v1;0000000000000;AAAAAAAAAAAAAAAAAAAAAA;1.1.1.1;forjado",
+    "x-real-ip": "198.51.100.77",
+  };
+  try {
+    for (const route of ["auth/password/register", "auth/password/login", "auth/session/refresh"]) {
+      const result = await fetch(`${base}/api/public/v1/s/design/${route}`, { method: "POST", headers, body: "{}" });
+      assert.equal(result.status, 200);
+    }
+    assert.equal(calls.length, 3);
+    const nonces = new Set();
+    for (const { url, init } of calls) {
+      const header = init.headers["x-storefront-client-ip"];
+      const [, ms, nonce, ip, signature] = header.split(";");
+      // O peer do teste e o loopback. Desde o achado m12 (02/10/2026) so a
+      // BORDA (100.64.0.0/10) tem o `x-real-ip` assinado: qualquer outro par
+      // privado assina o PROPRIO endereco — e o forjado no cabecalho assinado
+      // nunca atravessa. O `x-real-ip` sem assinatura continua indo (a API o
+      // ignora).
+      assert.equal(ip, "127.0.0.1");
+      assert.equal(init.headers["x-real-ip"], "198.51.100.77");
+      assert.equal(ms, "1790878000000");
+      nonces.add(nonce);
+      assert.equal(signature, contractSignature(CONTRACT_SECRET, {
+        ms, nonce, ip, method: "POST", path: new URL(url).pathname,
+      }));
+      assert.match(new URL(url).pathname, /^\/api\/public\/v1\/s\/design\/auth\//);
+    }
+    assert.equal(nonces.size, 3, "nonce de uso unico por chamada");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("sem o segredo configurado a ponte nao inventa cabecalho (a API segue como antes)", async () => {
+  let seen;
+  const proxy = createCustomerSessionProxy({
+    upstream: "https://api.example.com/api",
+    publicOrigin: "https://store.example.com",
+    clientIpSecret: "",
+    fetcher: async (_url, init) => {
+      seen = init.headers;
+      return new Response('{"ok":true}', { headers: { "content-type": "application/json" } });
+    },
+  });
+  const server = createServer(async (req, res) => {
+    if (!(await proxy(req, res))) res.writeHead(404).end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const result = await fetch(`http://127.0.0.1:${server.address().port}/api/public/v1/s/design/auth/password/login`, {
+      method: "POST",
+      headers: {
+        origin: "https://store.example.com",
+        "content-type": "application/json",
+        "x-customer-session-transport": "cookie-v1",
+        "x-storefront-client-ip": "v1;forjado",
+      },
+      body: "{}",
+    });
+    assert.equal(result.status, 200);
+    assert.equal(seen["x-storefront-client-ip"], undefined);
+    assert.equal(seen["x-forwarded-for"], "127.0.0.1");
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

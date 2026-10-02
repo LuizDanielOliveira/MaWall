@@ -106,6 +106,26 @@ import test from "node:test";
  * O pino antigo 98417c26... passa a 2736ce36..., com recibo e limites em
  * auditoria/loja-app-v5/ondas/repair-20260930-review.md.
  *
+ * CUPOM CONFIRMADO NO ENVIO, 02/10/2026 — sob a regra escrita do dono para
+ * esta onda: "Pix e cartao PRECISAM continuar funcionando; nada pode mudar o
+ * comportamento funcional deles; mudancas auxiliares sao permitidas com
+ * revisao". O defeito: o cliente novo da loja que exige conta escolhia o cupom
+ * de boas-vindas, trocava a modalidade/se cadastrava, e o token enviado saia
+ * SEM o cupom — pedido pelo preco cheio, calado (reproduzido em
+ * scripts/check-menu-coupon-journey.mjs). So o pino `submit` muda
+ * (f5a22d4d... -> 3690c76e...), e o diff e ADITIVO, em dois pontos:
+ *   1. antes do journal e de qualquer rede, se ha cupom ESCOLHIDO e a cotacao
+ *      da tela nao o carrega (ainda conferindo, ou recusado), o envio para com
+ *      422 PUBLIC_COUPON_UNAVAILABLE local — nada e gravado, nada e cobrado;
+ *   2. o corpo ganha `confirmedCouponCode` (o codigo do cupom APLICADO na
+ *      cotacao enviada) so quando a API anuncia `couponConfirmation`; sem
+ *      cupom, ou contra API anterior, o campo e `undefined` e o JSON canonico
+ *      congela os MESMOS bytes de antes.
+ * PSP, valores, tokenizacao do cartao, `sealCardIntoSnapshot`, journal,
+ * idempotencia, recuperacao, `sendFrozen` e `completePlacement` nao mudam;
+ * os gates de Pix e cartao (check-menu-browser-quality pix-online/card-online
+ * e check-menu-payment-recovery) foram rodados depois da mudanca.
+ *
  * O que fica FORA dos blocos de proposito, e por isso pode mudar: o
  * inicializador de `openedAt` (S-10: boot-clock atravessa o F5 — a conta
  * `performance.now() - openedAt.current` DENTRO de `submit` nao muda), a
@@ -193,10 +213,15 @@ const FROZEN_BLOCKS = {
     // 27 linhas
     recoverOrder:
       "c38947f0a36a0db261c59a75b8970e21c564c2f6dacf462dac812086f8439c26",
-    // 238 linhas
+    // 305 linhas
     // Round 3: account guard follows unresolved replay; notice presentation is distinct from consent.
     // Independent review and adversarial proof: auditoria/loja-app-v5/ondas/repair-20261001-persistent-review.md.
-    submit: "f5a22d4db0d382566278ba857f10256250d686bf4d6e332fbd19b6e7c41f402c",
+    // 02/10/2026 (f5a22d4d... -> 3690c76e...): diff ADITIVO revisado linha a
+    // linha — guarda do cupom escolhido ANTES do journal (422 local, nada
+    // gravado/cobrado) e `confirmedCouponCode` opcional no corpo, so com
+    // `capabilities.couponConfirmation` e cupom aplicado; sem eles os bytes do
+    // corpo sao os de antes. Motivo e limites no cabecalho deste arquivo.
+    submit: "3690c76e90d66ca987a8ee8d40713cf5dc739574c01768378310548106fd0091",
   },
   "src/api.ts": {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,

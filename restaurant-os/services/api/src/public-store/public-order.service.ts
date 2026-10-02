@@ -31,6 +31,8 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import { totalWithCoupon } from '../coupons/coupon-rules';
 import { CouponsService } from '../coupons/coupons.service';
+import { assertTokenCarriesConfirmedCoupon } from './confirmed-coupon';
+import { clientIpKindOf } from '../security/client-ip';
 import { PrismaService } from '../database/prisma.service';
 import {
   DomainEventsService,
@@ -512,6 +514,17 @@ export class PublicOrderService {
      * E ele nunca pode ir para o journal em claro: o ticket guarda so o hash.
      */
     delete stable.tableToken;
+    /*
+     * `confirmedCouponCode` FICA, de proposito (02/10/2026). Ele descreve o
+     * PRECO que a pessoa confirmou, e preco e identidade do pedido: dois
+     * envios com a mesma chave e cupons confirmados diferentes sao dois
+     * comandos, e o segundo deve colidir em vez de receber o recibo do
+     * primeiro. A retentativa legitima manda o MESMO corpo (mesmo token,
+     * mesmo codigo) e continua sendo replay. E a recusa `QUOTE_STALE` nasce
+     * dentro do handler, antes de qualquer escrita: o journal guarda so o
+     * marcador de falha reexecutavel, e a tela recota com uma chave nova —
+     * o token novo ja mudaria a identidade de qualquer jeito.
+     */
     return stable;
   }
 
@@ -967,6 +980,11 @@ export class PublicOrderService {
     if (wantsTable && pickupQuote?.couponId) {
       throw couponNotForTable();
     }
+    assertTokenCarriesConfirmedCoupon(
+      dto,
+      wantsDelivery ? quote : pickupQuote,
+      wantsTable,
+    );
 
     /*
      * A LOJA ABRE POR HORARIO, e nao mais por turno do PDV (C1).
@@ -1184,6 +1202,36 @@ export class PublicOrderService {
     // primeiro pedido precisa dele: e a segunda amarra da identidade sem login
     // (S-05). Mesmo sal, mesma funcao — um valor so para as duas leituras.
     const sourceIpHash = this.hashIp(sourceIp, store.branchId);
+    /*
+     * O IP SO E "A MESMA PESSOA" QUANDO E O IP DE ALGUEM (02/10/2026).
+     *
+     * Em 01/10 a API via, no lugar do cliente, o endereco do proxy da Railway
+     * (achado X11: um PC de casa e um iPhone de outra rede com o MESMO
+     * `sourceIpHash`). Enquanto `TRUST_PROXY` nao reconhece esse proxy, todo
+     * visitante divide um punhado de enderecos de infraestrutura — e o
+     * boas-vindas que UM cliente levou recusava o primeiro pedido de quem
+     * viesse depois, sem conta e sem nunca ter pedido.
+     *
+     * Endereco de loopback, rede privada, CGNAT ou link-local nunca e o
+     * aparelho de um cliente na internet publica: e a nossa propria borda.
+     * Ele nao identifica ninguem, entao nao entra na regra de "so no 1o
+     * pedido" — o telefone continua conferido (regra M3), e com `TRUST_PROXY`
+     * certo o IP volta a ser publico e a regra volta sozinha. O ticket
+     * continua gravando o hash de sempre (teto do aceite automatico e
+     * auditoria nao mudam). As faixas de EXEMPLO (classe `documentation`,
+     * RFC 5737/3849) tambem ficam de fora: so aparecem num X-Forwarded-For
+     * escrito a mao, e quem forja pode escolher qualquer IP publico de todo
+     * jeito — nao ha o que proteger contando-as.
+     *
+     * A JANELA ATE A TROCA DO `TRUST_PROXY` (achado m11): enquanto a env nao
+     * muda, `req.ip` e o no da borda e esta perna fica DESLIGADA para todo
+     * visitante; numa loja que NAO exige conta, o boas-vindas pode ser colhido
+     * trocando o telefone digitado (que nao e verificado). O risco aceito e a
+     * ordem de deploy estao em `auditoria/loja-app-v5/correcoes-20261002/
+     * r0-final.md` §Railway.
+     */
+    const firstOrderIpHash =
+      clientIpKindOf(sourceIp) === 'public' ? sourceIpHash : null;
     const coupon = couponToken?.couponId
       ? await this.coupons.resolveForOrder(store, {
           items: dto.items,
@@ -1198,7 +1246,7 @@ export class PublicOrderService {
           // recusado — o fail-closed certo para uma recompensa que so o dono
           // da conta pode gastar.
           accountId: storeCustomerAccountId,
-          sourceIpHash,
+          sourceIpHash: firstOrderIpHash,
         })
       : null;
     const discountCents = coupon?.discountCents ?? 0;
@@ -2775,6 +2823,7 @@ export class PublicOrderService {
   }
   // [freeze:cobrarCartaoSeNecessario:end]
 
+  // [freeze:savedCard:authorization:start] bloco congelado do trilho de pagamento (revisao de pagamento da onda R0, F3); hash em payment-rail-freeze.spec.ts
   private async authorizeSavedCard(
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
@@ -2834,6 +2883,7 @@ export class PublicOrderService {
       dto.card.token,
     );
   }
+  // [freeze:savedCard:authorization:end]
 
   private async rejectPaymentCreation(
     store: ResolvedStore,

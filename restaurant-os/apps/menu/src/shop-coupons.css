@@ -37,6 +37,16 @@
   .shop-coupons__empty h2 { font-family: var(--store-font-display); font-size: var(--store-text-title); }
   .shop-coupons__empty p { font-size: var(--store-text-support); color: var(--store-text-muted); }
   .shop-coupons__cart { width: 100%; }
+  /* A conta ja nao pode usar (02/10/2026): o cupom continua legivel — a
+     pessoa sabe que ele existe e por que nao vale —, mas apagado, sem
+     "Aplicar" e no fim da lista, sob um titulo que diz de quem e o limite. */
+  .shop-coupons__subhead { margin: 1.5rem 0 0; font-size: var(--store-text-support); font-weight: 800; color: var(--store-text-muted); }
+  .shop-coupons__card.is-ineligible { background: color-mix(in srgb, var(--store-surface) 55%, var(--store-bg)); box-shadow: none; outline: 1px dashed var(--store-border); outline-offset: -1px; }
+  /* m8 (revisao de UX da onda R0): cinza SOLIDO com texto escuro — o filtro cinza com opacidade .55 deixava "30% OFF" branco sobre cinza claro. */
+  .shop-coupons__card.is-ineligible .shop-coupons__face { background: color-mix(in srgb, var(--store-text) 10%, var(--store-surface)); color: var(--store-text); }
+  .shop-coupons__card.is-ineligible h2 { color: var(--store-text-muted); }
+  .shop-coupons__body .shop-coupons__reason { display: flex; align-items: flex-start; gap: 0.375rem; margin-top: 0.375rem; color: var(--store-text); font-size: var(--store-text-label); font-weight: 600; }
+  .shop-coupons__reason .shop-icon { flex: none; width: 1rem; height: 1rem; margin-top: 0.125rem; color: var(--store-warning); }
   @media (forced-colors: active) { .shop-coupons__card { border: 1px solid CanvasText; } .shop-coupons__face { background: Canvas; color: CanvasText; } .shop-coupons__card::before, .shop-coupons__card::after { border: 1px solid CanvasText; background: Canvas; } }
   @media (min-width: 62rem) { .shop-coupons { padding-top: 2rem; } }
 }

@@ -3,6 +3,7 @@ import {
   Get,
   Header,
   Headers,
+  Optional,
   Param,
   Res,
   UseGuards,
@@ -13,10 +14,18 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { StoreCustomerSessionResolver } from './customer/store-customer.guard';
 import { CurrentStore } from './decorators/current-store.decorator';
 import { PublicBranchesService } from './public-branches.service';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreGuard } from './public-store.guard';
+
+/**
+ * O corpo da lista de cupons COM sessao de conta e da pessoa. Nenhum cache
+ * compartilhado (CDN, proxy, ETag reaproveitado) pode guarda-lo e servi-lo a
+ * outra — e o navegador nem precisa guardar: a tela pede de novo ao abrir.
+ */
+export const PERSONAL_COUPONS_CACHE_CONTROL = 'private, no-store';
 
 /**
  * O CATALOGO DA VITRINE (Loja App v5, plano §3.2 / D24): filiais irmas,
@@ -45,6 +54,13 @@ export class PublicCatalogController {
   constructor(
     private readonly branches: PublicBranchesService,
     private readonly config: ConfigService,
+    /*
+     * O BEARER OPCIONAL DA CONTA, so na lista de cupons (02/10/2026). POR
+     * ULTIMO e `@Optional()` pela regra dos specs que constroem por posicao:
+     * sem ele toda requisicao e de visitante, que e o comportamento de antes.
+     */
+    @Optional()
+    private readonly customerSessions?: StoreCustomerSessionResolver,
   ) {}
 
   /**
@@ -69,6 +85,14 @@ export class PublicCatalogController {
    * ou cota por telefone. `PUBLIC_COUPON` desligada devolve a lista vazia em
    * vez de 404 — a tela some com a aba sozinha, e um 404 aqui faria o app
    * antigo tratar a loja inteira como indisponivel.
+   *
+   * COM `Authorization` (02/10/2026): se o Bearer resolve numa conta, cada
+   * cupom ganha `eligibility` (ver `PublicCoupon`). E QUALQUER requisicao que
+   * traga o cabecalho — valido ou nao — sai `private, no-store` e sem o ETag
+   * da lista anonima: um corpo pessoal nunca pode ser guardado por um cache
+   * compartilhado, nem um 304 pode devolver a lista anonima no lugar da da
+   * pessoa. Bearer ruim nao e erro: e visitante, como no `/quote`. Sem o
+   * cabecalho, nada muda — mesma lista, mesmo ETag, mesmo cache publico.
    */
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Header('Cache-Control', 'public, max-age=0, must-revalidate')
@@ -76,12 +100,28 @@ export class PublicCatalogController {
   async couponsOf(
     @CurrentStore() store: ResolvedStore,
     @Res({ passthrough: true }) response?: Response,
+    @Headers('authorization') authorization?: string,
   ) {
     const release = this.releaseCapabilities();
+    const asksAsAccount =
+      typeof authorization === 'string' && authorization.length > 0;
+    const accountId =
+      asksAsAccount && release.PUBLIC_COUPON
+        ? await this.optionalAccountId(store, authorization, release)
+        : null;
     const payload = release.PUBLIC_COUPON
-      ? await this.branches.publicCoupons(store)
+      ? await this.branches.publicCoupons(store, new Date(), accountId)
       : { etag: 'sem-cupom', coupons: [] };
-    response?.setHeader('ETag', `"${payload.etag}"`);
+    // AS DUAS respostas dizem que dependem de `Authorization`: sem isto, um
+    // cache compartilhado poderia guardar a lista anonima (que e `public`) e
+    // devolve-la a quem pergunta logado. `vary` ACRESCENTA ao `Vary: Origin`
+    // do CORS em vez de sobrescreve-lo (um `@Header('Vary')` apagaria aquele).
+    response?.vary('Authorization');
+    if (asksAsAccount) {
+      response?.setHeader('Cache-Control', PERSONAL_COUPONS_CACHE_CONTROL);
+    } else {
+      response?.setHeader('ETag', `"${payload.etag}"`);
+    }
     return { coupons: payload.coupons };
   }
 
@@ -111,5 +151,39 @@ export class PublicCatalogController {
 
   private releaseCapabilities() {
     return resolveReleaseCapabilitiesFrom((key) => this.config.get(key));
+  }
+
+  /**
+   * A conta do Bearer, ou `null` — nunca 401 numa rota de leitura anonima.
+   * Sem tocar `lastSeenAt` (`touchSession: false`): abrir a aba Cupons nao e
+   * uso que estenda a sessao, e a lista nao merece um UPDATE por visita. Com
+   * as duas capacidades de login desligadas nenhuma sessao vale aqui, como no
+   * `/quote` (`PublicOrderContextService.quoteCustomer`).
+   */
+  private async optionalAccountId(
+    store: ResolvedStore,
+    authorization: string,
+    release: ReturnType<typeof resolveReleaseCapabilitiesFrom>,
+  ): Promise<string | null> {
+    if (!this.customerSessions) return null;
+    if (
+      !release.PUBLIC_CUSTOMER_LOGIN &&
+      !release.PUBLIC_CUSTOMER_PASSWORD_LOGIN
+    )
+      return null;
+    try {
+      // Login desligado NESTA filial: lista anonima (a mesma regra da
+      // cotacao), nunca uma recusa — achado m9, 02/10/2026.
+      if (!(await this.branches.customerLoginEnabled(store))) return null;
+      const binding = await this.customerSessions.resolve(
+        store,
+        authorization,
+        undefined,
+        false,
+      );
+      return binding?.accountId ?? null;
+    } catch {
+      return null;
+    }
   }
 }

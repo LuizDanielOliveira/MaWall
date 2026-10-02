@@ -87,6 +87,16 @@ const LAYER_OF = {
   "shop-club-visual.css": "screens",
   "shop-payment-card.css": "screens",
   "shop-stories.css": "screens",
+  /*
+   * REPARO DO GATE (02/10/2026): as tres folhas do #406 entraram sem registro
+   * — e o teaser do Clube, fora de qualquer camada, vencia ate a `a11y`. Agora
+   * cada uma mora na camada de tela e viaja com o componente que a usa, como
+   * a folha do cartao "Nao aplicado" do cupom, nascida no mesmo reparo.
+   */
+  "shop-approval-motion.css": "screens",
+  "shop-loyalty-teaser.css": "screens",
+  "shop-checkout-privacy.css": "screens",
+  "shop-coupon-refusal.css": "screens",
   "shop-accessibility.css": "a11y",
 };
 
@@ -194,7 +204,7 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
-    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer" }[sheet];
+    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "CheckoutPrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice" }[sheet];
     if (componentOwner) {
       const source = readFileSync(join(SRC, 'components/' + componentOwner + '.tsx'), 'utf8');
       assert.ok(source.includes('../' + sheet), sheet + ' must be imported by its component');
@@ -286,6 +296,10 @@ const IMPORTANT_BUDGET = {
   "shop-club-visual.css": 0,
   "shop-payment-card.css": 0,
   "shop-stories.css": 0,
+  "shop-approval-motion.css": 0,
+  "shop-loyalty-teaser.css": 0,
+  "shop-checkout-privacy.css": 0,
+  "shop-coupon-refusal.css": 0,
   "shop-accessibility.css": 5,
 };
 
@@ -680,5 +694,51 @@ test("pedido de alvo maior que o piso viaja em --store-target-block", () => {
     offenders,
     [],
     `alvo pedido de um jeito que a ultima camada anula:\n${offenders.join("\n")}`,
+  );
+});
+
+/* ── 4. O artefato: a ordem das camadas sobrevive ao bundle ─────────────── */
+
+/**
+ * A ORDEM DECLARADA NA FONTE NAO BASTA (02/10/2026). Os testes acima provam
+ * que `shop-tokens.css` abre com a declaracao e que `main.tsx` a importa antes
+ * das outras FOLHAS — e o defeito passou assim mesmo: o Vite emite o CSS na
+ * ordem do grafo de imports, `main.tsx` importava o App primeiro, e o App
+ * importa estaticamente o banner do Clube, cuja folha ganhou `@layer screens`
+ * no reparo do gate. O primeiro `@layer` do bundle virou `screens`, a camada de
+ * telas foi parar na ULTIMA prioridade e a barra da sacola caiu por cima das
+ * abas (o percurso de cupom com conta flagrou, tocando em "Cupons").
+ *
+ * Por isso a prova aqui e no ARTEFATO: a ordem efetiva e a da PRIMEIRA
+ * mencao de cada camada na folha de entrada (o minificador reescreve a frase
+ * unica em `@layer reset;@layer tokens{...` — vale a ordem das primeiras
+ * mencoes), e ela tem de ser exatamente a declarada em `shop-tokens.css`.
+ */
+test("o CSS construido declara a ordem das camadas antes de qualquer camada", (context) => {
+  const DIST_ASSETS = fileURLToPath(new URL("./dist/assets/", import.meta.url));
+  let built;
+  try {
+    built = readdirSync(DIST_ASSETS).filter((name) => name.endsWith(".css"));
+  } catch {
+    if (process.env.MENU_ARTIFACT_REQUIRED === "1") {
+      assert.fail("dist ausente depois da fase build-storefront");
+    }
+    context.skip("dist ausente; o gate de build mede o artefato gerado");
+    return;
+  }
+  const entry = built.filter((name) => /^index-[\w-]+\.css$/.test(name));
+  assert.equal(entry.length, 1, `esperava UMA folha de entrada, achou ${JSON.stringify(entry)}`);
+  const css = readFileSync(join(DIST_ASSETS, entry[0]), "utf8");
+  const firstMentions = [];
+  for (const match of css.matchAll(/@layer\s+([a-z0-9-]+(?:\s*,\s*[a-z0-9-]+)*)\s*[;{]/g)) {
+    for (const name of match[1].split(",").map((part) => part.trim())) {
+      if (!firstMentions.includes(name)) firstMentions.push(name);
+    }
+  }
+  assert.deepEqual(
+    firstMentions,
+    LAYER_ORDER,
+    `a ordem efetiva das camadas no bundle de entrada e ${firstMentions.join(" < ")} — ` +
+      "quem aparece antes da declaracao rebaixa a propria camada",
   );
 });

@@ -1,7 +1,10 @@
 /** Copy for the lazy public coupon catalog. Eligibility is decided by quote. */
 export const tco = {
   table:'Cupons não se aplicam à conta compartilhada da mesa.',
-  title: 'Cupons', branch: (name: string) => `Válidos na ${name}`,
+  // So o nome da filial (revisao de UX da onda R0, M3): "Válidos na …" em cima
+  // de uma lista toda indisponivel para a conta era a contradicao que o dono viu.
+  title: 'Cupons', branch: (name: string) => name,
+  noneForAccount: 'Nenhum cupom disponível para sua conta agora.',
   code: 'Código do cupom', placeholder: 'Tem um código? Digite aqui', apply: 'Aplicar', applying: 'Conferindo…',
   applied: 'Aplicado', selected: 'Selecionado', remove: 'Remover cupom', useSelected: 'Conferir na sacola',
   empty: 'Nenhum cupom público nesta filial no momento', emptyHint: 'Tem um código? Digite acima.',
@@ -21,4 +24,37 @@ export const tco = {
   minimumShort: (amount: string) => `Mínimo ${amount}`, firstShort: '1º pedido', pickupOnly: 'Só retirada', deliveryOnly: 'Só entrega',
   details: (code: string) => `Ver condições do cupom ${code}`,
   browse: 'Ver cardápio', viewCart: 'Ver sacola',
+  /*
+   * RECUSA COM MOTIVO (02/10/2026). O cartao "nao aplicado" da sacola, do
+   * checkout e da lista: o codigo continua visivel, o motivo vem de `ta.coupon`
+   * e a saida e uma so — tirar o cupom. "Remover cupom e fazer o pedido" e a
+   * saida do 422 no envio; no cartao online ela so tira o cupom e devolve o
+   * pedido para conferencia, porque o valor do parcelamento muda junto.
+   */
+  notApplied: 'Não aplicado', removeShort: 'Remover', removeNamed: (code: string) => `Remover cupom ${code}`,
+  /*
+   * A saida do envio recusado tem a anatomia do botao do rodape (verbo · valor)
+   * e o rodape a ESPELHA enquanto ela esta aberta (revisao de UX da onda R0,
+   * M1): antes ele continuava "Fazer pedido" e nao fazia nada.
+   */
+  removing: 'Removendo…', removeAndOrder: 'Remover cupom e fazer o pedido',
+  removeAndReview: 'Remover cupom e conferir o pagamento',
+  orderWithout: 'Fazer pedido sem o cupom', reviewWithout: 'Conferir pagamento sem o cupom',
+  fixHint: (card: boolean) => card ? 'Toque em Remover cupom e conferir o pagamento. Nada foi cobrado.' : 'Toque em Remover cupom e fazer o pedido para pedir sem o desconto. Nada foi cobrado.',
+  staleChecking: 'Estamos conferindo o cupom de novo com a loja…',
+  rechecked: (code: string, total: string) => `Cupom ${code} conferido. Confira o total, ${total}, e toque em Fazer pedido.`,
+  welcomeNote: 'Cupom de 1º pedido: vale no primeiro pedido deste telefone nesta loja.',
+  totalChanged: (total: string) => `Sem o cupom, o total ficou ${total}. Confira e toque em Fazer pedido.`,
+  reviewCard: (total: string) => `Cupom removido. Confira o novo total, ${total}, e toque em Fazer pedido.`,
+  unavailable: 'Indisponíveis para sua conta',
+  /*
+   * O CUPOM ESCOLHIDO AINDA SEM VEREDITO (02/10/2026): escolhido no pop-up, na
+   * lista ou num banner, ou reperguntado depois do login, da troca de
+   * modalidade ou do endereco. A tela diz que esta conferindo — e o envio
+   * espera —, em vez de mostrar um desconto que o token ainda nao carrega.
+   */
+  checking: (code: string) => `Conferindo o cupom ${code}…`, recheck: 'Conferir cupom',
+  checkingShort: 'Conferindo cupom…',
+  pendingAddress: (code: string) => `Cupom ${code} escolhido. O desconto é conferido quando você confirmar o endereço.`,
+  pendingRetry: (code: string) => `Não conseguimos conferir o cupom ${code} agora.`,
 } as const;

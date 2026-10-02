@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
   packStorefrontPages,
   resetStorefrontPagination,
@@ -53,11 +54,14 @@ export function StorefrontWorkspace({
   context: string;
   title: string;
 }) {
+  const { t } = useTranslation();
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const map = useRef<Layout>({ pieces: [], pages: [[]] });
   const current = useRef(0);
   const [position, setPosition] = useState({ page: 0, total: 1, label: "" });
+  // `null` = sem aviso; `""` = campo invalido sem mensagem nativa, e a frase
+  // generica e traduzida ao pintar (o efeito abaixo nao depende do idioma).
   const [validation, setValidation] = useState<string | null>(null);
   const id = useId();
 
@@ -205,8 +209,8 @@ export function StorefrontWorkspace({
         target instanceof HTMLSelectElement ||
         target instanceof HTMLTextAreaElement
           ? target.validationMessage
-          : "Confira este campo antes de salvar.";
-      setValidation(message || "Confira este campo antes de salvar.");
+          : "";
+      setValidation(message);
       show(page);
       pendingTarget = target;
       target.focus({ preventScroll: true });
@@ -268,9 +272,9 @@ export function StorefrontWorkspace({
           {position.page + 1} / {position.total}
         </span>
       </header>
-      {validation ? (
+      {validation !== null ? (
         <p className="sfw__validation" role="alert">
-          {validation}
+          {validation || t("storefrontV5.workspace.checkField")}
         </p>
       ) : null}
       <div className="sfw__viewport" ref={viewport} id={id} tabIndex={-1}>
@@ -286,10 +290,12 @@ export function StorefrontWorkspace({
           aria-controls={id}
         >
           <ChevronLeft size={18} />
-          Anterior
+          {t("storefrontV5.workspace.previous")}
         </button>
         <label className="sfw__page-select">
-          <span className="sr-only">Ir para a página</span>
+          <span className="sr-only">
+            {t("storefrontV5.workspace.goToPage")}
+          </span>
           <select
             value={position.page}
             onChange={(event) => show(Number(event.target.value), true)}
@@ -297,7 +303,10 @@ export function StorefrontWorkspace({
           >
             {Array.from({ length: position.total }, (_, page) => (
               <option key={page} value={page}>
-                Página {page + 1} de {position.total}
+                {t("storefrontV5.workspace.pageOf", {
+                  page: page + 1,
+                  total: position.total,
+                })}
                 {page === position.page && position.label
                   ? ` · ${position.label}`
                   : ""}
@@ -311,12 +320,16 @@ export function StorefrontWorkspace({
           disabled={position.page + 1 >= position.total}
           aria-controls={id}
         >
-          Próximo
+          {t("storefrontV5.workspace.next")}
           <ChevronRight size={18} />
         </button>
       </footer>
       <span className="sr-only" role="status">
-        Página {position.page + 1} de {position.total}. {position.label}
+        {t("storefrontV5.workspace.pageStatus", {
+          page: position.page + 1,
+          total: position.total,
+          label: position.label,
+        })}
       </span>
     </section>
   );

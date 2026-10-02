@@ -564,6 +564,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
       "branches",
       "couponsList",
       "table",
+      "couponConfirmation",
     ] as const) {
       optionalBoolean(
         capabilities[capability],

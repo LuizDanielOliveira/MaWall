@@ -6,6 +6,7 @@ import {
   isStaleCartSession,
   type QuoteAsk,
 } from './quote-session.ts';
+import { askedCouponOf, couponSelectionState } from './coupon.ts';
 
 /**
  * O que estes testes protegem: o caminho de volta do cliente quando a loja
@@ -557,4 +558,33 @@ test('sessao adotada pelo cabecalho (API anterior) dispensa a busca', async () =
 
   assert.equal(loja.seen.recargas, 0);
   assert.deepEqual(loja.seen.sessoes, ['sess-cabecalho']);
+});
+
+/*
+ * CADA RESPOSTA SABE COM QUE CUPOM FOI PEDIDA (02/10/2026). E a memoria — a
+ * porta unica de quem cota (sacola, checkout, endereco, a recotacao do login)
+ * — que registra o codigo perguntado; e e isso que impede uma cotacao pedida
+ * SEM o cupom (a do login, em 01/10) de decidir sobre ele.
+ */
+test('a memoria registra o cupom perguntado em cada resposta, ate na corrida', async () => {
+  const memory = createQuoteMemory();
+  const answer = (request: QuoteRequest): Quote => ({
+    address: { street: '', district: '', city: '', state: '', postalCode: '' },
+    coordinate: null,
+    precision: { source: 'CEP_CENTROID', meters: 0, preciseEnough: false },
+    delivery: { withinRange: true, feeCents: 0, distanceMeters: 0, etaMinutes: null },
+    coupon: request.couponCode ? { applied: true, code: request.couponCode, discountCents: 100, rule: null } : null,
+    totals: { subtotalCents: 1_000, feeCents: 0, discountCents: 0, totalCents: 1_000 },
+    quoteToken: `t-${request.couponCode ?? 'none'}`,
+  } as Quote);
+  // Duas cotacoes no ar: a primeira (sem cupom) responde DEPOIS da segunda.
+  let releaseFirst: () => void = () => {};
+  const first = memory.quote((request) => new Promise<Quote>((done) => { releaseFirst = () => done(answer(request)); }), { fulfillment: 'PICKUP', subtotalCents: 1_000 });
+  const second = await memory.quote(async (request) => answer(request), { fulfillment: 'PICKUP', subtotalCents: 1_000, couponCode: 'bemvindo10' });
+  releaseFirst();
+  const late = await first;
+  assert.equal(askedCouponOf(second), 'BEMVINDO10');
+  assert.equal(askedCouponOf(late), '', 'a resposta atrasada diz que foi pedida SEM cupom');
+  assert.deepEqual(couponSelectionState('BEMVINDO10', late), { kind: 'pending', code: 'BEMVINDO10' });
+  assert.deepEqual(couponSelectionState('BEMVINDO10', second), { kind: 'applied', code: 'BEMVINDO10' });
 });

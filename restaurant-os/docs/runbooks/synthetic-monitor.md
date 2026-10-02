@@ -81,6 +81,42 @@ operador, credencial de banco, segredo Pix ou token de tracking pré-existente.
 Quando os dois SHAs existem, precisam ser idênticos; divergência falha fechada.
 Na Railway, `RAILWAY_GIT_COMMIT_SHA` é a fonte registrada no heartbeat.
 
+### Admissão própria no lugar do captcha (D6, 02/10/2026)
+
+Desde 01/10/2026 o Turnstile guarda o `POST /public/v1/s/:slug/orders`, e o
+robô não resolve desafio: sem admissão, todo ciclo morre em
+`SYNTHETIC_HTTP_400` com `businessCode=PUBLIC_CHECKOUT_CAPTCHA_REQUIRED`. A
+admissão é um segredo próprio, auditável, em três variáveis:
+
+- `SYNTHETIC_MONITOR_ADMISSION_SECRET` no serviço `synthetic-monitor` (segredo,
+  32+ caracteres, recomendado 64 hex; opcional, mas curto ou malformado
+  derruba o boot com `SYNTHETIC_ADMISSION_SECRET_INVALID`);
+- o MESMO valor em `SYNTHETIC_MONITOR_ADMISSION_SECRET` no serviço `api`;
+- `SYNTHETIC_MONITOR_STORE_SLUG` no serviço `api`, igual ao
+  `SYNTHETIC_STORE_SLUG` do monitor. As duas da API andam juntas: uma sem a
+  outra reprova o boot e o preflight (`SYNTHETIC_MONITOR_ADMISSION_INVALID`).
+
+O robô manda o segredo no cabeçalho `x-synthetic-monitor-admission` só no
+`POST` do pedido (status, cardápio, tracking e cancelamento não têm captcha).
+A API compara em tempo constante e admite SOMENTE: segredo certo, slug igual ao
+configurado e o FORMATO EXATO do pedido do robô — retirada, dinheiro na
+entrega, para agora, sem cartão e sem mesa (lista positiva,
+`isSyntheticCanaryShape`; cartão/Pix/vale na entrega, entrega, mesa, Pix/cartão
+online e agendado ficam no captcha). A admissão troca só o veredito do captcha;
+tetos por IP/filial, isca, `looksAutomated`, exigência de conta e idempotência
+continuam valendo. Segredo errado ou outra loja recebem exatamente a recusa de
+captcha de sempre. Cada admissão grava `synthetic_monitor.admitted` no log da
+API, sem segredo, slug ou IP, com `sourceRef` (HMAC do IP com
+`LOG_PSEUDONYM_KEY`) para auditoria. Um cabeçalho que chegou e foi recusado grava
+`synthetic_monitor.admission_refused` com o motivo fechado (`disabled`,
+`secret`, `slug` ou `shape`; no máximo 10 por minuto por processo) — é por ele
+que se vê uma rotação de segredo dessincronizada sem esperar o alerta do monitor.
+Sem o cabeçalho (todo cliente real), nada é logado. A sentinela NÃO pode exigir conta antes do pagamento: o
+robô não tem sessão e o alerta passa a dizer `CUSTOMER_SESSION_REQUIRED`.
+
+Girar o segredo: gravar o novo valor nos dois serviços e reimplantar os dois; o
+segredo fica fora da prova `SYNTHETIC_SANDBOX_PROOF` de propósito.
+
 ## Falha e recuperação
 
 O processo sai diferente de zero, mantém o journal e envia ao watchdog somente

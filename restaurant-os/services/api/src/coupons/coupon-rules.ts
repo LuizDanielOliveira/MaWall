@@ -106,6 +106,112 @@ export const COUPON_REFUSAL = {
 export type CouponRefusal =
   (typeof COUPON_REFUSAL)[keyof typeof COUPON_REFUSAL];
 
+/**
+ * O MOTIVO QUE A TELA PODE MOSTRAR — lista FECHADA de tres, e so para quem
+ * provou ser o dono da conta (02/10/2026, cupom que o dono nao conseguia usar).
+ *
+ * O DEFEITO MEDIDO EM PRODUCAO (01/10): o cliente logado, que ja tinha pedido
+ * na loja, via `BEMVINDO10` como "Valido · Aplicar", a sacola dizia
+ * "aplicado · Desconto de R$ 12,60", e so o envio recusava — com a frase
+ * generica e sem saida. A regra (`firstOrderOnly`) estava certa; o produto
+ * mentia ate o ultimo clique.
+ *
+ * POR QUE ISTO NAO REABRE O ORACULO de `COUPON_REFUSAL`. Os tres motivos so
+ * atravessam a fronteira quando TRES coisas sao verdade ao mesmo tempo: a
+ * requisicao traz a sessao valida de uma conta; o cupom digitado existe e
+ * pertence a quem pede; e o dono MARCOU o cupom como publico (`isPublic`) —
+ * ou seja, ele ja esta listado, com piso e "so no 1o pedido", na aba Cupons
+ * para qualquer visitante. Na COTACAO, o que a resposta acrescenta e so a
+ * situacao DA PROPRIA CONTA diante de uma promocao publica (o telefone so
+ * conta quando foi provado por codigo — `CouponIdentity.phoneProven`).
+ *
+ * NO ENVIO e diferente, e isto e escrito para ninguem ler o contrario (achado
+ * m8 da revisao de seguranca da onda R0, 02/10/2026): para a conta por SENHA,
+ * o "so no 1o pedido" e a cota por pessoa conferem tambem o telefone DIGITADO
+ * no envio, que pode ser de qualquer pessoa — e o motivo sai igual. O ganho de
+ * informacao sobre o 422 generico de antes e nenhum na pratica (com cupom
+ * publico valido, sacola acima do piso e conta limpa, a recusa generica ja
+ * queria dizer "este telefone tem historico"), e o envio ja passa por
+ * captcha e teto de 5 pedidos a cada 10 min por IP. Por isso a frase da loja
+ * diz "esta conta OU este telefone" — verdadeira nos dois casos — e nao
+ * "sua conta". Anonimo e cupom nao publico continuam com a resposta
+ * generica, byte a byte.
+ */
+export const COUPON_CUSTOMER_REASON = {
+  /** `firstOrderOnly` e a conta (ou o telefone dela) ja tem pedido aqui. */
+  FIRST_ORDER_ONLY: 'FIRST_ORDER_ONLY',
+  /** O telefone da conta ja usou o cupom `maxRedemptionsPerPhone` vezes. */
+  PER_CUSTOMER_LIMIT: 'PER_CUSTOMER_LIMIT',
+  /** A sacola esta abaixo do piso publicado do cupom. */
+  MIN_SUBTOTAL: 'MIN_SUBTOTAL',
+} as const;
+
+export type CouponCustomerReason =
+  (typeof COUPON_CUSTOMER_REASON)[keyof typeof COUPON_CUSTOMER_REASON];
+
+/**
+ * O MOTIVO DO 422 DO ENVIO (`couponReason`): os tres da conta e mais UM que
+ * vale para qualquer cliente, com ou sem conta — `QUOTE_STALE`.
+ *
+ * O DEFEITO QUE ELE FECHA (producao, 01/10/2026, loja `design`): o cliente
+ * novo aplicava o `BEMVINDO10` na sacola, criava a conta no checkout, e o
+ * pedido nascia PELO PRECO CHEIO — a cotacao refeita no login saiu sem o
+ * codigo, e o envio so obedece ao cupom que esta DENTRO do token assinado.
+ * Ninguem decidiu cobrar mais; o desconto sumiu entre duas requisicoes.
+ *
+ * Com `confirmedCouponCode` no corpo (o codigo que a tela MOSTROU aplicado),
+ * o servidor confere o token antes de qualquer escrita: token sem esse cupom
+ * (ou com outro) e recusa com `QUOTE_STALE`, e a tela recota em vez de cobrar
+ * um total diferente do que a pessoa confirmou.
+ *
+ * POR QUE NAO E ORACULO: ele compara o que o PROPRIO cliente mandou (o codigo
+ * confirmado) com o que o PROPRIO cliente carrega (o token que ele recebeu da
+ * cotacao). Nao diz nada sobre o cupom existir, estar vivo ou ser de alguem —
+ * a cotacao que gerou aquele token ja tinha dito "aplicado" ou "nao".
+ */
+export const COUPON_SUBMIT_REASON = {
+  ...COUPON_CUSTOMER_REASON,
+  QUOTE_STALE: 'QUOTE_STALE',
+} as const;
+
+export type CouponSubmitReason =
+  (typeof COUPON_SUBMIT_REASON)[keyof typeof COUPON_SUBMIT_REASON];
+
+/**
+ * A traducao de recusa interna para motivo de tela. Tudo que nao e uma das
+ * tres situacoes da conta (inativo, fora da janela, esgotado, modalidade,
+ * regra malformada, recompensa de outra conta) devolve `null`: para essas a
+ * tela continua sem motivo, porque um cupom nesse estado nem aparece na aba
+ * Cupons — explicar seria publicar o que o dono escondeu.
+ */
+export function customerReasonOf(
+  refusal: CouponRefusal,
+): CouponCustomerReason | null {
+  switch (refusal) {
+    case COUPON_REFUSAL.NOT_FIRST_ORDER:
+      return COUPON_CUSTOMER_REASON.FIRST_ORDER_ONLY;
+    case COUPON_REFUSAL.PER_PHONE_CAP:
+      return COUPON_CUSTOMER_REASON.PER_CUSTOMER_LIMIT;
+    case COUPON_REFUSAL.BELOW_MINIMUM:
+      return COUPON_CUSTOMER_REASON.MIN_SUBTOTAL;
+    default:
+      return null;
+  }
+}
+
+/**
+ * A ELEGIBILIDADE de um cupom da aba Cupons para a conta logada. Sem sessao
+ * o campo nem existe (a resposta anonima e cacheavel e igual para todos).
+ */
+export const COUPON_ELIGIBILITY = {
+  ELIGIBLE: 'ELIGIBLE',
+  FIRST_ORDER_USED: 'FIRST_ORDER_USED',
+  LIMIT_REACHED: 'LIMIT_REACHED',
+} as const;
+
+export type CouponEligibility =
+  (typeof COUPON_ELIGIBILITY)[keyof typeof COUPON_ELIGIBILITY];
+
 export type CouponDecision =
   | { applied: true; couponId: string; code: string; discountCents: number }
   | { applied: false; reason: CouponRefusal };
