@@ -40,7 +40,7 @@ export function AccountCardPaymentForm({ account, slug, ref, ...props }: Compone
         }
         const sealed = await form.seal();
         return valid() ? sealed : null;
-      } catch (failure) { if (valid()) { const refused = walletSaveRejection(failure); if (refused) { command.current = null; setConsent(false); } setError(refused ?? 'Não conseguimos confirmar o salvamento. Tente novamente para confirmar a mesma operação antes de pagar.'); props.onCardPageChange?.(true); } return null; }
+      } catch (failure) { if (valid()) { const refused = walletSaveRejection(failure); if (refused) { command.current = null; setConsent(false); } setError(refused ?? 'Salvamento sem confirmação. Tente de novo a mesma operação antes de pagar.'); props.onCardPageChange?.(true); } return null; }
       finally { if (valid()) { running.current = false; setSaving(false); } }
     },
   }), [account.token, slug, card, consent, wallet, props.onCardPageChange]);

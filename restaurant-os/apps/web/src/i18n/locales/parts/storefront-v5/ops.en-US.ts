@@ -201,11 +201,6 @@ export default {
       question: "Can customers schedule an order?",
       where: "the closed store",
     },
-    sms: {
-      title: "SMS codes",
-      question: "Sign in with an SMS code?",
-      where: "the account sign-in",
-    },
   },
   ops: {
     labels: {
@@ -829,17 +824,8 @@ export default {
       recheck: "Check again",
     },
     agendados: {
-      decision:
-        "By your decision, scheduling stays off and kept here — nothing was deleted.",
-      switch: "Accept scheduled orders",
-      on: "With the store closed, “Order now and schedule” shows.",
-      off: "The closed store does not offer scheduling.",
-      days: "days",
-    },
-    sms: {
-      off: "SMS is off: there is no SMS provider yet. The customer account signs in with phone and password.",
-      perHour: "/h",
-      hint: "1 to 500. Kept for the day a provider exists.",
+      unavailable:
+        "The store does not offer scheduled orders: by your decision, customers order for now. Orders with a set time that already arrived stay in the queue, under Scheduled.",
     },
   },
   cards: {
@@ -1034,14 +1020,8 @@ export default {
       issues_other: "{{count}} need attention",
     },
     agendados: {
-      off: "You asked to remove scheduling from the store. It stays off and kept here — nothing was deleted.",
-      on: "On: with the store closed, “Order now and schedule” shows.",
-    },
-    sms: {
-      off_one:
-        "No SMS provider: the customer account signs in with phone and password. Kept limit: {{count}} per hour.",
-      off_other:
-        "No SMS provider: the customer account signs in with phone and password. Kept limit: {{count}} per hour.",
+      off: "You asked to remove scheduling from the store: customers order for now.",
+      unavailable: "Unavailable",
     },
   },
 };

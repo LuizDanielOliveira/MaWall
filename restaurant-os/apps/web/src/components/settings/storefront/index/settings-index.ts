@@ -583,19 +583,9 @@ const AVANCADO: Row[] = [
     "a",
   ],
   ["diagnostico", "diagnostico", null, () => v("see")],
-  [
-    "agendados",
-    "agendados",
-    null,
-    ({ data }) => v(data.scheduleEnabled ? "on" : "scheduleOff"),
-  ],
-  [
-    "sms",
-    "sms",
-    null,
-    ({ data }) => v("codesPerHour", { count: data.otpHourlyCap }),
-    "a",
-  ],
+  // Agendado indisponivel na loja (D-R3-2, 02/10/2026): o valor nao segue a
+  // coluna `scheduleEnabled`, que ficou ligada por padrao do cadastro.
+  ["agendados", "agendados", null, () => v("scheduleOff")],
 ];
 
 const ROWS: Record<StorefrontAreaId, Row[]> = {

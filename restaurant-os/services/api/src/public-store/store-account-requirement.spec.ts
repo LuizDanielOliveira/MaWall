@@ -71,12 +71,25 @@ describe('a trava do "exigir conta" (X8)', () => {
     expect(blocksTurningRequirementOn(null)).toBe(false);
   });
 
-  it('login da plataforma: a senha OU o codigo legado', () => {
+  it('login da plataforma: so a senha (a loja nao tem mais a porta do SMS)', () => {
     expect(customerLoginAvailable({})).toBe(false);
     expect(
       customerLoginAvailable({ PUBLIC_CUSTOMER_PASSWORD_LOGIN: true }),
     ).toBe(true);
-    expect(customerLoginAvailable({ PUBLIC_CUSTOMER_LOGIN: true })).toBe(true);
+    // D-R3-1: o codigo legado sozinho nao abre conta nenhuma na loja, entao a
+    // exigencia nao pode valer com ele — o pedido entra como visitante.
+    expect(customerLoginAvailable({ PUBLIC_CUSTOMER_LOGIN: true })).toBe(false);
+    expect(
+      accountRequirementOf({
+        required: true,
+        branchLoginEnabled: true,
+        loginAvailable: customerLoginAvailable({ PUBLIC_CUSTOMER_LOGIN: true }),
+      }),
+    ).toEqual({
+      required: true,
+      effective: false,
+      blockedReason: 'LOGIN_UNAVAILABLE',
+    });
     expect(
       customerLoginAvailable({
         PUBLIC_CUSTOMER_LOGIN: false,

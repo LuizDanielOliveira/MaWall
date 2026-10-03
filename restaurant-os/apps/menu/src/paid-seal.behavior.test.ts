@@ -72,8 +72,13 @@ test("confirmado troca o codigo pela frase — em qualquer trilho de Pix", () =>
    * devolve frase para PAID em Pix e em cartao, o codigo some nos dois — e
    * tambem no Pix de pedido AGENDADO, que percorre o mesmo caminho (o
    * agendamento muda QUANDO a comida sai, nunca como o dinheiro entra).
+   *
+   * Desde a R3 (A1) o bloco do QR nao mora mais aqui: com codigo pagavel o
+   * App abre a tela do Pix (`pixCode`). O cartao do pagamento so pinta a
+   * frase — e o codigo continua sumindo quando ela existe.
    */
-  assert.match(tela, /\{paymentNote !== null \? \(\s*<div>\{paymentNote\}<\/div>/);
+  assert.match(tela, /\{paymentNote !== null \? <div>\{paymentNote\}<\/div> : null\}/);
+  assert.match(tela, /const pixCode = charge && paymentNote === null \?/);
   assert.equal(t.track.payPaid, "Pagamento confirmado. A loja já foi avisada.");
   assert.equal(
     t.track.payCardApproved,

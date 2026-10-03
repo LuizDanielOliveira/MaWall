@@ -16,7 +16,6 @@ import "./storefront-shell.css";
 import "./storefront-panels.css";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { sinapseLauncherYieldRef } from "../../layout/sinapse-launcher-yield";
 import {
   STOREFRONT_PANELS,
   resolvePanelTab,
@@ -424,9 +423,6 @@ export function StorefrontShell({
         <aside
           className="sfx-preview"
           aria-label={t("storefrontV5.shell.preview.title")}
-          // Folha cheia no celular e no tablet: o botao da Sinapse cede o
-          // canto enquanto ela esta aberta (decisao do dono, 02/10).
-          ref={previewSheet && mobile ? sinapseLauncherYieldRef : undefined}
         >
           <div className="sfx-preview__head">
             <h2 className="sfx-preview__title">

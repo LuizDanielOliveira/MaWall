@@ -438,8 +438,9 @@ test("falha de pedaco depois de um deploy: Recarregar e Voltar ao cardapio; no e
     let markup = renderToStaticMarkup(createElement(PublicFailureScreen, { onRetry: () => {}, chunk: true, surface: "public-cart", stale: false }));
     assert.match(markup, />Tentar novamente</);
     assert.match(markup, /<a href="\/pedir\/canalle">Voltar ao cardápio<\/a>/);
-    assert.match(markup, /Sua sacola continua guardada\./);
-    assert.doesNotMatch(markup, /antes de reenviar qualquer pedido/);
+    // Frases em ate duas linhas a 360 px desde 03/10/2026 (pedido do dono).
+    assert.match(markup, /Sua sacola está guardada\./);
+    assert.doesNotMatch(markup, /dados já preenchidos/);
     assert.match(markup, /<div role="alert"><h2 class="shop-state__title">/);
     assert.doesNotMatch(markup, /<main[^>]*role="alert"/);
     // A recuperacao descobriu a versao nova (e nao pode recarregar: envio no ar).

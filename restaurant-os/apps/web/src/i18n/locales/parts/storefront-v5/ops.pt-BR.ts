@@ -200,11 +200,6 @@ export default {
       question: "Dá para agendar pedido?",
       where: "a loja fechada",
     },
-    sms: {
-      title: "Códigos por SMS",
-      question: "Entrar com código por SMS?",
-      where: "a entrada na conta",
-    },
   },
   ops: {
     // Rótulos dos campos que o kit grava e que não moram em
@@ -830,17 +825,8 @@ export default {
       recheck: "Conferir de novo",
     },
     agendados: {
-      decision:
-        "Por decisão sua, o agendamento fica desligado e guardado aqui — nada foi apagado.",
-      switch: "Aceitar pedidos agendados",
-      on: "Com a loja fechada aparece “Peça já e agende”.",
-      off: "A loja fechada não oferece agendar.",
-      days: "dias",
-    },
-    sms: {
-      off: "O SMS está desligado: ainda não há provedor de SMS. A conta do cliente entra com telefone e senha.",
-      perHour: "/h",
-      hint: "1 a 500. Guardado para o dia em que houver provedor.",
+      unavailable:
+        "A loja não oferece pedido agendado: por decisão sua, o cliente pede para agora. Pedidos com horário marcado que já chegaram continuam na fila, em Agendados.",
     },
   },
   cards: {
@@ -1042,14 +1028,8 @@ export default {
       issues_other: "{{count}} pedem atenção",
     },
     agendados: {
-      off: "Você pediu para tirar o agendamento da loja. Fica desligado e guardado aqui — nada foi apagado.",
-      on: "Ligado: com a loja fechada aparece “Peça já e agende”.",
-    },
-    sms: {
-      off_one:
-        "Sem provedor de SMS: a conta do cliente entra com telefone e senha. Limite guardado: {{count}} por hora.",
-      off_other:
-        "Sem provedor de SMS: a conta do cliente entra com telefone e senha. Limite guardado: {{count}} por hora.",
+      off: "Você pediu para tirar o agendamento da loja: o cliente pede para agora.",
+      unavailable: "Indisponível",
     },
   },
 };

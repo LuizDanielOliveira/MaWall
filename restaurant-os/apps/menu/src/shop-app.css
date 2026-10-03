@@ -29,8 +29,6 @@
 .shop-branch-pill { min-width: 0; font-size: var(--store-text-label); font-weight: 800; }
 .shop-branch-pill > button, .shop-branch-pill > span { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem .75rem; border: 1px solid var(--store-tabbar-border); border-radius: 999px; background: transparent; color: var(--store-hero-on); box-shadow: none; min-height: 2.75rem; max-width: 100%; }
 .shop-branch-pill > button span { min-width: 0; overflow-wrap: anywhere; }
-.shop-home-avatar { display: grid; place-items: center; flex: 0 0 2.75rem; width: 2.75rem; margin-inline-start: auto; border-radius: 50%; border: 1px solid var(--store-tabbar-border); background: var(--store-hero-solid); color: var(--store-hero-on); }
-.shop-home-avatar:disabled { opacity: 1; cursor: default; }
 .shop-homehero__body { margin: 0 1rem; padding: .625rem 0 0; border-radius: 1.25rem; }
 .shop-homehero__identity { display: flex; flex-wrap: wrap; gap: .875rem; align-items: center; }
 .shop-homehero .shop-mark { width: 3.875rem; height: 3.875rem; border-radius: 50%; background: var(--store-surface); color: var(--store-brand-strong); flex: 0 0 3.875rem; box-shadow: none; }
@@ -54,7 +52,7 @@
 .shop-homehero--promo .shop-homehero__controls { padding-bottom: .5rem; }
 .shop-homehero--promo .shop-homehero__body { margin: .25rem 1rem; padding: 0; background: var(--store-bg); }
 .shop-homehero--promo .shop-homehero__title h1 { font-size: var(--store-text-title); }
-.shop-homehero--promo .shop-homehero__title button, .shop-homehero--promo .shop-home-avatar { background: transparent; color: var(--store-text); }
+.shop-homehero--promo .shop-homehero__title button { background: transparent; color: var(--store-text); }
 .shop-homehero--promo .shop-branch-pill > button, .shop-homehero--promo .shop-branch-pill > span { background: transparent; color: var(--store-text); }
 .shop-promo-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: calc(1rem + env(safe-area-inset-top, 0px)) 1rem .875rem; container: shop-promo / inline-size; }
 .shop-promo-header__mark { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--store-surface); color: var(--store-text); }
@@ -65,7 +63,6 @@
 .shop-promo-header__branch .shop-icon { flex-shrink: 0; color: var(--store-brand-strong); }
 @container shop-promo (max-width: 14em) {
   .shop-promo-header .shop-homehero__names { order: 2; flex-basis: 100%; }
-  .shop-promo-header .shop-home-avatar { order: 1; }
 }
 .shop-homehero--skeleton { min-height: 20rem; padding: 6rem 1rem 3.75rem; }
 .shop-app .shop-layout { display: block; max-width: none; padding: 0 0 calc(var(--shop-tabbar-height) + var(--shop-bagbar-height) + 1rem); margin: 0; }
@@ -86,20 +83,24 @@
 .shop-app .shop-fulfillment__note--compact { display: flex; align-items: center; min-width: 0; max-width: 100%; }
 .shop-app .shop-fulfillment__note--compact > .shop-icon { flex: 0 0 0.8125rem; margin-top: 0; }
 .shop-app .shop-fulfillment__note-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.shop-home-aviso { display: flex; align-items: center; gap: .625rem; margin: .875rem 1rem 0; padding: .75rem .875rem; border-radius: 1rem; background: var(--store-promo-bg); color: var(--store-promo-ink); font-size: var(--store-text-support); }
-.shop-home-aviso.is-closed { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .625rem; padding: 1.125rem; background: var(--store-ink-surface); color: var(--store-ink-on); }
-.shop-home-aviso__heading { display: flex; align-items: center; gap: .625rem; }
-.shop-home-aviso__heading > .shop-icon { flex: 0 0 1.25rem; }
-.shop-home-aviso__copy { width: 100%; }
-.shop-home-aviso.is-closed strong { display: block; line-height: 1.4; }
-.shop-home-aviso.is-closed p { margin-top: .375rem; line-height: 1.5; }
-.shop-home-aviso.is-closed .shop-home-aviso__opening { font-weight: 700; }
-.shop-home-aviso.is-closed > button { justify-self: stretch; min-height: var(--store-tap-min); margin-top: .125rem; padding-inline: 1rem; }
+/* OS AVISOS DA HOME EM NO MAXIMO DUAS LINHAS (pedido do dono, 03/10/2026, com
+   capturas a 390 px). Fechada: manchete numa linha (relogio + negrito) e a
+   saida na outra, a largura inteira — eram tres e quatro linhas, com a hora
+   num paragrafo a parte. Mesa nao achada (`.is-action`): o texto ao lado do
+   icone e o "Tentar novamente" em linha propria, inteiro e com o rotulo numa
+   linha so; ao lado do texto ele virava uma pilula de duas linhas encostada na
+   borda. O gate mede as duas regras (`messageLinesProbe`). */
+.shop-home-aviso { display: flex; align-items: center; gap: .625rem; margin: .875rem 1rem 0; padding: .75rem .875rem; border-radius: 1rem; background: var(--store-promo-bg); color: var(--store-promo-ink); font-size: var(--store-text-support); line-height: 1.4; }
 .shop-home-aviso > .shop-icon { flex: 0 0 1.25rem; }
-.shop-home-aviso p { margin: 0; }
+.shop-home-aviso p { min-width: 0; margin: 0; }
 .shop-home-aviso strong { font-weight: 800; }
-.shop-home-aviso > div { min-width: 0; flex: 1; }
-.shop-home-aviso > button { padding: .5rem .75rem; border: 1px solid currentColor; border-radius: 999px; background: inherit; color: inherit; font-size: var(--store-text-label); font-weight: 800; }
+.shop-home-aviso.is-closed { display: grid; gap: .25rem; padding: .875rem 1rem; background: var(--store-ink-surface); color: var(--store-ink-on); }
+.shop-home-aviso__heading { display: flex; align-items: center; gap: .5rem; }
+.shop-home-aviso__heading > .shop-icon { flex: 0 0 1.125rem; width: 1.125rem; height: 1.125rem; }
+.shop-home-aviso.is-action { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); align-items: start; gap: .75rem .625rem; padding: .875rem 1rem 1rem; }
+.shop-home-aviso.is-action > .shop-icon { margin-top: .0625rem; }
+.shop-home-aviso > button { padding: .5rem 1rem; border: 1px solid currentColor; border-radius: 999px; background: inherit; color: inherit; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; }
+.shop-home-aviso.is-action > button { grid-column: 1 / -1; justify-self: stretch; min-height: var(--store-tap-min); }
 .shop-stories { display: flex; gap: .875rem; overflow-x: auto; padding: 1.25rem 1rem .125rem; scrollbar-width: none; }
 .shop-story { display: flex; flex-direction: column; align-items: center; gap: .5rem; flex: 0 0 4.375rem; padding: 0; border: 0; background: var(--store-bg); color: var(--store-text); text-align: center; }
 .shop-story__ring { position: relative; isolation: isolate; display: block; width: 4.375rem; height: 4.375rem; padding: .1875rem; border-radius: 50%; }
@@ -116,7 +117,10 @@
 @keyframes shop-story-orbit { to { transform: rotate(1turn); } }
 .shop-banners { margin-top: 1rem; }
 .shop-banners__rail { display: flex; gap: .625rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 1rem; scrollbar-width: none; }
-.shop-banner { position: relative; isolation: isolate; display: flex; align-items: center; text-align: left; overflow: hidden; flex: 0 0 86%; --store-target-block: 10.375rem; min-height: var(--store-target-block); padding: 1.125rem 1.25rem; border: 0; border-radius: 1.5rem; background: var(--store-promo-bg); color: var(--store-promo-ink); scroll-snap-align: center; }
+/* O texto do banner e branco (hero-on): o fundo SOLIDO que a sonda de contraste
+   le precisa ser o da marca (regra B3 do 09-plan-v1, m35). O creme da promo dava
+   1,21:1 contra o branco; a arte e o degrade continuam em .shop-banner__art. */
+.shop-banner { position: relative; isolation: isolate; display: flex; align-items: center; text-align: left; overflow: hidden; flex: 0 0 86%; --store-target-block: 10.375rem; min-height: var(--store-target-block); padding: 1.125rem 1.25rem; border: 0; border-radius: 1.5rem; background-color: var(--store-hero-solid); color: var(--store-hero-on); scroll-snap-align: center; }
 .shop-banner__art { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .shop-banner__art img { width: 100%; height: 100%; object-fit: cover; }
 .shop-banner__art::after { content: ""; position: absolute; inset: 0; background: var(--store-banner-scrim); }
@@ -141,14 +145,16 @@
 .shop-banners__dots { display: flex; justify-content: center; gap: .375rem; padding: .625rem 0 0; }
 .shop-banners__dots span { width: .4375rem; height: .4375rem; border-radius: 999px; background: var(--store-border-strong); }
 .shop-banners__dots span.is-active { width: 1.375rem; background: var(--store-brand-strong); }
-.shop-banners__pause { display: block; margin: .25rem auto 0; padding: .25rem .75rem; border: 0; border-radius: 999px; background: var(--store-bg); color: var(--store-text-muted); font-size: var(--store-text-label); }
 .shop-banners--large { margin-top: .5rem; }
 .shop-banners--large .shop-banner { flex-basis: 100%; --store-target-block: 16rem; min-height: var(--store-target-block); border-radius: 1.875rem; padding: min(1.375rem, 22px); }
 .shop-homechips--promo { margin: .875rem 1rem 0; }
 .shop-homechips--promo .shop-homechip:not(.is-open):not(.is-closed):not(.shop-homechip--time):not(.shop-homechip--rating) { background: var(--store-surface); color: var(--store-text); }
 .shop-app .shop-layout__main > .shop-search { margin: 1.125rem 1rem 0; }
 .shop-app .shop-search__field { min-height: 3.125rem; border: 0; border-radius: 1rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
-.shop-mobilecats { position: sticky; top: var(--shop-compact-height, 0px); padding: .75rem 1rem .625rem; margin-top: .375rem; background: var(--store-bg); z-index: var(--shop-z-sticky); }
+/* O respiro de 16 px mora DENTRO do trilho que rola (L:140, m32): com ele do lado
+   de fora, o primeiro e o ultimo chip eram cortados em x=16 e x=374. */
+.shop-mobilecats { position: sticky; top: var(--shop-compact-height, 0px); padding: .75rem 0 .625rem; margin-top: .375rem; background: var(--store-bg); z-index: var(--shop-z-sticky); }
+.shop-app .shop-mobilecats .shop-cats__list { padding-inline: 1rem; scroll-padding-inline: 1rem; }
 .shop-app .shop-cats { margin: 0; padding: 0; }
 .shop-app .shop-cats__list { gap: .375rem; padding: 0; }
 .shop-app .shop-cats__item { flex: 0 0 auto; min-height: 2.75rem; padding: .5rem .875rem; border: 1px solid var(--store-border); border-radius: 999px; background: var(--store-surface); color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 700; }
@@ -165,23 +171,65 @@
 .shop-app .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .shop-app .shop-card { border: 0; border-radius: 1.375rem; background: var(--store-surface); box-shadow: none; }
 .shop-app .shop-card__hit { display: flex; align-items: center; padding: .875rem; gap: .875rem; min-width: 0; --store-target-block: 8.375rem; min-height: var(--store-target-block); border-radius: inherit; background: var(--store-surface); }
-.shop-app .shop-card__body { flex: 1; min-width: 0; }
-.shop-app .shop-card__media { order: 2; flex: 0 0 min(6.625rem, 30vw); min-height: 0; margin: 0; }
+/* padding 0 (m26): o "padding: 0 0 2rem" da v4 (shop-experience.css) guardava o
+   lugar de um favorito ancorado embaixo, que a v5 pos no topo: eram 32 px de
+   branco sob o preco, e o cartao de lista media 172-240 px contra os 134 da lei. */
+.shop-app .shop-card__body { flex: 1; min-width: 0; padding: 0; }
+/* A caixa da foto tem a altura da FOTO (m26). O "height: 9rem" da v4
+   (shop-experience.css) deixava a caixa com 144 px e o cartao de lista nunca
+   descia de 172 px, mesmo sem descricao; a lei e 106 + 2 x 14 = 134 (L:171/L:179). */
+.shop-app .shop-card__media { order: 2; flex: 0 0 min(6.625rem, 30vw); height: auto; min-height: 0; margin: 0; }
 .shop-app .shop-card__thumb { width: min(6.625rem, 30vw); height: min(6.625rem, 30vw); border-radius: 1rem; }
+/* O PRODUTO SEM FOTO (revisao de UX da R3, M2; "bugs nas imagens" do dono,
+   03/10/2026). Dois defeitos medidos em todo cartao de lista, a 360 e 390:
+   o coracao (`.shop-card__save`, canto superior direito do cartao) cobria
+   456 px2 do disco das iniciais, e a letra-fantasma vazava 8 px a direita e
+   20 px abaixo da foto — a foto nao era posicionada, entao o `overflow:
+   hidden` dela nao cortava o fantasma (`position: absolute`), que se ancorava
+   na caixa de fora. Agora a foto e o bloco de contencao (o fantasma fica
+   dentro dela) e o disco vai para o canto SUPERIOR ESQUERDO: longe do coracao
+   (direita), do "+" (inferior direito) e do selo "N no pedido" (inferior
+   esquerdo, `.shop-card__inorder`). No trilho e na promo a foto tem a largura
+   do cartao e a etiqueta mora no canto esquerdo: o disco segue centrado. */
+.shop-app .shop-card__thumb.is-fallback { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: start; padding: .5rem; }
+.shop-app :is(.shop-grid--rail, .shop-home--promo .shop-grid) .shop-card__thumb.is-fallback { place-items: center; padding: 0; }
 .shop-app .shop-card__inorder { top: auto; right: auto; bottom: .875rem; left: .375rem; width: max-content; max-width: none; white-space: nowrap; padding: .2rem .375rem; font-size: var(--store-text-label); color: var(--store-ink-on); background: var(--store-ink-surface); box-shadow: none; animation: shop-pop var(--store-dur-standard) var(--store-ease-spring); }
-.shop-app .shop-card__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .375rem; }
+/* Descricao em 2 linhas com o respiro e a entrelinha da lei (L:175: 3 px, 1.4). */
+.shop-app .shop-card__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .1875rem; line-height: 1.4; }
 .shop-app .shop-card__price { margin-top: .625rem; gap: .375rem; }
 .shop-app .shop-card__save { position: absolute; inset-inline-start: auto; right: .5rem; top: .5rem; bottom: auto; margin: 0; background: var(--store-surface); border: 0; color: var(--store-text-muted); }
+/* O cartao FECHADO sem o vao de 56 px (revisao de UX da R3, m2): o
+   "padding-bottom: 3.5rem" da v4 (shop-experience.css) guardava lugar para um
+   favorito ancorado embaixo, que a v5 pos no topo — a mesma familia da sobra
+   que o m26 zerou no corpo do cartao. Fica o respiro do proprio cartao. */
+.shop-app .shop-card:not(.shop-card--story) > .shop-card__blocked { padding: 0 .875rem .875rem; }
 .shop-card__tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .375rem; font-size: var(--store-text-label); }
 .shop-card__tags > span { padding: .125rem .5rem; border: 1px solid var(--store-border); border-radius: 999px; background: var(--store-brand-soft); color: var(--store-brand-strong); font-weight: 700; }
 .shop-card__media > .shop-card__tags { position: absolute; z-index: 1; top: .625rem; left: .625rem; right: 3.25rem; margin: 0; }
 .shop-card__media > .shop-card__tags > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 0; background: var(--store-surface); color: var(--store-text); }
+/* A ETIQUETA, NO LUGAR QUE A LEI DA A CADA FORMA (m26/m27). Na lista (L:173) ela
+   e um sobretitulo em caixa alta no corpo, sem pilula; na foto de 106 px ela
+   ficava com 44 px ao lado do coracao e virava "No…". Na foto so no trilho e na
+   grade da promo (L:158, L:194), onde a foto tem a largura do cartao. O cartao
+   traz as duas copias quando e destaque; a que nao vale aqui sai da arvore
+   (display: none tambem a tira do leitor de tela). */
+.shop-app .shop-card__body > .shop-card__tags { margin-bottom: 0; line-height: 1.2; }
+.shop-app .shop-card__body > .shop-card__tags > span { padding: 0; border: 0; background: none; color: var(--store-brand-strong); font-weight: 800; letter-spacing: var(--store-track-label); text-transform: uppercase; }
+.shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__media > .shop-card__tags,
+.shop-app :is(.shop-grid--rail, .shop-home--promo .shop-grid) .shop-card:has(.shop-card__media > .shop-card__tags) .shop-card__body > .shop-card__tags { display: none; }
 .shop-app .shop-card .shop-card__action { right: .5rem; top: calc(.875rem + min(6.625rem, 30vw) - 1.375rem); bottom: auto; }
 /* Flex wrapping keeps the photo first when the text no longer fits beside it.
    Rem-sized text can grow while decorative padding remains compact. */
 .shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card { --shop-card-thumb-inline: 6.625rem; }
 .shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__hit { flex-wrap: wrap-reverse; padding: min(.875rem, 14px); row-gap: 1.5rem; }
-.shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__body { flex: 1 1 10rem; min-width: min(100%, 10rem); }
+.shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__body { flex: 1 1 10rem; min-width: min(100%, 10rem); align-self: stretch; }
+/* A LISTA COMO NA LEI (L:171-179): a foto mora no TOPO do cartao e o preco
+   assenta no pe do texto. Centrada, a foto descia quando o texto crescia e o
+   "+" — ancorado na altura da foto — ficava solto acima do canto dela.
+   `start`, e nao `flex-start`: com wrap-reverse o inicio do eixo cruzado e
+   embaixo. */
+.shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__media { align-self: start; }
+.shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__price { margin-top: auto; padding-top: .625rem; }
 .shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__media { flex: 0 0 6.625rem; margin-inline-start: auto; }
 .shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__thumb { width: 6.625rem; height: 6.625rem; }
 .shop-app .shop-home--capa .shop-grid:not(.shop-grid--rail) .shop-card__action { top: calc(min(.875rem, 14px) + 6.625rem - 1.375rem); }
@@ -210,10 +258,6 @@
 .shop-app .shop-grid--rail .shop-card__add { background: var(--store-surface); color: var(--store-brand-strong); }
 @media (prefers-reduced-motion: reduce) { .shop-app .shop-card__inorder { animation: none; } }
 .shop-home--promo .shop-card__desc { display: none; }
-.shop-loyalty { display: flex; align-items: center; gap: .875rem; margin-top: 1.25rem; padding: 1.125rem; border-radius: 1.5rem; background: var(--store-ink-surface); color: var(--store-ink-on); }
-.shop-loyalty__art { display: grid; place-items: center; width: 3.625rem; height: 3.625rem; flex: 0 0 3.625rem; border-radius: 1rem; background: var(--store-promo-bg); color: var(--store-promo-ink); }
-.shop-loyalty strong { font-family: var(--store-font-display); font-size: var(--store-text-item); }
-.shop-loyalty p { font-size: var(--store-text-support); margin: .25rem 0 0; }
 .shop-app .shop-orderbar { left: min(1rem, 16px); right: min(1rem, 16px); bottom: calc(var(--shop-tabbar-height) + 1rem); z-index: var(--shop-z-bagbar); padding-inline: 0; }
 .shop-app .shop-orderbar__btn { --store-target-block: 3.875rem; min-height: var(--store-target-block); flex-wrap: wrap; gap: .5rem; padding-block: .375rem; border-radius: max(1.5rem, 31px); background: var(--store-ink-surface); color: var(--store-ink-on); }
 .shop-app .shop-orderbar__summary { display: flex; flex: 1 1 8rem; min-width: min(100%, 8rem); max-width: 100%; align-items: center; gap: .5rem; }
@@ -230,8 +274,6 @@
 .shop-tabbar__icon > .shop-icon { width: 1.5rem; height: 1.5rem; }
 .shop-tabbar__badge { position: absolute; top: -.5rem; right: -.75rem; min-width: 1.125rem; padding: .0625rem .25rem; background: var(--store-brand); color: var(--store-brand-contrast); border-radius: 999px; font-size: var(--store-text-label); }
 .shop-desktop-tabs { display: none; }
-.shop-destination { max-width: 30rem; margin: 0 auto; padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1rem calc(var(--shop-tabbar-height) + 2rem); }
-.shop-destination h1 { font: 700 var(--store-text-title)/1.2 var(--store-font-display); }
 .shop-action { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; --store-target-block: 3.625rem; min-height: var(--store-target-block); padding: .875rem 1rem; border: 0; border-radius: 999px; background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-body); font-weight: 800; }
 .shop-branches { display: flex; flex-direction: column; gap: .625rem; }
 .shop-branches__location { display: flex; align-items: center; justify-content: center; gap: .5rem; --store-target-block: 3rem; min-height: var(--store-target-block); border: 1px solid var(--store-border-ui); border-radius: 1rem; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-body); font-weight: 700; }
@@ -245,19 +287,29 @@
 .shop-welcome { text-align: start; }
 .shop-welcome__hero { position: relative; isolation: isolate; overflow: hidden; container: shop-welcome / inline-size; padding: min(1.375rem, 22px); color: var(--store-hero-on); background: radial-gradient(ellipse at 90% 10%, rgba(255,158,74,.3), transparent 70%), linear-gradient(135deg, var(--store-hero-a), var(--store-hero-b)); }
 .shop-welcome__eyebrow { display: block; padding-block-start: 3.5rem; font-size: var(--store-text-label); font-weight: 800; letter-spacing: var(--store-track-label); text-transform: uppercase; }
-.shop-welcome__discount { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; margin-block: 1.125rem .5rem; font: 700 var(--store-text-offer-compact)/.95 var(--store-font-display); letter-spacing: -.06em; overflow-wrap: anywhere; }
+.shop-welcome__discount { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; margin-block: .75rem .25rem; font: 700 var(--store-text-offer-compact)/.95 var(--store-font-display); letter-spacing: -.06em; overflow-wrap: anywhere; }
 .shop-welcome__discount[data-amount] { font-size: var(--store-text-title); }
 .shop-welcome__discount small { font-size: var(--store-text-title); letter-spacing: var(--store-track-tight); }
 .shop-welcome h3 { position: relative; font: 600 var(--store-text-body)/1.4 var(--store-font-ui); margin: .625rem 0 0; overflow-wrap: anywhere; }
 .shop-welcome__watermark { position: absolute; z-index: -1; right: -.08em; bottom: -.25em; font: 700 var(--store-glyph-offer)/1 var(--store-font-display); opacity: .1; }
-.shop-welcome__body { display: grid; gap: .875rem; padding: min(1.25rem, 20px); background: var(--store-surface); }
-.shop-welcome__ticket { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; padding: .75rem .875rem; border: 2px dashed var(--store-border-strong); border-radius: 1rem; background: var(--store-brand-soft); }
-.shop-welcome__ticket > div { flex: 1 1 7rem; min-width: 0; }
+/* O CUPOM SEM APERTO (pedido do dono, 03/10/2026). O codigo ganha linha propria
+   no tamanho da lei (21 px, L:1018) e as condicoes viram UMA frase com a
+   largura inteira do cupom, no maximo duas linhas: na coluna a direita do
+   codigo elas eram espremidas (cinco linhas no ar; tortas a 320 px). A linha a
+   mais do cupom sai do rodape — o "Agora nao" continua com 44 px de alvo, so
+   sem o vao e o respiro que sobravam embaixo dele —, e o vao entre o selo e o
+   desconto encolhe: o painel fica mais baixo que antes (451 -> ~445 px a 390). */
+.shop-welcome__body { display: grid; gap: .875rem; padding: min(1.25rem, 20px) min(1.25rem, 20px) .25rem; background: var(--store-surface); }
+.shop-welcome__ticket { display: grid; gap: .125rem; padding: .75rem 1rem .875rem; border: 2px dashed var(--store-border-strong); border-radius: 1rem; background: var(--store-brand-soft); }
 .shop-welcome__ticket small { display: block; font-size: var(--store-text-label); color: var(--store-text-muted); letter-spacing: var(--store-track-label); text-transform: uppercase; }
-.shop-welcome__code { display: block; color: var(--store-text); font-family: var(--store-font-display); font-size: var(--store-text-item); letter-spacing: var(--store-track-label); overflow-wrap: anywhere; }
-.shop-welcome__terms { text-align: end; }
+.shop-welcome__code { display: block; color: var(--store-text); font: 700 var(--store-text-order-header)/1.2 var(--store-font-display); letter-spacing: var(--store-track-label); overflow-wrap: anywhere; }
+/* Rotulo (14 px) e o piso da loja; a especificidade vence o ".shop-welcome p"
+   de baixo. A primeira letra sobe para maiuscula porque a frase comeca pela
+   condicao que existir ("mínimo…", "só no 1º pedido…" ou "vale até…"). */
+.shop-welcome .shop-welcome__terms { margin-top: .25rem; font-size: var(--store-text-label); line-height: 1.4; }
+.shop-welcome__terms::first-letter { text-transform: uppercase; }
 .shop-welcome p { margin: 0; color: var(--store-text-muted); font-size: var(--store-text-support); }
-.shop-welcome__later { min-height: 2.75rem; border: 0; background: var(--store-surface); color: var(--store-text-muted); font-size: var(--store-text-support); }
+.shop-welcome__later { min-height: 2.75rem; margin-top: -.5rem; border: 0; background: var(--store-surface); color: var(--store-text-muted); font-size: var(--store-text-support); }
 .shop-sheet:has(.shop-welcome) { align-items: center; padding: 1rem; }
 .shop-sheet:has(.shop-welcome) .shop-sheet__panel { position: relative; max-width: 23rem; overflow: hidden; border-radius: 1.875rem; }
 .shop-sheet:has(.shop-welcome) .shop-sheet__body { padding: 0; }
@@ -314,7 +366,7 @@
 /* Compact actions keep physical touch targets while text scales independently.
    Otherwise the rem-sized decorations squeeze the availability into one letter
    per line and the fixed header covers the product beneath it. */
-.shop-app .shop-sticky__inner { gap: min(.625rem, 10px); padding-inline: min(var(--shop-gutter), 16px); }
+.shop-app .shop-sticky__inner { gap: min(.625rem, 10px); }
 .shop-app .shop-sticky { padding-top: env(safe-area-inset-top, 0px); }
 .shop-app .shop-sticky .shop-mark.is-small { width: min(2rem, 44px); height: min(2rem, 44px); overflow: hidden; }
 .shop-app .shop-sticky__text { overflow: hidden; }
@@ -323,6 +375,13 @@
 .shop-app .shop-sticky__action { padding-inline: 0; gap: min(.3rem, 5px); }
 .shop-app .shop-sticky__action svg { width: 24px; height: 24px; }
 .shop-app .shop-sticky__action b { font-size: var(--store-text-label); }
+/* A SACOLA DO TOPO COM RESPIRO (captura do dono, 03/10/2026: "totalmente
+   apertada, muito na borda"). Com `padding-inline: 0` a pilula de 44 px
+   guardava icone (24) + vao (5) + "15" (16) e o numero vazava pela curva da
+   borda. A sacola com numero ganha o proprio respiro, o numero nunca quebra, e
+   a barra respeita a area segura do aparelho deitado. */
+.shop-app .shop-sticky__inner { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+.shop-app .shop-sticky__action.is-order { gap: 6px; padding-inline: 12px 14px; white-space: nowrap; }
 @media (max-width: 24rem) {
   .shop-home--promo .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-branch-pill > button, .shop-branch-pill > span { padding-inline: .5rem; gap: .25rem; }

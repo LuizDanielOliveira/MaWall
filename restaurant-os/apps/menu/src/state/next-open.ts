@@ -32,8 +32,11 @@ export type NextOpenView = {
   countdown: string | null;
 };
 
-/** A data-calendário de um instante NO FUSO dado, comparável por igualdade. */
-function calendarDayIn(timeZone: string, atMs: number): string {
+/**
+ * A data-calendário de um instante NO FUSO dado, comparável por igualdade.
+ * Exportada na R3 (C8): o agendamento usava uma cópia própria da mesma conta.
+ */
+export function calendarDayIn(timeZone: string, atMs: number): string {
   // en-CA porque o formato é ISO (2026-08-28) — estável para comparar.
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,

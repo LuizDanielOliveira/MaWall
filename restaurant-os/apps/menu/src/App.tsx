@@ -3,7 +3,7 @@ import { useCustomerSession } from './state/customer-session';
 import { readCustomerAction, captureCustomerAction } from './state/customer-action';
 import { apiCustomer } from './api-customer';
 import { enqueueModal, removeModal, type ShopModal } from "./state/modal-queue";
-import { captureTableTabProof,adoptTableTabCandidate,liveTableTabToken,liveTableReceiptToken,type TableTabProof } from "./state/table-tab-proof";
+import { captureTableTabProof,adoptTableTabCandidate,liveTableTabToken,liveTableReceiptToken,tableOptionOffered,type TableTabProof } from "./state/table-tab-proof";
 import { tableSnapshotOf,tableIntentsFor,isTableIntent,tableFailureDisposition,type TableOrderSnapshot,type TableReceiptPresence } from "./state/table-order";
 // So TIPO (02/10/2026): o modulo da mesa chega pelo `import()` de quem o usa
 // (resolver, conferir recibo, repetir pedido). Com o import estatico aqui, os
@@ -65,10 +65,7 @@ import {
 } from "./components/StoreIdentity";
 import { hasServerVerdict } from "./state/checkout-failure";
 import { installViewportSettle } from "./state/visual-viewport";
-import {
-  RecentOrderList,
-  RecentOrderStrip,
-} from "./components/RecentOrders";
+import { RecentOrderStrip } from "./components/RecentOrders";
 import { ActiveOrderStrips } from "./components/ActiveOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { OfflineBanner, ToastHost } from "./components/Toast";
@@ -106,8 +103,10 @@ import {
   prefetchAfterOrder,
   prefetchCheckout,
   prefetchWelcomeCoupon,
+  welcomeCouponVerdict,
 } from "./state/lazy-screens";
 import { hasSeenWelcomeCoupon, markWelcomeCouponSeen } from './state/welcome-visit';
+import { doneViewFor } from './state/order-view';
 import { guardDeployReload } from "./state/lazy-recovery";
 import { MenuScreen } from "./screens/MenuScreen";
 import {
@@ -333,9 +332,13 @@ export function App() {
   const orderingEnabled = Boolean(
     store?.fulfillment.pickup || store?.fulfillment.delivery || store?.capabilities.table&&store?.fulfillment.table,
   );
-  const canScheduleWhenClosed = canScheduleFromClosedStore(availability) && store?.schedule?.enabled !== false;
-  const canOrder = orderingEnabled &&
-    (availability.state === "open" || !tableSelected&&canScheduleWhenClosed);
+  // "Na mesa" so com o QR lido nesta aba ou a mesa ja escolhida (R3, m28): a
+  // regra e o motivo moram em `tableOptionOffered`.
+  const tableOffered = tableOptionOffered(store, tableToken, tableSelected);
+  // So com a loja ABERTA (R3, C9): o "pedir com a loja fechada para um horario"
+  // saiu junto com o agendamento da loja (decisao do dono, 02/10/2026). O
+  // servidor continua aceitando `scheduledFor`; quem nao manda mais e a tela.
+  const canOrder = orderingEnabled && availability.state === "open";
   const [loadError, setLoadError] = useState<ShopError | null>(null);
   const [step, setStep] = useState<Step>(boot.step);
   const stepRef = useRef(step); stepRef.current = step;
@@ -857,10 +860,10 @@ export function App() {
     if (dropped) { setAnnouncement(ta.coupon.tableDropped(dropped)); setAnnouncementSequence((sequence) => sequence + 1); }
   }, []);
   const selectTable=useCallback(()=>{
-    if(submissionLockedRef.current||!store?.capabilities.table||!store.fulfillment.table)return;
+    if(submissionLockedRef.current||!tableOffered)return;
     setTableSelected(true);setQuote(null);dropCouponForTable();setTablePrivacy(false);setTableError(null);
-    setCheckoutDraft(previous=>({...previous,scheduleMode:'now',scheduleAt:'',couponDraft:'',needsChange:null,tendered:'',cashChangeContext:null}));
-  },[store,dropCouponForTable]);
+    setCheckoutDraft(previous=>({...previous,couponDraft:'',needsChange:null,tendered:'',cashChangeContext:null}));
+  },[tableOffered,dropCouponForTable]);
 
   /**
    * O PRIMEIRO ITEM NA SACOLA É O SINAL DE QUE VAI HAVER FECHAMENTO.
@@ -1529,7 +1532,7 @@ export function App() {
     const expected = account.customerContextRef;
     void apiCustomer.saveAddress(slug, account.token, 'Entrega', quote.quoteToken, crypto.randomUUID())
       .then(() => apiCustomer.me(slug, account.token)).then(profile => { if (accountRef.current?.customerContextRef === expected) setAccount({ ...accountRef.current, ...profile }); })
-      .catch(() => { showToast('bad', 'Não foi possível salvar este endereço na conta. Ele continua disponível para este pedido.'); });
+      .catch(() => { showToast('bad', ta.session.addressSaveFailed); });
   }, [account, quote, fulfillment, slug, addressForm, setAccount]);
   useEffect(()=>{
     if(!slug||!tableSelected||step!=='checkout'||!store?.capabilities.table||!store.fulfillment.table||cart.count===0)return;
@@ -2367,6 +2370,15 @@ export function App() {
     welcomeSeen.current = true;
     if (slug && storeStateRef.current?.welcomeCoupon) markWelcomeCouponSeen(slug, storeStateRef.current.welcomeCoupon);
     setModalQueue((queue) => removeModal(queue, "welcome"));
+    // O pop-up abre sozinho, entao nao ha botao de origem para a folha
+    // devolver o foco: ele caia no `body` e o proximo Tab recomecava do topo
+    // do documento. Depois de a folha sair, o foco vai ao titulo da home —
+    // so se ninguem mais o pegou (R3, UX m12).
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      document.querySelector<HTMLElement>('[data-step-title="menu"]')?.focus({ preventScroll: true });
+    });
   }, [slug]);
   const openSheet = useCallback((id: ShopModal) => {
     if (submissionLockedRef.current) return;
@@ -2386,13 +2398,27 @@ export function App() {
     });
   }, [sheet, infoOpen]);
   useEffect(() => {
-    if (!slug || step !== "menu" || modalQueue.length || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
+    // `accountLoading`: a conta restaurada chega depois da primeira pintura, e
+    // decidir antes dela mostraria o presente a quem ja pediu (R3, UX m6).
+    if (!slug || step !== "menu" || modalQueue.length || accountLoading || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
     if (hasSeenWelcomeCoupon(slug, store.welcomeCoupon)) { welcomeSeen.current = true; return; }
     let cancelled = false;
-    // Keep the menu interactive while the optional campaign chunk loads.
-    void prefetchWelcomeCoupon().then(ready => { if (!cancelled && ready && !welcomeSeen.current) setModalQueue(queue => queue.length ? queue : enqueueModal(queue, 'welcome')); });
+    const coupon = store.welcomeCoupon;
+    // Keep the menu interactive while the optional campaign chunk loads. A
+    // conferencia da conta acontece ANTES de a fila ganhar o pop-up: enquanto
+    // ela dura nada fica na frente do cardapio nem de outra folha.
+    void prefetchWelcomeCoupon()
+      .then(ready => ready ? welcomeCouponVerdict(slug, account?.token ?? null, coupon.code) : null)
+      .then(verdict => {
+        if (cancelled || verdict === null || welcomeSeen.current) return;
+        if (verdict === 'show') { setModalQueue(queue => queue.length ? queue : enqueueModal(queue, 'welcome')); return; }
+        // `used` e definitivo para este cupom neste aparelho; `unknown` (falha
+        // ou 2 s sem resposta) so poupa esta visita.
+        welcomeSeen.current = true;
+        if (verdict === 'used') markWelcomeCouponSeen(slug, coupon);
+      });
     return () => { cancelled = true; };
-  }, [slug, step, modalQueue.length, store?.welcomeCoupon, store?.capabilities.coupon]);
+  }, [slug, step, modalQueue.length, accountLoading, account?.token, store?.welcomeCoupon, store?.capabilities.coupon]);
   useEffect(() => {
     if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); return; }
     if (step === "menu") { setSheet(null); return; }
@@ -2409,7 +2435,12 @@ export function App() {
       .then((result) => { if (!controller.signal.aborted) setTable({ token: tableToken,contextRef:result.tableContextRef,label: result.tableLabel, sessionOpen: result.sessionOpen, state: "resolved" }); })
       .catch(() => { if (!controller.signal.aborted) setTable({ token: tableToken,contextRef:null,label: null, sessionOpen: false, state: "unavailable" }); });
     return () => controller.abort();
-  }, [slug, tableToken, store?.capabilities.table, store?.fulfillment.table, tableAttempt,tableSelected]);
+  // `store === null` nas dependencias (03/10/2026, achado da regra das duas
+  // linhas): numa filial SEM mesa, `capabilities.table` vai de undefined a
+  // undefined quando a loja chega, o efeito nao rodava de novo e o QR lido
+  // ficava em "Identificando a mesa…" para sempre, em vez de dizer que a filial
+  // nao aceita pedido na mesa.
+  }, [slug, store === null, tableToken, store?.capabilities.table, store?.fulfillment.table, tableAttempt,tableSelected]);
   useEffect(()=>{
     if(!slug)return;
     const capture=()=>{
@@ -2520,12 +2551,12 @@ export function App() {
       if (submissionLockedRef.current || accountRef.current?.token !== proof?.token) return;
       setTableSelected(false); setAddressForm({ ...EMPTY_ADDRESS_FORM, ...selected, postalCode: selected.postalCode.replace(/\D/g, ''), complement: selected.complement ?? '', reference: selected.reference ?? '', withoutNumber: selected.number === 'S/N' });
       setQuote(null); setFulfillment('DELIVERY'); goTo('address');
-    } catch { if (accountRef.current?.token === proof?.token) showToast('bad', 'Não foi possível abrir o endereço. Tente novamente.'); }
+    } catch { if (accountRef.current?.token === proof?.token) showToast('bad', ta.session.addressOpenFailed); }
   };
   const savedCustomer = readCustomer();
   const catalogVisible = step === "menu" || (step === "address" && addressReturnStep.current === "menu") || (step === "product" && (wideViewport || store?.variants?.product !== "PAGE"));
   const shell: ShopShell = {
-    store, categories, availability, capabilities: store?.capabilities ?? null, canOrder, canScheduleWhenClosed:!tableSelected&&canScheduleWhenClosed,
+    store, categories, availability, capabilities: store?.capabilities ?? null, canOrder,
     fulfillment, changeFulfillment, table:{...table,selected:tableSelected},selectTable, retryTable: () => setTableAttempt((attempt) => attempt + 1), cart,
     addConfigured: (item, draft, editingIndex) => {
       const current = categories?.flatMap((category) => category.items).find((candidate) => candidate.id === item.id);
@@ -2658,7 +2689,9 @@ export function App() {
           onOrderSettled={settleActiveOrder}
           onRate={() => shell.pushHistoryState({ rate: true })}
           onBackFromRate={() => { if (window.history.state?.rate === true && window.history.state.shopDepth > 0) window.history.back(); else { window.history.replaceState({ ...window.history.state, rate: false }, "", window.location.href); setRatingOpen(false); } }}
-          renderView={(view) => <Suspense fallback={<ScreenLoading />}>{ratingOpen ? <RateScreen view={view} /> : view.onlineMethod !== "CARD" && (view.awaitingPayment || view.paymentStatus === "PENDING") && (view.onlineMethod === "PIX" || view.pixCode !== null) ? <PixScreen view={view} /> : <TrackingScreen view={view} celebratePayment={placed?.paymentIntent === "CARD_ONLINE" || placed?.paymentIntent === "PIX_ONLINE"} />}</Suspense>}
+          // A escolha da tela e `doneViewFor` (funcao pura, com a matriz de
+          // estados em state/order-view.test.ts — revisao de engenharia da R3, E9).
+          renderView={(view) => { const shown = doneViewFor(view, ratingOpen); return <Suspense fallback={<ScreenLoading />}>{shown === "rate" ? <RateScreen view={view} /> : shown === "pix" ? <PixScreen view={view} /> : <TrackingScreen view={view} celebratePayment={placed?.paymentIntent === "CARD_ONLINE" || placed?.paymentIntent === "PIX_ONLINE"} />}</Suspense>; }}
           // O circulo de voltar do ck-head (Tela 03): devolve ao cardapio SEM
           // mexer no pedido — a faixa de pedido ativo continua apontando de
           // volta para ca.
@@ -2703,9 +2736,9 @@ export function App() {
       {/* A faixa offline global (B-01): fixa no topo, por cima de tudo, e a
           classe `is-offline` acima empurra a página e a pilha sticky. */}
       {!online ? <OfflineBanner /> : null}
-      {accountRestoreIssue ? <section className="shop-account-recovery" role="status"><strong>{accountRestoreIssue === 'expired' ? 'Sua sessão expirou' : 'Não conseguimos restaurar sua conta agora'}</strong><p>{store?.requireCustomerAccountBeforePayment ? 'Confirme sua conta para continuar ao pagamento. Sua sacola e seu endereço estão preservados.' : 'Entre na conta para manter este pedido no seu histórico ou escolha comprar como visitante.'}</p><div>
-        <button type="button" className="shop-action" onClick={() => { if (accountRestoreIssue === 'expired') { setCheckoutLoginPending(step === 'checkout' || step === 'card'); goTo('login'); } else retryAccountRestore(); }}>{accountRestoreIssue === 'expired' ? 'Entrar na conta' : 'Tentar novamente'}</button>
-        {!store?.requireCustomerAccountBeforePayment ? <button type="button" className="shop-action" disabled={submissionLocked} onClick={continueAsVisitor}>Continuar como visitante</button> : null}
+      {accountRestoreIssue ? <section className="shop-account-recovery" role="status"><strong>{accountRestoreIssue === 'expired' ? ta.session.expired : ta.session.unavailable}</strong><p>{store?.requireCustomerAccountBeforePayment ? ta.session.required : ta.session.optional}</p><div>
+        <button type="button" className="shop-action" onClick={() => { if (accountRestoreIssue === 'expired') { setCheckoutLoginPending(step === 'checkout' || step === 'card'); goTo('login'); } else retryAccountRestore(); }}>{accountRestoreIssue === 'expired' ? ta.session.login : ta.session.retry}</button>
+        {!store?.requireCustomerAccountBeforePayment ? <button type="button" className="shop-action" disabled={submissionLocked} onClick={continueAsVisitor}>{ta.session.visitor}</button> : null}
       </div></section> : null}
       {/*
         O TOPO SÓ EXISTE NO CARDÁPIO.
@@ -2735,7 +2768,7 @@ export function App() {
                   onReselectDelivery={() => goTo("address")}
                   note={!tableSelected && fulfillment === "PICKUP" ? homePickupAddress(store?.addressLabel) ?? undefined : undefined}
                   noteCompact={!tableSelected && fulfillment === "PICKUP"}
-                  table={{available:store?.capabilities.table===true&&store.fulfillment.table===true,selected:tableSelected,label:table.label}}
+                  table={{available:tableOffered,selected:tableSelected,label:table.label,failed:table.state==="unavailable"}}
                   onTable={selectTable}
                 />
               ) : null
@@ -2874,7 +2907,6 @@ export function App() {
             cart={cart}
             availability={availability.state}
             orderingEnabled={orderingEnabled}
-            canScheduleWhenClosed={!tableSelected&&canScheduleWhenClosed}
             // QUALQUER camada aberta esconde a pill — nao so a da sacola: a
             // captura do dono (28/08) mostra a pill flutuando POR CIMA da
             // gaveta de Informacoes; com o configurador aberto era igual.
@@ -2883,7 +2915,7 @@ export function App() {
             deliveryAddressLabel={addressForm?.postalCode ? (quote?.address?.street ? `${quote.address.street}, ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}`) : null}
             onFulfillmentChange={changeFulfillment}
             onReselectDelivery={() => { if (!submissionLocked) goTo("address"); }}
-            table={{available:store?.capabilities.table===true&&store.fulfillment.table===true,selected:tableSelected,label:table.label}}
+            table={{available:tableOffered,selected:tableSelected,label:table.label,failed:table.state==="unavailable"}}
             onTable={selectTable}
             searchRef={searchRef}
             stickySentinelRef={sentinelRef}
@@ -2933,7 +2965,11 @@ export function App() {
           }} />}
         </Suspense></PublicErrorBoundary>
       ) : step !== "checkout" && step !== "card" && step !== "address" ? (
-        <main className="shop-destination" id="conteudo-principal"><h1 data-step-title={step} tabIndex={-1}>{step === "coupons" ? ta.tabs.coupons : step === "account" || step === "login" ? ta.tabs.account : ta.home.screenPending}</h1><p>{step === "coupons" ? ta.home.couponsPending : step === "account" || step === "login" ? ta.home.accountPending : ta.home.screenPending}</p><button type="button" className="shop-action" onClick={() => goTo("menu")}>{ta.home.returnMenu}</button></main>
+        // Toda tela da v5 existe. Este ramo so e alcancado enquanto a loja
+        // ainda nao chegou (`store` nulo) numa aba aberta direto (/pedidos,
+        // /cupons, /conta): a frase "ainda nao esta disponivel nesta versao"
+        // da onda 0 mentia sobre uma tela que so estava carregando (R3, C6).
+        <ScreenLoading />
       ) : store?.requireCustomerAccountBeforePayment && !account && !accountLoading && !accountRestoreIssue && !submissionLocked && (step === 'card' || (step === 'checkout' && (checkoutDraft.stepIndex > 0 || tableSelected))) ? (
         <PublicErrorBoundary surface="public-checkout-login" resetKey={`checkout-login:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
           <LoginScreen allowVisitor={false} checkoutEntry={true} onAuthenticated={() => { saveCheckoutAddressForAccount.current = fulfillment === 'DELIVERY' && addressForm !== null; setCheckoutDraft(previous => ({ ...previous, stepIndex: 1 })); goTo('checkout', { replace: true }); }} />
@@ -2973,12 +3009,6 @@ export function App() {
             onNewAddress={() => { if (submissionLocked) return; setAddressForm(null); setQuote(null); goTo("address"); }}
             cart={cart}
             availability={availability.state}
-            /* A hora da volta, para o agendamento com a loja FECHADA (29/08):
-               o campo nasce sugerindo a abertura em vez de "daqui a meia hora",
-               que a uma da manha e exatamente o horario que o servidor recusa.
-               Mesmo campo que o cartao de loja fechada ja anuncia. */
-            nextOpenAt={availability.nextOpenAt}
-            canScheduleWhenClosed={canScheduleWhenClosed}
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
             deliveryForm={addressForm}
@@ -3025,7 +3055,7 @@ export function App() {
           contactPhone={store?.contactPhone}
         >
           <Sheet title={t.address.title} onClose={() => goTo(addressReturnStep.current, { replace: true })}><Suspense fallback={<ScreenLoading />}>
-          <AddressStep embedded
+          <AddressStep
             savedAddresses={deliveryAddresses}
             onSelectAddress={shell.useSavedAddress}
             onNewAddress={() => { setAddressForm(null); setQuote(null); }}
@@ -3068,7 +3098,6 @@ export function App() {
               setQuote(null);
               goTo(addressReturnStep.current, { replace: true });
             }}
-            onBack={() => goTo(addressReturnStep.current, { replace: true })}
           />
           </Suspense></Sheet>
         </PublicErrorBoundary>
@@ -3077,18 +3106,11 @@ export function App() {
       {modal === "info" && infoOpen && store ? (
         <PublicErrorBoundary surface="public-info" resetKey={`info:${slug}`} contactPhone={store.contactPhone}>
         <Suspense fallback={<Sheet title={t.store.infoTitle} onClose={() => setInfoOpen(false)}><p role="status">{t.a11y.loading}</p></Sheet>}>
-        <StoreInfoDrawer store={store} onClose={() => setInfoOpen(false)}>
-          <RecentOrderList
-            orders={pastOrders}
-            store={store}
-            onTrack={trackPastOrder}
-            onReorder={reorderPastOrder}
-            onForget={() => {
-              forgetOrders();
-              setPastOrders([]);
-            }}
-          />
-        </StoreInfoDrawer>
+        {/* Sem "Pedidos anteriores" na gaveta (R3, C5): a lei v5 nao tem essa
+            lista aqui, e a aba Pedidos ja mostra o historico deste aparelho
+            com o "apagar" confirmado. Duas copias da mesma lista eram bytes
+            na entrada e um segundo lugar para a correcao esquecer. */}
+        <StoreInfoDrawer store={store} onClose={() => setInfoOpen(false)} />
         </Suspense></PublicErrorBoundary>
       ) : null}
 

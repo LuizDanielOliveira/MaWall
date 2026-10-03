@@ -311,8 +311,6 @@ export type Store = {
   banners?: StoreBanner[];
   /** Stories da capa (§2.4), idem. */
   stories?: StoreStory[];
-  /** Janelas de funcionamento publicadas — alimentam o agendamento e a faixa. */
-  openingHours?: StoreOpeningHour[];
   /**
    * Coordenadas da filial — SO quando `publicShowDistance` esta ligado (D12,
    * S-15). E a UNICA coisa que publica onde a loja fica; a distancia e
@@ -389,13 +387,6 @@ export type StoreStory = {
   emoji?: string | null;
   targetKind: string;
   targetRef?: string | null;
-};
-
-/** Uma janela de funcionamento: `weekday` 0 (domingo) a 6, horas "HH:MM". */
-export type StoreOpeningHour = {
-  weekday: number;
-  opensAt: string;
-  closesAt: string;
 };
 
 // [freeze:api:payment-types:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard, OnDeliveryPayment, OnlineCharge, PaymentStatus

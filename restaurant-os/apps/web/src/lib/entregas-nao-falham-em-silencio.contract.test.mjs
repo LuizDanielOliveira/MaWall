@@ -2267,13 +2267,17 @@ test("a barra de progresso e do relogio real, e sai sob o acelerador", () => {
   );
 });
 
-test("no estreito a folha fechada para antes do launcher da Sinapse, e o kbd some", () => {
+test("no estreito a folha fechada usa a largura inteira (sem canto da Sinapse), e o kbd some", () => {
   const estreito = folha.slice(folha.indexOf("@media (max-width: 760px) {"));
   assert.match(estreito, /\.rd-triage-search kbd \{\s*display: none;/);
-  assert.match(
+  /* Ate 03/10/2026 a linha "aba | busca" parava antes do botao flutuante da
+     Sinapse; o botao saiu do painel (decisao do dono) e nenhuma regra das
+     Entregas guarda mais o canto dele. */
+  assert.doesNotMatch(
     estreito,
-    /\.rd-page\[data-dock="closed"\] \.rd-panel \{\s*padding-inline-end: calc\(var\(--rd-gutter\) \+ 3\.125rem \+ 0\.5rem\);/,
+    /\.rd-page\[data-dock="closed"\] \.rd-panel \{\s*padding-inline-end:/,
   );
+  assert.doesNotMatch(folha, /3\.875rem|3\.125rem \+ 0\.5rem/, "nenhum recuo do botao da Sinapse");
   /* Tablet e estreito: a legenda e UMA linha rolavel, como a pilula do mockup. */
   const tablet = folha.slice(
     folha.indexOf("@media (max-width: 1024px) {"),

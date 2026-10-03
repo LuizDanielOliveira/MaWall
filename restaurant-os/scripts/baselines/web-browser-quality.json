@@ -806,7 +806,7 @@
       }
     },
     "compact:/app/alerts": {
-      "signatureSha256": "27bb0b09e3793240d2f7354760b3ae21aefd1d3929e37443a6e14a99f935a5aa",
+      "signatureSha256": "759f085cd7282cc6dd97170b6bbdfcfd290930ef4f399a57d9affd665ab7b0f0",
       "contract": {
         "path": "/app/alerts",
         "viewport": "compact",
@@ -821,8 +821,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central operacional",
-        "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -1485,29 +1485,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(198, 56, 23) rgb(198, 56, 23) rgb(198, 56, 23) rgb(149, 96, 6)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/bar": {
-      "signatureSha256": "ab4a1dced9a00dcaae1af01abd5dd510af1c22686834a3318987d945c784f9ca",
+      "signatureSha256": "502daf24970cf0d8625d5e1f3a916092ce40557e9678b5357ff6a674e8d0ba59",
       "contract": {
         "path": "/app/bar",
         "viewport": "compact",
@@ -1522,8 +1505,8 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -2226,29 +2209,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/billing": {
-      "signatureSha256": "dd340630875043ebedf22b8e3366f9dad772ba9217a38882dcbbb9e25f599f67",
+      "signatureSha256": "3c411632ee81d85f79680b3c2340efd5035a8201c6d7bffe8a452439a06421cd",
       "contract": {
         "path": "/app/billing",
         "viewport": "compact",
@@ -2265,8 +2231,8 @@
         },
         "mainVisible": true,
         "h1Text": "Conta",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1440,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -3106,7 +3072,7 @@
       }
     },
     "compact:/app/cash": {
-      "signatureSha256": "d00fd3fac7f001231daffa51cc89d68c050ee6b585cdc06228194af7c2609979",
+      "signatureSha256": "c03027e17d11a31af40f45c57033969953a08bae7159ad4f40d3a7fd15d14aef",
       "contract": {
         "path": "/app/cash",
         "viewport": "compact",
@@ -3125,7 +3091,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 832,
-        "visibleInteractiveCount": 22,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -3635,29 +3601,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(198, 56, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/customers": {
-      "signatureSha256": "f271bdd54c2f2a6776f5f822c3e029059930fc2d13173309caa9fd9f8011d64d",
+      "signatureSha256": "a7212a0667d6b9fa32ddc4d8130daca5b8c217d746c063366ddef0d6574401e9",
       "contract": {
         "path": "/app/customers",
         "viewport": "compact",
@@ -3672,8 +3621,8 @@
         },
         "mainVisible": true,
         "h1Text": "Clientes",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -4122,29 +4071,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/delivery": {
-      "signatureSha256": "e74de0698600a92f1d72a64ef1f0e3b7e5c80328e47ee5e55286b3648d3b4db1",
+      "signatureSha256": "97e12f18cba92e62fb96e641c26d2c9321103175a82b6a88222fa674990512c4",
       "contract": {
         "path": "/app/delivery",
         "viewport": "compact",
@@ -4160,7 +4092,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 49,
+        "visibleInteractiveCount": 48,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -5005,7 +4937,7 @@
       }
     },
     "compact:/app/floor": {
-      "signatureSha256": "09067ae9c6e46a8f078657c0e909046dd4a4e14364da00aed4d98b392834dd3a",
+      "signatureSha256": "31e9e32ba52d8c7adae85d212fa1add8e53ea85d20c7c8fc0dcbe24e8ed2b7e8",
       "contract": {
         "path": "/app/floor",
         "viewport": "compact",
@@ -5023,8 +4955,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 28,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 27,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -5600,29 +5532,12 @@
             "color": "rgb(169, 48, 23)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/help": {
-      "signatureSha256": "80f92f1e810d7dc5e6354900b891eadc40ca1a8b5f66e515aa07752fce40c05a",
+      "signatureSha256": "76f29be36386f7df080dcd2023ec7aea8a5222e58c943287c56d1c2e47426e8e",
       "contract": {
         "path": "/app/help",
         "viewport": "compact",
@@ -5636,7 +5551,7 @@
         "mainVisible": true,
         "h1Text": "Central de Ajuda",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -6175,29 +6090,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/integrations": {
-      "signatureSha256": "40da7ffd082a6edacafb492fc4ec8bbeca222a754de0b6afb46a7925b40387ba",
+      "signatureSha256": "e5602549bd7ed636c5135f554ae1b7a11b4b0078b91b60431cddd2c99b12480c",
       "contract": {
         "path": "/app/integrations",
         "viewport": "compact",
@@ -6211,7 +6109,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -6641,29 +6539,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/inventory": {
-      "signatureSha256": "80111c6910d4fd2b0441481b95be066a579a7bc200ff1937f5a37048d7dabc81",
+      "signatureSha256": "4eec4e158e8161078798d78eced7677ce549d7f4bea24c463e40425b89e1eb89",
       "contract": {
         "path": "/app/inventory",
         "viewport": "compact",
@@ -6678,8 +6559,8 @@
         },
         "mainVisible": true,
         "h1Text": "Estoque",
-        "stableVisibleTextLengthBand": 1184,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1152,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -7345,29 +7226,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/kitchen": {
-      "signatureSha256": "fb8f6cc8c74028519cc6c912ae53b24c650723014addf435aac53bbcaf14896e",
+      "signatureSha256": "44fc638544ff56e67500a291f74b975238d8fd96cc734dd95ce85d58bbf705f0",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "compact",
@@ -7382,8 +7246,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -8086,29 +7950,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/menu": {
-      "signatureSha256": "26f07681403203b55a5b954d0c17a4b8ab3f816a3047ab04f684c76c342180ab",
+      "signatureSha256": "fabe6f681ebf65e2422b4338dc065c303c42fd07bfdcd89f7d12f637ef78810d",
       "contract": {
         "path": "/app/menu",
         "viewport": "compact",
@@ -8123,8 +7970,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cardápio",
-        "stableVisibleTextLengthBand": 1248,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1216,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -8948,7 +8795,7 @@
       }
     },
     "compact:/app/onboarding": {
-      "signatureSha256": "c24ce6a28d0bec7be6a7ccf29f29a60c5278b0bd8fefdd1016ab9b2156503ef6",
+      "signatureSha256": "80bae755ba3359062bc67240147916e9d9767c04781cd1f4f5de60708e060a7f",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "compact",
@@ -8963,8 +8810,8 @@
         },
         "mainVisible": true,
         "h1Text": "Implantação",
-        "stableVisibleTextLengthBand": 1536,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1504,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -9707,29 +9554,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/orders": {
-      "signatureSha256": "927cc0883a91f9302370ffec435889a44e64ade7fbdf8c423c0195b1add0de30",
+      "signatureSha256": "d78bba1e42f07fb9d265cbda6458b113e3ca2484d20f2177cc92d1c9e9f2a6b5",
       "contract": {
         "path": "/app/orders",
         "viewport": "compact",
@@ -9748,8 +9578,8 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -10493,29 +10323,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/overview": {
-      "signatureSha256": "36d207b0e548072c9c45dabcc1f50cee7899b1ec1e9930ce7e614a987878a282",
+      "signatureSha256": "97a42b36dc7ba1993ef578769c56455c364679c4e1c26e66d77fac2b31f951de",
       "contract": {
         "path": "/app/overview",
         "viewport": "compact",
@@ -10529,7 +10342,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3456,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -11328,7 +11141,7 @@
       }
     },
     "compact:/app/reports/impact": {
-      "signatureSha256": "d862d59ec5bf25c78b8ab3d6041fff7d50187af9caca90928f5baeb9448f3d86",
+      "signatureSha256": "b40d2db21befbe27642066dd68dd270fb0f145033744d7f55553a6e425822b72",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "compact",
@@ -11341,8 +11154,8 @@
         },
         "mainVisible": true,
         "h1Text": "Relatórios",
-        "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 8,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 13,
@@ -12156,7 +11969,7 @@
       }
     },
     "compact:/app/reservations": {
-      "signatureSha256": "066042616c22068e39b604bbf973db5b4f6ed8d51738d8a1ead7e707a19fcc51",
+      "signatureSha256": "4bbf208902e45bd92838954cc5de7777ff3bac100f20e5666e94d106d78f427c",
       "contract": {
         "path": "/app/reservations",
         "viewport": "compact",
@@ -12172,8 +11985,8 @@
         },
         "mainVisible": true,
         "h1Text": "Reservas",
-        "stableVisibleTextLengthBand": 1152,
-        "visibleInteractiveCount": 29,
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -12891,29 +12704,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/sell": {
-      "signatureSha256": "a9443b34f3f7a424674e6904022ca72d31e2038fcc1f9d68f879671f71586b8e",
+      "signatureSha256": "c6517dd2cc94c6aec48f0b95209f9d6da23a60a577ec8c877eac6d6928b8168e",
       "contract": {
         "path": "/app/sell",
         "viewport": "compact",
@@ -12930,7 +12726,7 @@
         "mainVisible": true,
         "h1Text": "Vender",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -13482,29 +13278,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(154, 90, 18) rgba(40, 32, 24, 0.12) rgba(40, 32, 24, 0.12)",
             "borderRadius": "15.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "compact:/app/settings": {
-      "signatureSha256": "864346d242075bb377d207789eae94f1854515293486460eb7d3b2961e0c8cc6",
+      "signatureSha256": "6bcf9dcad202c2fc3739ac1760c27f697a7274afdd6a025ac4ad6c13fc1748a5",
       "contract": {
         "path": "/app/settings",
         "viewport": "compact",
@@ -13519,8 +13298,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 53,
+        "stableVisibleTextLengthBand": 1760,
+        "visibleInteractiveCount": 52,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -14306,7 +14085,7 @@
       }
     },
     "compact:/app/settings/subscription": {
-      "signatureSha256": "a834eb73a088e0ebf0832eeb90067680724792602da7ce52b43fc3775edccae9",
+      "signatureSha256": "3d3e0735edcfcc10b5e2dfc33860fd83167162c7ecdd5cb4682f3586cf209683",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "compact",
@@ -14319,8 +14098,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 39,
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 15,
@@ -15106,7 +14885,7 @@
       }
     },
     "compact:/app/tables": {
-      "signatureSha256": "7599704b60c6d9bc0d053c8dd322842b2b15612a002efdf4f18e5a29c0d816e6",
+      "signatureSha256": "6269c84220a5aa9fafb51fe8ebca354fa3e8b97591f82e255bcbcfbbd4136232",
       "contract": {
         "path": "/app/tables",
         "viewport": "compact",
@@ -15122,8 +14901,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 1088,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -15785,23 +15564,6 @@
             "color": "rgb(32, 109, 70)",
             "borderColor": "rgb(32, 109, 70)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -18995,7 +18757,7 @@
       }
     },
     "desktop:/app/alerts": {
-      "signatureSha256": "65a6d79b5f5ad97435c9783c8b69667a3bd68e390a00315c4467ed08b2382514",
+      "signatureSha256": "bada25fe844fbce7d61909853d3fa50eb7b530a2549f7c6f84c97d8cb3d2493d",
       "contract": {
         "path": "/app/alerts",
         "viewport": "desktop",
@@ -19010,8 +18772,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central operacional",
-        "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -19674,29 +19436,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(198, 56, 23) rgb(198, 56, 23) rgb(198, 56, 23) rgb(149, 96, 6)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "5729188dacefccf6086dc9bd2b6d09c48084e86d6445f64d900772282e134b46",
+      "signatureSha256": "1741268ea41dc4821bc4a07ee51456c21a051f743802f125f13424d9afdab2f7",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -19711,8 +19456,8 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -20415,29 +20160,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/billing": {
-      "signatureSha256": "7d9339bbe09f3c0d3afd467b0eaadf36b7d1fd07f5c62a92c64af4181644d0dc",
+      "signatureSha256": "e0218add9375e39aece0e528cb1b62769eb99729066891641317ceba82086772",
       "contract": {
         "path": "/app/billing",
         "viewport": "desktop",
@@ -20454,8 +20182,8 @@
         },
         "mainVisible": true,
         "h1Text": "Conta",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1440,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -21295,7 +21023,7 @@
       }
     },
     "desktop:/app/cash": {
-      "signatureSha256": "b0a648e1748a482f02648bbd34829d841a251a64456013e4dd3b6af13882ba9f",
+      "signatureSha256": "5921a637f240ff6e7d3830e6082b7dc37fd7767e25cc839e4d5c3b7096911a73",
       "contract": {
         "path": "/app/cash",
         "viewport": "desktop",
@@ -21314,7 +21042,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 832,
-        "visibleInteractiveCount": 22,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -21824,29 +21552,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(198, 56, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/customers": {
-      "signatureSha256": "a7cdcdebad6cc2f86f3a065a2fa2c52335e456a9e0c6d7179964c490cc1fac33",
+      "signatureSha256": "013d74b26ce6dac932f3d459f84c7d3d8b27043b95a5930a32d55935f2e9b7c9",
       "contract": {
         "path": "/app/customers",
         "viewport": "desktop",
@@ -21861,8 +21572,8 @@
         },
         "mainVisible": true,
         "h1Text": "Clientes",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -22311,29 +22022,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/delivery": {
-      "signatureSha256": "c1bffafaf4875e7eb2841f9f5b44b1fec23c91cc3758e0533fe6c859d4a9bd1d",
+      "signatureSha256": "8c540da32e7b6c52c2ecc16e561dab6142646982a856b766b319c45ec78a6bf9",
       "contract": {
         "path": "/app/delivery",
         "viewport": "desktop",
@@ -22349,7 +22043,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 49,
+        "visibleInteractiveCount": 48,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -23194,7 +22888,7 @@
       }
     },
     "desktop:/app/floor": {
-      "signatureSha256": "8240d29b163f58f472e9639ed1a92d25e8a7ae35ec843f2a3254da3d770148f0",
+      "signatureSha256": "2dcacc8e2f4ea07182be2c4d033c8227253b84300499940ec2bddba7c71f5999",
       "contract": {
         "path": "/app/floor",
         "viewport": "desktop",
@@ -23212,8 +22906,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 1056,
-        "visibleInteractiveCount": 28,
+        "stableVisibleTextLengthBand": 1024,
+        "visibleInteractiveCount": 27,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -23789,29 +23483,12 @@
             "color": "rgb(169, 48, 23)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/help": {
-      "signatureSha256": "4e61bd9566dac3b415329cdbc8ad6ed9a44c9698e6b445804ba69b5996e4c06b",
+      "signatureSha256": "cdbd8fe00cd8ee727d8a5bff0bfbec00dea2dcb31dd1ca261c40a2c62cabf0db",
       "contract": {
         "path": "/app/help",
         "viewport": "desktop",
@@ -23825,7 +23502,7 @@
         "mainVisible": true,
         "h1Text": "Central de Ajuda",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -24364,29 +24041,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/integrations": {
-      "signatureSha256": "555d37242e239ffc39eeb37729a620041874cf31274067c977de90f400d951d3",
+      "signatureSha256": "bfd25e15d5bb377b1edfa81828e14cc54049032405e9921de1d97f98b78fd058",
       "contract": {
         "path": "/app/integrations",
         "viewport": "desktop",
@@ -24400,7 +24060,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -24830,29 +24490,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/inventory": {
-      "signatureSha256": "d54c94e605a2d730854363ae639a31093ae998cb01257342dd728fe23f7edb00",
+      "signatureSha256": "ada3c5f580d9a9723fb84230a4209d59f9432864a0d9b7146703693e7ef2dc41",
       "contract": {
         "path": "/app/inventory",
         "viewport": "desktop",
@@ -24867,8 +24510,8 @@
         },
         "mainVisible": true,
         "h1Text": "Estoque",
-        "stableVisibleTextLengthBand": 1184,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1152,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -25534,29 +25177,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/kitchen": {
-      "signatureSha256": "c9941adbab27e33be226b08af29fa3ddb716d9130da94a17be7d2d9c8e08e1eb",
+      "signatureSha256": "0990925fe97c6156c630447de2e47b54176bf73c19debc2118977f2b142807ba",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "desktop",
@@ -25571,8 +25197,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -26275,29 +25901,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/menu": {
-      "signatureSha256": "6b4826ee6670ae2fdfa3b912ee6f429032cc9050f4769f02b48d85858beaa7fc",
+      "signatureSha256": "c24a953ce69d5a3b1c5c32157098a9b2ea715571538cce5f10617eddba4dd6c8",
       "contract": {
         "path": "/app/menu",
         "viewport": "desktop",
@@ -26312,8 +25921,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cardápio",
-        "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -27137,7 +26746,7 @@
       }
     },
     "desktop:/app/onboarding": {
-      "signatureSha256": "146191addc21b6736dbfe12cf96df89fab3ea917b3833bc219e4ca79ee466971",
+      "signatureSha256": "5f4b7bfbc6ddb6dcd5a7166ea77237b184baaeac7c6b84e81d92f542c906203f",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "desktop",
@@ -27152,8 +26761,8 @@
         },
         "mainVisible": true,
         "h1Text": "Implantação",
-        "stableVisibleTextLengthBand": 1536,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1504,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -27896,29 +27505,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/orders": {
-      "signatureSha256": "1b80278fb18b147002b26aa01a84d8b99a66079eba6bb0366213efc020e28b33",
+      "signatureSha256": "4d57af44d047eca43849b045e914f199f3d2fc8c53827db552b63ba6a5ced4e4",
       "contract": {
         "path": "/app/orders",
         "viewport": "desktop",
@@ -27937,8 +27529,8 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -28682,29 +28274,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/overview": {
-      "signatureSha256": "2543c04f0202a26d3cd836299c73daee135b459036b0dfb3aadf287e7665d03e",
+      "signatureSha256": "3161e7142a3bce2409614d2e0b6718ee176e624ecabf98d9a11cbe7668f5e28b",
       "contract": {
         "path": "/app/overview",
         "viewport": "desktop",
@@ -28718,7 +28293,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3456,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -29517,7 +29092,7 @@
       }
     },
     "desktop:/app/reports/impact": {
-      "signatureSha256": "3b17409dcb011b4ec5371adb922255e64532da1afe2330cb3091cc153901fb64",
+      "signatureSha256": "36bc1924acf05e2398326a4d65e433f9b249990a4bd1b0e18c8e92417fbc713d",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "desktop",
@@ -29530,8 +29105,8 @@
         },
         "mainVisible": true,
         "h1Text": "Relatórios",
-        "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 8,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 13,
@@ -30345,7 +29920,7 @@
       }
     },
     "desktop:/app/reservations": {
-      "signatureSha256": "8103cc4ebc468e6f26080296d915b7b2fa25a42e364be3fc749dec03ca21b231",
+      "signatureSha256": "41b87be628dd95308976c99d79f84e757ff4a330563cf7959e4c494ea16a52e0",
       "contract": {
         "path": "/app/reservations",
         "viewport": "desktop",
@@ -30361,8 +29936,8 @@
         },
         "mainVisible": true,
         "h1Text": "Reservas",
-        "stableVisibleTextLengthBand": 1152,
-        "visibleInteractiveCount": 29,
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -31080,29 +30655,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/sell": {
-      "signatureSha256": "9c350bb349e28a382d4fd2d5407db5f7c395be16d67d2909642dc9620b7cbca2",
+      "signatureSha256": "dd039f91382ba8ed2af9f862f510b6acf37ff499312d990ec3e63bb39441ab7f",
       "contract": {
         "path": "/app/sell",
         "viewport": "desktop",
@@ -31119,7 +30677,7 @@
         "mainVisible": true,
         "h1Text": "Vender",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -31671,29 +31229,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(154, 90, 18) rgba(40, 32, 24, 0.12) rgba(40, 32, 24, 0.12)",
             "borderRadius": "15.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "desktop:/app/settings": {
-      "signatureSha256": "b22e02b96d0f1ecd50b4119472d296b06fb80caacf6d77086f4f19c0b8c57e22",
+      "signatureSha256": "0b3680327300bb91d245bfe6b84b480ced3df7a838d657085dcbb9b8d5e684d1",
       "contract": {
         "path": "/app/settings",
         "viewport": "desktop",
@@ -31708,8 +31249,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 53,
+        "stableVisibleTextLengthBand": 1760,
+        "visibleInteractiveCount": 52,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -32495,7 +32036,7 @@
       }
     },
     "desktop:/app/settings/subscription": {
-      "signatureSha256": "9db9072604772d554c58364beb9964c6f81204b96e9b8ea93b6df66134f99741",
+      "signatureSha256": "5577e9c490833f1b1ce5ca2b3b01e823de0488cc45745b0d8c6c9bbdeda39e5c",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "desktop",
@@ -32508,8 +32049,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 39,
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 15,
@@ -33295,7 +32836,7 @@
       }
     },
     "desktop:/app/tables": {
-      "signatureSha256": "195d67e4ba6067542238c47180dfd3cc42a1aae5e75f557488c854378cc43c1e",
+      "signatureSha256": "9fcc279da7103f76f7449928731e0d87b556044b7651a17620f0aa00e77ca266",
       "contract": {
         "path": "/app/tables",
         "viewport": "desktop",
@@ -33311,8 +32852,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 1088,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -33974,23 +33515,6 @@
             "color": "rgb(32, 109, 70)",
             "borderColor": "rgb(32, 109, 70)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -36383,7 +35907,7 @@
       }
     },
     "mobile:/app/customers": {
-      "signatureSha256": "69e3760e4e3a235e7bc0aa929234e9315d01eb314d34c22040d5e768dee3c358",
+      "signatureSha256": "1510d1b2b4129da802740670d173099b4996b8ea258893e339b9359429843878",
       "contract": {
         "path": "/app/customers",
         "viewport": "mobile",
@@ -36399,7 +35923,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 416,
-        "visibleInteractiveCount": 12,
+        "visibleInteractiveCount": 11,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -36624,23 +36148,6 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 316,
-              "y": 712,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           },
           {
             "tag": "a",
@@ -37138,7 +36645,7 @@
       }
     },
     "mobile:/app/reports/impact": {
-      "signatureSha256": "3ffe3caa9225a5883d2cbaed84d06d716ec4355d260fbd9eedfb52340e192651",
+      "signatureSha256": "142d1b0fbabf25e086b9266e9d7907ce733ae611ea1e11da7c3de016dc27211e",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "mobile",
@@ -37152,7 +36659,7 @@
         "mainVisible": true,
         "h1Text": "Relatórios",
         "stableVisibleTextLengthBand": 1280,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -37624,23 +37131,6 @@
             "borderRadius": "0px"
           },
           {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 316,
-              "y": 712,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
-          },
-          {
             "tag": "a",
             "id": null,
             "classes": [],
@@ -37719,7 +37209,7 @@
       }
     },
     "mobile:/app/sell": {
-      "signatureSha256": "8ecd24952cd5090b85ef30d021f3a843e1212b6668a490196be77bb7eb097863",
+      "signatureSha256": "e6cc10e7b4a269b3b0edcf17298f3063d9e757d12df3f800dbd7d166d1a68a14",
       "contract": {
         "path": "/app/sell",
         "viewport": "mobile",
@@ -37736,7 +37226,7 @@
         "mainVisible": true,
         "h1Text": "Vender",
         "stableVisibleTextLengthBand": 448,
-        "visibleInteractiveCount": 17,
+        "visibleInteractiveCount": 16,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -38066,23 +37556,6 @@
             "borderRadius": "15.2px"
           },
           {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 316,
-              "y": 712,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
-          },
-          {
             "tag": "a",
             "id": null,
             "classes": [],
@@ -38161,7 +37634,7 @@
       }
     },
     "mobile:/app/settings": {
-      "signatureSha256": "ca0233e0b24ac1d967b8b128779d892921ef811e034164114c22d156b3bcd37a",
+      "signatureSha256": "1c3662540124578c5c1a43268ac0be1352b1925aa4e7ca6a9b05060ca03a28d6",
       "contract": {
         "path": "/app/settings",
         "viewport": "mobile",
@@ -38177,7 +37650,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 46,
+        "visibleInteractiveCount": 45,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -38924,29 +38397,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "10px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 316,
-              "y": 712,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "mobile:/app/settings/subscription": {
-      "signatureSha256": "27c2d436886ce631236c5e9ff3d2581a6c4bdebf195fb8b2ff365198ac08c03a",
+      "signatureSha256": "33dd4ac4983129789f4e7626de8501b0997784e2f804561d774dc2435ee9267d",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "mobile",
@@ -38960,7 +38416,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 32,
+        "visibleInteractiveCount": 31,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 14,
@@ -39645,23 +39101,6 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 316,
-              "y": 712,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           },
           {
             "tag": "a",
@@ -43142,7 +42581,7 @@
       }
     },
     "short:/app/alerts": {
-      "signatureSha256": "86e16347c92cfc24731401d3833edcb8d73974b059b8c9499f0d24c7bd85ff1c",
+      "signatureSha256": "af0cbe3f8323a90176b3e2036acfbb2179cfa8be3fabd771767806124195426d",
       "contract": {
         "path": "/app/alerts",
         "viewport": "short",
@@ -43157,8 +42596,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central operacional",
-        "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -43821,29 +43260,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(198, 56, 23) rgb(198, 56, 23) rgb(198, 56, 23) rgb(149, 96, 6)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/bar": {
-      "signatureSha256": "c68f2b44759f5141d65b958fae7d1320f89b6cf944e6bb8e57ab4c880d885b45",
+      "signatureSha256": "aa0c1d3a4cc0dfbf9ad55ad6a6f53e3df9cd99e365bce270e0e085d96fbae3ea",
       "contract": {
         "path": "/app/bar",
         "viewport": "short",
@@ -43858,8 +43280,8 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -44562,29 +43984,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/billing": {
-      "signatureSha256": "6da0f9ef51bf48ee6142bc1663b9f64157ddadbf3362a7967675e2d2d7990f66",
+      "signatureSha256": "491061a74a1d206d238c895c78f83ea195571b76d861b9231252b32a0264eac8",
       "contract": {
         "path": "/app/billing",
         "viewport": "short",
@@ -44601,8 +44006,8 @@
         },
         "mainVisible": true,
         "h1Text": "Conta",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1440,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -45442,7 +44847,7 @@
       }
     },
     "short:/app/cash": {
-      "signatureSha256": "1760cc70f3dc1b8453e5139644c82cc89b48006605782c95a253604eaaaa37a3",
+      "signatureSha256": "ab457e64308d2670a4cde5d53a668b5efe010b324db35446092d45631f057a33",
       "contract": {
         "path": "/app/cash",
         "viewport": "short",
@@ -45461,7 +44866,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 832,
-        "visibleInteractiveCount": 22,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -45971,29 +45376,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(198, 56, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/customers": {
-      "signatureSha256": "52577cb2b5f9a20f2dbf3f81454ddc8c6aaa91ac52cb16b382eb5982b938bb9a",
+      "signatureSha256": "9dcca6d8b5228e7240cad7e257426bad66cacc86f74030b2bbf9f44a0e350266",
       "contract": {
         "path": "/app/customers",
         "viewport": "short",
@@ -46008,8 +45396,8 @@
         },
         "mainVisible": true,
         "h1Text": "Clientes",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -46458,29 +45846,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/delivery": {
-      "signatureSha256": "c5f79d275fe84a4935913658ea779147b2ebef34c1b7fa6f7c33822b2d12eb58",
+      "signatureSha256": "c4ea89f22d4d64827bdaaccb068e5bfee5accc14bd0470c2522cdd55990dc033",
       "contract": {
         "path": "/app/delivery",
         "viewport": "short",
@@ -46496,7 +45867,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 49,
+        "visibleInteractiveCount": 48,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -47341,7 +46712,7 @@
       }
     },
     "short:/app/floor": {
-      "signatureSha256": "bf22484592ca557c94e313d0b54545c3325feeccc6101b1705fa57b9802e7330",
+      "signatureSha256": "d676c67143e8ffce438c908ffc5b0e3b2173915692df2e47cc654f3b3477cb48",
       "contract": {
         "path": "/app/floor",
         "viewport": "short",
@@ -47359,8 +46730,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 28,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 27,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -47936,29 +47307,12 @@
             "color": "rgb(169, 48, 23)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/help": {
-      "signatureSha256": "f5b02cd39d302bb9a153012ec7a009ddae6fa99d63d6ae9734d676834017f821",
+      "signatureSha256": "e68248084dcfedcc3e8980a9463946a6b409cbd03cea4b0c72532949c801ab61",
       "contract": {
         "path": "/app/help",
         "viewport": "short",
@@ -47972,7 +47326,7 @@
         "mainVisible": true,
         "h1Text": "Central de Ajuda",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -48511,29 +47865,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/integrations": {
-      "signatureSha256": "21200ff5ed7c7dd1b5cb3fd695370a364c2e548f1699e22dde7d005aa05af864",
+      "signatureSha256": "a4da1ab7e5435791809bb3503ac970990e36874ffa77df9dea6f37eeaa1b0068",
       "contract": {
         "path": "/app/integrations",
         "viewport": "short",
@@ -48547,7 +47884,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -48977,29 +48314,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/inventory": {
-      "signatureSha256": "ddb3fda1ae63dc4a6c1f470d96f207946d76ca62b7ce5a519b9b3a69f33ad00f",
+      "signatureSha256": "0f8cfc12e2198337ffc522e54a3cad1049f6adc564ada377cde7c9fa8af873bd",
       "contract": {
         "path": "/app/inventory",
         "viewport": "short",
@@ -49014,8 +48334,8 @@
         },
         "mainVisible": true,
         "h1Text": "Estoque",
-        "stableVisibleTextLengthBand": 1184,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1152,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -49681,29 +49001,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/kitchen": {
-      "signatureSha256": "a0b99c7e88d42f5961f8f6e6232650e832cf72d14a658e2c13ee8571cb1db80c",
+      "signatureSha256": "23f76fc849553ec19dc72bea4a8eaef4d264ecb4b240b552a5d60b111e8f068a",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "short",
@@ -49718,8 +49021,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -50422,29 +49725,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/menu": {
-      "signatureSha256": "ec18324a574fad9af90dcd4af7fc381b2b1937ab6241cd7e7f57ed241df24518",
+      "signatureSha256": "0b3ff68a9a65fa9f6fd343b1517511588db08c74c6d5a0c0ec5d3a353255ac5a",
       "contract": {
         "path": "/app/menu",
         "viewport": "short",
@@ -50459,8 +49745,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cardápio",
-        "stableVisibleTextLengthBand": 1248,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1216,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -51284,7 +50570,7 @@
       }
     },
     "short:/app/onboarding": {
-      "signatureSha256": "d3bdf9ac278ad1378a7f136d1560fe1a99888c1a4741873876fcd277fb2f1c1c",
+      "signatureSha256": "11f00b7cc65ca1bccbd42beb47e457491763b12ad5322e6b59b06eed858961f0",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "short",
@@ -51299,8 +50585,8 @@
         },
         "mainVisible": true,
         "h1Text": "Implantação",
-        "stableVisibleTextLengthBand": 1536,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1504,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -52043,29 +51329,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/orders": {
-      "signatureSha256": "0b13345373cc3f4ab9debe5363e0541380b01e6a96802e2224299df05f35740e",
+      "signatureSha256": "be6bd79da1c09a3cc94f95ea484f0a8be9a7337481d50dccc10dae73bfcbbc90",
       "contract": {
         "path": "/app/orders",
         "viewport": "short",
@@ -52084,8 +51353,8 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -52829,29 +52098,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/overview": {
-      "signatureSha256": "d3bc0cbe6209009baa7158a0f818da96989775e91cafa965ca7a6301db76ea2b",
+      "signatureSha256": "86b51e41807940ec6684847c3b823621979532f95bcceaf5481c246496fadb7b",
       "contract": {
         "path": "/app/overview",
         "viewport": "short",
@@ -52865,7 +52117,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3456,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -53664,7 +52916,7 @@
       }
     },
     "short:/app/reports/impact": {
-      "signatureSha256": "e6c741d7e1b87982f51cf71580d1263f8cb63d2f0a2480923d11531500829534",
+      "signatureSha256": "9f6e61beab67103454aab5cc9225637698f43c6fb0418fc38c567bd580b3ced8",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "short",
@@ -53677,8 +52929,8 @@
         },
         "mainVisible": true,
         "h1Text": "Relatórios",
-        "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 8,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 13,
@@ -54492,7 +53744,7 @@
       }
     },
     "short:/app/reservations": {
-      "signatureSha256": "40c837f260eacb9ca77e40220a077829aeb72f8f83080272712d31b900493f36",
+      "signatureSha256": "2d9284231f6f755ca14f7ca41cbba35574be4082bb17849d96736c9bffa9d6bf",
       "contract": {
         "path": "/app/reservations",
         "viewport": "short",
@@ -54508,8 +53760,8 @@
         },
         "mainVisible": true,
         "h1Text": "Reservas",
-        "stableVisibleTextLengthBand": 1152,
-        "visibleInteractiveCount": 29,
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -55227,29 +54479,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/sell": {
-      "signatureSha256": "57584f5da5524b198f047a759ac0934adb15f58cbbcb6e88511a57d0b49c35ca",
+      "signatureSha256": "5a2c1a3dca6a742a7d24822b25f85b0fdaff7be05a593f1a2c12373461395034",
       "contract": {
         "path": "/app/sell",
         "viewport": "short",
@@ -55266,7 +54501,7 @@
         "mainVisible": true,
         "h1Text": "Vender",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -55818,29 +55053,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(154, 90, 18) rgba(40, 32, 24, 0.12) rgba(40, 32, 24, 0.12)",
             "borderRadius": "15.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "short:/app/settings": {
-      "signatureSha256": "274c16ffed2c4236c2665691ec47ccaf4747a3e19735403fdb13324674cb14fd",
+      "signatureSha256": "ab8b0dd78dd19208907a5a5573936e641a7fafff41a7522159f69485be34edeb",
       "contract": {
         "path": "/app/settings",
         "viewport": "short",
@@ -55855,8 +55073,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 53,
+        "stableVisibleTextLengthBand": 1760,
+        "visibleInteractiveCount": 52,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -56642,7 +55860,7 @@
       }
     },
     "short:/app/settings/subscription": {
-      "signatureSha256": "205efba0838bb05e79566fbe5d4453beb2e82c93cf5ad9ba0bce3d736eadc2ea",
+      "signatureSha256": "044041792787ece383c86f7240a15c92f4a131d36565c2f35ce7218bb258a192",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "short",
@@ -56655,8 +55873,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 39,
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 15,
@@ -57442,7 +56660,7 @@
       }
     },
     "short:/app/tables": {
-      "signatureSha256": "288771080b102f84f669a8e53b583dc7762d85937f5c0cd839779bf234ba5933",
+      "signatureSha256": "7711916a35682cdc9ba179591722621d58996b437d667df261ca4263c9fae874",
       "contract": {
         "path": "/app/tables",
         "viewport": "short",
@@ -57458,8 +56676,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 1088,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -58121,23 +57339,6 @@
             "color": "rgb(32, 109, 70)",
             "borderColor": "rgb(32, 109, 70)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -61331,7 +60532,7 @@
       }
     },
     "tablet-landscape:/app/alerts": {
-      "signatureSha256": "f0a60ea141cd69c078891713c9bd5847054463e435bb3c7dc996bdc0ab2d0c09",
+      "signatureSha256": "b2b3edda06e6de1e1e23f6b56c233189211d4b943f82ce5f11a9462d34c116a8",
       "contract": {
         "path": "/app/alerts",
         "viewport": "tablet-landscape",
@@ -61346,8 +60547,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central operacional",
-        "stableVisibleTextLengthBand": 864,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 832,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -61993,29 +61194,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(198, 56, 23) rgb(198, 56, 23) rgb(198, 56, 23) rgb(149, 96, 6)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/bar": {
-      "signatureSha256": "f25feb25ae600fea587072fb79f090c078788bc04da3c8b9b54d9583e294579b",
+      "signatureSha256": "c1aabbd35d5116b63c694e5467897cc5bdb3dacc07aeb3684973bd4e7ff88216",
       "contract": {
         "path": "/app/bar",
         "viewport": "tablet-landscape",
@@ -62030,8 +61214,8 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 672,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 640,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -62734,29 +61918,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/billing": {
-      "signatureSha256": "b1dc88dc596791403f4069872064a55768bf536d496a16a9548387afae383d79",
+      "signatureSha256": "00c739c0a17ffeb7e5de8886fd1e283bfdad5053262e8e570c522f894d28f02c",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-landscape",
@@ -62774,7 +61941,7 @@
         "mainVisible": true,
         "h1Text": "Conta",
         "stableVisibleTextLengthBand": 1440,
-        "visibleInteractiveCount": 37,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -63614,7 +62781,7 @@
       }
     },
     "tablet-landscape:/app/cash": {
-      "signatureSha256": "5d2d566a24ade2e6b96d0c35cd97ac25d89e19ab03e99425d646a179a8db3855",
+      "signatureSha256": "9c796afa64201d1e8990502af94a2a4d4f2b24b423a8caace609312c4c227d3a",
       "contract": {
         "path": "/app/cash",
         "viewport": "tablet-landscape",
@@ -63632,8 +62799,8 @@
         },
         "mainVisible": true,
         "h1Text": "Caixa",
-        "stableVisibleTextLengthBand": 832,
-        "visibleInteractiveCount": 22,
+        "stableVisibleTextLengthBand": 800,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -64143,29 +63310,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(198, 56, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/customers": {
-      "signatureSha256": "bffa62109c8c9cb19e3b6746c314be12dcee1f1cd899ffbf78268799c8059d52",
+      "signatureSha256": "2ddb96afaac5f96308bf76c6c30f14651c3d6630bda716cb826c8ecbef177a48",
       "contract": {
         "path": "/app/customers",
         "viewport": "tablet-landscape",
@@ -64181,7 +63331,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -64630,29 +63780,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/delivery": {
-      "signatureSha256": "f3d4fafb78792d15d06e92ee4a5ca85433442e3b41a865392a151a3478a264f3",
+      "signatureSha256": "6284f0f2d74b6cad1b7f9440782e4dbd064465b7c9cd47a4b6ac3b5160de6385",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-landscape",
@@ -64667,8 +63800,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 49,
+        "stableVisibleTextLengthBand": 1088,
+        "visibleInteractiveCount": 48,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -65513,7 +64646,7 @@
       }
     },
     "tablet-landscape:/app/floor": {
-      "signatureSha256": "8f2ec367833a6bfaa0dcb29e7add57242fcb0c29e670c83b8f3814b6deb6f0b6",
+      "signatureSha256": "a026f1046e2b5019c508e1747250dcac94cb9af3ca5c94deb48500045e2b1129",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-landscape",
@@ -65531,8 +64664,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 928,
-        "visibleInteractiveCount": 28,
+        "stableVisibleTextLengthBand": 896,
+        "visibleInteractiveCount": 27,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -66108,29 +65241,12 @@
             "color": "rgb(169, 48, 23)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/help": {
-      "signatureSha256": "c4319b60f49362a71a750cd49643665e8223e95881d91756686d5ec38070c7a7",
+      "signatureSha256": "16ac414b2dbbfba351f0bbbf5c52689dc5079e9be9cb884108222311705fdc43",
       "contract": {
         "path": "/app/help",
         "viewport": "tablet-landscape",
@@ -66143,8 +65259,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central de Ajuda",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -66683,29 +65799,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/integrations": {
-      "signatureSha256": "569b6853dc3049c6e140748b1877e5e2510b2b23a67aff254dbac1764a774244",
+      "signatureSha256": "6b6f592eeefac086a0a85f474ce9c5c44708ca92cc3dc5a096d1b1a2916fb976",
       "contract": {
         "path": "/app/integrations",
         "viewport": "tablet-landscape",
@@ -66718,8 +65817,8 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -67149,29 +66248,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/inventory": {
-      "signatureSha256": "e98667b7709971c08d28dc76e442884fccd067a94a45321cda66763789dc7f53",
+      "signatureSha256": "568224dc1d3c471a61636361e3a7f0a6362c82b04d39f22fe4a8f28f60b00291",
       "contract": {
         "path": "/app/inventory",
         "viewport": "tablet-landscape",
@@ -67187,7 +66269,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 1152,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -67853,29 +66935,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/kitchen": {
-      "signatureSha256": "085a550b5441017eda3014d85b88acfb4ed9d6a368bceed080ac752ea7af59cf",
+      "signatureSha256": "5389456b18dc341b62c59e9d517add445a2c0b43607ffbd0473041512853c97d",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "tablet-landscape",
@@ -67891,7 +66956,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 672,
-        "visibleInteractiveCount": 36,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -68594,29 +67659,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/menu": {
-      "signatureSha256": "63c5f5b3c9b7a32b29ceb64bebea4912006b517767203e851a193ca1a64ec3ea",
+      "signatureSha256": "1faa96216a28f095b025146ce49ac511cf441d9a438efcbbca6fd887235bb389",
       "contract": {
         "path": "/app/menu",
         "viewport": "tablet-landscape",
@@ -68632,7 +67680,7 @@
         "mainVisible": true,
         "h1Text": "Cardápio",
         "stableVisibleTextLengthBand": 1216,
-        "visibleInteractiveCount": 48,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -69456,7 +68504,7 @@
       }
     },
     "tablet-landscape:/app/onboarding": {
-      "signatureSha256": "24838f064a04d436d3a6c1cfeb3e4c72e3b62a319256fd0f580a2aa0ef363555",
+      "signatureSha256": "f957f103d496bb20b8c072e603a73b67e1cc8ea8b888bc18c17fa770a7a109d3",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "tablet-landscape",
@@ -69472,7 +68520,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 1504,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -70215,29 +69263,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/orders": {
-      "signatureSha256": "a812b5650f7763bc34998e094007541cc152bce55fb0f08b4d8b09c3b1cd9886",
+      "signatureSha256": "fa7a0dec6e569d577d2593a54fd7f8dcd18d88feb94430bf64f61c6a40f92460",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-landscape",
@@ -70257,7 +69288,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 35,
+        "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -71001,29 +70032,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/overview": {
-      "signatureSha256": "7c5dc64bf2ff46f0ce4b7d6428754edc34b79ff167c6afe00df8c83fbc953da3",
+      "signatureSha256": "c26ac86e00c916b14c9065e44172d1ea92aec760474e1c295f7b4a2af960db63",
       "contract": {
         "path": "/app/overview",
         "viewport": "tablet-landscape",
@@ -71036,8 +70050,8 @@
         },
         "mainVisible": true,
         "h1Text": "Visão geral",
-        "stableVisibleTextLengthBand": 3456,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 3424,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -71836,7 +70850,7 @@
       }
     },
     "tablet-landscape:/app/reports/impact": {
-      "signatureSha256": "eeec0647bffe03a6570959097ad7af62a70a13060e1d16c07e0494d757815dfd",
+      "signatureSha256": "2c02524f0938d3cf50c4b1ca4fb6f769e00a8f5f0ff9612418e75ee7f256d462",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "tablet-landscape",
@@ -71849,8 +70863,8 @@
         },
         "mainVisible": true,
         "h1Text": "Relatórios",
-        "stableVisibleTextLengthBand": 1664,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1632,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 8,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 13,
@@ -72664,7 +71678,7 @@
       }
     },
     "tablet-landscape:/app/reservations": {
-      "signatureSha256": "f1e8eb9133d20397667aa157e08603c639b0434567a42f275fa601544c8c9c6c",
+      "signatureSha256": "339ac6ed66b59b9b947ee9a7b83f9df8e468481780830af1dae843cb3c911121",
       "contract": {
         "path": "/app/reservations",
         "viewport": "tablet-landscape",
@@ -72681,7 +71695,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 29,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -73399,29 +72413,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/sell": {
-      "signatureSha256": "319c0f2bb421dea19d1ee3925faf69a39f30cd3e77b123a2882e584f43c47728",
+      "signatureSha256": "035551f47916121f9b1cafa22df9afb6071e5417e551d9056ea5e8f040eb6386",
       "contract": {
         "path": "/app/sell",
         "viewport": "tablet-landscape",
@@ -73437,8 +72434,8 @@
         },
         "mainVisible": true,
         "h1Text": "Vender",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -73990,29 +72987,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(154, 90, 18) rgba(40, 32, 24, 0.12) rgba(40, 32, 24, 0.12)",
             "borderRadius": "15.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-landscape:/app/settings": {
-      "signatureSha256": "fac9e7158e4bdae560d250d0b5a024d417cec9807814e96b10feb0917c1fe853",
+      "signatureSha256": "a332f9af3769b0d1bb6c3f4b8c45d551bb7f8b20865b35f8160635792e700e15",
       "contract": {
         "path": "/app/settings",
         "viewport": "tablet-landscape",
@@ -74027,8 +73007,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1760,
-        "visibleInteractiveCount": 53,
+        "stableVisibleTextLengthBand": 1728,
+        "visibleInteractiveCount": 52,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -74814,7 +73794,7 @@
       }
     },
     "tablet-landscape:/app/settings/subscription": {
-      "signatureSha256": "a9c8aa26867b986beac7509a68f6b1e66dc589d77e82960810fe4ea6a6e684db",
+      "signatureSha256": "6ee5c525bb9e26fea7dc6a5ddf571670f171689353a8697cf71a2dbae9bbcb59",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "tablet-landscape",
@@ -74828,7 +73808,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 39,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 15,
@@ -75614,7 +74594,7 @@
       }
     },
     "tablet-landscape:/app/tables": {
-      "signatureSha256": "8a84c7d0b323f80c7c8839c518c3abdf3235f0942a9cd3c93024979ffd47a0e2",
+      "signatureSha256": "e6ab04f0204397d2dbe2531634d440817a7db9be03599163fadef1e7d99251bc",
       "contract": {
         "path": "/app/tables",
         "viewport": "tablet-landscape",
@@ -75631,7 +74611,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 1088,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -76293,23 +75273,6 @@
             "color": "rgb(32, 109, 70)",
             "borderColor": "rgb(32, 109, 70)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -79503,7 +78466,7 @@
       }
     },
     "tablet-portrait:/app/alerts": {
-      "signatureSha256": "1d56f1d6317e9dae8dc388142450aad89034078491b1185394fa477d830bd260",
+      "signatureSha256": "8ec9465dd47ee0b01e8c8b446d5e5e7314e61a075348183021414edd44fcfced",
       "contract": {
         "path": "/app/alerts",
         "viewport": "tablet-portrait",
@@ -79518,8 +78481,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central operacional",
-        "stableVisibleTextLengthBand": 832,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 800,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -80165,29 +79128,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(198, 56, 23) rgb(198, 56, 23) rgb(198, 56, 23) rgb(149, 96, 6)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/bar": {
-      "signatureSha256": "9fc2d1efea9882ca0301d4b0c4df81b5bdc276c57565560cfd8072699861edb8",
+      "signatureSha256": "cd54ba62a33b76405793dbbe966e9bf4a79f6fc27dd257079d1de4a425f7e8c1",
       "contract": {
         "path": "/app/bar",
         "viewport": "tablet-portrait",
@@ -80202,8 +79148,8 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 640,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 608,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -80906,29 +79852,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/billing": {
-      "signatureSha256": "efbad8f6c524045ee2b02ec6dd6f35463b62e43b50f2b29808270cc6e719fd62",
+      "signatureSha256": "7508b33a89fa8664f6e709063fa978c2ddc87808399308e252296a4a0aac01cd",
       "contract": {
         "path": "/app/billing",
         "viewport": "tablet-portrait",
@@ -80945,8 +79874,8 @@
         },
         "mainVisible": true,
         "h1Text": "Conta",
-        "stableVisibleTextLengthBand": 1408,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1376,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -81786,7 +80715,7 @@
       }
     },
     "tablet-portrait:/app/cash": {
-      "signatureSha256": "c31cc2b8dd4a22ac6088845e1ed242a9604f765ae9f05eeaa9ed2da30fbbbc85",
+      "signatureSha256": "5b60dd5d462e484b81528c2ff864619ed094ccc5874c1b6edcf1f70bededf4db",
       "contract": {
         "path": "/app/cash",
         "viewport": "tablet-portrait",
@@ -81805,7 +80734,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 22,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -82315,29 +81244,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(198, 56, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/customers": {
-      "signatureSha256": "8e86a6e7d5f1898c088c8a7b88aea92cb3d6ec4fe43e96b1676c37a3018e3054",
+      "signatureSha256": "c62990d522e8794290e62b01ad9b707443541a9f099ded41d16ae8b217cf3dc8",
       "contract": {
         "path": "/app/customers",
         "viewport": "tablet-portrait",
@@ -82353,7 +81265,7 @@
         "mainVisible": true,
         "h1Text": "Clientes",
         "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -82802,29 +81714,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/delivery": {
-      "signatureSha256": "e9227547341fc02ae22b75150506023494c9b1b42f9375a628f68be06a141b81",
+      "signatureSha256": "2e428651ba31ec2de19e5a9e87c3a45b5ca04f934449406b87d395e0c6cbf052",
       "contract": {
         "path": "/app/delivery",
         "viewport": "tablet-portrait",
@@ -82839,8 +81734,8 @@
         },
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
-        "stableVisibleTextLengthBand": 1088,
-        "visibleInteractiveCount": 49,
+        "stableVisibleTextLengthBand": 1056,
+        "visibleInteractiveCount": 48,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -83685,7 +82580,7 @@
       }
     },
     "tablet-portrait:/app/floor": {
-      "signatureSha256": "547323d76c9ccd2ee03a697259c2f8273f95863d89c6e611aa37e65e963baf78",
+      "signatureSha256": "9b3d015c0d3408a361a9512f47d036ea5f15cac9f8ffc2947db1fa63b0b82bb4",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-portrait",
@@ -83703,8 +82598,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 896,
-        "visibleInteractiveCount": 28,
+        "stableVisibleTextLengthBand": 864,
+        "visibleInteractiveCount": 27,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -84280,29 +83175,12 @@
             "color": "rgb(169, 48, 23)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/help": {
-      "signatureSha256": "0df90e9ed693ceb32af35c7376a6a91002177ed8f2f03860c59136002696cc80",
+      "signatureSha256": "c4707304da0326b3c816e4b848a846c92119a60838f725a29470e74255815932",
       "contract": {
         "path": "/app/help",
         "viewport": "tablet-portrait",
@@ -84316,7 +83194,7 @@
         "mainVisible": true,
         "h1Text": "Central de Ajuda",
         "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -84855,29 +83733,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/integrations": {
-      "signatureSha256": "64bdb60aa1681f135aefc42a657919e3fabf57a265994869a3c4f1de16909143",
+      "signatureSha256": "3473ebdfa39d720384e91486d956ff36895d323839bc0112d7ce1a10f82c2415",
       "contract": {
         "path": "/app/integrations",
         "viewport": "tablet-portrait",
@@ -84890,8 +83751,8 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 19,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -85321,29 +84182,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/inventory": {
-      "signatureSha256": "dec776614d90eff5b58251482a16ce4a7f7245cd7be238b6c4c1697eebcd4447",
+      "signatureSha256": "bd5cc657e0a7a28cac7cc8812a9db272aeed3eddbce0c0bf0011d7f1d4d62aff",
       "contract": {
         "path": "/app/inventory",
         "viewport": "tablet-portrait",
@@ -85359,7 +84203,7 @@
         "mainVisible": true,
         "h1Text": "Estoque",
         "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -86025,29 +84869,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/kitchen": {
-      "signatureSha256": "f29662a4ce58ecd9d0ae5020b3d65d59a0917f5b15e80a762ff8568474d9b485",
+      "signatureSha256": "68ce6278ec33280e82915a53cd383e3dd747c5988f95c7f10926229f3c9d14e4",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "tablet-portrait",
@@ -86063,7 +84890,7 @@
         "mainVisible": true,
         "h1Text": "Cozinha",
         "stableVisibleTextLengthBand": 640,
-        "visibleInteractiveCount": 36,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -86766,29 +85593,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/menu": {
-      "signatureSha256": "1b5075b7973c34e3a5c2a49cb3dab50c23aa574b99f0a84bafcb025ef9f49351",
+      "signatureSha256": "b91efb591bc2ae256a581aa87f8a5c4f112c3053528b804eb7075ec76e6b7362",
       "contract": {
         "path": "/app/menu",
         "viewport": "tablet-portrait",
@@ -86803,8 +85613,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cardápio",
-        "stableVisibleTextLengthBand": 1088,
-        "visibleInteractiveCount": 44,
+        "stableVisibleTextLengthBand": 1056,
+        "visibleInteractiveCount": 43,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -87627,7 +86437,7 @@
       }
     },
     "tablet-portrait:/app/onboarding": {
-      "signatureSha256": "69c5e983848e88ad79dc8200f72ab5a82cd729cae6916d54594ad02900aae18d",
+      "signatureSha256": "201c87bfd4906a22cd683b8180381d7a803aeded8beb847b39c34e6317e7ce34",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "tablet-portrait",
@@ -87643,7 +86453,7 @@
         "mainVisible": true,
         "h1Text": "Implantação",
         "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -88386,29 +87196,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/orders": {
-      "signatureSha256": "4991689e0a2dd930fc10520d8b6e68353c8f2ca5a14c384bf75a28c5bba826bb",
+      "signatureSha256": "933f7337ca72c84bbf5210e5928fd9ef2fd79a7b073b2bd82fbad43efbc3a8fb",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-portrait",
@@ -88428,7 +87221,7 @@
         "mainVisible": true,
         "h1Text": "Pedidos",
         "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 35,
+        "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -89172,29 +87965,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 936,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/overview": {
-      "signatureSha256": "e514e9a0dfdfbd1e76f676a9794796ed444d0b7784c3971efd54925e3cccb174",
+      "signatureSha256": "62aea8ee9896daff738307c99d9e5c206a345d05e95fb12e9198661368f33703",
       "contract": {
         "path": "/app/overview",
         "viewport": "tablet-portrait",
@@ -89207,8 +87983,8 @@
         },
         "mainVisible": true,
         "h1Text": "Visão geral",
-        "stableVisibleTextLengthBand": 3424,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 3392,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -90007,7 +88783,7 @@
       }
     },
     "tablet-portrait:/app/reports/impact": {
-      "signatureSha256": "048c27daed514fccf7034561d4d1f7d088795f2dd4084b12555f230462246ff2",
+      "signatureSha256": "772111c3e52afbd6cb1df943d363b03729b2ce94e1da3098a1b97b72198ade23",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "tablet-portrait",
@@ -90020,8 +88796,8 @@
         },
         "mainVisible": true,
         "h1Text": "Relatórios",
-        "stableVisibleTextLengthBand": 1632,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1600,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 8,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 13,
@@ -90835,7 +89611,7 @@
       }
     },
     "tablet-portrait:/app/reservations": {
-      "signatureSha256": "41a7fbf26a82ab000ec08df48b67e6c90c000420943c46530abf339439d03a68",
+      "signatureSha256": "8d6266d20cf18899abd7b089cc382f05a5a9ab833fa3d8e6a7c5175a14b49404",
       "contract": {
         "path": "/app/reservations",
         "viewport": "tablet-portrait",
@@ -90852,7 +89628,7 @@
         "mainVisible": true,
         "h1Text": "Reservas",
         "stableVisibleTextLengthBand": 1088,
-        "visibleInteractiveCount": 29,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -91570,29 +90346,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/sell": {
-      "signatureSha256": "a6826952db0486fa31529e69c696722b8493ba7b6e5183ce28f07404bf685f39",
+      "signatureSha256": "18ed53b7b7ef7c8d93b793faa79758b2c18764e8d5c13b9b335bdbfbf5f75042",
       "contract": {
         "path": "/app/sell",
         "viewport": "tablet-portrait",
@@ -91608,8 +90367,8 @@
         },
         "mainVisible": true,
         "h1Text": "Vender",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 24,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -92161,29 +90920,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(154, 90, 18) rgba(40, 32, 24, 0.12) rgba(40, 32, 24, 0.12)",
             "borderRadius": "15.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "tablet-portrait:/app/settings": {
-      "signatureSha256": "882bc52e1f5c46d77f7edcb524e659a89140cd6755e1ac77c1c3847838f049b5",
+      "signatureSha256": "8ecbba0e2d5fc328f76a5c839cf18cb85030d19628b00674676c780902c5a34d",
       "contract": {
         "path": "/app/settings",
         "viewport": "tablet-portrait",
@@ -92199,7 +90941,7 @@
         "mainVisible": true,
         "h1Text": "Configurações",
         "stableVisibleTextLengthBand": 1728,
-        "visibleInteractiveCount": 53,
+        "visibleInteractiveCount": 52,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -92985,7 +91727,7 @@
       }
     },
     "tablet-portrait:/app/settings/subscription": {
-      "signatureSha256": "7f3e45b613f2273d7cae62af8c786e26730e5efbcf8054f15099c4285fc527a4",
+      "signatureSha256": "f3db789306e385bf7b1a45e4da9b75480973304c84d7d2b6e062f61ff4614348",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "tablet-portrait",
@@ -92998,8 +91740,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1280,
-        "visibleInteractiveCount": 39,
+        "stableVisibleTextLengthBand": 1248,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 15,
@@ -93785,7 +92527,7 @@
       }
     },
     "tablet-portrait:/app/tables": {
-      "signatureSha256": "2418e0364e9cea27c3124e0b333fa225ea985240a31e866f01898da60a0a0c1b",
+      "signatureSha256": "244c27a060e8995e234d7eccc0231a4834d70fbfafc05441f93737a047718cc0",
       "contract": {
         "path": "/app/tables",
         "viewport": "tablet-portrait",
@@ -93802,7 +92544,7 @@
         "mainVisible": true,
         "h1Text": "Mesas",
         "stableVisibleTextLengthBand": 1056,
-        "visibleInteractiveCount": 30,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -94464,23 +93206,6 @@
             "color": "rgb(32, 109, 70)",
             "borderColor": "rgb(32, 109, 70)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -102413,7 +101138,7 @@
       }
     },
     "wide:/app/alerts": {
-      "signatureSha256": "e7720800194d6e6a29e35e549348c8e55b67a854c655a5a12d7ad4d8f11aa37f",
+      "signatureSha256": "10d37979431cffe067593a123735f8f3cfc308b74428ada82ad6d30d9f3c9f7c",
       "contract": {
         "path": "/app/alerts",
         "viewport": "wide",
@@ -102428,8 +101153,8 @@
         },
         "mainVisible": true,
         "h1Text": "Central operacional",
-        "stableVisibleTextLengthBand": 960,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -103092,29 +101817,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(198, 56, 23) rgb(198, 56, 23) rgb(198, 56, 23) rgb(149, 96, 6)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "f8591d00e428a35b2d6ae49b7262a1eada4156439b97588471ff2f6fc8ad6330",
+      "signatureSha256": "d866944a91104df17849980e606d09763d2197acddd85b0b1c82a5b1752b8c93",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -103129,8 +101837,8 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -103833,29 +102541,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/billing": {
-      "signatureSha256": "5e733e4bda88af822ae09de88f40f624d45ec8b97ac8ab59a28a761efe20b17c",
+      "signatureSha256": "4bb9d835526a1bb6fdf15d021f249cb23c19611e557e72fb0a8754726d986cda",
       "contract": {
         "path": "/app/billing",
         "viewport": "wide",
@@ -103872,8 +102563,8 @@
         },
         "mainVisible": true,
         "h1Text": "Conta",
-        "stableVisibleTextLengthBand": 1472,
-        "visibleInteractiveCount": 37,
+        "stableVisibleTextLengthBand": 1440,
+        "visibleInteractiveCount": 36,
         "visibleSectionCount": 5,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 10,
@@ -104713,7 +103404,7 @@
       }
     },
     "wide:/app/cash": {
-      "signatureSha256": "c289ba28e0446d7056bc4ca99624f2011f300f8bb12ab64c479854f62ac61501",
+      "signatureSha256": "34d1d4c6111f79079c9f1957617d612901939dd8d7b58bded18384415ec0a139",
       "contract": {
         "path": "/app/cash",
         "viewport": "wide",
@@ -104732,7 +103423,7 @@
         "mainVisible": true,
         "h1Text": "Caixa",
         "stableVisibleTextLengthBand": 832,
-        "visibleInteractiveCount": 22,
+        "visibleInteractiveCount": 21,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -105242,29 +103933,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(198, 56, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/customers": {
-      "signatureSha256": "25dca71966b67662f5a2bc7c3f971cbaa3a31a44c610b9016373d4a4e5d67931",
+      "signatureSha256": "9c4f7b6798b33b438e2dcb4a01e32061d478c85b00fc6085a5054b9d97f9b8c0",
       "contract": {
         "path": "/app/customers",
         "viewport": "wide",
@@ -105279,8 +103953,8 @@
         },
         "mainVisible": true,
         "h1Text": "Clientes",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -105729,29 +104403,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(32, 28, 24)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/delivery": {
-      "signatureSha256": "45ccbb2de3b43646b4acc227c0e924e9684f2dcd3ec7f152484b1bb60511dca7",
+      "signatureSha256": "32671c6bef9c99a1dd9120c204d84580ea4d692076888d514b1cd51a881f6489",
       "contract": {
         "path": "/app/delivery",
         "viewport": "wide",
@@ -105767,7 +104424,7 @@
         "mainVisible": true,
         "h1Text": "Rotas & Entregas",
         "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 49,
+        "visibleInteractiveCount": 48,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -106612,7 +105269,7 @@
       }
     },
     "wide:/app/floor": {
-      "signatureSha256": "28ecc721c8c7dc8705a4cdae8b42f9cdc474c7e74c238f9a9e95d9605e721143",
+      "signatureSha256": "81154b7eb862e88e890bdeba337b384faea88f1ff3c1a61ef7004f4bd99faec5",
       "contract": {
         "path": "/app/floor",
         "viewport": "wide",
@@ -106630,8 +105287,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 1056,
-        "visibleInteractiveCount": 28,
+        "stableVisibleTextLengthBand": 1024,
+        "visibleInteractiveCount": 27,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -107207,29 +105864,12 @@
             "color": "rgb(169, 48, 23)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/help": {
-      "signatureSha256": "ed429ddcb5c7fe94292098517cf21b80dc33b60f0f17917166409210dda2c1e6",
+      "signatureSha256": "84c8ee4ddcaf2bea5af3262625061a1e69bda10ae211e05145a1a3062380e45b",
       "contract": {
         "path": "/app/help",
         "viewport": "wide",
@@ -107243,7 +105883,7 @@
         "mainVisible": true,
         "h1Text": "Central de Ajuda",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -107782,29 +106422,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/integrations": {
-      "signatureSha256": "a4de0c835769fb5997f16cc2993043acada8f2ed613d7227790f6b05edbde01b",
+      "signatureSha256": "fc5dbba944b8aef21816b37dabcca25a18467255ab48132a8c75bf3a77ceb627",
       "contract": {
         "path": "/app/integrations",
         "viewport": "wide",
@@ -107818,7 +106441,7 @@
         "mainVisible": true,
         "h1Text": "Integrações",
         "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 19,
+        "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -108248,29 +106871,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/inventory": {
-      "signatureSha256": "28403fb573ea08a42d7e62eeecf96fb18b1025a915948a7c2b1c7541c73612b4",
+      "signatureSha256": "4130d60312e331404976829349f501b96a8a57045a65bf92bcb3964857316984",
       "contract": {
         "path": "/app/inventory",
         "viewport": "wide",
@@ -108285,8 +106891,8 @@
         },
         "mainVisible": true,
         "h1Text": "Estoque",
-        "stableVisibleTextLengthBand": 1184,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1152,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 8,
@@ -108952,29 +107558,12 @@
             "color": "rgb(255, 255, 255)",
             "borderColor": "rgb(169, 48, 23)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "97bffa2e5e53eaaead634fdf4c8ad440e0ab2ba3d793a91063361b7260f603fe",
+      "signatureSha256": "bc05c9f2eaca06bc1dc8dae4b4f1a1493b66f472d6e5a8c814b7400896ab8278",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -108989,8 +107578,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 36,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 35,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -109693,29 +108282,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "5px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/menu": {
-      "signatureSha256": "2b769f226ec3d59b5a1fe9f991c118a4abf5f6045500297c91263f5e9067ab29",
+      "signatureSha256": "6a5a74e6d76ad0749e694c233a3e2cc8c253ab8c7dd9a45cd2c51906460b9009",
       "contract": {
         "path": "/app/menu",
         "viewport": "wide",
@@ -109730,8 +108302,8 @@
         },
         "mainVisible": true,
         "h1Text": "Cardápio",
-        "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -110555,7 +109127,7 @@
       }
     },
     "wide:/app/onboarding": {
-      "signatureSha256": "d1d42313e2f14816d37ae01c6a38899abd03b195b96749dc91565d65de856b4b",
+      "signatureSha256": "7560aeb65cd2735f3a7c2721c4627bc70bea70f725ca95aa87af2d023fda4b91",
       "contract": {
         "path": "/app/onboarding",
         "viewport": "wide",
@@ -110570,8 +109142,8 @@
         },
         "mainVisible": true,
         "h1Text": "Implantação",
-        "stableVisibleTextLengthBand": 1536,
-        "visibleInteractiveCount": 31,
+        "stableVisibleTextLengthBand": 1504,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 11,
@@ -111314,29 +109886,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.2)",
             "borderRadius": "9px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/orders": {
-      "signatureSha256": "d6483990e3964ab321e667b12bd93ce0367f7ce59931a7b63d5c936c3722434e",
+      "signatureSha256": "241fcd24f49f3d6c719b649e23ee6e1ec2223472d85b825787d2d2c9e0471052",
       "contract": {
         "path": "/app/orders",
         "viewport": "wide",
@@ -111355,8 +109910,8 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -112100,29 +110655,12 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "7px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/overview": {
-      "signatureSha256": "78b515ca94df2d9a3f9f6af6aa06f6a02370b9a4d710a34ef947ffd2d6fc398e",
+      "signatureSha256": "17836681d420a5a34026e037103b88d115c2c9faf7452e5fbd1fd5b9138e24b5",
       "contract": {
         "path": "/app/overview",
         "viewport": "wide",
@@ -112136,7 +110674,7 @@
         "mainVisible": true,
         "h1Text": "Visão geral",
         "stableVisibleTextLengthBand": 3456,
-        "visibleInteractiveCount": 31,
+        "visibleInteractiveCount": 30,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 24,
@@ -112935,7 +111473,7 @@
       }
     },
     "wide:/app/reports/impact": {
-      "signatureSha256": "cc86e2d8a666acae9fe4a902f0e5f010d678c36c62d597ee10431681872af7cf",
+      "signatureSha256": "381b2d52b25d56cf5a3480d9226bac449addccebad83363c0e20e30b6e15fce7",
       "contract": {
         "path": "/app/reports/impact",
         "viewport": "wide",
@@ -112948,8 +111486,8 @@
         },
         "mainVisible": true,
         "h1Text": "Relatórios",
-        "stableVisibleTextLengthBand": 1696,
-        "visibleInteractiveCount": 48,
+        "stableVisibleTextLengthBand": 1664,
+        "visibleInteractiveCount": 47,
         "visibleSectionCount": 8,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 13,
@@ -113763,7 +112301,7 @@
       }
     },
     "wide:/app/reservations": {
-      "signatureSha256": "90ae2b42ab43ff8c816df9189208dc065cb9d01998aa3a32f5575d689aaabf93",
+      "signatureSha256": "507518fef3fbd03ddb190deae5298877fed5884a1bdfff4a1920b99854fdbe03",
       "contract": {
         "path": "/app/reservations",
         "viewport": "wide",
@@ -113779,8 +112317,8 @@
         },
         "mainVisible": true,
         "h1Text": "Reservas",
-        "stableVisibleTextLengthBand": 1152,
-        "visibleInteractiveCount": 29,
+        "stableVisibleTextLengthBand": 1120,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 7,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -114498,29 +113036,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/sell": {
-      "signatureSha256": "8839db430deb380384b99de3beea47e25f810dd65bb1948b5deb3db9424d0bf3",
+      "signatureSha256": "b6af320771274683094800ceca45dfd7d880465abed6bebf6ef7925b994b4fe9",
       "contract": {
         "path": "/app/sell",
         "viewport": "wide",
@@ -114537,7 +113058,7 @@
         "mainVisible": true,
         "h1Text": "Vender",
         "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 24,
+        "visibleInteractiveCount": 23,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 7,
@@ -115089,29 +113610,12 @@
             "color": "rgb(32, 28, 24)",
             "borderColor": "rgb(154, 90, 18) rgba(40, 32, 24, 0.12) rgba(40, 32, 24, 0.12)",
             "borderRadius": "15.2px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
     },
     "wide:/app/settings": {
-      "signatureSha256": "2f498a12e724f367fe0a73f902191957e8487dad31ffb7b0252972ec7a395bb6",
+      "signatureSha256": "2ffda07f3b30240bd62e3b0cf2bed5e0362d305b6f22e1bff5eaec59cbba34a1",
       "contract": {
         "path": "/app/settings",
         "viewport": "wide",
@@ -115126,8 +113630,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1792,
-        "visibleInteractiveCount": 53,
+        "stableVisibleTextLengthBand": 1760,
+        "visibleInteractiveCount": 52,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -115913,7 +114417,7 @@
       }
     },
     "wide:/app/settings/subscription": {
-      "signatureSha256": "d2b186acea4b3cad46749f047142ac7e483d67de0e0e058d72858cc3af136c91",
+      "signatureSha256": "22d1610e52ee74226ca5c66f7fb80146ec3a9816039bd8667eb72617c21c3201",
       "contract": {
         "path": "/app/settings/subscription",
         "viewport": "wide",
@@ -115926,8 +114430,8 @@
         },
         "mainVisible": true,
         "h1Text": "Configurações",
-        "stableVisibleTextLengthBand": 1312,
-        "visibleInteractiveCount": 39,
+        "stableVisibleTextLengthBand": 1280,
+        "visibleInteractiveCount": 38,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 15,
@@ -116713,7 +115217,7 @@
       }
     },
     "wide:/app/tables": {
-      "signatureSha256": "51e15f92fc970b6c36e9259db584e58c475699ce9e699be433813486ad958150",
+      "signatureSha256": "ab146f4036afe052e324ea7d23cc1f367aac2577d000d179e173b3fa25ff68e9",
       "contract": {
         "path": "/app/tables",
         "viewport": "wide",
@@ -116729,8 +115233,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mesas",
-        "stableVisibleTextLengthBand": 1120,
-        "visibleInteractiveCount": 30,
+        "stableVisibleTextLengthBand": 1088,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 3,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 5,
@@ -117392,23 +115896,6 @@
             "color": "rgb(32, 109, 70)",
             "borderColor": "rgb(32, 109, 70)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(198, 56, 23)",
-            "color": "rgb(255, 255, 255)",
-            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }

@@ -119,7 +119,10 @@ export const ProductCard = memo(function ProductCard({
         }
       >
         <span className="shop-card__body">
-          {!featured ? tags : null}
+          {/* A etiqueta vive nos DOIS lugares no cartao de destaque: sobretitulo
+              no corpo (lista, L:173) e chip na foto (trilho e grade, L:158/L:194).
+              O CSS mostra a que vale para a forma do cartao (shop-app.css, m26/m27). */}
+          {tags}
           <span className="shop-card__name" id={titleId}>
             {item.name}
           </span>

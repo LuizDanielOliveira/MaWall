@@ -359,7 +359,7 @@ test('M6: visitante com piso publico conhecido ouve quanto falta, e nao "pode te
   rememberAskedCoupon(recusa, 'MINIMO50');
   // Sem piso conhecido: a frase generica de sempre.
   assert.deepEqual(couponSelectionState('MINIMO50', recusa), { kind: 'refused', code: 'MINIMO50', reason: null });
-  assert.equal(couponRefusalText(null), 'Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido.');
+  assert.equal(couponRefusalText(null), 'Confira o código com a loja: pode ter vencido ou não valer aqui.');
   couponFloors.set('MINIMO50', 5_000);
   try {
     const state = couponSelectionState('MINIMO50', recusa);

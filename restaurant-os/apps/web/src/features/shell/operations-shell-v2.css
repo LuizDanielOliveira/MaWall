@@ -705,7 +705,10 @@
   background: var(--ros-canvas);
 }
 
-/* Sinapse launcher — recolhido = circulo; expande em pilula no hover/foco. */
+/* Sinapse launcher — recolhido = circulo; expande em pilula no hover/foco.
+ * DESLIGADO desde 03/10/2026 (`SINAPSE_FLOATING_LAUNCHER` no AppShell, decisao
+ * do dono): o bloco fica para a casa nova, e nenhuma tela guarda mais o canto
+ * de baixo para ele. */
 .ros-operations-shell .sinapse-fab {
   right: 24px;
   bottom: 24px;
@@ -759,13 +762,6 @@
  * Recolher o launcher durante a edicao mantem campos e Salvar livres,
  * inclusive quando a pagina rola. Ele retorna ao fechar o formulario. */
 .ros-operations-shell[data-menu-form-open] .sinapse-fab {
-  display: none;
-}
-
-/* Telas de trabalho inline que precisam do canto inferior direito (hoje, a
- * aba Loja online de Configuracoes) cedem o canto pelo mesmo mecanismo: ver
- * components/layout/sinapse-launcher-yield.ts. */
-.ros-operations-shell[data-sinapse-yield] .sinapse-fab {
   display: none;
 }
 

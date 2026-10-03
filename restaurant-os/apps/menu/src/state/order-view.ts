@@ -46,3 +46,30 @@ export type OrderViewModel = Readonly<{
 }>;
 
 export type OrderScreenProps = { view: OrderViewModel };
+
+/**
+ * QUAL TELA DESENHA O PEDIDO: a avaliacao, o Pix ou o acompanhamento.
+ *
+ * Funcao pura (revisao de engenharia da R3, E9): a regra morava escrita no
+ * JSX do App e so um teste de expressao regular a prendia — uma reescrita
+ * equivalente reprovava, e uma errada com a mesma grafia passava. E o caminho
+ * do Pix pago, entao a matriz de estados vira teste de comportamento
+ * (`order-view.test.ts`).
+ *
+ * O codigo pagavel em maos (`pixCode`) SEMPRE abre a tela do Pix: desde a R3
+ * o unico lugar que desenha o copia-e-cola e a `PixScreen` (o do cartao de
+ * pagamento do acompanhamento saiu). `pixCode` so existe quando a frase de
+ * pagamento e nula — nunca para cartao, pago, estornado ou vencido. Sem codigo
+ * nesta aba, o Pix ainda esperando pagamento tambem abre a `PixScreen`, que
+ * desenha a frase de pagamento no lugar do codigo.
+ */
+export function doneViewFor(
+  view: Pick<OrderViewModel, 'pixCode' | 'onlineMethod' | 'awaitingPayment' | 'paymentStatus'>,
+  rating: boolean,
+): 'rate' | 'pix' | 'tracking' {
+  if (rating) return 'rate';
+  return view.pixCode !== null ||
+    (view.onlineMethod === 'PIX' && (view.awaitingPayment || view.paymentStatus === 'PENDING'))
+    ? 'pix'
+    : 'tracking';
+}

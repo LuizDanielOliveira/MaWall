@@ -658,7 +658,6 @@ test("todo piso de alvo da camada a11y le o pedido do componente", () => {
 const ARCHIVED_TARGET_REQUESTS = {
   ".shop-btn--primary":
     "44px na main (o `.shop button` do invariante ja vencia)",
-  ".shop-co__toggle": "44px na main, nas duas folhas que o pedem",
   ".shop-card__hit": "44px na main; a altura real vem da foto de 104px",
   ".shop-field textarea":
     "44px na main; quem decidia era o pedido de 3rem da paridade",

@@ -1,0 +1,358 @@
+{
+  "status": "passed",
+  "states": [
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-hoje",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre hoje às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre amanhã às 06:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-amanha",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre amanhã às 06:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Fechada · abre domingo às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-outro-dia",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Fechada · abre domingo às 18:00Veja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Pedidos pausados agoraVeja o cardápio e tente mais tarde.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "pausada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Pedidos pausados agoraVeja o cardápio e tente mais tarde.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "fechada-sem-horario",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Conferindo o horário da lojaVeja o cardápio enquanto isso.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "status-velho",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Conferindo o horário da lojaVeja o cardápio enquanto isso.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Sem pedidos pelo site agoraVeja o cardápio ou fale com a loja.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "sem-pedidos",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Sem pedidos pelo site agoraVeja o cardápio ou fale com a loja.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "mesa-nao-achada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Não achamos esta mesa. Leia o QR de novo ou chame a equipe.Tentar novamente",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Esta filial não aceita pedido na mesa.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "mesa-desligada",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Esta filial não aceita pedido na mesa.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": 446,
+        "bag": null
+      }
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": 446,
+        "bag": null
+      }
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": 449,
+        "bag": null
+      }
+    },
+    {
+      "state": "boas-vindas",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": 449,
+        "bag": null
+      }
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 255,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      }
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-360",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 255,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      }
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "light",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 285,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      }
+    },
+    {
+      "state": "sacola-no-topo",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": null,
+        "panelHeight": null,
+        "bag": {
+          "left": 285,
+          "right": 31,
+          "top": 8,
+          "width": 74,
+          "height": 44,
+          "countInside": true,
+          "countRightInset": 15
+        }
+      }
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-360",
+      "colorScheme": "light",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    },
+    {
+      "state": "cartao-fechado",
+      "viewport": "mobile-390",
+      "colorScheme": "dark",
+      "facts": {
+        "notice": "Loja fechada agoraVeja o cardápio e peça quando abrir.",
+        "panelHeight": null,
+        "bag": null
+      }
+    }
+  ]
+}
+exit=0 start=10/03/2026 04:18:29 end=10/03/2026 04:18:51

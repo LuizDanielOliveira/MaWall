@@ -13,6 +13,7 @@ import {
   type CheckoutDraft,
 } from "../state/checkout-draft";
 import {
+  CARD_DECLINED_CODE,
   ShopError,
   type Fulfillment,
   type PaymentIntent,
@@ -43,15 +44,6 @@ import {
 } from "../privacy-notice";
 import { CheckoutPrivacyNotice, PrivacyNotice } from "../components/PrivacyNotice";
 import { loadDeviceSession } from "../state/device-session";
-import {
-  resolveSchedule,
-  scheduleBounds,
-  scheduleProblem,
-  scheduleProblemMessage,
-  suggestedSchedule,
-  suggestedScheduleFromOpening,
-} from "../state/schedule";
-import { nextOpenView } from "../state/next-open";
 import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
@@ -84,6 +76,7 @@ import { tco } from "../strings-coupons";
 import { maximumOrderState, minimumOrderState } from "../state/menu-view";
 import {
   coerceIntent,
+  intentsFor,
   paymentPolicy,
   paymentTimingNote,
 } from "../state/online-payment";
@@ -94,11 +87,8 @@ import { t } from "../strings";
 import { tx } from "../strings-checkout";
 import { CheckoutSteps, type CheckoutStep } from "../components/CheckoutSteps";
 import { CheckoutReview } from "../components/CheckoutReview";
-import { ScheduleSlots } from "../components/ScheduleSlots";
 import { PaymentOverlay } from "../components/PaymentOverlay";
-import { isPublishedScheduleSlot, publishedScheduleDays } from "../state/schedule-slots";
 import { paymentLabelOf } from "../state/online-payment";
-import { scheduledLabel } from "../state/schedule";
 import type { SavedAddress } from "../state/customer";
 import "../shop-checkout-v5.css";
 import { useCatalogFooter } from "../state/catalog-footer";
@@ -106,17 +96,6 @@ import { useCatalogFooter } from "../state/catalog-footer";
 const AccountCardPaymentForm = lazy(() => import("../components/AccountCardPaymentForm").then(module => ({ default: module.AccountCardPaymentForm })));
 
 type Cart = ReturnType<typeof useCart>;
-
-/**
- * As duas metades do "quando". Fora do componente pelo mesmo motivo das opcoes
- * de modalidade: e uma constante de dicionario, nao um estado da tela.
- */
-const SCHEDULE_OPTIONS = [
-  { value: "now" as const, label: t.schedule.now },
-  { value: "later" as const, label: t.schedule.later },
-];
-
-type ScheduleMode = (typeof SCHEDULE_OPTIONS)[number]["value"];
 
 /**
  * O endereco da loja em UMA linha curta (Tela 02: "Rua do Porto, 12 — Centro").
@@ -155,8 +134,6 @@ export function CheckoutScreen({
   store,
   cart,
   availability,
-  nextOpenAt = null,
-  canScheduleWhenClosed = false,
   fulfillment,
   onFulfillmentChange,
   deliveryForm,
@@ -205,19 +182,14 @@ export function CheckoutScreen({
   onSelectAddress?: (address: SavedAddress) => void;
   onNewAddress?: () => void;
   cart: Cart;
-  availability: StoreAvailability;
-  /**
-   * QUANDO A LOJA VOLTA A RECEBER, em ISO — o mesmo campo do `GET /status` que
-   * o cartao de loja fechada ja usa. Serve so ao agendamento com a loja
-   * fechada: e a hora que o campo sugere e a que a dica anuncia.
-   *
-   * `null` e legitimo e comum: loja aberta nao tem proxima abertura, e filial
-   * sem horario cadastrado nao sabe a dela. Sem ele o agendamento continua
-   * funcionando com o piso normal de meia hora.
+  /*
+   * Desde a onda R3 (decisao do dono, 02/10/2026) a loja nao agenda pedido:
+   * com a loja fechada o envio fica bloqueado, como qualquer pedido para agora.
+   * Por isso esta tela nao recebe mais a proxima abertura nem o "agendar com a
+   * loja fechada" — o servidor continua aceitando `scheduledFor`, que o envio
+   * congelado manda sempre nulo.
    */
-  nextOpenAt?: string | null;
-  /** Fresh status declares a future scheduled opening; pause and unknown do not. */
-  canScheduleWhenClosed?: boolean;
+  availability: StoreAvailability;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
   deliveryForm: AddressForm | null;
@@ -259,6 +231,15 @@ export function CheckoutScreen({
   draft?: CheckoutDraft;
   onDraftChange?: Dispatch<SetStateAction<CheckoutDraft>>;
   transactionState: "idle" | "sending" | "unknown" | "recovering";
+  /*
+   * A recusa do cartao so e dita pelo `catch` do envio direto (`handleSubmit`).
+   * A prop `rejectedTransaction` (R3) saiu na revisao de pagamento (m4) e de
+   * engenharia (E8): a recuperacao ("Verificar meu pedido") NUNCA produz
+   * `rejected` — no `sendFrozen` congelado, toda falha depois de uma tentativa
+   * anterior vira `markUnknown` —, entao ela so repetia a recusa que o envio
+   * direto ja tinha dito, e a cada remontagem da tela (voltar a sacola e
+   * reabrir o fechamento) a frase reaparecia sem envio novo.
+   */
   /** The CAPTCHA Sheet owns focus while it obtains the proof before dispatch. */
   captchaPending?: boolean;
   onRecover: () => Promise<void>;
@@ -274,10 +255,10 @@ export function CheckoutScreen({
     note: string;
     trap: string;
     /**
-     * PARA QUANDO, em ISO com fuso — `null` e "para agora", que continua sendo
-     * o pedido de sempre. Ja resolvido pelo relogio da LOJA (ver
-     * `state/schedule.ts`): o que sobe daqui e um instante, nunca uma hora de
-     * parede que o servidor teria de adivinhar de quem e.
+     * PARA QUANDO — sempre `null` ("para agora") desde a onda R3: a loja deixou
+     * de oferecer agendamento (decisao do dono, 02/10/2026). O campo fica no
+     * contrato porque o envio congelado do App o le e o servidor continua
+     * aceitando `scheduledFor`; so a tela parou de perguntar.
      */
     scheduledFor: string | null;
     /**
@@ -323,7 +304,18 @@ export function CheckoutScreen({
   const [cardPrepared, setCardPrepared] = useState(false);
   const [localStep, setLocalStep] = useState<CheckoutStep>(0);
   const accountRequired = store?.requireCustomerAccountBeforePayment === true;
-  const steps = store?.variants?.checkout === "STEPS" || accountRequired;
+  /*
+   * A VARIANTE DECIDE A FORMA, A CONTA SO DECIDE O ACESSO (onda R3, m36).
+   *
+   * Ate aqui exigir conta FORCAVA as etapas: a filial que publicou pagina unica
+   * (1j do desenho) recebia o assistente de tres passos (1l-1n) so porque
+   * pedia conta. As travas da conta ja moram nos lugares certos — `changeStep`,
+   * `handleSubmit` e o cartao online, que nao monta sem conta — e na pagina
+   * unica o rodape vira "Entrar para fazer o pedido". A volta da entrada
+   * (`stepIndex 1`, App) nao muda nada aqui: sem etapas, o passo e ignorado.
+   */
+  const steps = store?.variants?.checkout === "STEPS";
+  const accountMissing = accountRequired && !customerAccount;
   const currentStep = checkoutStep ?? localStep;
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   function changeStep(next: CheckoutStep) {
@@ -366,8 +358,6 @@ export function CheckoutScreen({
     terminalCardKind,
     needsChange,
     tendered,
-    scheduleMode,
-    scheduleAt,
     couponDraft,
   } = currentDraft;
   function patchDraft(patch: Partial<CheckoutDraft>) {
@@ -378,28 +368,10 @@ export function CheckoutScreen({
   const setNeedsChange = (needsChange: boolean | null) =>
     patchDraft({ needsChange });
   const setTendered = (tendered: string) => patchDraft({ tendered });
-  const setScheduleMode = (scheduleMode: ScheduleMode) =>
-    patchDraft({ scheduleMode });
-  const setScheduleAt = (scheduleAt: string) => patchDraft({ scheduleAt });
   const setCouponDraft = (couponDraft: string) => patchDraft({ couponDraft });
   const [noteOpen, setNoteOpen] = useState(() => Boolean(currentDraft.note));
+  const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const [trap, setTrap] = useState("");
-  /*
-   * PARA AGORA OU PARA MAIS TARDE.
-   *
-   * "Agora" e o padrao e continua sendo o pedido de sempre: quem nao toca em
-   * nada envia exatamente o corpo que a loja sempre enviou, sem o campo.
-   *
-   * `scheduleRange` e o par min/max do seletor, congelado no instante em que a
-   * pessoa abre o agendamento. Recalcula-lo a cada pintura mexeria nos
-   * atributos do input embaixo do dedo de quem esta escolhendo — e o piso real
-   * e reconferido no envio, com o relogio de la, que e o que decide.
-   */
-  const [scheduleRange, setScheduleRange] = useState<{
-    min: string;
-    max: string;
-  } | null>(() => (store ? scheduleBounds(Date.now(), store.timezone, store.schedule) : null));
-  const [scheduleTouched, setScheduleTouched] = useState(false);
   /*
    * RECOLHIDO por padrao — divergencia MEDIDA da Tela 02 (28/08). O mockup
    * mostra "Seu pedido" aberto; aberto de verdade, num checkout curto de
@@ -514,6 +486,23 @@ export function CheckoutScreen({
   const [error, setError] = useState<{ title: string; hint?: string } | null>(
     null,
   );
+  /*
+   * O CARTAO RECUSADO DE VEZ (P0 de 02/10/2026) — o motivo que o servidor
+   * mandou com o 402 `PUBLIC_ORDER_CARD_DECLINED`, ou `null`.
+   *
+   * O teste real do dono: R$ 0,10 no cartao, o provedor recusou a CRIACAO com
+   * a causa 4037 (valor) e a loja ficou em "verificando pagamento" sem saida,
+   * ate o cliente cancelar a mao. Com a API devolvendo a recusa tipada, esta
+   * tela fala o desfecho e oferece as duas saidas que existem — Pix (quando a
+   * filial oferece) e outro cartao — em vez da frase generica sem caminho.
+   * Mora fora de `error` porque tem acoes proprias e porque o motivo e do
+   * SERVIDOR (o mesmo que escolhe a frase por causa), nunca do transporte.
+   */
+  const [cardRefusal, setCardRefusal] = useState<string | null>(null);
+  const [cardRefusalFocus, setCardRefusalFocus] = useState(false);
+  const cardRefusalRef = useRef<HTMLDivElement | null>(null);
+  /** Trocar a chave remonta o formulario do cartao: campos seguros limpos. */
+  const [cardFormKey, setCardFormKey] = useState(0);
   /** Erros de campo, mostrados inline e nao so num toast. */
   const [touched, setTouched] = useState<{ phone: boolean; name: boolean }>({
     phone: false,
@@ -642,116 +631,14 @@ export function CheckoutScreen({
   const locked = sending || transactionState !== "idle" || couponBusy || accountBusy;
 
   /*
-   * O AGENDAMENTO PASSOU A EXISTIR COM A LOJA FECHADA (29/08/2026) — e isso
-   * tambem e do SERVIDOR, como era o contrario.
-   *
-   * O QUE ESTAVA AQUI, e por que era verdade: `POST /orders` conferia "aberto
-   * agora" ANTES de olhar `scheduledFor`, entao a loja fechada recusava com 409
-   * tambem o pedido agendado. Oferecer "Agendar" naquele mundo seria pior que
-   * nao oferecer nada — a pessoa escolheria sabado, preencheria o formulario
-   * inteiro e levaria a recusa no fim.
-   *
-   * O SERVIDOR INVERTEU, e esta tela seguiu junto: o agendado para uma janela
-   * futura ABERTA atravessa a loja fechada (ver o comentario datado em
-   * `public-order.service.ts`). Sem esta linha a correcao de la seria codigo
-   * inalcancavel — quem chega a uma da manha e exatamente quem o agendamento
-   * existe para capturar, e era a unica pessoa que nunca via o campo.
-   *
-   * COM A LOJA FECHADA, "PARA AGORA" DEIXA DE SER UMA OPCAO. Ela nao virou
-   * possivel: o servidor continua recusando o pedido imediato, e mante-la
-   * clicavel seria oferecer o unico caminho que termina em 409. O modo efetivo
-   * e forcado para "agendar" e o radio de agora fica desabilitado — visivel,
-   * para a escolha continuar legivel, e impossivel.
+   * A LOJA FECHADA BLOQUEIA O ENVIO — e nao ha mais agendamento que a
+   * atravesse (onda R3, decisao do dono de 02/10/2026: a loja nao agenda
+   * pedido). O bloco "Quando", o seletor de horarios e a hora sugerida pela
+   * reabertura sairam daqui; o envio congelado do App continua mandando
+   * `scheduledFor: null` e o servidor continua aceitando o campo, so a tela
+   * parou de perguntar. Fechada, a resposta e a mesma do pedido para agora.
    */
-  const canSchedule = store !== null && store.schedule?.enabled !== false;
-  const scheduleForced =
-    canSchedule && availability === "closed" && canScheduleWhenClosed;
-  const effectiveScheduleMode: ScheduleMode = scheduleForced
-    ? "later"
-    : scheduleMode;
-  const scheduling = canSchedule && effectiveScheduleMode === "later";
-  const scheduleChoice =
-    scheduling && store ? resolveSchedule(scheduleAt, store.timezone) : null;
-  /*
-   * As duas travas que ESTA tela consegue provar (piso de antecedencia e teto
-   * de dias). A terceira — a agenda da filial — nao esta no cabecalho publico
-   * e fica com o servidor; ver o tratamento do 400/409 no envio.
-   *
-   * Recebe o relogio em vez de le-lo: a pintura mede com o de agora, para o
-   * aviso acender enquanto a pessoa ainda esta no campo, e o envio mede DE
-   * NOVO no instante do toque — meia hora de antecedencia vira vinte e nove
-   * enquanto alguem digita o telefone, e quem decide e a medicao do envio.
-   */
-  function scheduleBlockAt(nowMs: number): string | null {
-    if (!scheduling) return null;
-    const problem = scheduleProblem(scheduleChoice, nowMs, store?.schedule);
-    if (problem) return scheduleProblemMessage(problem, store?.schedule);
-    if (store?.openingHours && !isPublishedScheduleSlot(store, scheduleAt)) return tx.checkout.noSlots;
-    return null;
-  }
-  const scheduleError = scheduleBlockAt(Date.now());
-
-  /*
-   * O CAMPO NASCE PREENCHIDO PARA QUEM CHEGOU COM A LOJA FECHADA.
-   *
-   * Quem esta com a loja aberta semeia a hora ao TOCAR em "Agendar" (ver o
-   * `onChange` do radio); com a loja fechada ninguem toca em nada — o modo ja
-   * vem forcado —, e sem esta semeadura o campo abriria vazio, com o erro
-   * "Escolha o dia e a hora" aceso antes de a pessoa fazer qualquer coisa.
-   *
-   * A hora sugerida e a ABERTURA da loja (`nextOpenAt`, o mesmo instante que o
-   * cartao de loja fechada ja anuncia), e nao "daqui a meia hora": a uma da
-   * manha o piso normal sugere 01:30, que e exatamente o horario que o servidor
-   * vai recusar.
-   *
-   * `!scheduleAt` guarda a semeadura de sobrescrever escolha: reabrir o
-   * checkout depois de conferir o cardapio nao pode apagar a hora escolhida.
-   */
-  useEffect(() => {
-    if (!scheduleForced || !store || scheduleAt) return;
-    const agora = Date.now();
-    setScheduleRange(scheduleBounds(agora, store.timezone, store.schedule));
-    setScheduleAt(
-      publishedScheduleDays(store, agora)[0]?.slots[0] ?? suggestedScheduleFromOpening(agora, store.timezone, nextOpenAt, store.schedule),
-    );
-  }, [scheduleForced, store, scheduleAt, nextOpenAt]);
-
-  /*
-   * QUANDO A LOJA VOLTA, em prosa — a mesma conta do cartao de loja fechada.
-   *
-   * Reusa `nextOpenView` em vez de formatar aqui: duas reguas para "hoje" e
-   * "amanha" divergiriam perto da meia-noite, e o cliente leria um dia no
-   * cardapio e outro no checkout.
-   */
-  const reopening =
-    scheduleForced && store && nextOpenAt
-      ? nextOpenView(nextOpenAt, Date.now(), store.locale, store.timezone)
-      : null;
-
-  /*
-   * A LOJA FECHADA AINDA BLOQUEIA — o pedido IMEDIATO, e so ele.
-   *
-   * Tres estados, e o do meio e o que mudou:
-   *
-   *   - aberta: nunca bloqueia por aqui;
-   *   - fechada com hora escolhida e valida: PASSA, e e a venda da madrugada
-   *     que esta frente existe para capturar;
-   *   - fechada com hora invalida (vazia, cedo demais, longe demais): bloqueia.
-   *     Sem esta terceira perna o botao ficaria vivo com o campo em branco e o
-   *     envio morreria num 400 do servidor — trocar a parede honesta por uma
-   *     recusa tardia seria piorar o que a inversao veio consertar.
-   *
-   * `scheduleError` cobre as tres formas de hora invalida porque ele e o mesmo
-   * `scheduleProblem` que pinta o erro no campo: uma segunda regra aqui
-   * divergiria da primeira, e o cliente veria botao morto sem erro nenhum.
-   */
-  const submitBlockedByClosed = !allowsOrderAtAvailability(
-    availability,
-    canScheduleWhenClosed &&
-      scheduling &&
-      scheduleChoice !== null &&
-      scheduleError === null,
-  );
+  const submitBlockedByClosed = !allowsOrderAtAvailability(availability, false);
 
   /*
    * A POLITICA DE PRE-PAGAMENTO DA LOJA, recalculada a cada centavo.
@@ -832,10 +719,7 @@ export function CheckoutScreen({
   function advanceStep() {
     if (locked) return;
     if (currentStep === 0) {
-      setScheduleTouched(true);
       if (!addressReady) { setError({ title: tx.checkout.nextAddress }); return; }
-      const scheduleBlock = scheduleBlockAt(Date.now());
-      if (scheduleBlock) { setError({ title: scheduleBlock }); return; }
       if (submitBlockedByClosed) { setError({ title: t.errors.storeUnavailable }); return; }
       changeStep(1);
     } else if (currentStep === 1) {
@@ -933,6 +817,55 @@ export function CheckoutScreen({
     setCouponFixFocus(true);
   }
 
+  /*
+   * AS DUAS SAIDAS DO CARTAO RECUSADO. Nenhuma envia nada sozinha: o pedido
+   * recusado nao nasceu (o servidor recusou o ticket junto), entao a pessoa
+   * escolhe o caminho e toca de novo no verbo, que passa a ser o certo.
+   *
+   *   - Pix: troca a forma e leva o foco ao "Pagar com Pix" do rodape;
+   *   - outro cartao: remonta o formulario (a chave nova limpa os campos
+   *     seguros e o "cartao pronto") e abre a pagina do cartao.
+   *
+   * Sem Pix online na filial, a primeira saida vira "Escolher outra forma de
+   * pagamento" e leva ao bloco de pagamento — prometer Pix que a loja nao
+   * recebe seria a mesma mentira da frase generica.
+   */
+  function payWithPixAfterRefusal() {
+    setCardRefusal(null);
+    setError(null);
+    setIntent("PIX_ONLINE");
+    setSubmitFocus(true);
+  }
+  function chooseAnotherMethodAfterRefusal() {
+    setCardRefusal(null);
+    setError(null);
+    if (steps) { changeStep(1); return; }
+    requestAnimationFrame(() => {
+      const block = checkoutLayoutRef.current?.querySelector<HTMLElement>(".shop-checkout-payment");
+      block?.scrollIntoView({ block: "start" });
+      block?.querySelector<HTMLElement>('input[name="payment"]:checked, input[name="payment"]')?.focus({ preventScroll: true });
+    });
+  }
+  function retryWithAnotherCard() {
+    setCardRefusal(null);
+    setError(null);
+    setCardPrepared(false);
+    setCardFormKey((key) => key + 1);
+    onCardPageChange?.(true);
+  }
+  // O foco vai para a primeira saida quando ela PODE recebe-lo: depois do 402
+  // o envio ainda esta fechando (`sending`), e `focus()` em botao desabilitado
+  // nao faz nada — o leitor de tela ficaria no verbo que acabou de falhar.
+  useEffect(() => {
+    if (!cardRefusalFocus || !cardRefusal || sending || transactionState !== "idle") return;
+    setCardRefusalFocus(false);
+    requestAnimationFrame(() => {
+      const box = cardRefusalRef.current;
+      box?.scrollIntoView({ block: "center" });
+      box?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    });
+  }, [cardRefusalFocus, cardRefusal, sending, transactionState]);
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (sending || locked) return;
@@ -959,7 +892,6 @@ export function CheckoutScreen({
     // Foco no PRIMEIRO campo invalido, na ordem da tela. Um toast dizendo
     // "confira os dados" obriga o cliente a caçar qual deles.
     setTouched({ phone: true, name: true });
-    setScheduleTouched(true);
     // O handler repete TODAS as travas do botao — em `submitBlock`, que e puro
     // e provado por comando. Enter e submit programatico nao podem atravessar
     // uma loja desconhecida/fechada nem uma sacola fora dos limites apenas
@@ -976,22 +908,10 @@ export function CheckoutScreen({
       phoneValid,
       nameValid,
       changeError,
-      // Medido DE NOVO, com o relogio deste toque: o valor da pintura pode ter
-      // envelhecido enquanto o formulario era preenchido.
-      scheduleError: scheduleBlockAt(Date.now()),
-      /*
-       * A CHAVE DA LOJA FECHADA, medida no MESMO relogio do toque.
-       *
-       * Meia hora de antecedencia vira vinte e nove enquanto alguem digita o
-       * telefone: reusar o `scheduleError` da pintura deixaria passar um pedido
-       * que ja nao cabe no piso, e o servidor o recusaria com 400. Quem decide
-       * e a medicao deste instante — a mesma regra do `scheduleError` acima.
-       */
-      scheduledForValidWindow:
-        canScheduleWhenClosed &&
-        scheduling &&
-        scheduleChoice !== null &&
-        scheduleBlockAt(Date.now()) === null,
+      // Sem agendamento (onda R3): nenhuma hora a conferir, e a loja fechada
+      // nao tem janela futura que o envio atravesse.
+      scheduleError: null,
+      scheduledForValidWindow: false,
       privacyAccepted: controller !== null,
     });
     if (blocked) {
@@ -1026,6 +946,7 @@ export function CheckoutScreen({
 
     setSending(true);
     setError(null);
+    setCardRefusal(null);
 
     /*
      * O CARTAO E TOKENIZADO AQUI, e nao la dentro do envio.
@@ -1054,10 +975,8 @@ export function CheckoutScreen({
         phone: digits,
         note: note.trim(),
         trap,
-        // So o horario JA RESOLVIDO viaja: `submitBlock` acima ja recusou
-        // qualquer escolha fora das travas, entao aqui ou ha um instante
-        // valido ou o pedido e para agora.
-        scheduledFor: scheduling ? (scheduleChoice?.iso ?? null) : null,
+        // Sempre "para agora" desde a onda R3: a loja nao agenda mais pedido.
+        scheduledFor: null,
         /*
          * A VERSAO ACEITA viaja com o pedido e fica gravada no ticket.
          *
@@ -1102,6 +1021,13 @@ export function CheckoutScreen({
           setCouponFailure({ code: couponCode, reason: couponReasonOf(caught.couponReason) });
           focusCouponFix();
         }
+      } else if (caught instanceof ShopError && caught.code === CARD_DECLINED_CODE) {
+        // O CARTAO RECUSADO DE VEZ: o desfecho e conhecido (nada foi criado,
+        // nada foi cobrado) e a tela diz o motivo do servidor com as saidas.
+        // Pelo `code`, nunca pela frase — o mesmo criterio de
+        // `describeCheckoutFailure`, que segue dono dos outros desfechos.
+        setCardRefusal(caught.userMessage ?? tx.checkout.cardRefusedFallback);
+        setCardRefusalFocus(true);
       } else if (caught instanceof ShopError) {
         const copy = describeCheckoutFailure(caught, {
           delivering,
@@ -1222,10 +1148,8 @@ export function CheckoutScreen({
         locale={store.locale}
         subtotalCents={cart.subtotalCents}
         minimum={minimum}
-        /* `submitBlockedByClosed` e nao `!open`: quem esta agendando com a loja
-           fechada precisa poder ajustar a sacola do pedido que VAI enviar —
-           congelar o resumo ali deixaria a pessoa com um campo de hora vivo
-           sobre um pedido que ela nao consegue mais corrigir. */
+        /* Loja fechada congela o resumo junto com o envio: sem agendamento
+           (onda R3) nao ha pedido futuro a corrigir aqui. */
         disabled={sending || locked || submitBlockedByClosed}
         onEdit={onEditLine}
         onRemove={onRemoveLine}
@@ -1312,6 +1236,18 @@ export function CheckoutScreen({
         ) : steps && currentStep < 2 ? (
           <button type="button" className="shop-btn shop-btn--primary" disabled={locked || submitBlockedByClosed || cart.count === 0}
             onClick={(event) => { event.preventDefault(); advanceStep(); }}>{tx.checkout.continue}<span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
+        ) : accountMissing ? (
+          /*
+           * A CONTA EXIGIDA NO VERBO (onda R3, m36): na pagina unica o rodape
+           * nao finge "Fazer pedido" para depois mandar a pessoa entrar — ele
+           * ja e o caminho. `type="button"`: nada de envio daqui; a trava do
+           * `handleSubmit` continua valendo para Enter e envio programatico.
+           */
+          <button type="button" className="shop-btn shop-btn--primary" disabled={locked || submitBlockedByClosed || cart.count === 0} onClick={() => onBeforePayment?.()}>
+            <span className="shop-checkout-cta-label">{tx.checkout.signInToOrder}</span>
+            <span className="shop-bar__sep" aria-hidden="true">·</span>
+            <strong className="shop-price"><PriceTicker value={formattedTotal} /></strong>
+          </button>
         ) : effectiveIntent === null ? (
           <p className="shop-note" role="status">
             {t.payment.noneAvailable}
@@ -1371,13 +1307,7 @@ export function CheckoutScreen({
           <button
             type="submit"
             className="shop-btn shop-btn--primary"
-            /*
-             * `!submitBlockedByClosed` e nao `!open` (29/08): a loja fechada
-             * parou de ser parede para o pedido AGENDADO. Enquanto esta
-             * condicao dizia `!open`, a inversao do servidor era codigo
-             * inalcancavel — o campo aparecia, a pessoa escolhia a hora e o
-             * botao continuava morto.
-             */
+            /* Loja fechada (ou de estado desconhecido) bloqueia o envio. */
             disabled={
               sending || locked || submitBlockedByClosed || cart.count === 0
             }
@@ -1459,8 +1389,14 @@ export function CheckoutScreen({
             {tx.checkout.title}
           </h1>
           <p>
-            {steps ? tx.checkout.step(currentStep + 1) : store.network?.name ?? store.name}
-            {!steps && store.branchLabel ? <> · {store.branchLabel}</> : null}
+            {/* REDE · FILIAL, como a lei da pagina unica (L:431 desenha
+                `ck.stepLabel`, e L:1302 o define como "MaWall Peixaria · " +
+                filial) — a mesma expressao da entrada (`EntryHero`). A R3 tinha
+                trocado por so a filial (m33); a revisao de UX da R3 (m1) mostrou
+                que a lei desta tela, ao contrario da sacola e do balcao, escreve
+                a rede. O caso "Fishop" que motivou o m33 era dado (rotulo da
+                filial), nao codigo. */}
+            {steps ? tx.checkout.step(currentStep + 1) : (store.network?.name ?? store.name) + (store.branchLabel ? ` · ${store.branchLabel}` : "")}
           </p>
         </div>
         {/* Os chips de etapa do desktop (mockup Tela 05): "Sacola ✓ · 2
@@ -1507,146 +1443,6 @@ export function CheckoutScreen({
             </div> : null}
             {delivering && onSelectAddress ? <SavedAddressChoices addresses={savedAddresses} selected={deliveryForm} disabled={locked} onSelect={onSelectAddress} onNew={onNewAddress ?? onEditAddress} /> : null}
 
-            {/*
-            O QUANDO MORA NO MESMO CARTAO DO COMO.
-            ======================================
-            O servidor aceita `scheduledFor` ha meses e a loja nunca perguntou:
-            quem quer jantar as 20h pedia as 18h e escrevia o horario na
-            observacao, que ninguem le a tempo.
-
-            A pergunta vem AQUI, e nao no fim: ela muda o que a confirmacao
-            promete ("Pronto em 20-40 min" e mentira num pedido para amanha), e
-            perguntar depois do pagamento seria mudar a promessa depois de o
-            dinheiro entrar.
-
-            E vem DENTRO do cartao da modalidade, nao num cartao proprio, pela
-            geometria que o comentario acima ja descreve: o cartao extra
-            custava 196px medidos e empurrava o "Lembrar meus dados" para a
-            faixa que a barra fixa engole no scroll-top — a sonda de cobertura
-            do gate reprovou em dois percursos. Como e quando sao a mesma
-            pergunta ("de que jeito isso chega em voce"), entao o cartao unico
-            tambem le melhor: o titulo do bloco cobre os dois, e o rotulo do
-            horario fica na propria escolha.
-
-            O MESMO segmented da modalidade — mesmo trilho, mesmo indicador
-            (`state/segment-thumb`), mesmos radios nativos: duas gramaticas de
-            escolha no mesmo formulario obrigariam o cliente a aprender a
-            segunda.
-          */}
-          </section>
-          <section className="shop-co__block shop-checkout-when" hidden={cardPage || (steps && currentStep !== 0) || !canSchedule}>
-            <h2 className="shop-co__blocktitle">{tx.checkout.when}</h2>
-            {canSchedule ? (
-              <fieldset className="shop-schedule" disabled={locked}>
-                <legend className="shop-sr">{t.schedule.title}</legend>
-                {/* Os mesmos radios nativos do seletor de modalidade, e
-                    escritos aqui pelo mesmo motivo de la: a semantica da
-                    escolha e o que se prova lendo a tela. */}
-                <div className="shop-schedule-cards">
-                  {SCHEDULE_OPTIONS.map((option) => (
-                    <label key={option.value} className="shop-schedule-card">
-                      <input
-                        type="radio"
-                        name="schedule"
-                        value={option.value}
-                        checked={effectiveScheduleMode === option.value}
-                        /* Loja fechada: "Para agora" continua legivel e deixa
-                           de ser clicavel — o servidor recusa o imediato, e um
-                           caminho que so termina em 409 nao pode estar aberto. */
-                        disabled={scheduleForced && option.value === "now"}
-                        onChange={() => {
-                          if (option.value === "later" && store) {
-                            const agora = Date.now();
-                            // O par min/max nasce (ou renasce) na abertura: o
-                            // teto do navegador tem de valer para o relogio de
-                            // AGORA, e nao para o da montagem da tela.
-                            setScheduleRange(
-                              scheduleBounds(agora, store.timezone, store.schedule),
-                            );
-                            // Sugestao so quando nao ha escolha: reabrir o
-                            // agendamento nao pode apagar a hora que a pessoa
-                            // acabou de escolher e foi conferir no cardapio.
-                            if (!scheduleAt) {
-                              setScheduleAt(
-                                publishedScheduleDays(store, agora)[0]?.slots[0] ?? suggestedSchedule(agora, store.timezone, store.schedule),
-                              );
-                            }
-                          }
-                          setScheduleMode(option.value);
-                        }}
-                      />
-                      <span><strong>{option.value === 'now' ? 'Agora' : option.label}</strong><small>{option.value === 'later' ? 'Escolha dia e hora' : scheduleForced ? 'Loja fechada' : store.prepMinutes ? `${store.prepMinutes.min}–${store.prepMinutes.max} min` : 'Assim que estiver pronto'}</small></span>
-                    </label>
-                  ))}
-                </div>
-                {/* A dica so no modo AGENDADO: em "para agora" ela repetia o
-                    que o proprio rotulo ja diz, e cada linha aqui empurra o
-                    formulario para dentro da faixa da barra fixa. */}
-                {/* A dica so no modo AGENDADO, e com a loja fechada ela troca
-                    de conteudo: dizer "a loja confirma no envio" para quem
-                    chegou de madrugada esconde a unica coisa que ele precisa
-                    saber — a que horas da para marcar. */}
-                {scheduling ? (
-                  <p className="shop-field__hint" role="status">
-                    <Icon name="clock" />
-                    {reopening
-                      ? t.schedule.closedHint(
-                          t.schedule.when(
-                            reopening.kind === "today"
-                              ? t.schedule.dayToday
-                              : reopening.kind === "tomorrow"
-                                ? t.schedule.dayTomorrow
-                                : reopening.weekday,
-                            reopening.time,
-                          ),
-                        )
-                      : scheduleForced
-                        ? t.schedule.closedHintNoTime
-                        : t.schedule.laterHint}
-                  </p>
-                ) : null}
-                {scheduling ? (
-                  <div>
-                  {store.openingHours ? <ScheduleSlots store={store} value={scheduleAt} nowMs={Date.now()} disabled={locked}
-                    onChange={value => { setScheduleAt(value); setScheduleTouched(true); }} /> : null}
-                  <label className="shop-field" hidden={Boolean(store.openingHours)}>
-                    <span className="shop-field__label">
-                      {t.schedule.fieldLabel}
-                    </span>
-                    <input
-                      type="datetime-local"
-                      value={scheduleAt}
-                      min={scheduleRange?.min}
-                      max={scheduleRange?.max}
-                      disabled={locked}
-                      onChange={(event) => {
-                        setScheduleAt(event.target.value);
-                        setScheduleTouched(true);
-                      }}
-                      onBlur={() => setScheduleTouched(true)}
-                      aria-invalid={
-                        scheduleTouched && scheduleError ? "true" : undefined
-                      }
-                      aria-describedby="schedule-help"
-                    />
-                    {/* O erro so depois de a pessoa mexer: a sugestao inicial
-                        e sempre valida, e acusar um campo que a tela mesma
-                        preencheu seria gritar por nada. O envio reconfere. */}
-                    <span className="shop-field__hint" id="schedule-help">
-                      {scheduleTouched && scheduleError ? (
-                        <span className="shop-field__error" role="alert">
-                          {scheduleError}
-                        </span>
-                      ) : (
-                        t.schedule.fieldHint
-                      )}
-                    </span>
-                  </label>
-                  {store.openingHours && scheduleTouched && scheduleError ? <p className="shop-field__error" role="alert">{scheduleError}</p> : null}
-                  </div>
-                ) : null}
-              </fieldset>
-            ) : <p className="shop-field__hint">{tx.checkout.noSchedule}</p>}
           </section>
 
           {delivering ? (
@@ -1959,6 +1755,9 @@ export function CheckoutScreen({
               value={effectiveIntent}
               onChange={(next) => {
                 setIntent(next);
+                // A recusa do cartao responde pela forma que falhou; outra
+                // escolha encerra a conversa.
+                setCardRefusal(null);
                 // Trocar de forma limpa o troco: manter "pago com 100" depois
                 // de escolher cartao mandaria um valor sem sentido no ticket.
                 if (next !== "CASH_ON_DELIVERY") {
@@ -1973,7 +1772,11 @@ export function CheckoutScreen({
                  */
                 if (next === "CARD_ONLINE") {
                   prefetchCardForm();
-                  onCardPageChange?.(true);
+                  // Sem a conta exigida a pagina do cartao vira a ENTRADA (App):
+                  // o toque em "Cartao" nao pode levar a pessoa para outra tela
+                  // sem aviso — a linha "Entre para pagar com cartao" diz o
+                  // porque e oferece o botao (onda R3, m36).
+                  if (!accountMissing) onCardPageChange?.(true);
                 }
               }}
               pickup={!delivering}
@@ -2018,7 +1821,19 @@ export function CheckoutScreen({
                       </label>
                     </div>
                   </fieldset>
-                ) : isCardOnline && online.card && (!accountRequired || customerAccount !== null) && !accountBusy ? (
+                ) : isCardOnline && accountMissing ? (
+                  /*
+                   * CONTA EXIGIDA, AINDA SEM CONTA: os campos do provedor nao
+                   * montam (o cartao salvo e a carteira sao da conta), e a
+                   * linha diz por que, com a entrada a um toque.
+                   */
+                  <p className="shop-pay__note shop-co__signin-card">
+                    {tx.checkout.signInForCard}{" "}
+                    <button type="button" className="shop-co__alter" disabled={locked} onClick={() => onBeforePayment?.()}>
+                      {tx.checkout.signIn}
+                    </button>
+                  </p>
+                ) : isCardOnline && online.card && !accountMissing && !accountBusy ? (
                   <Suspense
                     fallback={
                       /* A GEOMETRIA dos secure-fields (B-03): número, a linha
@@ -2040,7 +1855,7 @@ export function CheckoutScreen({
                     }
                   >
                     {customerAccount ? <AccountCardPaymentForm
-                      key={customerAccount.customerContextRef}
+                      key={`${customerAccount.customerContextRef}:${cardFormKey}`}
                       account={customerAccount}
                       slug={store.slug}
                       ref={cardRef}
@@ -2055,6 +1870,7 @@ export function CheckoutScreen({
                       onPreparedChange={setCardPrepared}
                       branchLabel={store.branchLabel ?? store.name}
                     /> : <CardPaymentForm
+                      key={cardFormKey}
                       ref={cardRef}
                       policy={online.card}
                       totalCents={totalCents}
@@ -2079,7 +1895,6 @@ export function CheckoutScreen({
 
           {steps && currentStep === 2 && !cardPage ? <CheckoutReview
             receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
-            when={canSchedule ? scheduling && scheduleChoice ? scheduledLabel(scheduleChoice.iso, Date.now(), store.locale, store.timezone) ?? scheduleAt : tx.checkout.now : null}
             payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
 
           <section
@@ -2224,12 +2039,44 @@ export function CheckoutScreen({
             className="shop-co__block shop-co__optional"
             open={noteOpen}
             hidden={cardPage || (steps && currentStep !== 2)}
-            onToggle={(event) => setNoteOpen(event.currentTarget.open)}
+            onToggle={(event) => {
+              const open = event.currentTarget.open;
+              setNoteOpen(open);
+              /*
+               * O CAMPO ABERTO VEM PARA A VISTA, COM O FOCO (onda R3, X16).
+               *
+               * No celular o checkout rola dentro de `.shop-co__grid`, com a
+               * barra de rolagem escondida pela lei do desenho. Aberta, a
+               * observacao nascia inteira ABAIXO da dobra do rolador: a pessoa
+               * tocava "Adicionar observacao" e nada mudava na tela. Sem dano
+               * visivel o navegador nem apresenta quadro, e o INP do toque so
+               * fechava no toque SEGUINTE — 248-264 ms medidos em 390 e 360 px,
+               * com 0 ms de script (E1, 03/10/2026: devolvendo a barra o mesmo
+               * toque media 32-40 ms). Trazer o campo e focar e a resposta que
+               * a pessoa esperava; o teclado abrir e o efeito pedido pelo toque.
+               * `preventScroll` no foco porque quem rola e o `scrollIntoView`
+               * (o `scroll-padding-block` do rolador da o respiro).
+               *
+               * So na ABERTURA PELA PESSOA (`!noteOpen`): o `<details>` que ja
+               * nasce aberto (rascunho com observacao) tambem dispara `toggle`
+               * na montagem, e ali roubar o foco do titulo do passo seria abrir
+               * o teclado de quem so voltou ao checkout.
+               */
+              if (open && !noteOpen && !locked) {
+                requestAnimationFrame(() => {
+                  const field = noteRef.current;
+                  if (!field) return;
+                  field.scrollIntoView({ block: "nearest" });
+                  field.focus({ preventScroll: true });
+                });
+              }
+            }}
           >
             <summary>{t.checkout.noteOptional}</summary>
             <label className="shop-field shop-mt-4">
               <span className="shop-field__label">{t.checkout.noteLabel}</span>
               <textarea
+                ref={noteRef}
                 rows={2}
                 value={note}
                 onChange={(event) => setNote(event.target.value.slice(0, 280))}
@@ -2320,6 +2167,28 @@ export function CheckoutScreen({
               onChange={(event) => setTrap(event.target.value)}
             />
           </div>
+
+          {cardRefusal ? (
+            <div className="shop-error shop-co__cardrefusal" role="alert" ref={cardRefusalRef}>
+              <p>
+                <strong>{tx.checkout.cardRefused}</strong> {cardRefusal}
+              </p>
+              <div className="shop-co__cardrefusal-actions">
+                {intentsFor(online).includes("PIX_ONLINE") ? (
+                  <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={payWithPixAfterRefusal}>
+                    {tx.checkout.payWithPix}
+                  </button>
+                ) : (
+                  <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={chooseAnotherMethodAfterRefusal}>
+                    {tx.checkout.otherMethod}
+                  </button>
+                )}
+                <button type="button" className="shop-btn shop-btn--ghost" disabled={locked} onClick={retryWithAnotherCard}>
+                  {tx.checkout.otherCard}
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {error ? (
             <p className="shop-error" role="alert" ref={errorRef}>

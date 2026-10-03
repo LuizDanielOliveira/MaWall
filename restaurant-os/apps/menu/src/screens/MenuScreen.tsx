@@ -113,7 +113,6 @@ export function MenuScreen({
   cart,
   availability,
   orderingEnabled,
-  canScheduleWhenClosed = false,
   orderOpen,
   fulfillment,
   deliveryAddressLabel,
@@ -153,7 +152,7 @@ export function MenuScreen({
   deliveryAddressLabel?: string | null;
   onFulfillmentChange: (next: Fulfillment) => void;
   onReselectDelivery?: () => void;
-  table?:{available:boolean;selected:boolean;label?:string|null};
+  table?:{available:boolean;selected:boolean;label?:string|null;failed?:boolean};
   onTable?:()=>void;
   cart: {
     lines: CartLine[];
@@ -163,7 +162,6 @@ export function MenuScreen({
   };
   availability: StoreAvailability;
   orderingEnabled: boolean;
-  canScheduleWhenClosed?: boolean;
   /** A gaveta da sacola esta aberta? Ver a barra inferior mais abaixo. */
   orderOpen: boolean;
   onPick: (item: MenuItem) => void;
@@ -184,8 +182,8 @@ export function MenuScreen({
   stickySentinelRef?: (node: HTMLDivElement | null) => void;
 }) {
   const open = availability === "open" && orderingEnabled;
-  const canOrder =
-    orderingEnabled && (availability === "open" || canScheduleWhenClosed);
+  // Sem "monte agora e agende no fechamento" (R3, C9): pedir e com a loja aberta.
+  const canOrder = open;
   /*
    * A CASA de dois controles muda com o viewport (Tela 04 do mockup): no
    * desktop o seletor de modalidade mora no cartao de identidade (o App o
@@ -641,9 +639,7 @@ export function MenuScreen({
               {!orderingEnabled
                 ? t.menu.orderingUnavailableHint
                 : availability === "closed"
-                  ? canScheduleWhenClosed
-                    ? "Monte seu pedido e escolha um horário de atendimento no fechamento."
-                    : t.menu.closedBannerHint
+                  ? t.menu.closedBannerHint
                   : t.menu.statusUnknownHint}
             </span>
           </div>
@@ -769,7 +765,6 @@ export function MenuScreen({
             minimum={minimum}
             maximum={maximum}
             disabled={!canOrder}
-            checkoutLabel={canScheduleWhenClosed ? "Agendar pedido" : undefined}
             onEdit={onEditLine}
             onRemove={onRemoveLine}
             onStepQuantity={cart.stepQuantity}
@@ -805,7 +800,6 @@ export function MenuScreen({
           minimum={minimum}
           maximum={maximum}
           onOpen={onOpenOrder}
-          scheduled={!open && canScheduleWhenClosed}
         />
       )}
     </div>

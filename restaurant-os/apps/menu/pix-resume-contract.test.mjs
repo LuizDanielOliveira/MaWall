@@ -72,3 +72,26 @@ test("o campo esta na allow-list do parser, ou a resposta inteira e recusada", (
   // transferencia e conta um relogio ate o vencimento.
   assert.match(schemas, /timestamp\(acao\.expiresAt/);
 });
+
+test("codigo pagavel em maos sempre abre a tela do Pix (R3, A1)", async () => {
+  // O copia-e-cola antigo do cartao de pagamento saiu do `DoneScreen` (era do
+  // render que a R1+R2 cortou). O unico lugar que desenha o codigo agora e o
+  // bloco v5 (`pixCode`) na `PixScreen` — entao o App precisa rotear para ela
+  // SEMPRE que esse bloco existir, inclusive no estado estranho em que o
+  // servidor diz `paymentStatus: null` e a aba ainda guarda o QR.
+  //
+  // A regra mora em `doneViewFor` (state/order-view.ts) e a matriz de estados
+  // e provada por COMPORTAMENTO em `src/state/order-view.test.ts` (revisao de
+  // engenharia da R3, E9: a expressao regular sobre o JSX reprovava reescrita
+  // equivalente e aprovava errada com a mesma grafia). Aqui fica so a fiacao:
+  // o App escolhe a tela por ela, e o "pix" abre a `PixScreen`.
+  const app = await readFile(
+    fileURLToPath(new URL("./src/App.tsx", import.meta.url)),
+    "utf8",
+  );
+  assert.match(app, /import \{ doneViewFor \} from '\.\/state\/order-view';/);
+  assert.match(app, /const shown = doneViewFor\(view, ratingOpen\);/);
+  assert.match(app, /shown === "pix" \? <PixScreen view=\{view\} \/>/);
+  assert.match(done, /const pixCode = charge && paymentNote === null \?/);
+  assert.doesNotMatch(done, /payHowTo|payExpiresIn|formatCountdown/);
+});

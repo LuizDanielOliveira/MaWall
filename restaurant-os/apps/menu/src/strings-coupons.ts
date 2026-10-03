@@ -14,7 +14,7 @@ export const tco = {
   pending: 'Código selecionado. Vamos conferir na sacola.',
   address: 'Código selecionado. Confirme o endereço na sacola para conferir o desconto.',
   accepted: (code: string) => `Cupom ${code} aplicado nesta cotação.`,
-  refused: 'Não foi possível aplicar este código nesta sacola. Confira as condições e tente de novo.',
+  refused: 'Este código não vale nesta sacola. Confira as condições e tente de novo.',
   removalFailed: 'Não foi possível remover o cupom agora. Tente de novo.', removed: 'Cupom removido.',
   offline: 'Você está sem conexão. Volte à internet para conferir os cupons.',
   conditions: 'Condições publicadas pela filial', check: 'Validade e elegibilidade são conferidas na sacola e no pedido.',
@@ -42,10 +42,10 @@ export const tco = {
   orderWithout: 'Fazer pedido sem o cupom', reviewWithout: 'Conferir pagamento sem o cupom',
   fixHint: (card: boolean) => card ? 'Toque em Remover cupom e conferir o pagamento. Nada foi cobrado.' : 'Toque em Remover cupom e fazer o pedido para pedir sem o desconto. Nada foi cobrado.',
   staleChecking: 'Estamos conferindo o cupom de novo com a loja…',
-  rechecked: (code: string, total: string) => `Cupom ${code} conferido. Confira o total, ${total}, e toque em Fazer pedido.`,
+  rechecked: (code: string, total: string) => `Cupom ${code} conferido: total ${total}. Toque em Fazer pedido.`,
   welcomeNote: 'Cupom de 1º pedido: vale no primeiro pedido deste telefone nesta loja.',
   totalChanged: (total: string) => `Sem o cupom, o total ficou ${total}. Confira e toque em Fazer pedido.`,
-  reviewCard: (total: string) => `Cupom removido. Confira o novo total, ${total}, e toque em Fazer pedido.`,
+  reviewCard: (total: string) => `Cupom removido. Novo total: ${total}. Toque em Fazer pedido.`,
   unavailable: 'Indisponíveis para sua conta',
   /*
    * O CUPOM ESCOLHIDO AINDA SEM VEREDITO (02/10/2026): escolhido no pop-up, na
@@ -53,8 +53,15 @@ export const tco = {
    * modalidade ou do endereco. A tela diz que esta conferindo — e o envio
    * espera —, em vez de mostrar um desconto que o token ainda nao carrega.
    */
+  /*
+   * O CUPOM QUE SAIU POR PRAZO (onda R3, UX m10): a escolha vale 6 h, e a
+   * sacola diz uma vez que ela saiu, com o caminho de volta a um toque. Selo
+   * e frase nao repetem "saiu da sacola" (revisao de UX da R3, M1).
+   */
+  expiredBadge: 'Expirou', expired: 'Ficou 6 h na sacola sem pedido.', reapply: 'Aplicar de novo',
+  dismissShort: 'Dispensar', dismissNamed: (code: string) => `Dispensar o aviso do cupom ${code}`,
   checking: (code: string) => `Conferindo o cupom ${code}…`, recheck: 'Conferir cupom',
   checkingShort: 'Conferindo cupom…',
-  pendingAddress: (code: string) => `Cupom ${code} escolhido. O desconto é conferido quando você confirmar o endereço.`,
+  pendingAddress: (code: string) => `Cupom ${code} escolhido. O desconto sai ao confirmar o endereço.`,
   pendingRetry: (code: string) => `Não conseguimos conferir o cupom ${code} agora.`,
 } as const;

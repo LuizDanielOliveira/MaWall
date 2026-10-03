@@ -53,13 +53,13 @@ import "../storefront-home.css";
  *     2×3 das seis areas, cada uma dizendo "Em dia" ou quantas coisas pedem
  *     atencao. Embaixo, "Ver como o cliente ve" e a busca.
  *  2. Area — ate 6 cartoes de uma linha, cada um com o VALOR ATUAL.
- *  3. Painel — a gaveta vira folha cheia (StorefrontDrawer), e so ai a Sinapse
- *     cede o canto.
+ *  3. Painel — a gaveta vira folha cheia (StorefrontDrawer).
  *
  * Nada aqui grava por conta propria: a chave "No ar" e a pausa usam os MESMOS
  * ganchos do Inicio do computador (`use-air-switch`, `use-pause`), e cada
- * cartao abre o MESMO painel do quadro. O rodape reserva o canto de 96 px da
- * Sinapse (o botao continua visivel nesta camada).
+ * cartao abre o MESMO painel do quadro. O rodape usa a largura inteira: o
+ * canto de 96 px que ele guardava para o botao da Sinapse acabou com o botao
+ * (decisao do dono, 03/10/2026).
  */
 export function StorefrontMobile({
   settingsNav,

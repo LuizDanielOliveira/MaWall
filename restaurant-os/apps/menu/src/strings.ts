@@ -55,21 +55,39 @@ export const t = {
     soldOutLong: "Este item acabou por hoje e não pode ser adicionado.",
     empty: "O cardápio ainda não foi publicado.",
     emptyHint: "Fale com o restaurante para saber o que tem hoje.",
-    closedBanner: "A loja está fechada agora.",
-    closedBannerHint:
-      "Você pode ver o cardápio, mas não dá para enviar pedido agora.",
-    statusUnknownBanner: "Estamos conferindo se a loja está aceitando pedidos.",
-    statusUnknownHint:
-      "Você pode ver o cardápio; o envio fica bloqueado até o status voltar.",
-    orderingUnavailableBanner:
-      "Esta loja não está recebendo pedidos pelo site agora.",
-    orderingUnavailableHint:
-      "Você pode ver o cardápio, mas retirada e entrega estão indisponíveis.",
+    // O AVISO DE FECHADA CABE EM DUAS LINHAS (pedido do dono, 03/10/2026, com
+    // a captura a 390 px): manchete curta numa linha, a saída na outra. Eram
+    // três e quatro linhas — "A loja está fechada agora." + "Abre hoje às
+    // 06:00" + uma frase que repetia o que o bloqueio já dizia. A manchete leva
+    // a hora quando a loja publica a próxima abertura (`closedOpens`); cada
+    // frase de baixo fica em ~36 caracteres para caber inteira a 360 px.
+    // MASCULINO como o selo "Fechado" ao lado e como a lei ("Fechado agora ·
+    // abre hoje às 18h", L:1229-1230) — revisao de UX da R3, m3: o aviso dizia
+    // "Fechada" a 40 px do selo "Fechado".
+    closedBanner: "Fechado agora",
+    // O "QUANDO" da manchete mora no dicionario, e nao no componente (revisao
+    // de engenharia da R3, E14): "hoje", "amanhã", "às" e o dia sem "-feira"
+    // ("sexta", e nao "sexta-feira": a manchete cabe numa linha a 360 px). O
+    // "-feira" e do Intl em pt-BR, e a regra e desta lingua — por isso aqui.
+    closedOpens: (kind: "today" | "tomorrow" | "other", weekday: string, time: string) =>
+      `Fechado · abre ${kind === "today" ? "hoje" : kind === "tomorrow" ? "amanhã" : weekday.replace(/-feira$/, "")} às ${time}`,
+    closedBannerHint: "Veja o cardápio e peça quando abrir.",
+    // Pausa da loja SEM hora de volta: "quando abrir" prometeria um horário
+    // que ninguém publicou.
+    pausedBanner: "Pedidos pausados agora",
+    pausedHint: "Veja o cardápio e tente mais tarde.",
+    statusUnknownBanner: "Conferindo o horário da loja",
+    statusUnknownHint: "Veja o cardápio enquanto isso.",
+    orderingUnavailableBanner: "Sem pedidos pelo site agora",
+    orderingUnavailableHint: "Veja o cardápio ou fale com a loja.",
     // O aviso do topo rola embora. Quem chega pelo Instagram e toca num prato
     // precisa da mesma frase NO PONTO DO TOQUE, senão conclui que o site
     // quebrou — o card ficava com aparência normal e o toque não fazia nada.
-    closedItem: "A loja está fechada e não aceita pedidos agora.",
-    closedItemHint: "Dá para escolher agora e enviar quando ela reabrir.",
+    // "Dá para escolher agora e enviar quando ela reabrir" saiu (03/10): com a
+    // loja fechada o cartão não abre o produto (`canOrder`) e o agendamento
+    // saiu da loja (D-R3-2) — a frase prometia o que a tela não deixa fazer.
+    closedItem: "Loja fechada agora.",
+    closedItemHint: "Os pedidos voltam quando ela abrir.",
   },
 
   item: {
@@ -135,13 +153,13 @@ export const t = {
     // passou — "tire R$ 42,00" é acionável; "pedido muito grande" não é.
     overTotal: (excesso: string) => `Tire ${excesso} para enviar`,
     overTotalHint: (teto: string, excesso: string) =>
-      `Este link envia até ${teto} por pedido. Tire ${excesso} da sacola ou fale com a loja.`,
+      `O limite é ${teto} por pedido. Tire ${excesso} ou fale com a loja.`,
     overItems: (excesso: number) =>
       excesso === 1
         ? "Tire 1 item para enviar"
         : `Tire ${excesso} itens para enviar`,
     overItemsHint: (teto: number) =>
-      `Este link envia até ${teto} itens por pedido. Para pedidos maiores, fale com a loja.`,
+      `O limite é ${teto} itens por pedido. Para mais, fale com a loja.`,
     // O cardápio muda durante o serviço; o cliente precisa saber ANTES de pagar.
     changedTitle: "Seu pedido precisa de uma atualização",
     changedRemoved: (name: string) =>
@@ -175,7 +193,7 @@ export const t = {
   // sem isso, a página parada parece quebrada — e quebrada é culpa do site.
   offline: {
     banner:
-      "Você está sem conexão. O cardápio continua visível; envio e atualização voltam com a internet.",
+      "Sem conexão. O cardápio fica visível; o envio volta com a internet.",
   },
 
   checkout: {
@@ -257,9 +275,9 @@ export const t = {
     // escrever cinco: uma frase por motivo diria ao robô quais códigos EXISTEM,
     // e existir é a metade cara de descobrir uma promoção. O custo aceito é
     // real: quem está a R$ 12 do mínimo não é avisado disso.
-    refused: "Não foi possível aplicar este cupom.",
+    refused: "Cupom não aplicado.",
     refusedHint:
-      "Confira o código com a loja. Ele pode ter vencido, ter acabado ou não valer para este pedido.",
+      "Confira o código com a loja; pode não valer aqui.",
     // Frete grátis é promoção da casa e ninguém digitou nada para ganhá-la: a
     // linha de desconto precisa dizer isso, senão o cliente procura o cupom que
     // ele não usou.
@@ -270,14 +288,12 @@ export const t = {
     // "Pedir de novo" sem conta: a lista mora NESTE aparelho. Não há busca por
     // telefone e não vai haver — telefone é enumerável, e um formulário
     // "digite seu telefone" é um dump da agenda de clientes da loja.
-    hint: "Ficam guardados só neste aparelho.",
     again: "Pedir de novo",
     track: "Acompanhar",
     // A FAIXA do cardápio, que substituiu o bloco de 492px. Ela fala de UM
     // pedido — o último — porque é o único que a pessoa costuma querer de volta
-    // ao reabrir o link. Os outros continuam existindo, atrás de "Informações".
+    // ao reabrir o link. Os outros continuam existindo na aba Pedidos.
     lastOrder: "Seu último pedido",
-    allOrders: "Meus pedidos neste aparelho",
     items: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
     // O que NÃO voltou precisa ser dito com nome. Uma sacola que reaparece
     // menor sem explicação é o cliente conferindo o total e não achando o erro.
@@ -289,7 +305,6 @@ export const t = {
     // ter sumido sem explicação.
     review: (nomes: string) =>
       `As opções mudaram e precisam ser confirmadas: ${nomes}.`,
-    forget: "Apagar meus pedidos deste aparelho",
     /*
      * A FAIXA DE PEDIDO ATIVO (Onda 5). Um pedido confirmado deixou de
      * sequestrar o cardapio: ele vira uma faixa persistente com o estado REAL
@@ -325,47 +340,21 @@ export const t = {
   },
 
   /*
-   * PARA AGORA OU PARA MAIS TARDE.
+   * PEDIDO AGENDADO: SO O QUE O SERVIDOR E O ACOMPANHAMENTO AINDA FALAM.
    *
-   * O servidor aceita pedido agendado desde sempre e a loja nunca perguntou.
-   * As frases seguem a regra da casa: o número vem com unidade, e a recusa diz
-   * o que fazer — aqui, sempre escolher outro horário, nunca "tente de novo".
+   * A loja deixou de oferecer o agendamento (decisao do dono, 02/10/2026; R3,
+   * C9): sairam o bloco "Quando", os horarios e o "Agendar pedido" da loja
+   * fechada, e com eles as frases daquela tela. O servidor continua aceitando
+   * `scheduledFor`, entao ficam as recusas que o envio congelado ainda
+   * traduz (`scheduleProblemMessage`, `checkout-failure`) e as pecas da
+   * frase "Agendado para amanha as 20:30" do pedido que ja existe.
    */
   schedule: {
-    title: "Quando você quer",
-    // Duas palavras por lado, como o segmented de modalidade: o que cada uma
-    // significa fica no hint, e não dentro do botão.
-    now: "Para agora",
-    later: "Agendar",
-    laterHint: "Escolha o dia e a hora. A loja confirma no envio.",
-    fieldLabel: "Dia e hora",
-    /*
-     * O QUE ESTA TELA NÃO SABE, dito antes de a pessoa escolher.
-     *
-     * O cabeçalho público da loja não publica os horários de funcionamento, e
-     * inventar uma janela seria prometer um atendimento que a agenda da filial
-     * pode recusar. A frase troca a promessa por uma expectativa honesta.
-     */
-    fieldHint: "Escolha um horário em que a loja atende.",
-    /*
-     * A DICA DE QUEM CHEGOU COM A LOJA FECHADA (29/08).
-     *
-     * Ela diz a HORA da volta porque essa é a única informação que resolve o
-     * problema de quem abriu o link à uma da manhã. "A loja confirma no envio"
-     * — a dica normal — é verdadeira e inútil aqui: a pessoa não está em
-     * dúvida sobre a confirmação, está em dúvida sobre que horas dá para pedir.
-     */
-    closedHint: (quando: string) =>
-      `A loja está fechada agora e volta a receber ${quando}. Agende a partir daí.`,
-    // Sem `nextOpenAt` (filial sem horário cadastrado, ou abertura além do teto
-    // de dias) não há hora para prometer — e prometer uma seria pior que calar.
-    closedHintNoTime:
-      "A loja está fechada agora. Escolha um horário em que ela atende.",
     tooSoon: (minutos: number) =>
       `Agende com pelo menos ${minutos} min de antecedência.`,
     tooFar: (dias: number) => `Dá para agendar até ${dias} dias à frente.`,
     invalid: "Escolha o dia e a hora do pedido.",
-    disabled: "Esta filial não recebe pedidos agendados agora. Escolha para agora quando ela estiver aberta.",
+    disabled: "Esta filial não recebe pedidos agendados agora.",
     // A recusa do SERVIDOR (horário fora da agenda, piso ou teto por diferença
     // de relógio). O título é a frase dele; isto diz o gesto que resolve.
     refusedHint: "Escolha outro dia ou horário e envie de novo.",
@@ -406,15 +395,15 @@ export const t = {
     locationDone: "Localização usada para marcar o ponto.",
 
     pinTitle: "Confirme o ponto da entrega",
-    pinHint: "Confira se o ponto marca a entrada certa. Os números no mapa dependem dos dados disponíveis na região.",
-    approximateReviewHint: "O mapa encontrou uma posição aproximada e não confirmou a porta deste número. Ajuste o ponto quando reconhecer a entrada ou confira o endereço e informe uma referência.",
+    pinHint: "Confira se o ponto marca a entrada certa.",
+    approximateReviewHint: "Posição aproximada: ajuste o ponto na entrada ou confira o endereço.",
     approximateReview: "Conferi a rua e o número. Entendo que a posição no mapa é aproximada.",
     pinAdjust: "Ajustar ponto",
     mapZoom: "Escala do mapa",
     mapZoomOut: "Ver uma área maior",
     mapZoomIn: "Aproximar a entrada",
     pinDrag:
-      "Arraste o mapa até o pino ficar na entrada. As setas do teclado também movem.",
+      "Arraste o mapa até o pino ficar na entrada (as setas também movem).",
     pinSave: "Confirmar ponto",
     pinCancel: "Manter como estava",
     pinReset: "Voltar ao ponto inicial",
@@ -424,9 +413,9 @@ export const t = {
     pinCredit: "© Mapbox © OpenStreetMap",
     // Aproximado é um aviso, não um bloqueio: o pedido continua possível.
     pinApproximate:
-      "A marcação está aproximada. Ajuste o ponto para o entregador não errar a porta.",
+      "Marcação aproximada: ajuste o ponto para o entregador achar a porta.",
     // Sem token de mapa a tela não quebra: some o mapa, fica o endereço.
-    mapUnavailable: "Mapa indisponível. A entrega usa o endereço informado acima; confira o CEP, o número e o complemento.",
+    mapUnavailable: "Mapa indisponível. A entrega usa o endereço acima; confira CEP e número.",
     mapRetry: "Tentar carregar o mapa novamente",
     mapLoading: "Carregando o mapa…",
     outOfRangeDeliveryOnly: "Confira o endereço ou escolha outro local dentro da área de entrega.",
@@ -464,9 +453,9 @@ export const t = {
     // O app já tentou renovar a sessão sozinho e refazer a cotação; se o
     // cliente está lendo isto, aquilo não bastou. A dica NÃO manda conferir o
     // CEP: o endereço está certo, quem envelheceu foi a página.
-    staleSession: "Esta página ficou aberta tempo demais.",
+    staleSession: "Página aberta há muito tempo.",
     staleSessionHint:
-      "Recarregue para atualizar a loja. Sua sacola e seu endereço continuam guardados.",
+      "Recarregue; sacola e endereço ficam guardados.",
     reload: "Recarregar a loja",
     quoteFailed: "Não conseguimos calcular a taxa agora.",
     locationUnavailable: "Não conseguimos localizar esse endereço agora.",
@@ -493,7 +482,6 @@ export const t = {
 
     confirm: "Usar este endereço",
     confirming: "Calculando…",
-    back: "Voltar para a sacola",
   },
 
   payment: {
@@ -514,8 +502,8 @@ export const t = {
     // próprio benefício. Só aparece onde a filial se credenciou.
     voucher: "Vale-refeição",
     voucherHint: "Confirme com a loja a bandeira do seu vale.",
-    noneAvailable: "Nenhuma forma de pagamento está disponível agora.",
-    noneAvailableHint: "Fale com a loja ou tente novamente em alguns minutos. Sua sacola continua guardada.",
+    noneAvailable: "Sem forma de pagamento agora.",
+    noneAvailableHint: "Fale com a loja ou tente em alguns minutos.",
     // Na CONFIRMAÇÃO a escolha já foi feita: repetir as quatro bandeiras ali
     // seria uma linha longa para reconhecer um cartão que o cliente já pegou.
     voucherPlaced: "Vale-refeição",
@@ -544,7 +532,7 @@ export const t = {
     // coisas que tiram a dúvida de quem hesita: nada é cobrado nesta tela, e
     // onde o código vai aparecer.
     pixOnlineExpanded:
-      "Na próxima etapa, copie o código Pix ou leia o QR Code para pagar no app do banco.",
+      "Depois, copie o código Pix ou leia o QR Code no app do banco.",
     // A forma que o VALOR apagou continua na lista — apagada e com o motivo.
     // Sumir com ela faria quem sempre pagou em dinheiro concluir que a página
     // quebrou; mostrá-la ativa prometeria um pagamento que o servidor recusa.
@@ -587,7 +575,7 @@ export const t = {
       `Acima de ${teto}, esta loja recebe só com pagamento na hora do pedido.`,
     needsChange: "Precisa de troco?",
     exactAmount: "Levo o valor exato",
-    exactOnly: "Para esta modalidade, leve o valor exato ou escolha outra forma de pagamento.",
+    exactOnly: "Leve o valor exato ou escolha outra forma de pagamento.",
     needChange: "Vou precisar de troco",
     changeBack: (troco: string) => `Troco de ${troco}.`,
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
@@ -618,15 +606,15 @@ export const t = {
      */
     awaitingPaymentTitle: "Falta o pagamento",
     awaitingPaymentBody:
-      "Esta loja prepara o pedido depois de receber. Pague pelo código abaixo e o pedido entra na fila na hora.",
+      "Esta loja prepara depois de receber. Pague pelo código abaixo.",
     awaitingCardTitle: "Confirmando o pagamento",
     awaitingCardBody:
-      "Seu pedido está salvo e aguarda a confirmação do pagamento para seguir à loja. Acompanhe por aqui antes de tentar pagar novamente.",
+      "Pedido salvo, aguardando o banco. Acompanhe aqui antes de pagar de novo.",
     awaitingPixCodeTitle: "Pedido salvo; Pix indisponível",
     awaitingPixCodeBody:
-      "O código Pix ainda não ficou disponível. O pedido está salvo, mas ainda não foi enviado para preparo. Você pode acompanhar por aqui ou cancelar este pedido antes de escolher outra forma de pagamento.",
+      "Ele ainda não foi enviado para preparo; dá para cancelar este pedido.",
     awaitingUnknownPaymentBody:
-      "Seu pedido está salvo e aguarda a confirmação do pagamento para seguir à loja. Confira a situação abaixo.",
+      "Pedido salvo, aguardando a confirmação do pagamento. Veja abaixo.",
     acceptedTitle: "Pedido aceito",
     acceptedBody: "A loja confirmou e vai começar o preparo.",
     // A jornada que o ticket público passou a acompanhar. Antes destas frases a
@@ -682,17 +670,13 @@ export const t = {
     payCardPending:
       "Estamos confirmando o pagamento com o banco. Não é preciso pagar de novo.",
     payCardExpired:
-      "O prazo de pagamento terminou. Confira a situação do pedido antes de fazer uma nova compra.",
+      "O prazo de pagamento terminou. Confira o pedido antes de comprar de novo.",
     payVoidPendingUnknown:
-      "Este pedido não seguirá para preparo. Estamos conferindo o pagamento; se houve cobrança, acompanhe a devolução por aqui.",
-    payHowTo:
-      "Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.",
-    payCopy: "Copiar código Pix",
+      "Este pedido não será preparado. Se houve cobrança, a devolução aparece aqui.",
     payCopied: "Código copiado",
     payCopyFailed:
       "Não foi possível copiar. Selecione o código acima e copie manualmente.",
     payQrAlt: "QR Code do Pix deste pedido",
-    payExpiresIn: (tempo: string) => `O código vale por mais ${tempo}.`,
     payPaid: "Pagamento confirmado. A loja já foi avisada.",
     payExpired:
       "O código venceu. Fale com o restaurante para combinar o pagamento.",
@@ -715,7 +699,7 @@ export const t = {
      */
     payRefunded: "O pagamento foi devolvido pelo mesmo Pix.",
     payRefundedCard:
-      "O valor foi estornado no cartão. O banco pode levar alguns dias para mostrar na fatura.",
+      "Estornado no cartão. A fatura pode levar alguns dias para mostrar.",
     payRefundedUnknown:
       "O pagamento foi devolvido pela mesma forma que você pagou.",
     /*
@@ -732,16 +716,19 @@ export const t = {
      * neutro do bloco ja evita.
      */
     payRefundPending:
-      "Há uma devolução pendente para o pagamento deste pedido. Acompanhe a confirmação por aqui.",
+      "Há uma devolução pendente deste pagamento. Acompanhe por aqui.",
     // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
     // erro — o pedido existe, só o código não saiu.
+    // Informa primeiro e so depois diz o caminho (revisao de UX da R3, m8: a
+    // versao curta virou uma ordem de cancelar). O fato que importa continua:
+    // pagar de outro jeito exige cancelar ANTES, ou haveria duas cobrancas.
     payUnavailable:
-      "O código Pix não está disponível. Acompanhe a situação por aqui ou cancele este pedido antes de tentar outra forma de pagamento.",
+      "Pix indisponível. Para pagar de outro jeito, cancele antes.",
     // Reabriu o link: o código existe, mas nasceu na tela do envio e não é
     // guardado no aparelho. Dizer "não foi possível gerar" aqui seria mentir
     // sobre uma cobrança que está de pé.
     payPendingNoCode:
-      "Pagamento ainda não confirmado. Se você já pagou, o estado muda aqui em alguns instantes.",
+      "Pagamento não confirmado. Se você já pagou, isto muda aqui em instantes.",
     saveLink: "Guarde este link para acompanhar.",
 
     // CANCELAR O PEDIDO — só existe enquanto a loja não decidiu. Duas etapas
@@ -759,7 +746,7 @@ export const t = {
     // 409: o aceite venceu a corrida. A frase não pede novo clique — a partir
     // daqui só a loja resolve, e a tela mostra o caminho até ela.
     cancelConflict:
-      "A loja já aceitou este pedido e a comida está sendo preparada. Para cancelar agora, fale com o restaurante.",
+      "A loja já aceitou e está preparando. Para cancelar, fale com o restaurante.",
     cancelFailed: "Não foi possível cancelar agora. Tente de novo.",
     // Desfecho ruim com cobrança ainda pendente: o código continua colável no
     // app do banco, e a tela precisa dizer para NÃO pagar.
@@ -782,15 +769,18 @@ export const t = {
     // "Previsão" deixou de ser linha de tabela: virou o ETA hero (Onda 5).
     factPayment: "Pagamento",
     trailSent: "Pedido enviado",
-    goneTitle: "Este link de acompanhamento não responde mais.",
+    goneTitle: "Este link não responde mais.",
     goneHint:
-      "Pode ter expirado. Se o pedido já foi enviado, fale com o restaurante antes de pedir de novo.",
+      "Pode ter expirado. Fale com o restaurante antes de pedir de novo.",
   },
 
   errors: {
     // Cada erro diz o que aconteceu E o que fazer. Nenhum culpa o cliente.
+    // E CABE EM DUAS LINHAS a 360 px (pedido do dono, 03/10/2026): o titulo e a
+    // dica viram UMA frase no aviso de erro, entao os dois juntos ficam em ~78
+    // caracteres. "Nada foi cobrado" fica sempre; o resto e a saida mais curta.
     storeClosed: "A loja fechou agora há pouco.",
-    storeClosedHint: "Seu pedido não foi enviado. Volte no próximo horário.",
+    storeClosedHint: "Nada foi enviado. Volte no próximo horário.",
     itemGone: "Um item da sacola acabou.",
     itemGoneHint: "Revise a sacola para continuar.",
     /*
@@ -801,24 +791,24 @@ export const t = {
      * saída real e se algo foi cobrado.
      */
     fulfillmentUnavailableHint:
-      "Troque a forma de receber (retirada ou entrega) e envie de novo. Nada foi cobrado.",
+      "Escolha outra forma de receber. Nada foi cobrado.",
     paymentUnavailableHint:
-      "Escolha outra forma de pagamento e envie de novo. Nada foi cobrado.",
+      "Escolha outra forma. Nada foi cobrado.",
     couponUnavailableHint: "Remova o cupom e envie de novo. Nada foi cobrado.",
-    captcha: "Precisamos confirmar que é você.",
+    captcha: "Confirme que é você.",
     captchaHint:
-      "Refaça a verificação de segurança logo acima e envie o pedido de novo. Nada foi cobrado e sua sacola continua igual.",
+      "Refaça a verificação e envie de novo. Nada foi cobrado.",
     // Recusa do envio por um detalhe técnico (chave de envio). O nome do
     // cabeçalho HTTP fica no code; a tela diz o que fazer.
-    sendRefused: "Não conseguimos concluir este envio.",
+    sendRefused: "Envio não concluído.",
     sendRefusedHint:
-      "Nada foi cobrado e nenhum pedido foi criado. Recarregue a página e monte o pedido de novo — sua sacola continua guardada.",
+      "Nada foi cobrado nem criado. Recarregue e envie de novo.",
     // Frase do servidor no título (é ele que sabe o motivo); a dica é o que
     // vale para qualquer recusa: nada saiu, ajuste e reenvie.
-    serverRefusedHint: "Nada foi cobrado. Ajuste o que a mensagem pede e envie de novo.",
-    storeBusy: "A loja recebeu muitos pedidos agora.",
+    serverRefusedHint: "Nada foi cobrado. Ajuste e envie de novo.",
+    storeBusy: "Loja com muitos pedidos agora.",
     storeBusyHint: (wait: string | null) =>
-      `${wait ? `Tente de novo em ${wait}.` : "Tente de novo em alguns minutos."} Nada foi cobrado e sua sacola continua igual.`,
+      `${wait ? `Tente em ${wait}.` : "Tente em alguns minutos."} Nada foi cobrado.`,
     /*
      * LIMITE DE TENTATIVAS DE PAGAMENTO. A pergunta de quem tentou quatro
      * vezes é uma só — "fui cobrado em alguma?" — e a resposta vem primeiro.
@@ -827,15 +817,18 @@ export const t = {
      * sem pedido em andamento neste aparelho, nenhuma cobrança ficou aberta;
      * com pedido em andamento, o lugar de pagar é ele — nunca um novo envio.
      */
-    tooManyAttempts: "Muitas tentativas de pagamento em pouco tempo.",
+    tooManyAttempts: "Muitas tentativas.",
     tooManyAttemptsHint: (wait: string | null) =>
-      `Esta tentativa não foi cobrada e nenhum pedido foi criado — nenhuma cobrança ficou em aberto neste aparelho. ${wait ? `Espere ${wait}` : "Espere alguns minutos"} e tente de novo, ou escolha pagar na entrega para enviar agora.`,
-    tooManyAttemptsOpenOrderHint: (wait: string | null) =>
-      `Esta tentativa não foi cobrada. Há um pedido em andamento nesta loja: confira a faixa de pedido ativo antes de enviar outro — se houver um Pix aguardando pagamento, pague por lá em vez de criar um novo. ${wait ? `Espere ${wait}` : "Espere alguns minutos"} para tentar de novo, ou escolha pagar na entrega.`,
+      `Nada foi cobrado. ${wait ? `Espere ${wait}` : "Espere alguns minutos"} ou pague na entrega.`,
+    // "Confira", e nao "pague": o pedido em andamento pode ser em dinheiro ou
+    // ja estar pago (`hasActiveOrder` e qualquer pedido ativo) — revisao de UX
+    // da R3, m8. E o sujeito tem nome ("Este envio"), sem o "Esta" solto.
+    tooManyAttemptsOpenOrderHint: (_wait: string | null) =>
+      "Este envio não foi cobrado. Confira o pedido em andamento.",
     // A cotação envelhece: taxa e distância congeladas há muito tempo não valem
     // mais. Recalcular é um toque, e o cliente precisa saber ONDE tocar.
-    quoteStale: "A taxa desta entrega precisa ser calculada de novo.",
-    quoteStaleHint: "Toque em trocar endereço e confirme o ponto outra vez.",
+    quoteStale: "Recalcule a taxa de entrega.",
+    quoteStaleHint: "Toque em trocar endereço e confirme o ponto.",
     phone: "Confira o telefone: use DDD e número.",
     name: "Escreva um nome para a loja te chamar.",
     // Diz ONDE está o que falta, e não só que falta: o aviso mora num
@@ -848,9 +841,9 @@ export const t = {
     // Falha de REDE no envio: não afirmamos que o pedido não foi feito. O
     // servidor pode ter recebido, e a chave idempotente cobre o reenvio —
     // dizer "não enviado" faria o cliente ligar por um pedido já na cozinha.
-    sendUnknown: "Não conseguimos confirmar o envio.",
+    sendUnknown: "Envio sem confirmação.",
     sendUnknownHint:
-      "O pedido pode ter chegado. Verifique com a mesma chave; não edite nem envie outro pedido enquanto isso.",
+      "Pode ter chegado. Verifique antes de enviar outro.",
     storeUnavailable:
       "Ainda não conseguimos confirmar se a loja está aceitando pedidos.",
     emptyOrder: "Escolha pelo menos um item antes de enviar.",
@@ -859,14 +852,14 @@ export const t = {
     fulfillmentUnavailable: "Esta modalidade não está disponível nesta loja.",
     paymentUnavailable: "Esta forma de pagamento não está disponível agora.",
     storageRequired:
-      "Não foi possível guardar este envio com segurança neste aparelho. Libere o armazenamento do site e tente novamente.",
+      "Este aparelho não guardou o envio. Libere o armazenamento do site.",
     // Sucesso opaco com total ZERADO. O servidor responde assim de propósito
     // contra robô e não muda; a defesa é toda do lado do cliente. Ao contrário
     // da falha de rede, aqui sabemos que nada nasceu — por isso a frase pode
     // mandar reenviar sem ressalva.
     notPlaced: "O pedido não foi registrado.",
     notPlacedHint:
-      "Nada chegou à cozinha. Toque em enviar de novo — sua sacola está intacta.",
+      "Nada chegou à cozinha. Envie de novo.",
     notFound: "Este link não existe mais.",
     notFoundHint: "Peça o endereço atualizado ao restaurante.",
     retry: "Tentar de novo",
@@ -881,15 +874,15 @@ export const t = {
      * cliente conferir a fatura e ligar para a loja por um dinheiro que nunca
      * saiu.
      */
-    cardDeclined: "O pagamento não foi aprovado.",
-    paymentAccountMismatch: "Não foi possível pagar com a conta conectada desta loja.",
-    cardMethodUnresolved: "Não foi possível processar esse cartão.",
+    cardDeclined: "Pagamento não aprovado.",
+    paymentAccountMismatch: "Falha na conta conectada da loja.",
+    cardMethodUnresolved: "Cartão não processado.",
     cardMethodUnresolvedHint:
       "Escolha outra forma de pagamento ou fale com a loja.",
     paymentAccountMismatchHint:
-      "Fale com a loja para conferir a conta de recebimento ou escolha outra forma de pagamento.",
+      "Escolha outra forma de pagamento.",
     cardDeclinedHint:
-      "Nada foi cobrado. Confira os dados, tente outro cartão ou escolha outra forma de pagamento.",
+      "Nada foi cobrado. Tente outro cartão ou outra forma.",
 
     /*
      * O BANCO PEDIU CONFIRMAÇÃO — e esta é a frase mais fácil de escrever
@@ -910,9 +903,9 @@ export const t = {
      * propósito: é a informação que decide se a pessoa vai conferir a fatura e
      * ligar para a loja.
      */
-    cardChallenge: "Seu banco precisa confirmar esta compra.",
+    cardChallenge: "O banco quer confirmar a compra.",
     cardChallengeHint:
-      "Nada foi cobrado e o pedido não foi concluído. Escolha outra forma de pagamento para finalizar.",
+      "Nada foi cobrado. Pague de outra forma.",
   },
 
   // Falar com a loja. Quatro frases mandavam o cliente "falar com o

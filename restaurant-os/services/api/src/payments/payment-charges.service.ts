@@ -252,9 +252,11 @@ const TERMINAL_EXPIRES_MIN = 5;
  */
 const PAGADOR_SEM_EMAIL = 'pagador@mawall.com.br';
 
+// Curta e acentuada como as outras recusas (regra do dono de 03/10/2026, no
+// maximo 2 linhas no bloco da loja; revisao de UX da R3, B1): a saida (Pix,
+// outro cartao) sao os botoes do bloco, e a frase so diz o que aconteceu.
 const CARD_DECLINED_FALLBACK_MESSAGE =
-  'Nao foi possivel concluir o pagamento com este cartao. ' +
-  'Tente outro cartao ou outra forma de pagamento.';
+  'Nada foi cobrado: este cartão não passou.';
 
 /**
  * OS ESTADOS QUE SEGURAM UMA COBRANCA NOVA — o vocabulario inteiro
@@ -417,6 +419,198 @@ export function marcadorDeRecusa(result: {
         : 'formato-inesperado';
   const semDesafio = result.challengeRequested === false ? ':3ds-recusado' : '';
   return `CARD_DECLINED:${balde}:${detalhe}${semDesafio}`;
+}
+
+/**
+ * A RECUSA NA CRIACAO DO PAGAMENTO — quando o provedor PROVA que nada nasceu
+ * (P0 de 02/10/2026, medido no teste real do dono).
+ *
+ * O QUE ACONTECIA. Um cartao de R$ 0,10 voltou do Mercado Pago como HTTP 400
+ * com a causa `4037` (transaction_amount invalido). O `catch` de
+ * `chargeReservedCard` tratava QUALQUER erro da criacao como desfecho
+ * desconhecido: a cobranca ficava PENDING sem `providerChargeId`, o ticket
+ * ficava em "verificando pagamento" sem saida, e o cliente cancelou a mao. O
+ * mesmo valia para toda recusa de validacao do provedor (CPF, token, dados do
+ * cartao, parcelas): o cliente esperava um desfecho que ja tinha acontecido.
+ *
+ * POR QUE ESTA RESPOSTA E PROVA, e um timeout nao e. Um 400 de validacao do
+ * `POST /v1/payments` e o provedor dizendo que RECUSOU ESTE CORPO antes de
+ * criar o pagamento; a chave de idempotencia (`charge.id`) faz uma repeticao
+ * da mesma chave devolver a mesma resposta. Timeout, 5xx, 429, corpo ilegivel
+ * e erro sem tipo continuam `unknown` — ali a excecao aconteceu do NOSSO lado
+ * da conversa e o pagamento pode ter nascido.
+ *
+ * A TABELA E FECHADA, e a ausencia e a regra. So entram causas documentadas
+ * do `POST /v1/payments` que nomeiam um CAMPO DESTE PEDIDO (valor, documento,
+ * e-mail, token, dados do cartao, parcelas). Ficam de fora, de proposito, e
+ * seguem `unknown`:
+ *   - `1`/`8` (parametro generico): nao dizem qual campo, entao nao provam;
+ *   - `2004`/`2007` (o provedor nao alcancou o proprio gateway/servico de
+ *     token): falha de infraestrutura DO LADO DE LA, nao recusa do pedido;
+ *   - `3005` (estado do recurso), `4292` (cabecalho de idempotencia): falam
+ *     de idempotencia/estado, que e exatamente onde um pagamento anterior
+ *     poderia existir;
+ *   - `2034` e `2131`: ja tem caminho tipado proprio (conta incompativel e
+ *     meio de pagamento nao inferido), com marcador proprio;
+ *   - causas de credencial/ambiente (`3`, `2198`, `3009`, `6033`): sao
+ *     problema da conta da loja, nao do cliente, e pedem outra conversa;
+ *   - token invalido, vencido ou ja usado (`2006`, `2062`, `3003`, `3006`,
+ *     `3008`): numa fase 2 duplicada, "ja usado" pode ser o pagamento da
+ *     outra chamada (ver a tabela; revisao de pagamento da R3, m1).
+ * Uma resposta com QUALQUER causa fora da tabela (mista) continua `unknown`:
+ * uma causa desconhecida ao lado de uma conhecida nao vira prova pela metade.
+ *
+ * Fonte das causas: referencia publica "Create payment" do Mercado Pago
+ * (lista de erros 400), lida em 03/10/2026.
+ */
+export type CardCreationRefusalReason =
+  | 'AMOUNT'
+  | 'PAYER_DOCUMENT'
+  | 'PAYER_EMAIL'
+  | 'CARD_TOKEN'
+  | 'CARD_DATA'
+  | 'INSTALLMENTS'
+  // Mais de uma familia de causa na mesma resposta: a frase generica, porque
+  // nenhuma das especificas diria a verdade inteira.
+  | 'GENERIC';
+
+const CAUSA_DE_RECUSA_NA_CRIACAO: Readonly<
+  Record<string, Exclude<CardCreationRefusalReason, 'GENERIC'>>
+> = Object.freeze({
+  // Valor. O 4037 e o do teste real (R$ 0,10 abaixo do minimo do cartao).
+  '2072': 'AMOUNT',
+  '4002': 'AMOUNT',
+  '4003': 'AMOUNT',
+  '4023': 'AMOUNT',
+  '4024': 'AMOUNT',
+  '4037': 'AMOUNT',
+  // Documento (CPF) do pagador.
+  '2067': 'PAYER_DOCUMENT',
+  // E-mail do pagador.
+  '4050': 'PAYER_EMAIL',
+  '4051': 'PAYER_EMAIL',
+  // Token do cartao AUSENTE (`4000`, campo nulo): determinístico, a mesma
+  // resposta em qualquer envio deste corpo.
+  //
+  // FICAM DE FORA as causas de token "invalido, vencido ou JA USADO" (`2006`,
+  // `2062`, `3003`, `3006`, `3008`) — revisao de pagamento da onda R3, m1.
+  // Numa fase 2 DUPLICADA e simultanea da mesma cobranca (o Chrome reenviando
+  // sozinho o POST num socket reaproveitado que caiu), a 1a chamada pode estar
+  // no provedor, a caminho de aprovar, quando a 2a ouve "token ja usado"; a
+  // busca pela referencia volta vazia porque o 1o pagamento ainda nao foi
+  // indexado, a 2a grava FAILED e manda pagar de novo pelo Pix — e a 1a grava
+  // PAID num ticket recusado. "Ja usado" nao prova que nada nasceu: prova que
+  // ALGUEM usou. Elas seguem `unknown`, como antes da R3; o custo e pequeno,
+  // porque o token nasce no mesmo toque e vencer de verdade e raro.
+  '4000': 'CARD_TOKEN',
+  // Dados do cartao: numero, validade, codigo de seguranca, bandeira.
+  '3011': 'CARD_DATA',
+  '3012': 'CARD_DATA',
+  '3013': 'CARD_DATA',
+  '3014': 'CARD_DATA',
+  '3015': 'CARD_DATA',
+  '3016': 'CARD_DATA',
+  '3026': 'CARD_DATA',
+  '3028': 'CARD_DATA',
+  '3029': 'CARD_DATA',
+  '3030': 'CARD_DATA',
+  '3032': 'CARD_DATA',
+  '7523': 'CARD_DATA',
+  // Parcelas.
+  '4004': 'INSTALLMENTS',
+  '4005': 'INSTALLMENTS',
+  '4033': 'INSTALLMENTS',
+});
+
+/**
+ * O QUE O CLIENTE LE. Todas comecam por "Nada foi cobrado" porque e verdade
+ * (a criacao foi recusada) e porque recusa sem essa frase manda o cliente
+ * conferir a fatura. Nenhuma repete texto do provedor, que pode ecoar dado do
+ * pagador.
+ *
+ * CURTAS DE PROPOSITO (regra do dono de 03/10/2026: "mensagem com no maximo 2
+ * linhas"). A loja mostra a frase depois do titulo "Nao foi possivel pagar com
+ * cartao." no bloco da recusa, e titulo + frase precisam caber em duas linhas
+ * a 360 px — por isso cada frase tem no maximo 50 caracteres (o spec prende).
+ * A SAIDA nao mora mais na frase: o mesmo bloco traz os botoes "Pagar com Pix"
+ * (ou "Escolher outra forma de pagamento") e "Usar outro cartao". A frase so
+ * diz o que aconteceu e, quando ha, o que corrigir.
+ */
+const MENSAGEM_DE_RECUSA_NA_CRIACAO: Readonly<
+  Record<CardCreationRefusalReason, string>
+> = Object.freeze({
+  AMOUNT: 'Nada foi cobrado: valor não aceito no cartão.',
+  PAYER_DOCUMENT: 'Nada foi cobrado: o CPF não foi aceito.',
+  PAYER_EMAIL: 'Nada foi cobrado: o e-mail não foi aceito.',
+  CARD_TOKEN: 'Nada foi cobrado: digite o cartão de novo.',
+  CARD_DATA: 'Nada foi cobrado: confira os dados do cartão.',
+  INSTALLMENTS: 'Nada foi cobrado: escolha outras parcelas.',
+  GENERIC: 'Nada foi cobrado: este cartão não passou.',
+});
+
+export interface CardCreationRefusal {
+  reason: CardCreationRefusalReason;
+  causes: readonly string[];
+  /** Vai para `settleError`: prefixo de recusa, familia e codigos crus. */
+  marker: string;
+  customerMessage: string;
+}
+
+/**
+ * A excecao da criacao e uma recusa COMPROVADA? `null` = nao sabemos, e o
+ * chamador segue no `unknown` de sempre.
+ *
+ * Quatro condicoes, todas obrigatorias:
+ *   1. e o erro tipado do adaptador (`IntegrationAdapterError`), e nao um dos
+ *      dois que ja tem caminho proprio;
+ *   2. o codigo e o da CRIACAO (`MERCADOPAGO_CARD_CHARGE_FAILED`, lancado so
+ *      pela resposta nao-2xx do `POST /v1/payments`). Corpo ilegivel e
+ *      identidade nao conferida tem codigos proprios e ficam de fora;
+ *   3. `retryable === false` E `httpStatus === 400`: o adaptador marca 5xx e
+ *      429 como retentaveis, e 401/403 viram outra excecao antes de chegar
+ *      aqui. Mas 404, 408 (timeout, por definicao) e 409 (conflito de
+ *      idempotencia, justamente onde um pagamento anterior pode existir)
+ *      tambem chegam nao retentaveis — e nenhum deles prova que nada nasceu.
+ *      So o 400 de validacao prova (revisao de pagamento da R3, m2), a mesma
+ *      doutrina estrita do caminho do 2034 (`isMercadoPagoAccountMismatch`);
+ *   4. ha causas, e TODAS estao na tabela fechada.
+ */
+export function recusaComprovadaNaCriacao(
+  error: unknown,
+): CardCreationRefusal | null {
+  if (!(error instanceof IntegrationAdapterError)) return null;
+  if (
+    error instanceof PaymentAccountMismatchError ||
+    error instanceof PaymentMethodUnresolvedError
+  )
+    return null;
+  if (error.code !== 'MERCADOPAGO_CARD_CHARGE_FAILED') return null;
+  if (error.retryable !== false) return null;
+  if (error.httpStatus !== 400) return null;
+  const causes = error.providerCauses ?? [];
+  if (causes.length === 0) return null;
+  const familias = new Set<Exclude<CardCreationRefusalReason, 'GENERIC'>>();
+  for (const causa of causes) {
+    const familia = Object.prototype.hasOwnProperty.call(
+      CAUSA_DE_RECUSA_NA_CRIACAO,
+      causa,
+    )
+      ? CAUSA_DE_RECUSA_NA_CRIACAO[causa]
+      : undefined;
+    if (!familia) return null;
+    familias.add(familia);
+  }
+  const reason: CardCreationRefusalReason =
+    familias.size === 1 ? [...familias][0] : 'GENERIC';
+  return {
+    reason,
+    causes,
+    // So digitos chegam aqui (a tabela so tem codigos numericos), e no maximo
+    // oito (`mercadoPagoErrorCauses` corta): o marcador nao carrega texto de
+    // fora nem cresce sem limite.
+    marker: `CARD_DECLINED:CREATION_${reason}:mp_cause_${causes.join('_')}`,
+    customerMessage: MENSAGEM_DE_RECUSA_NA_CRIACAO[reason],
+  };
 }
 
 function isRefundMarker(settleError: string | null): boolean {
@@ -2742,6 +2936,17 @@ export class PaymentChargesService {
         return { outcome: 'unknown', chargeId: current.id };
       }
       /*
+       * RECUSA COMPROVADA NA CRIACAO (P0 de 02/10/2026) — vira o MESMO
+       * desfecho `declined` da recusa do emissor, e por isso a loja segue o
+       * caminho que ja existe: o ticket e recusado por cartao nao autorizado
+       * (`recusarPorCartaoNaoAutorizado`) e o cliente recebe 402 com "nada foi
+       * cobrado" e as alternativas. Nenhuma cobranca nova, nenhuma chave nova.
+       */
+      const recusa = recusaComprovadaNaCriacao(error);
+      if (recusa) {
+        return this.recordCardCreationRefusal(charge, emissor, recusa);
+      }
+      /*
        * DESFECHO DESCONHECIDO — e a linha fica PENDING de proposito.
        *
        * Marcar FAILED aqui afirmaria ao cliente que o cartao dele nao passou,
@@ -3232,6 +3437,117 @@ export class PaymentChargesService {
     if (charge && hasPaymentMethodUnresolved(charge)) {
       throw new PaymentMethodUnresolvedError();
     }
+  }
+
+  /**
+   * GRAVA A RECUSA COMPROVADA NA CRIACAO — com DOIS fatos, e so com eles.
+   *
+   * O primeiro fato e a resposta do provedor (`recusaComprovadaNaCriacao`). O
+   * segundo e perguntar ao provedor, pela NOSSA referencia
+   * (`external_reference = charge.id`), se existe algum pagamento desta
+   * cobranca. So `null` (nenhum) autoriza o FAILED. Por que a segunda
+   * pergunta, se o 400 ja recusou: um FAILED e terminal — a varredura nao
+   * reconsulta FAILED e a liquidacao devolve cedo —, entao gravar FAILED sobre
+   * um pagamento que nasceu numa tentativa anterior (um envio que estourou o
+   * tempo do nosso lado, por exemplo) deixaria dinheiro cobrado e invisivel.
+   * A busca custa uma consulta, e so no caminho raro da recusa.
+   *
+   * Busca que falha, ou que acha alguma coisa, devolve `unknown`: a linha fica
+   * PENDING e a varredura (`reconcilePublicOrderCharge`) acha e liquida pelo
+   * caminho de sempre. Nao ha decisao de dinheiro nova aqui.
+   *
+   * A ESCRITA E CAS, igual a `recordPaymentAccountMismatch`: so vira FAILED a
+   * linha que continua PENDING, sem id do provedor e sem `paidAt`. Se outro
+   * escritor chegou antes (webhook, varredura, expiracao), quem decide e ele:
+   * relemos e devolvemos `paid` se ha dinheiro, `unknown` em qualquer outro
+   * caso — a recusa antiga nao sobrescreve autoridade nenhuma.
+   */
+  private async recordCardCreationRefusal(
+    charge: PaymentCharge,
+    emissor: CardOnlineProvider,
+    recusa: CardCreationRefusal,
+  ): Promise<
+    | { outcome: 'declined'; chargeId: string; customerMessage: string }
+    | { outcome: 'paid'; chargeId: string }
+    | { outcome: 'unknown'; chargeId: string }
+  > {
+    let existente: { providerChargeId: string } | null;
+    try {
+      existente = await emissor.findChargeByReference(
+        charge.id,
+        charge.amountCents,
+      );
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'card_charge_refusal_unconfirmed',
+          chargeRef: opaqueOperationalRef(charge.id),
+          reason: `mp-causes ${recusa.causes.join(' ')}`,
+          ...safeErrorDescriptor(error),
+          consequencia:
+            'a busca pela referencia falhou; a cobranca fica PENDING e a conciliacao reconsulta',
+        }),
+      );
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
+    if (existente) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'card_charge_refusal_contradicted',
+          chargeRef: opaqueOperationalRef(charge.id),
+          reason: `mp-causes ${recusa.causes.join(' ')}`,
+          consequencia:
+            'o provedor tem pagamento com esta referencia; a cobranca fica PENDING e a conciliacao liquida',
+        }),
+      );
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
+
+    const gravada = await this.prisma.paymentCharge.updateMany({
+      where: {
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        id: charge.id,
+        rail: PaymentChargeRail.CARD,
+        status: PaymentChargeStatus.PENDING,
+        providerChargeId: null,
+        paidAt: null,
+      },
+      data: {
+        status: PaymentChargeStatus.FAILED,
+        settleError: recusa.marker,
+      },
+    });
+    if (gravada.count === 1) {
+      // O mesmo evento da recusa do emissor, com o marcador: quem opera ve no
+      // log POR QUE o cartao nao passou sem abrir o banco de producao.
+      this.logger.warn(
+        JSON.stringify({
+          event: 'card_charge_declined',
+          chargeRef: opaqueOperationalRef(charge.id),
+          reason: recusa.marker,
+        }),
+      );
+      return {
+        outcome: 'declined',
+        chargeId: charge.id,
+        customerMessage: recusa.customerMessage,
+      };
+    }
+    const current = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: charge.id,
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+      },
+    });
+    if (
+      current &&
+      (current.status === 'PAID' || current.status === 'SETTLED')
+    ) {
+      return { outcome: 'paid', chargeId: current.id };
+    }
+    return { outcome: 'unknown', chargeId: charge.id };
   }
 
   private async recordPaymentAccountMismatch(

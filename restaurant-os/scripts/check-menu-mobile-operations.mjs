@@ -330,7 +330,13 @@ async function runCase({ scenario, previewUrl, browserHttpUrl }) {
       ".shop-cardpay input[type='email']",
       "cliente@exemplo.com",
     );
-    await session.tap(".shop-co__consent");
+    // O aceite de privacidade em caixa de marcar saiu do fechamento (o aviso
+    // virou link, `.shop-co__privacy-link`): o toque incondicional parava o
+    // roteiro aqui (revisao de engenharia da R3, E11). Fica condicional, como
+    // nos roteiros irmaos, para uma filial que ainda o mostre.
+    if (await session.visible(".shop-co__consent")) {
+      await session.tap(".shop-co__consent");
+    }
     if (scenario.reducedHeight) {
       await session.tap(".shop-cardpay input[type='email']");
       await resize(scenario.reducedHeight);
@@ -387,7 +393,7 @@ async function runCase({ scenario, previewUrl, browserHttpUrl }) {
     if (scenario.outcome === "decline") {
       await waitForCondition(
         cdp,
-        () => document.body.textContent.includes("pagamento não foi aprovado"),
+        () => document.body.textContent.includes("Não foi possível pagar com cartão"),
         undefined,
         12000,
         "visible card refusal",

@@ -1029,7 +1029,11 @@ export class PublicOrderInboxService
       tenantId,
       branchId,
       ticketId,
-      'Pagamento com cartao nao autorizado pelo emissor',
+      // NEUTRO de proposito (revisao de pagamento da R3, m4): desde o P0 de
+      // 02/10 este caminho tambem recebe a recusa do PROVEDOR na criacao
+      // (valor, CPF, e-mail), e "nao autorizado pelo emissor" era falso nesses
+      // casos — e e o motivo que o acompanhamento mostra ao cliente.
+      'Pagamento com cartão recusado. Nada foi cobrado.',
       AUTOR_RECUSA_CARTAO,
     );
   }

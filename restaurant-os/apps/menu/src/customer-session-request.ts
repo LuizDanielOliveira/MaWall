@@ -10,7 +10,9 @@ export async function customerSessionRequest<T>(path: string, init: RequestInit,
   const request = pending.then(run, run); pending = request.then(() => undefined, () => undefined); return request;
 }
 async function perform<T>(path: string, init: RequestInit, options?: { schema?: RuntimeSchema<T>; signal?: AbortSignal }): Promise<T> {
-  if (!/^\/s\/[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\/auth\/(?:password\/(?:login|register)|otp\/verify|session\/(?:refresh|logout))$/.test(path) || init.method !== 'POST') throw new TypeError('customer:session-route');
+  // A lista de rotas que levam o cookie de sessao e a MINIMA: o `otp/verify`
+  // saiu junto com a entrada por SMS (D-R3-1; revisao de engenharia da R3, E6).
+  if (!/^\/s\/[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\/auth\/(?:password\/(?:login|register)|session\/(?:refresh|logout))$/.test(path) || init.method !== 'POST') throw new TypeError('customer:session-route');
   try {
     return await fetchJson<T>(`/api/public/v1${path}`, {
       ...init, credentials: 'same-origin', cache: 'no-store', redirect: 'error',

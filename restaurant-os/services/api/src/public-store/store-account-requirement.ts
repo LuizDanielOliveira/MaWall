@@ -41,15 +41,24 @@ export type AccountRequirementBlockedReason =
 export const STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN =
   'STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN';
 
-/** O login do cliente existe NA PLATAFORMA agora? (senha ou o codigo legado) */
+/**
+ * O login do cliente existe NA PLATAFORMA agora? So a SENHA conta.
+ *
+ * Ate a onda R3 o codigo por SMS legado (`PUBLIC_CUSTOMER_LOGIN`) tambem
+ * contava como porta. Desde 02/10/2026 (decisao do dono, D-R3-1) a loja nao
+ * tem mais a tela de entrada por SMS: com so o legado ligado, "exigir conta"
+ * mandaria o cliente para uma porta que nao existe e a loja cairia para zero
+ * pedidos — exatamente o que este arquivo impede. Agora esse caso vira
+ * `LOGIN_UNAVAILABLE`: o pedido entra como visitante e a central acende. A
+ * loja faz o mesmo espelho em `public-response-schemas.ts`. O legado continua
+ * so como chave da conta (`capabilities.customerLogin`); em producao a senha
+ * esta ligada, entao nada muda la.
+ */
 export function customerLoginAvailable(release: {
   PUBLIC_CUSTOMER_LOGIN?: boolean;
   PUBLIC_CUSTOMER_PASSWORD_LOGIN?: boolean;
 }): boolean {
-  return (
-    release.PUBLIC_CUSTOMER_PASSWORD_LOGIN === true ||
-    release.PUBLIC_CUSTOMER_LOGIN === true
-  );
+  return release.PUBLIC_CUSTOMER_PASSWORD_LOGIN === true;
 }
 
 export type AccountRequirement = {

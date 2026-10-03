@@ -135,9 +135,49 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // medido + 1 KiB. A DIVIDA TEM DONO E PRAZO: a onda R3 (loja vs design: codigo
 // e CSS mortos m19, App.tsx m18, entrada m16) devolve >= 4.876 B e este numero
 // VOLTA para 238_333 + 8 * 1024 (246.525) na mesma PR.
+//
+// ONDA R3, 03/10/2026 — A CATRACA DESCE PARA O MEDIDO, SEM MARGEM. Decisao do
+// dono de 02/10/2026 (adendo do plano r3-plan.md, item 3): "se, com os cortes,
+// o total ficar acima de 246.525 B, a R3 entra BAIXANDO o teto para o medido
+// (+0, nunca sobe) e o restante do corte vai para uma R3b". Medido na arvore
+// da R3 (os tres agentes, build hermetico, Brotli 11): 252.333 B no merge da
+// R1+R2 (8a4c7355) -> 248.612 B (-3.721): agendamento fora da loja (C9),
+// entrada por SMS (C3), rotulos dos schemas (C4), "Pedidos anteriores" da
+// gaveta (C5), espaco reservado da onda 0 (C6), miudos (C8) e a varredura de
+// cobertura (A1: copia-e-cola antigo do DoneScreen, `openingHours` sem
+// leitor). Faltam 2.087 B para o 246.525: ficam para a R3b, com o portal do
+// motoboy (34,7 KB no total, fora da varredura desta onda) como primeiro alvo.
+// O numero e o medido EXATO; o integrador o substitui pelo da etapa 47 no SHA
+// final (o Brotli dos nomes de pedaco varia ~+-200 B de um SHA para outro),
+// sempre para baixo do anterior (251_401 + 1024).
+//
+// INTEGRACAO DA R3 (03/10/2026): a arvore final (A+B+C mais o polimento das
+// "duas linhas", que encurtou as frases da loja) mede 247.975 B no SHA atual.
+// Mas o build hermetico GRAVA o commit no bundle (`VITE_APP_COMMIT`) e os nomes
+// dos pedacos carregam hash: a MESMA arvore, construida com 12 SHAs diferentes,
+// mediu de 247.902 a 248.097 B (amplitude 195 B; recibo
+// auditoria/loja-app-v5/correcoes-20261002/r3-gate-js-budget.txt). Um teto no
+// valor de UM SHA reprovaria por sorteio o SHA do merge, e "teto nao sobe"
+// deixaria o merge preso por ruido. Por isso o teto e o PIOR medido desses 12
+// SHAs — o medido desta arvore, sem margem inventada, e 515 B abaixo do teto da
+// R3 (248.612). A volta a 246.525 segue na R3b (faltam ~1,5 KB), e la cabe
+// tirar o ruido da propria medida (normalizar commit e hashes antes do Brotli).
+//
+// CORRETOR DA R3 (03/10/2026, revisao de engenharia E1): o teto DESCE de novo,
+// para o medido da arvore final, pelo mesmo metodo. As correcoes das tres
+// revisoes somam -9 B no SHA atual (247.975 -> 247.966: sai a prop
+// `rejectedTransaction` do fechamento; entram o foco do cupom vencido, as
+// condicoes sem quebra do boas-vindas, `doneViewFor` e frases). A mesma arvore,
+// construida com 12 SHAs diferentes, mediu de 247.752 a 247.983 B (amplitude
+// 231 B; recibo auditoria/loja-app-v5/correcoes-20261002/r3-final-js-budget.txt).
+// O teto e o PIOR medido: 247.983, 114 B abaixo do anterior. Nao e margem: e o
+// ruido do SHA, medido. Se o SHA do merge cair acima dele (~7% das vezes, com
+// media 247.876 e desvio ~73 B), a saida e refazer o commit (outro SHA) —
+// NUNCA subir esta linha. O ruido passa para a proxima PR ate a R3b
+// normalizar o commit e os hashes antes do Brotli.
 const LIMITS = {
   entryJs: 128 * 1024,
-  totalJs: 251_401 + 1024,
+  totalJs: 247_983,
   css: 96 * 1024,
   fonts: 120 * 1024,
 };

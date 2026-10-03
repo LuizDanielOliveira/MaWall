@@ -75,7 +75,7 @@ export function FulfillmentPicker({
   noteCompact?: boolean;
   onChange: (next: Fulfillment) => void;
   onReselectDelivery?: () => void;
-  table?:{available:boolean;selected:boolean;label?:string|null};
+  table?:{available:boolean;selected:boolean;label?:string|null;failed?:boolean};
   onTable?:()=>void;
 }) {
   const selectedValue=table?.selected?'TABLE':value;
@@ -94,6 +94,11 @@ export function FulfillmentPicker({
   // OPTIONS fazia `available={pickup:false,delivery:false}` ainda anunciar o
   // hint de retirada, exatamente quando retirada estava revogada.
   const selected = options.find((option) => option.value === selectedValue);
+  // A MESA QUE NAO FOI ACHADA nao repete a instrucao (revisao de UX da R3,
+  // m4): a nota "Leia o QR code da mesa para pedir." e para quem ainda nao
+  // leu o QR; quem leu e falhou ja tem, logo abaixo, o aviso "Nao achamos
+  // esta mesa." com a saida — duas vezes "leia o QR" seguidas era ruido.
+  const showNote = !(table?.failed && selectedValue === 'TABLE');
   const { trackRef, thumbRef } = useSegmentThumb(
     options.findIndex((option) => option.value === selectedValue),
     options.length,
@@ -107,7 +112,7 @@ export function FulfillmentPicker({
   // de contexto) e o fechamento (passo do formulario) — e uma margem fixa no
   // JSX vencia os dois.
   if (options.length < 2 && (selected||options.length===0)) {
-    return selected ? (
+    return selected && showNote ? (
       <p className={`shop-field__hint shop-fulfillment__solo${noteCompact ? ' shop-fulfillment__note--compact' : ''}`} role="status">
         <Icon name="pin" />
         {noteCompact ? <span className="shop-fulfillment__note-text" title={note ?? selected.hint}>{note ?? selected.hint}</span> : note ?? selected.hint}
@@ -149,7 +154,7 @@ export function FulfillmentPicker({
       {/* A consequencia da escolha fica escrita embaixo dela, e nao dentro do
           botao: dois botoes com duas linhas de texto viram um paredao que
           ninguem le no celular. */}
-      {selected ? (
+      {selected && showNote ? (
         <p className={`shop-field__hint${noteCompact ? ' shop-fulfillment__note--compact' : ''}`} role="status">
           {/* O pino da seg-note do mockup: grafismo decorativo ao lado da
               consequencia — o texto continua sendo quem fala. */}

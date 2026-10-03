@@ -217,7 +217,6 @@ export default {
         consultasMapa: "Consultas de mapa por hora",
         diagnostico: "Diagnóstico",
         agendados: "Pedidos agendados",
-        sms: "Códigos por SMS",
       },
       /*
        * AS PALAVRAS QUE O DONO DIGITA (revisao de fidelidade da R1+R2, M5): a
@@ -314,7 +313,6 @@ export default {
         consultasMapa: "limite protecao",
         diagnostico: "problema erro internet",
         agendados: "agendar agendamento depois",
-        sms: "codigo celular",
       },
     },
     essentials: {
@@ -412,8 +410,7 @@ export default {
       perHour: "{{count}}/h",
       noBrake: "sem freio",
       see: "ver",
-      scheduleOff: "desligado de propósito",
-      codesPerHour: "{{count}} códigos por hora",
+      scheduleOff: "indisponível",
     },
     mobile: {
       allEssentials: "{{total}} de {{total}} itens essenciais",

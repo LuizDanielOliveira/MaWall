@@ -234,26 +234,28 @@ test("o historico do aparelho nao ocupa o lugar do cardapio", () => {
    * pedido. Quem chegava pela primeira vez pagava o custo inteiro sem ver nada.
    *
    * Agora sao duas superficies: UMA faixa no cardapio (o ultimo pedido, que e o
-   * que o cliente que volta quer de novo) e a lista completa dentro da gaveta.
-   * As duas compartilham os mesmos dois callbacks — reabrir pelo token e
+   * que o cliente que volta quer de novo) e a lista completa na aba Pedidos da
+   * v5. As duas compartilham os mesmos dois callbacks — reabrir pelo token e
    * remontar a sacola com o cardapio de HOJE.
+   *
+   * R3 (C5, 03/10/2026): a terceira copia, dentro da gaveta de Informacoes,
+   * saiu — a lei v5 nao a tem. Este contrato agora afirma que ela NAO volta.
    */
   const app = read("./src/App.tsx");
   const recent = read("./src/components/RecentOrders.tsx");
+  const info = read("./src/components/StoreInfoDrawer.tsx");
 
   assert.match(app, /<RecentOrderStrip/);
-  assert.match(app, /<RecentOrderList/);
+  assert.match(app, /<OrdersScreen[\s\S]*?onTrack=\{trackPastOrder\}[\s\S]*?onReorder=\{reorderPastOrder\}/);
+  assert.doesNotMatch(app, /<RecentOrderList/, "a lista inteira mora na aba Pedidos, nao na gaveta");
+  assert.doesNotMatch(info, /children/, "a gaveta de Informacoes nao recebe historico de fora");
   assert.match(app, /const reorderPastOrder = useCallback/);
   assert.match(app, /const trackPastOrder = useCallback/);
 
   // A faixa mostra UM pedido. Uma lista ali dentro reconstruiria o bloco antigo.
   assert.match(recent, /export function RecentOrderStrip/);
-  const strip = recent.slice(
-    recent.indexOf("export function RecentOrderStrip"),
-    recent.indexOf("export function RecentOrderList"),
-  );
   assert.doesNotMatch(
-    strip,
+    recent,
     /\.map\(/,
     "a faixa do cardapio mostra um pedido so — iterar aqui traz de volta os 492px",
   );
@@ -278,7 +280,11 @@ test("rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido"
   for (const source of [menu, checkout, done, boundary]) {
     assert.match(source, /id="conteudo-principal"/);
   }
-  assert.match(address, /id=\{embedded \? undefined : "conteudo-principal"\}/);
+  // O endereco so existe dentro de folha desde a R3 (C8): ele nunca e o
+  // `main` da tela — o da tela de baixo continua unico — e o formulario tem
+  // nome acessivel proprio.
+  assert.doesNotMatch(address, /conteudo-principal|role="main"/);
+  assert.match(address, /aria-label=\{t\.address\.title\}/);
   assert.match(
     boundary,
     /Seu pedido e os dados já preenchidos continuam guardados/,
@@ -369,7 +375,9 @@ test("midia remota tem dimensoes, decode e politica de referenciador", () => {
 test("copy financeira nao promete estorno pendente nem pagamento na entrega", () => {
   const strings = read("./src/strings.ts");
   assert.match(strings, /O pagamento foi devolvido pelo mesmo Pix/);
-  assert.match(strings, /cancele este pedido antes de tentar outra forma de pagamento/);
+  // Pix indisponivel: pagar de outro jeito exige cancelar ANTES (frase mais
+  // curta e menos imperativa desde a revisao de UX da R3, m8; o fato e o mesmo).
+  assert.match(strings, /Pix indisponível\. Para pagar de outro jeito, cancele antes\./);
   assert.doesNotMatch(strings, /Seu pedido entrou e o pagamento pode ser combinado/);
   assert.doesNotMatch(strings, /O pagamento está sendo devolvido/);
   assert.doesNotMatch(strings, /pagamento pode ser combinado na entrega/);
@@ -480,4 +488,78 @@ test("catraca registra somente os passos explicitamente aprovados", () => {
     );
   }
   assert.match(gate, /Levo o valor exato \(decisao explicita de troco\)/);
+});
+
+/*
+ * A REGRA DAS DUAS LINHAS NAO SOME CALADA (pedido do dono, 03/10/2026). O gate
+ * de navegador mede, a 360 e 390 px, que toda mensagem da loja cabe em duas
+ * linhas e que rotulo de botao nao quebra — nas telas que os percursos e o
+ * PUB-03 visitam e nos quatro estados das capturas do dono. Este contrato
+ * prende a fiacao: a sonda, o limite, as larguras, os estados e o veredito que
+ * reprova (e nao uma catraca que se acostuma).
+ */
+test("gate mede a regra das duas linhas a 360 e 390 px, nos percursos e nos estados do dono", () => {
+  const gate = read("../../scripts/check-menu-browser-quality.mjs");
+  for (const proof of [
+    "function messageLinesProbe(",
+    "maxLines = 2",
+    "minTextInsetPx = 8",
+    "minEdgeGapPx = 12",
+    "[360, 390].includes(viewport.width)",
+    'id: "fechada-hoje"',
+    'id: "mesa-nao-achada"',
+    'id: "boas-vindas"',
+    'id: "sacola-no-topo"',
+    "panelMaxPx: 460",
+    "duas linhas: ${violation}",
+    "--only-message-states",
+    // As lacunas que a revisao de UX da R3 achou (M3): o aviso contra a
+    // borda da tela, os estados que nenhum percurso visita e a recusa do
+    // emissor medida a 360 e 390.
+    "aviso a ${Math.round(edge)} px da borda da tela",
+    'id: "cupom-vencido"',
+    'id: "boas-vindas-tres-condicoes"',
+    'id: "conta-exigida-unica"',
+    'id: "fotos-reserva"',
+    'id: "card-online-declined"',
+    'probeMessagesAtWidth(360, "checkout (cartao recusado)")',
+  ]) {
+    assert.ok(gate.includes(proof), `gate perdeu: ${proof}`);
+  }
+  // Sem excecao para texto do servidor: a recusa do cartao (P0) era a unica e
+  // saiu quando a tabela da API caiu para 50 caracteres (integracao da R3).
+  assert.doesNotMatch(gate, /SERVER_COPY/);
+  assert.ok(!gate.includes(".shop-co__cardrefusal\"].join"), "a recusa do cartao voltou a ser excecao");
+});
+
+/*
+ * A FRASE DO DUBLÊ E A DO SERVIDOR SAO A MESMA (revisao de pagamento da R3,
+ * m3). O percurso `card-online-refused` confere a frase INTEIRA da recusa na
+ * criacao, e `card-online-declined` a mais longa da recusa do emissor — mas
+ * as duas eram copias soltas no gate: o servidor podia mudar a frase e o gate
+ * seguir afirmando outra, verde. Aqui as copias ficam presas a tabela da API:
+ * mudar uma sem a outra reprova. E a regra das duas linhas tambem vale na
+ * fonte: toda frase do emissor comeca por "Nada foi cobrado: " e tem no maximo
+ * 46 caracteres (revisao de UX da R3, B1).
+ */
+test("a frase da recusa no gate e copia literal da tabela da API, e o emissor mede a mais longa", () => {
+  const gate = read("../../scripts/check-menu-browser-quality.mjs");
+  const charges = read("../../services/api/src/payments/payment-charges.service.ts");
+  const card = read("../../services/api/src/payments/mercadopago-card.client.ts");
+  const serverAmount = charges.match(/MENSAGEM_DE_RECUSA_NA_CRIACAO[\s\S]*?\bAMOUNT: '([^']+)'/)?.[1];
+  const gateAmount = gate.match(/CARD_CREATION_REFUSAL_4037[\s\S]*?\b4037: "([^"]+)"/)?.[1];
+  assert.ok(serverAmount, "a tabela da criacao perdeu a frase AMOUNT");
+  assert.equal(gateAmount, serverAmount, "a frase do percurso card-online-refused divergiu da API");
+
+  const table = card.match(/const CARD_DECLINE_MESSAGES[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? "";
+  const issuer = [...table.matchAll(/:\s*'([^']+)'/g)].map((match) => match[1]);
+  assert.ok(issuer.length >= 6, "a tabela do emissor sumiu ou mudou de forma");
+  for (const phrase of issuer) {
+    assert.match(phrase, /^Nada foi cobrado: /, phrase);
+    assert.ok(phrase.length <= 46, `frase do emissor com ${phrase.length} caracteres: ${phrase}`);
+  }
+  const longest = Math.max(...issuer.map((phrase) => phrase.length));
+  const gateIssuer = gate.match(/CARD_ISSUER_DECLINE_LONGEST[\s\S]*?\bCARD_DATA: "([^"]+)"/)?.[1];
+  assert.ok(gateIssuer && issuer.includes(gateIssuer), "a frase do percurso card-online-declined nao e da tabela do emissor");
+  assert.equal(gateIssuer.length, longest, "card-online-declined precisa medir a frase MAIS LONGA do emissor");
 });

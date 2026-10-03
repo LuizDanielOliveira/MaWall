@@ -435,7 +435,11 @@ test("no artefato: as chaves longas sairam do JS, e as chaves-dado continuam", (
     assert.doesNotMatch(courier, new RegExp(`\\b${key}\\b`), key);
   for (const key of ["closedBySchedule", "platformCredit", "statusChecking"])
     assert.doesNotMatch(store, new RegExp(`\\b${key}\\b`), key);
-  for (const key of ["tablePending", "geoError", "screenPending", "couponsPending"])
+  // R3 (03/10/2026): `screenPending`/`couponsPending` sairam com o espaco
+  // reservado da onda 0 (C6) e `tablePending` ja nao existia — a afirmacao
+  // passava sem medir nada. Agora sao chaves VIVAS de `ta` que a entrada le
+  // (HomeContent e App, os dois na entrada).
+  for (const key of ["tableClosed", "proofRequired", "addressSaveFailed", "geoError"])
     assert.doesNotMatch(store, new RegExp(`\\b${key}\\b`), `ta.${key}`);
   // As chaves-dado (codigos do servidor) seguem inteiras.
   for (const key of ["CUSTOMER_ABSENT", "CUSTOMER_CLAIMS_PAID_ONLINE", "ONLINE_PENDING"])

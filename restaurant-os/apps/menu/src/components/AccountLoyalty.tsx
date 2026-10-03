@@ -32,7 +32,7 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     const abort = new AbortController(); setLoading(true); setError(null);
-    try { setPending(readLoyaltyCommand(scope)); } catch { setError('Não foi possível abrir o registro do último resgate. Tente novamente neste navegador.'); }
+    try { setPending(readLoyaltyCommand(scope)); } catch { setError('Não deu para ler o último resgate. Tente de novo neste navegador.'); }
     void apiLoyalty.catalog(store.slug, account.token, abort.signal).then(value => { if (!abort.signal.aborted && valid()) setCatalog(value); }).catch(() => { if (!abort.signal.aborted && valid()) setError('Não foi possível consultar seu Clube. Tente novamente.'); }).finally(() => { if (!abort.signal.aborted && valid()) setLoading(false); });
     return () => abort.abort();
   }, [scope, account.token, reload]);
@@ -44,7 +44,7 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
     busyRef.current = true; setBusy(true); setError(null);
     try {
       const command = prepareLoyaltyCommand(scope, rewardId); setPending(command);
-      if (!canRetryLoyaltyCommand(command)) { setError('Confira as recompensas já resgatadas abaixo antes de solicitar outro resgate. Se este resgate não aparecer, fale com a loja.'); return; }
+      if (!canRetryLoyaltyCommand(command)) { setError('Confira os resgates abaixo antes de pedir outro. Se faltar, fale com a loja.'); return; }
       const result = await apiLoyalty.redeem(store.slug, account.token, rewardId, command.key);
       if (!valid()) return;
       // Persist the known receipt in the UI before removing the unknown-command marker.
@@ -60,15 +60,15 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
         try {
           const command = readLoyaltyCommand(scope); if (command) clearLoyaltyCommand(scope, command.key);
           setPending(null); setReload(value => value + 1);
-        } catch { setError('Não foi possível atualizar o registro do resgate. Confira seus cupons antes de tentar novamente.'); return; }
+        } catch { setError('Não deu para atualizar o resgate. Confira seus cupons antes de tentar de novo.'); return; }
         setError(failure.code === 'LOYALTY_INSUFFICIENT_POINTS' ? 'Seu saldo mudou. Confira seus pontos antes de resgatar.' : 'Esta recompensa não está disponível agora. Seus pontos não foram usados.');
-      } else setError(failure instanceof ShopError && failure.status === 401 ? 'Entre novamente na sua conta para conferir este resgate.' : 'Ainda não conseguimos confirmar o resgate. Confira novamente usando o mesmo pedido de resgate.');
+      } else setError(failure instanceof ShopError && failure.status === 401 ? 'Entre novamente na sua conta para conferir este resgate.' : 'Resgate ainda sem confirmação. Confira de novo pelo mesmo pedido de resgate.');
     } finally { busyRef.current = false; if (valid()) setBusy(false); }
   };
   const useCoupon = (coupon: RewardCoupon) => {
     if (shell.paymentOpen || !store.capabilities.coupon) return;
     const item = catalogItem(shell.categories, coupon.productId);
-    if (!item?.available) { setError('O produto desta recompensa está indisponível nesta filial. Seu cupom continua salvo.'); return; }
+    if (!item?.available) { setError('O produto desta recompensa não está nesta filial. Seu cupom continua salvo.'); return; }
     shell.setCouponCode(coupon.code);
     if (shell.inCart(item.id)) shell.goTo({ step: 'cart' });
     else if (shell.supportsQuickAdd(item)) { if (shell.quickAdd(item)) shell.goTo({ step: 'cart' }); }
@@ -77,7 +77,7 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
   const acknowledge = () => {
     if (!pending || busyRef.current || shell.paymentOpen) return;
     try { acknowledgeLoyaltyCommand(scope, pending.key); setPending(null); setReview(false); setError(null); }
-    catch { setError('Não foi possível guardar sua conferência. O registro do resgate continua protegido. Tente novamente.'); }
+    catch { setError('Não deu para guardar a conferência. O resgate segue protegido.'); }
   };
   const pendingPanel = pending ? <div className="shop-club__pending"><p>Há um resgate aguardando confirmação.</p><button type="button" className="shop-action" disabled={busy || !canRetryLoyaltyCommand(pending) || shell.paymentOpen} onClick={() => void redeem(pending.rewardId)}>{busy ? 'Conferindo…' : 'Conferir meu resgate'}</button>{!canRetryLoyaltyCommand(pending) ? <><p>Confira seus cupons abaixo e fale com a loja se a recompensa não aparecer. Não repetiremos o desconto de pontos automaticamente.</p><button type="button" disabled={busy || shell.paymentOpen} onClick={() => setReview(true)}>Já conferi meus cupons</button></> : null}</div> : null;
   const reviewSheet = review && pending ? <Sheet title="Encerrar esta conferência?" onClose={() => setReview(false)}><div className="shop-club__confirmation"><p>Confira os cupons resgatados e seu saldo. Se ainda tiver dúvida, fale com a loja antes de continuar.</p><p>Encerrar a conferência não cancela o cupom nem devolve pontos. Um próximo resgate terá uma nova confirmação e usará pontos novamente.</p><small>Referência do resgate: <code>{pending.key}</code></small><button type="button" className="shop-action" disabled={busy || shell.paymentOpen} onClick={acknowledge}>Já conferi; encerrar</button>{error ? <p role="alert">{error}</p> : null}</div></Sheet> : null;

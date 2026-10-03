@@ -325,8 +325,7 @@ export default {
         off: "The customer types the card on every order.",
       },
       marketing:
-        "News and promotions only count for customers who confirmed their phone with a code: the opt-in of someone who hasn't confirmed is stored but doesn't authorize sending anything.",
-      sms: "SMS codes: limit in Advanced",
+        "The opt-in for news and promotions is stored, but it only authorizes sending after the phone is confirmed. Today the store does not confirm phones.",
       noPhone:
         "The store has no published phone: whoever forgets the password and has no e-mail has no one to ask for a new link.",
       noPhoneAction: "Publish the phone in About and contact",
@@ -480,7 +479,7 @@ export default {
       "The device doesn't count: “first order only” is checked by the phone typed at this branch — and, when the customer has an account, by that account across the whole network. Refused or cancelled orders don't count.",
     quotes: {
       generic:
-        "Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido.",
+        "Confira o código com a loja: pode ter vencido ou não valer aqui.",
       first: "Só no 1º pedido — esta conta ou este telefone já fez pedido aqui",
     },
     refusal: {

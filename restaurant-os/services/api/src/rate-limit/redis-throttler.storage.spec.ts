@@ -176,6 +176,44 @@ describe('RedisThrottlerStorage lifecycle', () => {
     await replicaB.onModuleDestroy();
   });
 
+  /*
+   * IPv6 CONTA POR /64 (seg m10, onda R3): o aparelho na rede movel gira o
+   * endereco temporario dentro do mesmo /64, e contado por /128 escaparia de
+   * todo `@Throttle`. IPv4 continua sendo o proprio texto (chaves antigas
+   * seguem valendo).
+   */
+  it('o tracker poe dois IPv6 do mesmo /64 no MESMO balde, e o IPv4 fica igual', async () => {
+    const config = {
+      get: jest.fn().mockReturnValue(''),
+    } as unknown as ConfigService;
+    const factory = new RedisThrottlerOptionsFactory(
+      config,
+      new MetricsService(),
+      new Reflector(),
+    );
+    type TrackerOptions = {
+      getTracker: (req: {
+        ip?: string;
+        socket?: { remoteAddress?: string };
+      }) => string;
+    };
+    const { getTracker } =
+      factory.createThrottlerOptions() as unknown as TrackerOptions;
+
+    const a = getTracker({ ip: '2804:1b3:a:b:1111:2222:3333:4444' });
+    const b = getTracker({ ip: '2804:01b3:000a:000b:aaaa::1' });
+    expect(a).toBe('2804:1b3:a:b::/64');
+    expect(b).toBe(a);
+    expect(getTracker({ ip: '2804:1b3:a:c::1' })).not.toBe(a);
+    expect(getTracker({ ip: '187.180.162.21' })).toBe('187.180.162.21');
+    expect(getTracker({ ip: '::ffff:187.180.162.21' })).toBe('187.180.162.21');
+    expect(getTracker({ socket: { remoteAddress: '2804:1b3:a:b::9' } })).toBe(
+      a,
+    );
+    expect(getTracker({})).toBe('unknown');
+    await factory.onModuleDestroy();
+  });
+
   it('shares one Redis counter across two storage replicas', async () => {
     const hits = new Map<string, number>();
     const sharedRedis = {

@@ -261,7 +261,10 @@ test("walking to another area with a campaign draft asks on the footer first: ke
     assert.equal(app.campaignWrites.length, 0);
   } finally { await app.unmount(); }
 });
-test("SMS setup remains unavailable after configuration alone and rejects a limit outside the server range", async () => {
+// O SMS saiu da loja e da aba (decisao do dono de 02/10/2026, D-R3-1): a conta
+// entra por telefone e senha, e o painel da conta nao aponta mais para um
+// limite de codigos que nunca teve provedor.
+test("account access stays unavailable after configuration alone and no longer points to an SMS panel", async () => {
   const app = await panel();
   try {
     await openPanel(app, 'contacliente');
@@ -272,14 +275,8 @@ test("SMS setup remains unavailable after configuration alone and rejects a limi
     const contaText = () => host(app, 'contacliente').textContent;
     assert.ok(contaText().includes('storefrontV5.panels.contacliente.status.unavailable'));
     assert.equal(contaText().includes('storefrontV5.panels.contacliente.status.available'), false);
-    await openPanel(app, 'sms');
-    const limit = field(app.element, 'otpHourlyCap');
-    await input(limit, '501'); await blur(limit);
-    assert.equal(app.calls.length, 1);
-    assert.equal(limit.getAttribute('aria-invalid'), 'true');
-    await input(limit, '10'); await blur(limit);
-    await waitFor(() => app.calls.length === 2);
-    assert.deepEqual(app.calls[1], { otpHourlyCap: 10 });
+    assert.equal(contaText().includes('storefrontV5.panels.contacliente.sms'), false);
+    assert.equal(app.element.querySelector('[data-card="sms"]'), null);
   } finally { await app.unmount(); }
 });
 
@@ -626,7 +623,10 @@ test("on the phone the Home has the six areas, each area lists its cards with th
     await click(app.element.querySelector('.sfx-mtile[data-area="avancado"]'));
     await waitFor(() => app.element.querySelector('.sfx-marea'));
     const cards = [...app.element.querySelectorAll('.sfx-mcard')];
-    assert.deepEqual(cards.map((card) => card.dataset.panel), ['endereco', 'protecao', 'diagnostico', 'agendados', 'sms']);
+    assert.deepEqual(cards.map((card) => card.dataset.panel), ['endereco', 'protecao', 'diagnostico', 'agendados']);
+    // Agendado indisponivel na loja (D-R3-2): o cartao diz isso mesmo com a
+    // coluna ligada, que e o padrao do cadastro.
+    assert.ok(cards[3].textContent.includes('storefrontV5.shell.values.scheduleOff'));
     assert.ok(cards[0].textContent.includes('storefrontV5.shell.values.link'), 'o cartao diz o valor atual');
     await click(cards[2]);
     await waitFor(() => app.element.querySelector('.sfx-drawer')?.dataset.panel === 'diagnostico');

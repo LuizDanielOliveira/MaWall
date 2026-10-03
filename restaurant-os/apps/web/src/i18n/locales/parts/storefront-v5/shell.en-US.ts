@@ -217,7 +217,6 @@ export default {
         consultasMapa: "Map lookups per hour",
         diagnostico: "Diagnostics",
         agendados: "Scheduled orders",
-        sms: "SMS codes",
       },
       /*
        * The words an owner actually types (fidelity review R1+R2, M5). Unaccented
@@ -311,7 +310,6 @@ export default {
         consultasMapa: "limit protection",
         diagnostico: "problem error internet",
         agendados: "schedule scheduled later",
-        sms: "code phone",
       },
     },
     essentials: {
@@ -409,8 +407,7 @@ export default {
       perHour: "{{count}}/h",
       noBrake: "no brake",
       see: "see",
-      scheduleOff: "off on purpose",
-      codesPerHour: "{{count}} codes per hour",
+      scheduleOff: "unavailable",
     },
     mobile: {
       allEssentials: "{{total}} of {{total}} essentials",

@@ -539,20 +539,11 @@
   font-size: 1rem;
 }
 
-/* ── Sem a coluna da prévia (tablet), o rodapé deixa livre o canto da
-   Sinapse (96x96, SPEC §1.2 item 10). No celular a folha é cheia e a
-   Sinapse cede o canto, então a regra vale só de 768 px para cima. ── */
-@media (min-width: 768px) {
-  @container sfx (max-width: 1119px) {
-    .sfx-foot {
-      padding-right: 5rem;
-      /* Sem a previa ao lado, a gaveta chega ao canto da Sinapse: o rodape
-         mais alto (96 px) mantem o fim do corpo acima do canto reservado, e o
-         recuo a direita mantem os botoes fora dele (gate settings-storefront). */
-      min-height: 6rem;
-    }
-  }
-}
+/* Sem a coluna da previa (tablet) o rodape da gaveta ia ate o canto de baixo
+   e por isso recuava 5rem e crescia para 96 px, guardando o canto do botao da
+   Sinapse (SPEC §1.2 item 10). O botao saiu do painel (decisao do dono,
+   03/10/2026): o rodape do tablet e o mesmo do computador, e o corpo do
+   painel ganha a altura que o rodape alto tomava. */
 
 /* ── Celular: o painel é uma folha cheia ── */
 @media (max-width: 767px) {
@@ -5114,13 +5105,17 @@
   min-height: 0;
   overflow: hidden;
 }
+/* O paginador ("‹ Inicio da loja ›") fica no MESMO eixo do celular: a coluna
+   o centra (`translate(-50%)` em PhoneFrame) e o paginador ocupa a largura
+   inteira dela, com as duas setas do mesmo tamanho. Ate 03/10/2026 ele recuava
+   5,75rem a direita para livrar o canto do botao da Sinapse (SPEC §1.2 item
+   10) e o rotulo saia ~46 px para a esquerda do celular; o botao saiu do
+   painel (decisao do dono) e o recuo foi junto. */
 .sfx-pvnav {
   display: flex;
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
-  /* Livre o canto de 96x96 da Sinapse (SPEC §1.2 item 10). */
-  padding-right: 5.75rem;
 }
 .sfx-pvnav__scr {
   flex: 1;
@@ -5213,9 +5208,6 @@
   }
   .sfx-pvseg__md {
     display: inline;
-  }
-  .sfx-pvnav {
-    padding-right: 0;
   }
 }
 
@@ -5632,7 +5624,7 @@
   }
 }
 @media (max-height: 799px) and (min-width: 768px) {
-  /* Sabado sendo editado a 1024x768 (sem a previa ao lado, rodape de 96 px):
+  /* Sabado sendo editado a 1024x768 (sem a previa ao lado):
      enquanto um dia esta aberto, o selo "Aberta ate 23:00" sai (o estado
      esta no trilho e no Inicio) e fica a frase do fuso, que importa para a
      faixa que passa da meia-noite. */

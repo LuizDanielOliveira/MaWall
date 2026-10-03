@@ -44,11 +44,15 @@
 .shop-action.is-danger { border: 1px solid currentColor; background: var(--store-surface); color: var(--store-danger); }
 .shop-action:disabled, .shop-action[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
 .shop-entry { max-width: 34rem; margin: 0 auto; padding-bottom: calc(var(--shop-tabbar-height) + 1rem); background: var(--store-bg); }
-.shop-entry__hero { position: relative; overflow: hidden; padding: calc(1rem + env(safe-area-inset-top, 0px)) 1.375rem 2rem; background: var(--store-hero-solid); color: var(--store-hero-on); }
+/* O topo da entrada e o degrade da lei (L:901) sobre a faixa SOLIDA da marca:
+   a sonda de contraste le o background-color, e o texto branco (hero-on) passa
+   nos dois extremos do degrade (m29). */
+.shop-entry__hero { position: relative; overflow: hidden; padding: calc(1rem + env(safe-area-inset-top, 0px)) 1.375rem 2rem; background-color: var(--store-hero-solid); background-image: radial-gradient(26rem 16rem at 86% 6%, rgba(255, 158, 74, .55), transparent 68%), linear-gradient(150deg, var(--store-login-a) 4%, var(--store-login-b) 100%); color: var(--store-hero-on); }
 .shop-entry__back { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; margin-bottom: 1.25rem; padding: .5rem; border: 1px solid currentColor; border-radius: 50%; background: var(--store-hero-solid); color: var(--store-hero-on); }
 .shop-entry__watermark { position: absolute; right: -.1em; top: .25em; pointer-events: none; opacity: .1; font-family: var(--store-font-display); font-size: var(--store-glyph-cover); transform: scale(4); transform-origin: top right; font-weight: 900; }
 .shop-entry__watermark::before { content: attr(data-letter); }
-.shop-entry__mark { display: grid; place-items: center; width: 3.75rem; height: 3.75rem; border-radius: 50%; color: var(--store-brand-strong); background: var(--store-surface); font: 700 var(--store-text-title)/1 var(--store-font-display); }
+/* O LOGO da loja (a mesma StoreMark da home) num circulo branco de 60 px (L:904). */
+.shop-entry__hero .shop-mark { position: relative; display: grid; place-items: center; width: 3.75rem; height: 3.75rem; border-radius: 50%; object-fit: cover; color: var(--store-brand-strong); background: var(--store-surface); box-shadow: none; font: 700 var(--store-text-title)/1 var(--store-font-display); }
 .shop-entry h1 { position: relative; margin: 1.25rem 0 .75rem; max-width: 13ch; font: 700 var(--store-text-display)/var(--store-lh-display) var(--store-font-display); letter-spacing: var(--store-track-tight); }
 .shop-entry__hero p { margin: 0; }
 .shop-entry__form { position: relative; padding: 1.5rem 1.25rem; border-radius: 1.875rem 1.875rem 0 0; background: var(--store-bg); color: var(--store-text); margin-top: -.75rem; }

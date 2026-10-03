@@ -34,7 +34,6 @@ export function OrderPanel({
   onRemove,
   onStepQuantity,
   onCheckout,
-  checkoutLabel,
   onBrowse,
   showTotals = true,
   maximum,
@@ -61,7 +60,6 @@ export function OrderPanel({
    * ele nascia abaixo da dobra.
    */
   onCheckout?: () => void;
-  checkoutLabel?: string;
   onBrowse?: () => void;
   /** O checkout já mostra subtotal, taxa e total; repetir confunde. */
   showTotals?: boolean;
@@ -327,7 +325,6 @@ export function OrderPanel({
             locale={locale}
             disabled={disabled}
             onCheckout={onCheckout}
-            checkoutLabel={checkoutLabel}
           />
         ) : null}
       </div>
@@ -350,7 +347,6 @@ export function OrderFooter({
   locale,
   disabled,
   onCheckout,
-  checkoutLabel,
   fillers = [],
   onAddFiller,
 }: {
@@ -365,7 +361,6 @@ export function OrderFooter({
   locale: string;
   disabled: boolean;
   onCheckout: () => void;
-  checkoutLabel?: string;
   fillers?: MenuItem[];
   onAddFiller?: (item: MenuItem) => void;
 }) {
@@ -407,7 +402,7 @@ export function OrderFooter({
             ? t.cart.overTotal(money(over.overCents, { currency, locale }))
             : t.cart.overItems(over.overItems)
           : minimum.reached
-            ? (checkoutLabel ?? t.cart.checkout)
+            ? t.cart.checkout
             : t.cart.missing(money(minimum.missingCents, { currency, locale }))}
         {/* A seta do bigbtn (Tela 04): anda 4px no hover, so no desktop —
             e so quando o botao esta no estado de seguir adiante. */}

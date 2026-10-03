@@ -1,0 +1,3150 @@
+{
+  "status": "passed",
+  "gate": "menu-browser-quality",
+  "sourceSha": "8a4c73550719d319ceb4235e155c1971fdee95b0",
+  "profile": "beta",
+  "browser": "Chrome/154.0.8037.95",
+  "artifact": "apps/menu/dist",
+  "artifactFreshness": {
+    "builtAt": "2026-10-03T06:46:19.563Z",
+    "newestSourceAt": "2026-10-03T06:00:21.124Z",
+    "stale": false,
+    "staleByMinutes": 0,
+    "note": "artefato construido depois da ultima mudanca de fonte"
+  },
+  "server": "apps/menu/serve.mjs (createSpaServer) — o mesmo de producao",
+  "baseline": {
+    "mode": "compared-scoped",
+    "path": "scripts/baselines/menu-browser-quality.json",
+    "entries": 1
+  },
+  "improvements": [
+    "mobile:pickup-simple: steps caiu de 8 para 7 — congele com pnpm check:menu:browser:update",
+    "mobile:pickup-simple: deadControls caiu de 1 para 0 — congele com pnpm check:menu:browser:update"
+  ],
+  "performanceRatchet": {
+    "mode": "compared-scoped",
+    "path": "scripts/baselines/menu-browser-quality.json",
+    "scenarios": 2,
+    "measured": {
+      "mobile-360-light": {
+        "lcpMs": 196,
+        "inpMs": 32,
+        "cls": 0
+      },
+      "mobile-390-light": {
+        "lcpMs": 172,
+        "inpMs": 56,
+        "cls": 0
+      }
+    }
+  },
+  "performanceImprovements": [],
+  "performanceDrift": [],
+  "betaCertification": {
+    "status": "pass",
+    "profile": "beta-hermetic",
+    "budgets": {
+      "largestContentfulPaintMs": 2500,
+      "interactionToNextPaintMs": 200,
+      "cumulativeLayoutShift": 0.1
+    },
+    "scenarios": [
+      {
+        "id": "mobile-360-light",
+        "viewport": {
+          "name": "mobile-360",
+          "width": 360,
+          "height": 800
+        },
+        "profile": {
+          "colorScheme": "light",
+          "forcedColors": false,
+          "textScale": 1,
+          "android": false,
+          "network": "local sem throttling",
+          "cpuThrottling": 1,
+          "reducedMotion": true,
+          "budgets": {
+            "largestContentfulPaintMs": 2500,
+            "interactionToNextPaintMs": 200,
+            "cumulativeLayoutShift": 0.1
+          },
+          "content": "fixture representativo"
+        },
+        "hermeticity": {
+          "securityScript": "www.mercadopago.com/v2/security.js respondido localmente pelo dublê estreito; nada desta origem sai da maquina",
+          "servedByDouble": [],
+          "unmapped": []
+        },
+        "performance": {
+          "largestContentfulPaintMs": 196,
+          "lcpSupported": true,
+          "cumulativeLayoutShift": 0,
+          "layoutShiftSources": [],
+          "interactionToNextPaintMs": 32,
+          "interactionToNextPaintUpperBoundMs": 32,
+          "interactionSamples": 74,
+          "interactionToNextPaintWorst": {
+            "name": "pointerdown",
+            "interactionId": 8390,
+            "atMs": 2851,
+            "durationMs": 32,
+            "inputDelayMs": 0,
+            "processingMs": 0,
+            "presentationDelayMs": 32,
+            "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+          },
+          "interactionPhases": [
+            {
+              "name": "pointerdown",
+              "interactionId": 8390,
+              "atMs": 2851,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+            },
+            {
+              "name": "pointerup",
+              "interactionId": 8390,
+              "atMs": 2852,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+            },
+            {
+              "name": "click",
+              "interactionId": 8390,
+              "atMs": 2852,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 1,
+              "presentationDelayMs": 31,
+              "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+            },
+            {
+              "name": "pointerdown",
+              "interactionId": 8397,
+              "atMs": 3418,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "summary"
+            },
+            {
+              "name": "pointerup",
+              "interactionId": 8397,
+              "atMs": 3419,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "summary"
+            },
+            {
+              "name": "click",
+              "interactionId": 8397,
+              "atMs": 3419,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "summary"
+            },
+            {
+              "name": "keydown",
+              "interactionId": 8264,
+              "atMs": 767,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 24,
+              "target": "button.shop-card__hit"
+            },
+            {
+              "name": "keyup",
+              "interactionId": 8264,
+              "atMs": 768,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 5,
+              "presentationDelayMs": 18,
+              "target": "button.shop-card__hit"
+            },
+            {
+              "name": "click",
+              "interactionId": 8264,
+              "atMs": 768,
+              "durationMs": 24,
+              "inputDelayMs": 1,
+              "processingMs": 5,
+              "presentationDelayMs": 18,
+              "target": "button.shop-card__hit"
+            },
+            {
+              "name": "keydown",
+              "interactionId": 8278,
+              "atMs": 1201,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 1,
+              "presentationDelayMs": 23,
+              "target": "button.shop-sheet__close"
+            },
+            {
+              "name": "keydown",
+              "interactionId": 8285,
+              "atMs": 1234,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 1,
+              "presentationDelayMs": 23,
+              "target": "textarea"
+            },
+            {
+              "name": "keydown",
+              "interactionId": 8292,
+              "atMs": 1267,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 23,
+              "target": "button"
+            }
+          ],
+          "longAnimationFramesAtWorst": [],
+          "eventTimingSupported": true,
+          "eventTimingCensoring": null,
+          "loadMs": 112
+        },
+        "surfaceAudits": [
+          {
+            "label": "catalogo",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-layout": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "clip",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats__list": {
+                "clientWidth": 345,
+                "scrollWidth": 345,
+                "left": 0,
+                "right": 345,
+                "width": 345,
+                "overflowX": "auto",
+                "paddingInline": "16px 16px"
+              }
+            },
+            "controls": 18,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "configurador",
+            "mainCount": 1,
+            "activeSurface": "dialog",
+            "horizontalOverflow": 0,
+            "overflowSources": [],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "hidden",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-layout": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "clip",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats__list": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "auto",
+                "paddingInline": "16px 16px"
+              }
+            },
+            "controls": 5,
+            "visibleTextareas": 1,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "sacola",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 6,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "checkout",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 13,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "checkout-observacao-aberta",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 14,
+            "visibleTextareas": 1,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "checkout-observacao-fechada",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 13,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "tracking",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 360,
+                "scrollWidth": 360,
+                "left": 0,
+                "right": 360,
+                "width": 360,
+                "overflowX": "hidden",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 5,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          }
+        ],
+        "sheetAudits": [
+          {
+            "label": "configurador",
+            "dom": {
+              "present": true,
+              "ariaModal": true,
+              "hasAccessibleTitle": true,
+              "focusInside": true,
+              "focusOnHeading": true,
+              "inertOutside": 5,
+              "openerSelector": ".shop-card__hit",
+              "openerFingerprint": "button.shop-card__hit:Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"
+            },
+            "dragHandle": {
+              "present": true,
+              "pulledPx": 40,
+              "stayedOpen": true
+            },
+            "focusTrapIterations": 12,
+            "chromiumAccessibilityTree": {
+              "dialogCount": 1,
+              "unnamedControls": []
+            },
+            "axe": {
+              "status": "not-run",
+              "reason": "axe-core ausente do workspace"
+            },
+            "failures": []
+          }
+        ],
+        "messageAudits": [
+          {
+            "surface": "catalogo",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+                "inset": 15,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item> \"Bebidas2\"",
+                "inset": 15,
+                "height": 44
+              }
+            ]
+          },
+          {
+            "surface": "configurador",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+                "inset": 15,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item> \"Bebidas2\"",
+                "inset": 15,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary.shop-conf__cta> \"AdicionarR$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 90
+              }
+            ]
+          },
+          {
+            "surface": "sacola",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary.shop-order__cta> \"ContinuarR$ 32,00R$ 32,00\"",
+                "inset": 18,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "surface": "checkout",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "message",
+                "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+                "lines": 1
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+                "inset": 64,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary> \"Fazer pedido·R$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 60
+              }
+            ]
+          },
+          {
+            "surface": "checkout-observacao-aberta",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+                "inset": 64,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary> \"Fazer pedido·R$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 60
+              }
+            ]
+          },
+          {
+            "surface": "checkout-observacao-fechada",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+                "inset": 64,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary> \"Fazer pedido·R$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 60
+              }
+            ]
+          },
+          {
+            "surface": "tracking",
+            "viewport": 360,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+                "inset": 69,
+                "height": 52
+              }
+            ]
+          }
+        ],
+        "skipLinkAudit": {
+          "fingerprint": "a.shop-skip.is-focused:Pular para o conteúdo",
+          "tabs": 2,
+          "geometry": {
+            "present": true,
+            "name": "Pular para o conteúdo",
+            "href": "#conteudo-principal",
+            "width": 193,
+            "height": 45,
+            "fullyVisible": true,
+            "reachable": true,
+            "targetPresent": true
+          },
+          "activated": true,
+          "failures": []
+        },
+        "failures": []
+      },
+      {
+        "id": "mobile-390-light",
+        "viewport": {
+          "name": "mobile-390",
+          "width": 390,
+          "height": 844
+        },
+        "profile": {
+          "colorScheme": "light",
+          "forcedColors": false,
+          "textScale": 1,
+          "android": false,
+          "network": "local sem throttling",
+          "cpuThrottling": 1,
+          "reducedMotion": true,
+          "budgets": {
+            "largestContentfulPaintMs": 2500,
+            "interactionToNextPaintMs": 200,
+            "cumulativeLayoutShift": 0.1
+          },
+          "content": "fixture representativo"
+        },
+        "hermeticity": {
+          "securityScript": "www.mercadopago.com/v2/security.js respondido localmente pelo dublê estreito; nada desta origem sai da maquina",
+          "servedByDouble": [],
+          "unmapped": []
+        },
+        "performance": {
+          "largestContentfulPaintMs": 172,
+          "lcpSupported": true,
+          "cumulativeLayoutShift": 0,
+          "layoutShiftSources": [],
+          "interactionToNextPaintMs": 56,
+          "interactionToNextPaintUpperBoundMs": 56,
+          "interactionSamples": 75,
+          "interactionToNextPaintWorst": {
+            "name": "pointerdown",
+            "interactionId": 4448,
+            "atMs": 4755,
+            "durationMs": 56,
+            "inputDelayMs": 0,
+            "processingMs": 0,
+            "presentationDelayMs": 56,
+            "target": null
+          },
+          "interactionPhases": [
+            {
+              "name": "pointerdown",
+              "interactionId": 4448,
+              "atMs": 4755,
+              "durationMs": 56,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 56,
+              "target": null
+            },
+            {
+              "name": "pointerup",
+              "interactionId": 4448,
+              "atMs": 4757,
+              "durationMs": 56,
+              "inputDelayMs": 1,
+              "processingMs": 0,
+              "presentationDelayMs": 55,
+              "target": null
+            },
+            {
+              "name": "click",
+              "interactionId": 4448,
+              "atMs": 4757,
+              "durationMs": 56,
+              "inputDelayMs": 1,
+              "processingMs": 28,
+              "presentationDelayMs": 28,
+              "target": null
+            },
+            {
+              "name": "pointerdown",
+              "interactionId": 4399,
+              "atMs": 2771,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+            },
+            {
+              "name": "pointerup",
+              "interactionId": 4399,
+              "atMs": 2772,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+            },
+            {
+              "name": "click",
+              "interactionId": 4399,
+              "atMs": 2772,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 1,
+              "presentationDelayMs": 31,
+              "target": "button.shop-btn.shop-btn--primary.shop-order__cta"
+            },
+            {
+              "name": "pointerdown",
+              "interactionId": 4406,
+              "atMs": 3337,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "summary"
+            },
+            {
+              "name": "pointerup",
+              "interactionId": 4406,
+              "atMs": 3338,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "summary"
+            },
+            {
+              "name": "click",
+              "interactionId": 4406,
+              "atMs": 3338,
+              "durationMs": 32,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 32,
+              "target": "summary"
+            },
+            {
+              "name": "keydown",
+              "interactionId": 4273,
+              "atMs": 704,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 0,
+              "presentationDelayMs": 24,
+              "target": "button.shop-card__hit"
+            },
+            {
+              "name": "keyup",
+              "interactionId": 4273,
+              "atMs": 704,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 5,
+              "presentationDelayMs": 19,
+              "target": "button.shop-card__hit"
+            },
+            {
+              "name": "click",
+              "interactionId": 4273,
+              "atMs": 704,
+              "durationMs": 24,
+              "inputDelayMs": 0,
+              "processingMs": 5,
+              "presentationDelayMs": 19,
+              "target": "button.shop-card__hit"
+            }
+          ],
+          "longAnimationFramesAtWorst": [],
+          "eventTimingSupported": true,
+          "eventTimingCensoring": null,
+          "loadMs": 86
+        },
+        "surfaceAudits": [
+          {
+            "label": "catalogo",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-layout": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "clip",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats__list": {
+                "clientWidth": 375,
+                "scrollWidth": 375,
+                "left": 0,
+                "right": 375,
+                "width": 375,
+                "overflowX": "auto",
+                "paddingInline": "16px 16px"
+              }
+            },
+            "controls": 18,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "configurador",
+            "mainCount": 1,
+            "activeSurface": "dialog",
+            "horizontalOverflow": 0,
+            "overflowSources": [],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "hidden",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-layout": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "clip",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop-cats__list": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "auto",
+                "paddingInline": "16px 16px"
+              }
+            },
+            "controls": 5,
+            "visibleTextareas": 1,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "sacola",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 6,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "checkout",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 13,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "checkout-observacao-aberta",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 14,
+            "visibleTextareas": 1,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "checkout-observacao-fechada",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [
+              "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+            ],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 13,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          },
+          {
+            "label": "tracking",
+            "mainCount": 1,
+            "activeSurface": "document",
+            "horizontalOverflow": 0,
+            "overflowSources": [],
+            "overflowContext": {
+              "html": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "body": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              "#root": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "visible",
+                "paddingInline": "0px 0px"
+              },
+              ".shop": {
+                "clientWidth": 390,
+                "scrollWidth": 390,
+                "left": 0,
+                "right": 390,
+                "width": 390,
+                "overflowX": "hidden",
+                "paddingInline": "0px 0px"
+              }
+            },
+            "controls": 5,
+            "visibleTextareas": 0,
+            "unnamedControls": 0,
+            "undersizedTargets": [],
+            "coveredControls": [],
+            "smallFormControls": 0,
+            "smallSupportText": 0,
+            "theme": {
+              "dark": false,
+              "appliedTheme": "auto",
+              "bodyBackground": "rgb(247, 243, 237)",
+              "forcedColors": false,
+              "reducedMotion": true,
+              "rootFontPx": 16,
+              "android": false,
+              "backgroundBrightness": 0.9545772549019608
+            },
+            "failures": []
+          }
+        ],
+        "sheetAudits": [
+          {
+            "label": "configurador",
+            "dom": {
+              "present": true,
+              "ariaModal": true,
+              "hasAccessibleTitle": true,
+              "focusInside": true,
+              "focusOnHeading": true,
+              "inertOutside": 5,
+              "openerSelector": ".shop-card__hit",
+              "openerFingerprint": "button.shop-card__hit:Sanduiche SimplesPao, queijo e presunto.R$32,00SSS"
+            },
+            "dragHandle": {
+              "present": true,
+              "pulledPx": 40,
+              "stayedOpen": true
+            },
+            "focusTrapIterations": 12,
+            "chromiumAccessibilityTree": {
+              "dialogCount": 1,
+              "unnamedControls": []
+            },
+            "axe": {
+              "status": "not-run",
+              "reason": "axe-core ausente do workspace"
+            },
+            "failures": []
+          }
+        ],
+        "messageAudits": [
+          {
+            "surface": "catalogo",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+                "inset": 15,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item> \"Bebidas2\"",
+                "inset": 15,
+                "height": 44
+              }
+            ]
+          },
+          {
+            "surface": "configurador",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item.is-active> \"Lanches2\"",
+                "inset": 15,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-cats__item> \"Bebidas2\"",
+                "inset": 15,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary.shop-conf__cta> \"AdicionarR$ 32,00R$ 32,00\"",
+                "inset": 21,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "surface": "sacola",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary.shop-order__cta> \"ContinuarR$ 32,00R$ 32,00\"",
+                "inset": 20,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "surface": "checkout",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "message",
+                "element": "<p.shop-field__hint.shop-fulfillment__solo> \"Você busca no restaurante. Sem taxa.\"",
+                "lines": 1
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+                "inset": 79,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary> \"Fazer pedido·R$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 60
+              }
+            ]
+          },
+          {
+            "surface": "checkout-observacao-aberta",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+                "inset": 79,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary> \"Fazer pedido·R$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 60
+              }
+            ]
+          },
+          {
+            "surface": "checkout-observacao-fechada",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost.shop-co__contact-confirm> \"Confirmar meus dados\"",
+                "inset": 79,
+                "height": 44
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--primary> \"Fazer pedido·R$ 32,00R$ 32,00\"",
+                "inset": 19,
+                "height": 60
+              }
+            ]
+          },
+          {
+            "surface": "tracking",
+            "viewport": 390,
+            "violations": [],
+            "measured": [
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost> \"Copiar link do pedido\"",
+                "inset": 84,
+                "height": 52
+              },
+              {
+                "kind": "button",
+                "element": "<button.shop-btn.shop-btn--ghost> \"Compartilhar pedido\"",
+                "inset": 87,
+                "height": 52
+              }
+            ]
+          }
+        ],
+        "skipLinkAudit": {
+          "fingerprint": "a.shop-skip.is-focused:Pular para o conteúdo",
+          "tabs": 2,
+          "geometry": {
+            "present": true,
+            "name": "Pular para o conteúdo",
+            "href": "#conteudo-principal",
+            "width": 193,
+            "height": 45,
+            "fullyVisible": true,
+            "reachable": true,
+            "targetPresent": true
+          },
+          "activated": true,
+          "failures": []
+        },
+        "failures": []
+      }
+    ],
+    "accessibility": {
+      "automatedEngine": "DOM semantics + Chromium Accessibility.getFullAXTree (artefato real)",
+      "axe": {
+        "status": "not-run",
+        "reason": "axe-core nao esta instalado no workspace; o gate nao injeta uma biblioteca ausente nem chama uma sonda nativa de axe"
+      },
+      "assistiveTechnology": {
+        "status": "external-manual-wall",
+        "required": [
+          "NVDA no Windows",
+          "VoiceOver no Safari/iOS"
+        ]
+      }
+    },
+    "mediaPipeline": {
+      "status": "external-contract-wall",
+      "reason": "a API publica fornece somente uma imageUrl arbitraria; sem variantes autoritativas nao e seguro fabricar AVIF/WebP/srcset trocando extensoes",
+      "alreadyEnforced": "dimensoes, lazy/eager adequados, decoding async e referrerPolicy no componente"
+    },
+    "conditionalPin": {
+      "participatesInBetaPass": false,
+      "reason": "PUBLIC_DELIVERY e PUBLIC_ADDRESS_MAP ficam hard-off no beta hermetico; o percurso exige habilitacao externa e VITE_MAPBOX_PUBLIC_TOKEN"
+    },
+    "failures": []
+  },
+  "closedCardLayouts": [
+    {
+      "viewport": "mobile-320",
+      "colorScheme": "light",
+      "fixtureStatus": "NO_SHIFT",
+      "cards": [
+        {
+          "kind": "story",
+          "before": {
+            "card": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 704.390625,
+              "bottom": 977.171875,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 704.390625,
+              "bottom": 977.171875,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 874.390625,
+              "bottom": 919.390625,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 932.578125,
+              "bottom": 965.171875,
+              "left": 28,
+              "right": 164
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 712.390625,
+              "bottom": 756.390625,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 160,
+              "height": 355.453125,
+              "top": 285.390625,
+              "bottom": 640.84375,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 285.390625,
+              "bottom": 558.171875,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 455.390625,
+              "bottom": 500.390625,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 513.578125,
+              "bottom": 546.171875,
+              "left": 28,
+              "right": 164
+            },
+            "notice": {
+              "width": 160,
+              "height": 68.671875,
+              "top": 572.171875,
+              "bottom": 640.84375,
+              "left": 16,
+              "right": 176
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 293.390625,
+              "bottom": 337.390625,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [
+              {
+                "top": 572.171875,
+                "bottom": 590.171875,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 591.0625,
+                "bottom": 609.0625,
+                "left": 28,
+                "right": 146.484375
+              },
+              {
+                "top": 609.953125,
+                "bottom": 627.953125,
+                "left": 28,
+                "right": 135.171875
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-simples-_r_1_-closed",
+            "noticeId": "p-prod-simples-_r_1_-closed",
+            "orders": 0
+          }
+        },
+        {
+          "kind": "list",
+          "before": {
+            "card": {
+              "width": 273,
+              "height": 220.6875,
+              "top": 705.234375,
+              "bottom": 925.921875,
+              "left": 16,
+              "right": 289
+            },
+            "contentWidth": 273,
+            "hit": {
+              "width": 273,
+              "height": 220.6875,
+              "top": 705.234375,
+              "bottom": 925.921875,
+              "left": 16,
+              "right": 289
+            },
+            "name": {
+              "width": 245,
+              "height": 22.5,
+              "top": 849.234375,
+              "bottom": 871.734375,
+              "left": 30,
+              "right": 275
+            },
+            "price": {
+              "width": 245,
+              "height": 37,
+              "top": 874.921875,
+              "bottom": 911.921875,
+              "left": 30,
+              "right": 275
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 713.234375,
+              "bottom": 757.234375,
+              "left": 237,
+              "right": 281
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 273,
+              "height": 328.46875,
+              "top": 311.234375,
+              "bottom": 639.703125,
+              "left": 16,
+              "right": 289
+            },
+            "contentWidth": 273,
+            "hit": {
+              "width": 273,
+              "height": 220.6875,
+              "top": 311.234375,
+              "bottom": 531.921875,
+              "left": 16,
+              "right": 289
+            },
+            "name": {
+              "width": 245,
+              "height": 22.5,
+              "top": 455.234375,
+              "bottom": 477.734375,
+              "left": 30,
+              "right": 275
+            },
+            "price": {
+              "width": 245,
+              "height": 37,
+              "top": 480.921875,
+              "bottom": 517.921875,
+              "left": 30,
+              "right": 275
+            },
+            "notice": {
+              "width": 273,
+              "height": 93.78125,
+              "top": 545.921875,
+              "bottom": 639.703125,
+              "left": 16,
+              "right": 289
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 319.234375,
+              "bottom": 363.234375,
+              "left": 237,
+              "right": 281
+            },
+            "noticeTextRects": [
+              {
+                "top": 545.921875,
+                "bottom": 563.921875,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 545.921875,
+                "bottom": 563.921875,
+                "left": 157.015625,
+                "right": 275.5
+              },
+              {
+                "top": 564.8125,
+                "bottom": 582.8125,
+                "left": 28,
+                "right": 135.171875
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-refri-_r_3_-closed",
+            "noticeId": "p-prod-refri-_r_3_-closed",
+            "orders": 0
+          }
+        }
+      ],
+      "failures": []
+    },
+    {
+      "viewport": "mobile-320",
+      "colorScheme": "dark",
+      "fixtureStatus": "NO_SHIFT",
+      "cards": [
+        {
+          "kind": "story",
+          "before": {
+            "card": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 704.390625,
+              "bottom": 977.171875,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 704.390625,
+              "bottom": 977.171875,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 874.390625,
+              "bottom": 919.390625,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 932.578125,
+              "bottom": 965.171875,
+              "left": 28,
+              "right": 164
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 712.390625,
+              "bottom": 756.390625,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 160,
+              "height": 355.453125,
+              "top": 285.390625,
+              "bottom": 640.84375,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 285.390625,
+              "bottom": 558.171875,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 455.390625,
+              "bottom": 500.390625,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 513.578125,
+              "bottom": 546.171875,
+              "left": 28,
+              "right": 164
+            },
+            "notice": {
+              "width": 160,
+              "height": 68.671875,
+              "top": 572.171875,
+              "bottom": 640.84375,
+              "left": 16,
+              "right": 176
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 293.390625,
+              "bottom": 337.390625,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [
+              {
+                "top": 572.171875,
+                "bottom": 590.171875,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 591.0625,
+                "bottom": 609.0625,
+                "left": 28,
+                "right": 146.484375
+              },
+              {
+                "top": 609.953125,
+                "bottom": 627.953125,
+                "left": 28,
+                "right": 135.171875
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-simples-_r_1_-closed",
+            "noticeId": "p-prod-simples-_r_1_-closed",
+            "orders": 0
+          }
+        },
+        {
+          "kind": "list",
+          "before": {
+            "card": {
+              "width": 273,
+              "height": 220.6875,
+              "top": 705.234375,
+              "bottom": 925.921875,
+              "left": 16,
+              "right": 289
+            },
+            "contentWidth": 273,
+            "hit": {
+              "width": 273,
+              "height": 220.6875,
+              "top": 705.234375,
+              "bottom": 925.921875,
+              "left": 16,
+              "right": 289
+            },
+            "name": {
+              "width": 245,
+              "height": 22.5,
+              "top": 849.234375,
+              "bottom": 871.734375,
+              "left": 30,
+              "right": 275
+            },
+            "price": {
+              "width": 245,
+              "height": 37,
+              "top": 874.921875,
+              "bottom": 911.921875,
+              "left": 30,
+              "right": 275
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 713.234375,
+              "bottom": 757.234375,
+              "left": 237,
+              "right": 281
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 273,
+              "height": 328.46875,
+              "top": 311.234375,
+              "bottom": 639.703125,
+              "left": 16,
+              "right": 289
+            },
+            "contentWidth": 273,
+            "hit": {
+              "width": 273,
+              "height": 220.6875,
+              "top": 311.234375,
+              "bottom": 531.921875,
+              "left": 16,
+              "right": 289
+            },
+            "name": {
+              "width": 245,
+              "height": 22.5,
+              "top": 455.234375,
+              "bottom": 477.734375,
+              "left": 30,
+              "right": 275
+            },
+            "price": {
+              "width": 245,
+              "height": 37,
+              "top": 480.921875,
+              "bottom": 517.921875,
+              "left": 30,
+              "right": 275
+            },
+            "notice": {
+              "width": 273,
+              "height": 93.78125,
+              "top": 545.921875,
+              "bottom": 639.703125,
+              "left": 16,
+              "right": 289
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 319.234375,
+              "bottom": 363.234375,
+              "left": 237,
+              "right": 281
+            },
+            "noticeTextRects": [
+              {
+                "top": 545.921875,
+                "bottom": 563.921875,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 545.921875,
+                "bottom": 563.921875,
+                "left": 157.015625,
+                "right": 275.5
+              },
+              {
+                "top": 564.8125,
+                "bottom": 582.8125,
+                "left": 28,
+                "right": 135.171875
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-refri-_r_3_-closed",
+            "noticeId": "p-prod-refri-_r_3_-closed",
+            "orders": 0
+          }
+        }
+      ],
+      "failures": []
+    },
+    {
+      "viewport": "mobile",
+      "colorScheme": "light",
+      "fixtureStatus": "NO_SHIFT",
+      "cards": [
+        {
+          "kind": "story",
+          "before": {
+            "card": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 684.796875,
+              "bottom": 957.578125,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 684.796875,
+              "bottom": 957.578125,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 854.796875,
+              "bottom": 899.796875,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 912.984375,
+              "bottom": 945.578125,
+              "left": 28,
+              "right": 164
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 692.796875,
+              "bottom": 736.796875,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 160,
+              "height": 355.453125,
+              "top": 285.796875,
+              "bottom": 641.25,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 285.796875,
+              "bottom": 558.578125,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 455.796875,
+              "bottom": 500.796875,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 513.984375,
+              "bottom": 546.578125,
+              "left": 28,
+              "right": 164
+            },
+            "notice": {
+              "width": 160,
+              "height": 68.671875,
+              "top": 572.578125,
+              "bottom": 641.25,
+              "left": 16,
+              "right": 176
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 293.796875,
+              "bottom": 337.796875,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [
+              {
+                "top": 572.578125,
+                "bottom": 590.578125,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 591.46875,
+                "bottom": 609.46875,
+                "left": 28,
+                "right": 146.484375
+              },
+              {
+                "top": 610.359375,
+                "bottom": 628.359375,
+                "left": 28,
+                "right": 135.171875
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-simples-_r_1_-closed",
+            "noticeId": "p-prod-simples-_r_1_-closed",
+            "orders": 0
+          }
+        },
+        {
+          "kind": "list",
+          "before": {
+            "card": {
+              "width": 343,
+              "height": 134,
+              "top": 707.046875,
+              "bottom": 841.046875,
+              "left": 16,
+              "right": 359
+            },
+            "contentWidth": 343,
+            "hit": {
+              "width": 343,
+              "height": 134,
+              "top": 707.046875,
+              "bottom": 841.046875,
+              "left": 16,
+              "right": 359
+            },
+            "name": {
+              "width": 195,
+              "height": 22.5,
+              "top": 721.046875,
+              "bottom": 743.546875,
+              "left": 30,
+              "right": 225
+            },
+            "price": {
+              "width": 195,
+              "height": 37,
+              "top": 790.046875,
+              "bottom": 827.046875,
+              "left": 30,
+              "right": 225
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 715.046875,
+              "bottom": 759.046875,
+              "left": 307,
+              "right": 351
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 343,
+              "height": 241.78125,
+              "top": 390.046875,
+              "bottom": 631.828125,
+              "left": 16,
+              "right": 359
+            },
+            "contentWidth": 343,
+            "hit": {
+              "width": 343,
+              "height": 134,
+              "top": 390.046875,
+              "bottom": 524.046875,
+              "left": 16,
+              "right": 359
+            },
+            "name": {
+              "width": 195,
+              "height": 22.5,
+              "top": 404.046875,
+              "bottom": 426.546875,
+              "left": 30,
+              "right": 225
+            },
+            "price": {
+              "width": 195,
+              "height": 37,
+              "top": 473.046875,
+              "bottom": 510.046875,
+              "left": 30,
+              "right": 225
+            },
+            "notice": {
+              "width": 343,
+              "height": 93.78125,
+              "top": 538.046875,
+              "bottom": 631.828125,
+              "left": 16,
+              "right": 359
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 398.046875,
+              "bottom": 442.046875,
+              "left": 307,
+              "right": 351
+            },
+            "noticeTextRects": [
+              {
+                "top": 538.046875,
+                "bottom": 556.046875,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 538.046875,
+                "bottom": 556.046875,
+                "left": 157.015625,
+                "right": 327.078125
+              },
+              {
+                "top": 556.9375,
+                "bottom": 574.9375,
+                "left": 28,
+                "right": 83.578125
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-refri-_r_3_-closed",
+            "noticeId": "p-prod-refri-_r_3_-closed",
+            "orders": 0
+          }
+        }
+      ],
+      "failures": []
+    },
+    {
+      "viewport": "mobile",
+      "colorScheme": "dark",
+      "fixtureStatus": "NO_SHIFT",
+      "cards": [
+        {
+          "kind": "story",
+          "before": {
+            "card": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 684.796875,
+              "bottom": 957.578125,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 684.796875,
+              "bottom": 957.578125,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 854.796875,
+              "bottom": 899.796875,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 912.984375,
+              "bottom": 945.578125,
+              "left": 28,
+              "right": 164
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 692.796875,
+              "bottom": 736.796875,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 160,
+              "height": 355.453125,
+              "top": 285.796875,
+              "bottom": 641.25,
+              "left": 16,
+              "right": 176
+            },
+            "contentWidth": 160,
+            "hit": {
+              "width": 160,
+              "height": 272.78125,
+              "top": 285.796875,
+              "bottom": 558.578125,
+              "left": 16,
+              "right": 176
+            },
+            "name": {
+              "width": 136,
+              "height": 45,
+              "top": 455.796875,
+              "bottom": 500.796875,
+              "left": 28,
+              "right": 164
+            },
+            "price": {
+              "width": 136,
+              "height": 32.59375,
+              "top": 513.984375,
+              "bottom": 546.578125,
+              "left": 28,
+              "right": 164
+            },
+            "notice": {
+              "width": 160,
+              "height": 68.671875,
+              "top": 572.578125,
+              "bottom": 641.25,
+              "left": 16,
+              "right": 176
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 293.796875,
+              "bottom": 337.796875,
+              "left": 124,
+              "right": 168
+            },
+            "noticeTextRects": [
+              {
+                "top": 572.578125,
+                "bottom": 590.578125,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 591.46875,
+                "bottom": 609.46875,
+                "left": 28,
+                "right": 146.484375
+              },
+              {
+                "top": 610.359375,
+                "bottom": 628.359375,
+                "left": 28,
+                "right": 135.171875
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-simples-_r_1_-closed",
+            "noticeId": "p-prod-simples-_r_1_-closed",
+            "orders": 0
+          }
+        },
+        {
+          "kind": "list",
+          "before": {
+            "card": {
+              "width": 343,
+              "height": 134,
+              "top": 707.046875,
+              "bottom": 841.046875,
+              "left": 16,
+              "right": 359
+            },
+            "contentWidth": 343,
+            "hit": {
+              "width": 343,
+              "height": 134,
+              "top": 707.046875,
+              "bottom": 841.046875,
+              "left": 16,
+              "right": 359
+            },
+            "name": {
+              "width": 195,
+              "height": 22.5,
+              "top": 721.046875,
+              "bottom": 743.546875,
+              "left": 30,
+              "right": 225
+            },
+            "price": {
+              "width": 195,
+              "height": 37,
+              "top": 790.046875,
+              "bottom": 827.046875,
+              "left": 30,
+              "right": 225
+            },
+            "notice": null,
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 715.046875,
+              "bottom": 759.046875,
+              "left": 307,
+              "right": 351
+            },
+            "noticeTextRects": [],
+            "noticeText": null,
+            "describedBy": null,
+            "noticeId": null,
+            "orders": 0
+          },
+          "after": {
+            "card": {
+              "width": 343,
+              "height": 241.78125,
+              "top": 390.046875,
+              "bottom": 631.828125,
+              "left": 16,
+              "right": 359
+            },
+            "contentWidth": 343,
+            "hit": {
+              "width": 343,
+              "height": 134,
+              "top": 390.046875,
+              "bottom": 524.046875,
+              "left": 16,
+              "right": 359
+            },
+            "name": {
+              "width": 195,
+              "height": 22.5,
+              "top": 404.046875,
+              "bottom": 426.546875,
+              "left": 30,
+              "right": 225
+            },
+            "price": {
+              "width": 195,
+              "height": 37,
+              "top": 473.046875,
+              "bottom": 510.046875,
+              "left": 30,
+              "right": 225
+            },
+            "notice": {
+              "width": 343,
+              "height": 93.78125,
+              "top": 538.046875,
+              "bottom": 631.828125,
+              "left": 16,
+              "right": 359
+            },
+            "favorite": {
+              "width": 44,
+              "height": 44,
+              "top": 398.046875,
+              "bottom": 442.046875,
+              "left": 307,
+              "right": 351
+            },
+            "noticeTextRects": [
+              {
+                "top": 538.046875,
+                "bottom": 556.046875,
+                "left": 28,
+                "right": 153.28125
+              },
+              {
+                "top": 538.046875,
+                "bottom": 556.046875,
+                "left": 157.015625,
+                "right": 327.078125
+              },
+              {
+                "top": 556.9375,
+                "bottom": 574.9375,
+                "left": 28,
+                "right": 83.578125
+              }
+            ],
+            "noticeText": "Loja fechada agora. Os pedidos voltam quando ela abrir.",
+            "describedBy": "p-prod-refri-_r_3_-closed",
+            "noticeId": "p-prod-refri-_r_3_-closed",
+            "orders": 0
+          }
+        }
+      ],
+      "failures": []
+    }
+  ],
+  "messageStates": [],
+  "capabilityProfiles": {
+    "beta": {
+      "pickup": true,
+      "delivery": false,
+      "coupon": false,
+      "addressMap": false,
+      "evidence": "fixture efetivo do navegador; a UI precisa esconder entrega, cupom e mapa"
+    },
+    "conditionalDelivery": {
+      "status": "not-run",
+      "command": "node scripts/check-menu-browser-quality.mjs --include-conditional-delivery",
+      "pin": "exige artefato construido com VITE_MAPBOX_PUBLIC_TOKEN e habilitacao externa explicita; nao participa do PASS beta"
+    },
+    "conditionalOnlinePayment": {
+      "status": "not-run",
+      "command": "node scripts/check-menu-browser-quality.mjs --include-conditional-online-payment",
+      "journeys": [
+        "pix-online",
+        "card-online",
+        "card-online-refused"
+      ],
+      "profile": "filial com pre-pagamento ligado (onlinePayment) e so dinheiro na porta; o perfil beta nao tem nenhuma das duas coisas e por isso estes percursos nao entram no PASS beta",
+      "measures": "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao); e a recusa DEFINITIVA do cartao na criacao (400 com causa 4037, `card-online-refused`, fora da catraca) fica no checkout com o motivo e as saidas, sem acompanhamento nem verificando, e a saida pelo Pix cria um pedido so"
+    },
+    "publicLink": {
+      "status": "not-run",
+      "blocker": "BLK-PUBLIC-LINK-001 (docs/program/blockers.md)",
+      "command": "node scripts/check-menu-browser-quality.mjs --include-conditional-public-link --report=artifacts/menu-browser-quality/public-link-<sha>.json",
+      "journeys": [
+        "coupon-applied",
+        "coupon-refused",
+        "voucher-on-delivery"
+      ],
+      "profile": "filial com cupom ligado (capabilities.coupon) e, no percurso do vale, entrega ligada com vale-refeicao na porta; o perfil beta nao tem nenhuma das duas coisas, por isso estes percursos nao entram no PASS beta e a checagem 'checkout beta expos capacidade hard-off' do PUB-03 nao se aplica a eles",
+      "measures": "cupom valido: chip com codigo e valor na tela, pedido enviado com o cupom, total da confirmacao igual ao total com desconto fechado pelo servidor (dublado); cupom recusado: a frase unica de recusa, nenhum chip, pedido sem cupom e total cheio; vale na entrega: paymentIntent VOUCHER_ON_DELIVERY no corpo do pedido e 'Vale-refeição' na confirmacao",
+      "closes": "a parte de navegador da evidencia de BLK-PUBLIC-LINK-001, presa ao sourceSha deste relatorio; integracao persistida, CI final e publicacao continuam sendo provas separadas. Este gate nao ativa flags e nao comprova liquidacao de pagamento externo",
+      "evidence": []
+    }
+  },
+  "determinism": {
+    "clock": "controlado pelo harness a partir de 2026-08-10T15:00:00.000Z; avancado 4000ms antes do envio para passar a barreira antirrobo de 3s (public-order.service.ts:40)",
+    "longTimers": "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
+    "network": "fetch de /public/v1/* dublado no documento. Em TODOS os percursos E em todos os cenarios do PUB-03 o `security.js` (desde 02/10/2026 criado pelo app no fechamento e na sacola, `apps/menu/src/state/device-session.ts`, com o nonce que `serve.mjs` costura na politica de cada resposta) e respondido localmente por um dublê ESTREITO, que so conhece a origem www.mercadopago.com — ate 03/09/2026 ele era buscado na internet de verdade nos doze percursos historicos e nos cenarios do PUB-03 (cada um registra o que o dublê serviu em `hermeticity`). Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente. Nos dois casos uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade",
+    "screenshots": "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS"
+  },
+  "countingRule": "um passo = uma interacao; preencher um campo conta UM passo e tambem soma em campos digitados; rolagem nao e passo (vira ponto de abandono)",
+  "journeys": [
+    {
+      "journey": "pickup-simple",
+      "viewport": "mobile",
+      "notes": "O caminho mais curto que existe na loja. E a linha de referencia: qualquer outro percurso e medido pela distancia ate ele.",
+      "steps": 7,
+      "typedFields": 2,
+      "interactions": [
+        {
+          "order": 1,
+          "kind": "tap",
+          "label": "Adicionar item ao pedido (+ do card)",
+          "selector": ".shop-card__add",
+          "target": {
+            "tag": "button",
+            "class": "shop-card__add",
+            "text": ""
+          }
+        },
+        {
+          "order": 2,
+          "kind": "tap",
+          "label": "Ver pedido (barra do celular)",
+          "selector": ".shop-orderbar__btn",
+          "target": {
+            "tag": "button",
+            "class": "shop-orderbar__btn",
+            "text": "1Ver sacolaR$ 32,00R$ 32,00"
+          }
+        },
+        {
+          "order": 3,
+          "kind": "tap",
+          "label": "Continuar",
+          "selector": ".shop-cart .shop-order__cta",
+          "target": {
+            "tag": "button",
+            "class": "shop-btn shop-btn--primary shop-order__cta",
+            "text": "ContinuarR$ 32,00R$ 32,00"
+          }
+        },
+        {
+          "order": 4,
+          "kind": "type",
+          "label": "Telefone com DDD",
+          "selector": ".shop-co__block input[type='tel']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 11
+        },
+        {
+          "order": 5,
+          "kind": "type",
+          "label": "Nome",
+          "selector": ".shop-co__block input[type='text']",
+          "target": {
+            "tag": "input",
+            "class": null,
+            "text": ""
+          },
+          "characters": 17
+        },
+        {
+          "order": 6,
+          "kind": "tap",
+          "label": "Levo o valor exato (decisao explicita de troco)",
+          "selector": ".shop-change__choice label:first-child",
+          "target": {
+            "tag": "label",
+            "class": "",
+            "text": "Levo o valor exato"
+          }
+        },
+        {
+          "order": 7,
+          "kind": "tap",
+          "label": "Enviar pedido",
+          "selector": ".shop-bar button[type='submit']",
+          "target": {
+            "tag": "button",
+            "class": "shop-btn shop-btn--primary",
+            "text": "Fazer pedido·R$ 32,00R$ 32,00"
+          }
+        }
+      ],
+      "derived": {},
+      "network": {
+        "store": 2,
+        "menu": 4,
+        "status": 4,
+        "orders": 1,
+        "track": 2
+      },
+      "quoteCalls": 0,
+      "confirmation": {
+        "visible": true,
+        "title": "Pedido enviado",
+        "total": "R$ 32,00"
+      },
+      "shadowAccepted": false,
+      "pinAdjust": null,
+      "foldChecks": [],
+      "reachChecks": [],
+      "neutralizedLongTimers": [
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 310000,
+          "origin": "at http://127.0.0.1:60313/assets/index-DjoSYUM-.js:11:691"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:60313/assets/index-DjoSYUM-.js:10:121541)"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 310000,
+          "origin": "at http://127.0.0.1:60313/assets/index-DjoSYUM-.js:11:691"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:60313/assets/index-DjoSYUM-.js:10:121541)"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 310000,
+          "origin": "at http://127.0.0.1:60313/assets/index-DjoSYUM-.js:11:691"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at Object.set (http://127.0.0.1:60313/assets/index-DjoSYUM-.js:10:121541)"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 6000,
+          "origin": "at http://127.0.0.1:60313/assets/CheckoutScreen-B4pVV3tu.js:2:17220"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 25000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 12000,
+          "origin": "at http://127.0.0.1:60313/assets/store-core-DyUVZfGJ.js:1:8427"
+        },
+        {
+          "kind": "timeout",
+          "delayMs": 50000,
+          "origin": "at Object.set (http://127.0.0.1:60313/assets/index-DjoSYUM-.js:10:121541)"
+        }
+      ],
+      "clockOffsetMs": 4000,
+      "runtimeErrors": [],
+      "cspViolations": [],
+      "provider": {
+        "sdkLoaded": false,
+        "constructed": null,
+        "preflight": null,
+        "fieldsMounted": [],
+        "fieldsReady": [],
+        "fieldsFocused": [],
+        "keys": {},
+        "typed": {},
+        "bins": [],
+        "lastBin": null,
+        "paymentMethodQueries": 0,
+        "tokenRequests": 0,
+        "deviceProfile": null,
+        "chargedCard": null,
+        "servedByDouble": []
+      },
+      "abandonment": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "unmeasurableContrast": 0,
+        "unmeasurableContrastEvidence": []
+      },
+      "messageLines": {
+        "surfaces": 4,
+        "violations": []
+      },
+      "hardFailures": []
+    }
+  ],
+  "reportFile": "../auditoria/loja-app-v5/correcoes-20261002/r3-gate-x16-run2.json"
+}

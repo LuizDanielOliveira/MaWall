@@ -1,5 +1,6 @@
 import { forwardRef, useEffect } from 'react';
 import { t } from '../strings';
+import { SearchGlyph } from './StoreIdentity';
 
 /**
  * BUSCA NO CARDÁPIO.
@@ -79,15 +80,6 @@ export const MenuSearch = forwardRef<
     </div>
   );
 });
-
-function SearchGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="10.8" cy="10.8" r="6.6" />
-      <path d="M15.6 15.6l4.8 4.8" />
-    </svg>
-  );
-}
 
 function CloseGlyph() {
   return (

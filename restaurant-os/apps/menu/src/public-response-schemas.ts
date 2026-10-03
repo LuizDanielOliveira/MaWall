@@ -18,6 +18,18 @@ import { productGalleryImageUrl } from "./state/product-media.ts";
 
 type JsonRecord = Record<string, unknown>;
 
+/*
+ * OS ROTULOS SAO SO O ULTIMO SEGMENTO DO CAMINHO (R3, C4, 03/10/2026).
+ *
+ * Ate aqui cada validador recebia o caminho inteiro ("store.prepMinutes.min"):
+ * ~150 frases que todo cliente baixava. Nenhuma sai do aparelho — o
+ * `publicRequest` engole a mensagem do `parse` e relata so o `id` do schema
+ * ("schema_mismatch" + `public.store.response.v1`). O que sobra de uso e o
+ * diagnostico de quem le um teste vermelho, e o ultimo segmento ("min:keys")
+ * mais o id do schema bastam para achar o campo. Os dois blocos congelados
+ * deste arquivo (paymentStatus e acao-exactKeys) mantem os rotulos longos:
+ * sao byte a byte.
+ */
 function record(value: unknown, label: string): JsonRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${label}:object`);
@@ -336,7 +348,7 @@ export const sessionResponseV1: RuntimeSchema<{
   parse(value: unknown) {
     const session = record(value, "session");
     exactKeys(session, ["cartSession"], "session");
-    nullableString(session.cartSession, "session.cartSession");
+    nullableString(session.cartSession, "cartSession");
     return session as { cartSession: string | null };
   },
 });
@@ -346,18 +358,18 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
   parse(value: unknown): Store {
     const store = record(value, "store");
     if (store.captcha !== undefined && store.captcha !== null) {
-      const captcha = record(store.captcha, "store.captcha");
-      exactKeys(captcha, ["provider", "siteKey"], "store.captcha");
-      if (captcha.provider !== "turnstile" && captcha.provider !== "recaptcha") throw new TypeError("store.captcha.provider");
-      string(captcha.siteKey, "store.captcha.siteKey");
-      if (!/^[A-Za-z0-9_-]{1,200}$/.test(captcha.siteKey as string)) throw new TypeError("store.captcha.siteKey");
+      const captcha = record(store.captcha, "captcha");
+      exactKeys(captcha, ["provider", "siteKey"], "captcha");
+      if (captcha.provider !== "turnstile" && captcha.provider !== "recaptcha") throw new TypeError("provider");
+      string(captcha.siteKey, "siteKey");
+      if (!/^[A-Za-z0-9_-]{1,200}$/.test(captcha.siteKey as string)) throw new TypeError("siteKey");
     }
-    string(store.name, "store.name");
-    string(store.slug, "store.slug");
-    string(store.currency, "store.currency");
-    string(store.locale, "store.locale");
-    nullableString(store.logoUrl, "store.logoUrl");
-    nullableString(store.accentColor, "store.accentColor");
+    string(store.name, "name");
+    string(store.slug, "slug");
+    string(store.currency, "currency");
+    string(store.locale, "locale");
+    nullableString(store.logoUrl, "logoUrl");
+    nullableString(store.accentColor, "accentColor");
     /*
      * O TEMA da loja — claro, escuro ou o do aparelho.
      *
@@ -378,10 +390,10 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
      * "loja fora do ar".
      */
     if (store.theme !== null && store.theme !== undefined) {
-      string(store.theme, "store.theme");
+      string(store.theme, "theme");
     }
-    nullableString(store.notice, "store.notice");
-    nullableString(store.coverUrl, "store.coverUrl");
+    nullableString(store.notice, "notice");
+    nullableString(store.coverUrl, "coverUrl");
     // Ponto focal da capa (c3): cosmetico. Fora de 0..100 vira "sem ponto"
     // (centro), nunca uma loja fora do ar por causa do recorte de uma foto.
     if (store.coverFocal != null) {
@@ -389,10 +401,10 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
       const percent = (value: unknown) => typeof value === "number" && value >= 0 && value <= 100;
       if (typeof focal !== "object" || !percent(focal.x) || !percent(focal.y)) store.coverFocal = null;
     }
-    nullableString(store.description, "store.description");
-    nullableString(store.addressLabel, "store.addressLabel");
-    nullableString(store.contactPhone, "store.contactPhone");
-    string(store.timezone, "store.timezone");
+    nullableString(store.description, "description");
+    nullableString(store.addressLabel, "addressLabel");
+    nullableString(store.contactPhone, "contactPhone");
+    string(store.timezone, "timezone");
     // Valida o trio autoritativo no mesmo Intl que o Money Core usa. Um valor
     // inválido não pode cair silenciosamente no locale/fuso do aparelho.
     new Intl.NumberFormat(store.locale as string, {
@@ -402,48 +414,48 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     new Intl.DateTimeFormat(store.locale as string, {
       timeZone: store.timezone as string,
     }).format(0);
-    moneyCents(store.minOrderCents, "store.minOrderCents");
+    moneyCents(store.minOrderCents, "minOrderCents");
     moneyCents(
       store.maxChangeCents,
-      "store.maxChangeCents",
+      "maxChangeCents",
       MAX_MONEY_INPUT_CENTS,
     );
     if (store.maxOrderCents !== null && store.maxOrderCents !== undefined) {
-      moneyCents(store.maxOrderCents, "store.maxOrderCents");
+      moneyCents(store.maxOrderCents, "maxOrderCents");
     }
     if (store.pickupMaxChangeCents !== undefined) {
-      moneyCents(store.pickupMaxChangeCents, "store.pickupMaxChangeCents", MAX_MONEY_INPUT_CENTS);
+      moneyCents(store.pickupMaxChangeCents, "pickupMaxChangeCents", MAX_MONEY_INPUT_CENTS);
     }
-    optionalNonNegativeInteger(store.maxItems, "store.maxItems");
-    const prep = record(store.prepMinutes, "store.prepMinutes");
-    nonNegativeInteger(prep.min, "store.prepMinutes.min");
-    nonNegativeInteger(prep.max, "store.prepMinutes.max");
-    const fulfillment = record(store.fulfillment, "store.fulfillment");
-    boolean(fulfillment.pickup, "store.fulfillment.pickup");
-    boolean(fulfillment.delivery, "store.fulfillment.delivery");
-    const capabilities = record(store.capabilities, "store.capabilities");
-    boolean(capabilities.coupon, "store.capabilities.coupon");
-    boolean(capabilities.addressMap, "store.capabilities.addressMap");
+    optionalNonNegativeInteger(store.maxItems, "maxItems");
+    const prep = record(store.prepMinutes, "prepMinutes");
+    nonNegativeInteger(prep.min, "min");
+    nonNegativeInteger(prep.max, "max");
+    const fulfillment = record(store.fulfillment, "fulfillment");
+    boolean(fulfillment.pickup, "pickup");
+    boolean(fulfillment.delivery, "delivery");
+    const capabilities = record(store.capabilities, "capabilities");
+    boolean(capabilities.coupon, "coupon");
+    boolean(capabilities.addressMap, "addressMap");
     /*
      * SO VALIDADO SE VIER. Desde 02/09/2026 a sessao mora em
      * `GET /s/:slug/session` e este corpo nao a traz mais; a linha continua
      * aqui porque a loja publicada pode estar falando com uma API anterior
      * (rollback, deploy pela metade), e ali o campo ainda chega.
      */
-    nullableString(store.cartSession, "store.cartSession");
+    nullableString(store.cartSession, "cartSession");
     if (store.onlinePayment !== null && store.onlinePayment !== undefined) {
-      const payment = record(store.onlinePayment, "store.onlinePayment");
+      const payment = record(store.onlinePayment, "onlinePayment");
       for (const field of ["prepaymentRequired", "unavailable"] as const) {
         if (payment[field] !== undefined) boolean(payment[field], `store.onlinePayment.${field}`);
       }
       enumValue(
         payment.pix,
         ["disabled", "offered", "required"],
-        "store.onlinePayment.pix",
+        "pix",
       );
       moneyCents(
         payment.requiredAboveCents,
-        "store.onlinePayment.requiredAboveCents",
+        "requiredAboveCents",
       );
       /*
        * CARTAO ONLINE — validado so quando VEM, pelo mesmo motivo do bloco
@@ -470,34 +482,34 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
        * por causa de um vestigio.
        */
       if (payment.card !== null && payment.card !== undefined) {
-        const card = record(payment.card, "store.onlinePayment.card");
+        const card = record(payment.card, "card");
         enumValue(
           card.mode,
           ["disabled", "offered"],
-          "store.onlinePayment.card.mode",
+          "mode",
         );
-        nullableString(card.provider, "store.onlinePayment.card.provider");
-        nullableString(card.publicKey, "store.onlinePayment.card.publicKey");
+        nullableString(card.provider, "provider");
+        nullableString(card.publicKey, "publicKey");
         nonNegativeInteger(
           card.maxInstallments,
-          "store.onlinePayment.card.maxInstallments",
+          "maxInstallments",
         );
         moneyCents(
           card.minInstallmentCents,
-          "store.onlinePayment.card.minInstallmentCents",
+          "minInstallmentCents",
         );
         if (card.threeDSecure !== null && card.threeDSecure !== undefined) {
           enumValue(
             card.threeDSecure,
             ["off", "required"],
-            "store.onlinePayment.card.threeDSecure",
+            "threeDSecure",
           );
         }
         if (card.environment !== null && card.environment !== undefined) {
           enumValue(
             card.environment,
             ["sandbox", "production"],
-            "store.onlinePayment.card.environment",
+            "environment",
           );
         }
       }
@@ -511,9 +523,9 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     ) {
       const onDelivery = record(
         store.onDeliveryPayment,
-        "store.onDeliveryPayment",
+        "onDeliveryPayment",
       );
-      boolean(onDelivery.voucher, "store.onDeliveryPayment.voucher");
+      boolean(onDelivery.voucher, "voucher");
       /*
        * OS TRES CLASSICOS SAO OPCIONAIS, e ausentes por um motivo real: contra
        * uma API anterior a esta frente eles nao vem, e naquele mundo a loja
@@ -533,7 +545,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     // Mesma regra: ausente = API mais velha, e o comportamento de sempre e o
     // pedido chegar a loja na hora.
     if (store.paymentFirst !== undefined) {
-      boolean(store.paymentFirst, "store.paymentFirst");
+      boolean(store.paymentFirst, "paymentFirst");
     }
     /*
      * =====================================================================
@@ -545,24 +557,24 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
      * teste de contrato do servidor afirma isso em negativo.
      * =====================================================================
      */
-    nullableString(store.tenantRef, "store.tenantRef");
+    nullableString(store.tenantRef, "tenantRef");
     if (store.network !== null && store.network !== undefined) {
-      string(record(store.network, "store.network").name, "store.network.name");
+      string(record(store.network, "network").name, "name");
     }
-    nullableString(store.branchLabel, "store.branchLabel");
-    nullableString(store.tagline, "store.tagline");
+    nullableString(store.branchLabel, "branchLabel");
+    nullableString(store.tagline, "tagline");
     if (store.variants !== null && store.variants !== undefined) {
-      const variants = record(store.variants, "store.variants");
+      const variants = record(store.variants, "variants");
       for (const screen of ["home", "product", "checkout"] as const) {
         nullableString(variants[screen], `store.variants.${screen}`);
       }
     }
     // O escopo do `fulfillment`/`capabilities` ja foi lido acima; aqui so as
     // chaves novas, opcionais, dos mesmos objetos.
-    optionalBoolean(fulfillment.table, "store.fulfillment.table");
-    optionalBoolean(store.requireCustomerAccountBeforePayment, "store.requireCustomerAccountBeforePayment");
+    optionalBoolean(fulfillment.table, "table");
+    optionalBoolean(store.requireCustomerAccountBeforePayment, "requireCustomerAccountBeforePayment");
     if (store.customerSessionTenantRefs !== undefined) {
-      const refs = array(store.customerSessionTenantRefs, "store.customerSessionTenantRefs");
+      const refs = array(store.customerSessionTenantRefs, "customerSessionTenantRefs");
       if (refs.length > 8 || refs.some(ref => typeof ref !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(ref))) throw new TypeError('store.customerSessionTenantRefs');
     }
     for (const capability of [
@@ -582,7 +594,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
       );
     }
     if (store.banners !== undefined) {
-      array(store.banners, "store.banners").forEach((raw, index) => {
+      array(store.banners, "banners").forEach((raw, index) => {
         const label = `store.banners[${index}]`;
         const banner = record(raw, label);
         string(banner.id, `${label}.id`);
@@ -603,7 +615,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
       });
     }
     if (store.stories !== undefined) {
-      array(store.stories, "store.stories").forEach((raw, index) => {
+      array(store.stories, "stories").forEach((raw, index) => {
         const label = `store.stories[${index}]`;
         const story = record(raw, label);
         string(story.id, `${label}.id`);
@@ -619,31 +631,25 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
         }
       });
     }
-    if (store.openingHours !== undefined) {
-      array(store.openingHours, "store.openingHours").forEach((raw, index) => {
-        const label = `store.openingHours[${index}]`;
-        const hour = record(raw, label);
-        const weekday = nonNegativeInteger(hour.weekday, `${label}.weekday`);
-        if (weekday > 6) throw new Error(`${label}.weekday:range`);
-        string(hour.opensAt, `${label}.opensAt`);
-        string(hour.closesAt, `${label}.closesAt`);
-      });
-    }
+    // `openingHours` (as janelas publicadas) nao e mais lido pela loja desde
+    // que o seletor de horario saiu (R3, C9): a chave passa sem validacao, como
+    // toda chave que este schema nao declara. Validar campo que ninguem le so
+    // derrubaria a loja inteira por um defeito que nao muda nada na tela.
     if (store.location !== null && store.location !== undefined) {
-      const location = record(store.location, "store.location");
-      finiteNumber(location.latitude, "store.location.latitude");
-      finiteNumber(location.longitude, "store.location.longitude");
+      const location = record(store.location, "location");
+      finiteNumber(location.latitude, "latitude");
+      finiteNumber(location.longitude, "longitude");
     }
     if (store.rating !== null && store.rating !== undefined) {
-      const rating = record(store.rating, "store.rating");
-      finiteNumber(rating.average, "store.rating.average");
-      nonNegativeInteger(rating.count, "store.rating.count");
+      const rating = record(store.rating, "rating");
+      finiteNumber(rating.average, "average");
+      nonNegativeInteger(rating.count, "count");
     }
     if (store.loyalty !== null && store.loyalty !== undefined) {
-      const loyalty = record(store.loyalty, "store.loyalty");
-      string(loyalty.name, "store.loyalty.name");
-      finiteNumber(loyalty.pointsPerReal, "store.loyalty.pointsPerReal");
-      array(loyalty.levels, "store.loyalty.levels").forEach((raw, index) => {
+      const loyalty = record(store.loyalty, "loyalty");
+      string(loyalty.name, "name");
+      finiteNumber(loyalty.pointsPerReal, "pointsPerReal");
+      array(loyalty.levels, "levels").forEach((raw, index) => {
         const label = `store.loyalty.levels[${index}]`;
         const level = record(raw, label);
         string(level.name, `${label}.name`);
@@ -651,40 +657,40 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
       });
     }
     if (store.schedule !== null && store.schedule !== undefined) {
-      const schedule = record(store.schedule, "store.schedule");
-      boolean(schedule.enabled, "store.schedule.enabled");
-      nonNegativeInteger(schedule.minLeadMinutes, "store.schedule.minLeadMinutes");
-      nonNegativeInteger(schedule.maxDays, "store.schedule.maxDays");
-      nonNegativeInteger(schedule.slotMinutes, "store.schedule.slotMinutes");
+      const schedule = record(store.schedule, "schedule");
+      boolean(schedule.enabled, "enabled");
+      nonNegativeInteger(schedule.minLeadMinutes, "minLeadMinutes");
+      nonNegativeInteger(schedule.maxDays, "maxDays");
+      nonNegativeInteger(schedule.slotMinutes, "slotMinutes");
     }
     if (store.delivery !== null && store.delivery !== undefined) {
-      const delivery = record(store.delivery, "store.delivery");
-      nonNegativeInteger(delivery.extraMinutes, "store.delivery.extraMinutes");
+      const delivery = record(store.delivery, "delivery");
+      nonNegativeInteger(delivery.extraMinutes, "extraMinutes");
       if (delivery.freeAboveCents !== null && delivery.freeAboveCents !== undefined) {
-        moneyCents(delivery.freeAboveCents, "store.delivery.freeAboveCents");
+        moneyCents(delivery.freeAboveCents, "freeAboveCents");
       }
     }
-    optionalStringArray(store.upsellProductIds, "store.upsellProductIds");
-    optionalNonNegativeInteger(store.newBadgeDays, "store.newBadgeDays");
+    optionalStringArray(store.upsellProductIds, "upsellProductIds");
+    optionalNonNegativeInteger(store.newBadgeDays, "newBadgeDays");
     if (store.tracking !== null && store.tracking !== undefined) {
-      const tracking = record(store.tracking, "store.tracking");
+      const tracking = record(store.tracking, "tracking");
       for (const flag of ["showsItems", "showsCourier", "showsMap"] as const) {
         boolean(tracking[flag], `store.tracking.${flag}`);
       }
     }
     if (store.welcomeCoupon !== null && store.welcomeCoupon !== undefined) {
-      const coupon = record(store.welcomeCoupon, "store.welcomeCoupon");
-      string(coupon.code, "store.welcomeCoupon.code");
-      string(coupon.headline, "store.welcomeCoupon.headline");
-      optionalNonNegativeInteger(coupon.percentOff, "store.welcomeCoupon.percentOff");
+      const coupon = record(store.welcomeCoupon, "welcomeCoupon");
+      string(coupon.code, "code");
+      string(coupon.headline, "headline");
+      optionalNonNegativeInteger(coupon.percentOff, "percentOff");
       if (coupon.amountOffCents !== null && coupon.amountOffCents !== undefined) {
-        moneyCents(coupon.amountOffCents, "store.welcomeCoupon.amountOffCents");
+        moneyCents(coupon.amountOffCents, "amountOffCents");
       }
-      moneyCents(coupon.minSubtotalCents, "store.welcomeCoupon.minSubtotalCents");
+      moneyCents(coupon.minSubtotalCents, "minSubtotalCents");
       if (coupon.endsAt !== null && coupon.endsAt !== undefined) {
-        timestamp(coupon.endsAt, "store.welcomeCoupon.endsAt");
+        timestamp(coupon.endsAt, "endsAt");
       }
-      boolean(coupon.firstOrderOnly, "store.welcomeCoupon.firstOrderOnly");
+      boolean(coupon.firstOrderOnly, "firstOrderOnly");
     }
     /*
      * "EXIGIR CONTA" SO VALE COM UMA PORTA DE ENTRADA QUE FUNCIONE (achado X8,
@@ -694,10 +700,15 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
      * conseguia abrir. O servidor passou a aceitar o pedido como visitante
      * nesse caso (e a avisar a loja); a tela faz o espelho, aqui na borda, para
      * que a casca, o fechamento e o envio leiam a MESMA resposta.
+     *
+     * A unica porta e a SENHA desde a onda R3: a entrada por SMS saiu da loja
+     * (D-R3-1), e o servidor deixou de contar o codigo legado como porta
+     * (`customerLoginAvailable`, store-account-requirement.ts). As duas pontas
+     * mudaram juntas para nunca discordarem.
      */
-    const capabilityRow = store.capabilities as { customerLogin?: unknown; customerPasswordLogin?: unknown; customerOtpLogin?: unknown };
+    const capabilityRow = store.capabilities as { customerLogin?: unknown; customerPasswordLogin?: unknown };
     const captchaRow = store.captcha as { provider?: unknown } | null | undefined;
-    if (store.requireCustomerAccountBeforePayment === true && !(capabilityRow.customerLogin === true && (capabilityRow.customerPasswordLogin === true || capabilityRow.customerOtpLogin !== false) && captchaRow?.provider === "turnstile")) {
+    if (store.requireCustomerAccountBeforePayment === true && !(capabilityRow.customerLogin === true && capabilityRow.customerPasswordLogin === true && captchaRow?.provider === "turnstile")) {
       store.requireCustomerAccountBeforePayment = false;
     }
     return value as Store;
@@ -711,8 +722,8 @@ export const menuResponseV1: RuntimeSchema<{
   id: "public.menu.response.v1",
   parse(value) {
     const menu = record(value, "menu");
-    string(menu.etag, "menu.etag");
-    array(menu.categories, "menu.categories").forEach(validateMenuCategory);
+    string(menu.etag, "etag");
+    array(menu.categories, "categories").forEach(validateMenuCategory);
     return value as { etag: string; categories: MenuCategory[] };
   },
 });
@@ -727,12 +738,12 @@ export const statusResponseV1: RuntimeSchema<PublicStoreStatus> = Object.freeze(
         ["open", "reason", "nextOpenAt", "serverNow", "staleAfter"],
         "status",
       );
-      boolean(status.open, "status.open");
-      requiredNullableString(status.reason, "status.reason");
-      requiredNullableString(status.nextOpenAt, "status.nextOpenAt");
-      if (status.nextOpenAt) timestamp(status.nextOpenAt, "status.nextOpenAt");
-      timestamp(status.staleAfter, "status.staleAfter");
-      timestamp(status.serverNow, "status.serverNow");
+      boolean(status.open, "open");
+      requiredNullableString(status.reason, "reason");
+      requiredNullableString(status.nextOpenAt, "nextOpenAt");
+      if (status.nextOpenAt) timestamp(status.nextOpenAt, "nextOpenAt");
+      timestamp(status.staleAfter, "staleAfter");
+      timestamp(status.serverNow, "serverNow");
       return value as PublicStoreStatus;
     },
   },
@@ -742,8 +753,8 @@ export const quoteResponseV1: RuntimeSchema<Quote> = Object.freeze({
   id: "public.quote.response.v1",
   parse(value) {
     const quote = record(value, "quote");
-    string(quote.quoteToken, "quote.quoteToken");
-    const address = record(quote.address, "quote.address");
+    string(quote.quoteToken, "quoteToken");
+    const address = record(quote.address, "address");
     for (const field of ["street", "district", "city", "state", "postalCode"]) {
       // Retirada nao possui endereco por contrato e devolve strings vazias.
       // Ainda exigimos o campo e seu tipo para distinguir isso de uma resposta
@@ -751,30 +762,30 @@ export const quoteResponseV1: RuntimeSchema<Quote> = Object.freeze({
       plainString(address[field], `quote.address.${field}`);
     }
     if (quote.coordinate !== null) {
-      const coordinate = record(quote.coordinate, "quote.coordinate");
-      finiteNumber(coordinate.latitude, "quote.coordinate.latitude");
-      finiteNumber(coordinate.longitude, "quote.coordinate.longitude");
+      const coordinate = record(quote.coordinate, "coordinate");
+      finiteNumber(coordinate.latitude, "latitude");
+      finiteNumber(coordinate.longitude, "longitude");
     }
-    const precision = record(quote.precision, "quote.precision");
-    string(precision.source, "quote.precision.source");
-    finiteNumber(precision.meters, "quote.precision.meters");
-    boolean(precision.preciseEnough, "quote.precision.preciseEnough");
-    const delivery = record(quote.delivery, "quote.delivery");
-    boolean(delivery.withinRange, "quote.delivery.withinRange");
-    moneyCents(delivery.feeCents, "quote.delivery.feeCents");
+    const precision = record(quote.precision, "precision");
+    string(precision.source, "source");
+    finiteNumber(precision.meters, "meters");
+    boolean(precision.preciseEnough, "preciseEnough");
+    const delivery = record(quote.delivery, "delivery");
+    boolean(delivery.withinRange, "withinRange");
+    moneyCents(delivery.feeCents, "feeCents");
     nonNegativeInteger(
       delivery.distanceMeters,
-      "quote.delivery.distanceMeters",
+      "distanceMeters",
     );
     if (delivery.etaMinutes !== null) {
-      nonNegativeInteger(delivery.etaMinutes, "quote.delivery.etaMinutes");
+      nonNegativeInteger(delivery.etaMinutes, "etaMinutes");
     }
     if (delivery.estimated !== undefined) {
-      boolean(delivery.estimated, "quote.delivery.estimated");
+      boolean(delivery.estimated, "estimated");
     }
-    validateCoupon(quote.coupon, "quote.coupon");
+    validateCoupon(quote.coupon, "coupon");
     if (quote.totals !== undefined) {
-      const totals = record(quote.totals, "quote.totals");
+      const totals = record(quote.totals, "totals");
       for (const field of [
         "subtotalCents",
         "feeCents",
@@ -792,7 +803,7 @@ export const orderResponseV1: RuntimeSchema<PlaceOrderResult> = Object.freeze({
   id: "public.order.response.v1",
   parse(value) {
     const order = record(value, "order");
-    string(order.trackingToken, "order.trackingToken");
+    string(order.trackingToken, "trackingToken");
     enumValue(
       order.status,
       [
@@ -802,14 +813,14 @@ export const orderResponseV1: RuntimeSchema<PlaceOrderResult> = Object.freeze({
         "EXPIRED",
         "CANCELLED_BY_CUSTOMER",
       ],
-      "order.status",
+      "status",
     );
-    moneyCents(order.totalCents, "order.totalCents");
+    moneyCents(order.totalCents, "totalCents");
     if (order.payment !== undefined && order.payment !== null) {
-      validateOnlineCharge(order.payment, "order.payment");
+      validateOnlineCharge(order.payment, "payment");
     }
     if (order.scheduledFor !== undefined) {
-      timestamp(order.scheduledFor, "order.scheduledFor");
+      timestamp(order.scheduledFor, "scheduledFor");
     }
     /*
      * O DESAFIO DO EMISSOR — validado quando vem, ignorado quando nao vem.
@@ -824,10 +835,10 @@ export const orderResponseV1: RuntimeSchema<PlaceOrderResult> = Object.freeze({
      * navegador.
      */
     if (order.cardChallenge !== undefined && order.cardChallenge !== null) {
-      const desafio = record(order.cardChallenge, "order.cardChallenge");
-      string(desafio.url, "order.cardChallenge.url");
+      const desafio = record(order.cardChallenge, "cardChallenge");
+      string(desafio.url, "url");
       if (desafio.creq !== null) {
-        string(desafio.creq, "order.cardChallenge.creq");
+        string(desafio.creq, "creq");
       }
     }
     return value as PlaceOrderResult;
@@ -850,7 +861,7 @@ export const cancelResponseV1: RuntimeSchema<CancelOrderResult> = Object.freeze(
       enumValue(
         cancelled.status,
         ["CANCELADO", "RECUSADO", "EXPIRADO"],
-        "cancel.status",
+        "status",
       );
       return value as CancelOrderResult;
     },
@@ -925,13 +936,13 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         ],
         "trackedOrder",
       );
-      moneyCents(tracked.totalCents, "trackedOrder.totalCents");
-      timestamp(tracked.placedAt, "trackedOrder.placedAt");
-      timestamp(tracked.serverNow, "trackedOrder.serverNow");
+      moneyCents(tracked.totalCents, "totalCents");
+      timestamp(tracked.placedAt, "placedAt");
+      timestamp(tracked.serverNow, "serverNow");
       enumValue(
         tracked.fulfillment,
         ["PICKUP", "DELIVERY"],
-        "trackedOrder.fulfillment",
+        "fulfillment",
       );
       enumValue(
         tracked.journeyStep,
@@ -947,19 +958,19 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "EXPIRADO",
           "CANCELADO",
         ],
-        "trackedOrder.journeyStep",
+        "journeyStep",
       );
       if (tracked.promisedWindow !== null) {
         const promised = record(
           tracked.promisedWindow,
-          "trackedOrder.promisedWindow",
+          "promisedWindow",
         );
-        timestamp(promised.from, "trackedOrder.promisedWindow.from");
-        timestamp(promised.to, "trackedOrder.promisedWindow.to");
+        timestamp(promised.from, "from");
+        timestamp(promised.to, "to");
       }
       requiredNullableString(
         tracked.rejectReason,
-        "trackedOrder.rejectReason",
+        "rejectReason",
       );
       // [freeze:schemas:paymentStatus:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — o enum paymentStatus do acompanhamento
       if (tracked.paymentStatus !== null) {
@@ -980,7 +991,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
       // esta frente nao manda o campo, e ausente significa "a loja ja recebeu",
       // que e o comportamento de sempre.
       if (tracked.awaitingPayment !== undefined) {
-        boolean(tracked.awaitingPayment, "trackedOrder.awaitingPayment");
+        boolean(tracked.awaitingPayment, "awaitingPayment");
       }
       // O numero do balcao (Tela 03): opcional pela mesma razao, e nulo
       // enquanto o pedido interno nao existe.
@@ -988,7 +999,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         tracked.displayCode !== undefined &&
         tracked.displayCode !== null
       ) {
-        string(tracked.displayCode, "trackedOrder.displayCode");
+        string(tracked.displayCode, "displayCode");
       }
       // [freeze:schemas:acao-exactKeys:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — exactKeys(acao, ...) do paymentAction
       /*
@@ -1034,7 +1045,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
        * um digito. A tela desenha o que vier; quem confere e o servidor.
        */
       if (tracked.deliveryCode !== undefined && tracked.deliveryCode !== null) {
-        string(tracked.deliveryCode, "trackedOrder.deliveryCode");
+        string(tracked.deliveryCode, "deliveryCode");
       }
       /*
        * A HORA AGENDADA (29/08), opcional pelas mesmas tres formas da porta:
@@ -1050,7 +1061,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         tracked.scheduledFor !== undefined &&
         tracked.scheduledFor !== null
       ) {
-        timestamp(tracked.scheduledFor, "trackedOrder.scheduledFor");
+        timestamp(tracked.scheduledFor, "scheduledFor");
       }
       /*
        * LOJA APP v5 (29/09/2026): a linha do tempo, os itens, o entregador e
@@ -1075,7 +1086,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         }
       }
       if (tracked.items !== undefined && tracked.items !== null) {
-        array(tracked.items, "trackedOrder.items").forEach((raw, index) => {
+        array(tracked.items, "items").forEach((raw, index) => {
           const label = `trackedOrder.items[${index}]`;
           const item = record(raw, label);
           string(item.name, `${label}.name`);
@@ -1084,9 +1095,9 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         });
       }
       if (tracked.courier !== undefined && tracked.courier !== null) {
-        const courier = record(tracked.courier, "trackedOrder.courier");
-        string(courier.firstName, "trackedOrder.courier.firstName");
-        nullableString(courier.vehicle, "trackedOrder.courier.vehicle");
+        const courier = record(tracked.courier, "courier");
+        string(courier.firstName, "firstName");
+        nullableString(courier.vehicle, "vehicle");
       }
       if (
         tracked.courierPosition !== undefined &&
@@ -1094,22 +1105,22 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
       ) {
         const position = record(
           tracked.courierPosition,
-          "trackedOrder.courierPosition",
+          "courierPosition",
         );
-        finiteNumber(position.latitude, "trackedOrder.courierPosition.latitude");
+        finiteNumber(position.latitude, "latitude");
         finiteNumber(
           position.longitude,
-          "trackedOrder.courierPosition.longitude",
+          "longitude",
         );
-        timestamp(position.at, "trackedOrder.courierPosition.at");
+        timestamp(position.at, "at");
       }
-      nullableString(tracked.mapImageUrl, "trackedOrder.mapImageUrl");
+      nullableString(tracked.mapImageUrl, "mapImageUrl");
       if (tracked.review !== undefined && tracked.review !== null) {
-        const review = record(tracked.review, "trackedOrder.review");
-        nonNegativeInteger(review.rating, "trackedOrder.review.rating");
+        const review = record(tracked.review, "review");
+        nonNegativeInteger(review.rating, "rating");
       }
-      nullableString(tracked.serviceMode, "trackedOrder.serviceMode");
-      nullableString(tracked.tableLabel, "trackedOrder.tableLabel");
+      nullableString(tracked.serviceMode, "serviceMode");
+      nullableString(tracked.tableLabel, "tableLabel");
       return value as TrackedOrder;
     },
   });
@@ -1153,7 +1164,7 @@ export const branchesResponseV1: RuntimeSchema<{
   parse(value: unknown) {
     const body = record(value, "branches");
     allowedKeys(body, ["branches"], [], "branches");
-    array(body.branches, "branches.branches").forEach((raw, index) => {
+    array(body.branches, "branches").forEach((raw, index) => {
       const label = `branches[${index}]`;
       const branch = record(raw, label);
       string(branch.slug, `${label}.slug`);

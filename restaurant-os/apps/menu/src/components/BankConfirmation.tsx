@@ -20,8 +20,8 @@ export function BankConfirmation({ paymentStatus, failed, online, checking, onOp
         <span className="shop-bank-confirmation__pending"><i aria-hidden="true" />Aguardando confirmação do banco</span>
         <button type="button" className="shop-action" disabled={!online || checking} onClick={onOpenBank}>Abrir confirmação do banco</button>
         <button type="button" className="shop-bank-confirmation__check" disabled={!online || checking} onClick={async () => { setChecked(false); setError(false); try { await onRefresh(); setChecked(true); } catch { setError(true); } }}>{checking ? 'Consultando pagamento…' : 'Já confirmei no banco'}</button>
-        {checked ? <p role="status">A confirmação ainda não chegou. Assim que o banco confirmar, esta tela será atualizada.</p> : null}
-        {error ? <p role="alert">Não foi possível consultar agora. Verifique sua conexão e tente novamente.</p> : null}
+        {checked ? <p role="status">A confirmação ainda não chegou. Esta tela atualiza quando o banco confirmar.</p> : null}
+        {error ? <p role="alert">Não deu para consultar agora. Verifique sua conexão e tente de novo.</p> : null}
         <button type="button" className="shop-bank-confirmation__close" onClick={() => setOpen(false)}>Voltar ao acompanhamento</button>
       </div>
     </Sheet> : null}

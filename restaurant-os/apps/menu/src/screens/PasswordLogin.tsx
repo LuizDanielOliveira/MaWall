@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { apiCustomer, type CustomerSession } from '../api-customer';
 import { ShopError, type Store } from '../api';
 import { maskPhone } from '../format';
@@ -6,12 +6,14 @@ import { CaptchaDialog } from '../components/CaptchaDialog';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { StoreContact } from '../components/StoreContact';
+import { StoreMark } from '../components/StoreIdentity';
 import { PrivacyNotice } from '../components/PrivacyNotice';
 import { controllerIdentity, PRIVACY_NOTICE_VERSION } from '../privacy-notice';
 import { deviceMobile } from '../state/device-profile';
 import { isPasswordTooCommonCode, passwordTooCommon, PASSWORD_TOO_COMMON_MESSAGE } from '../state/password-rules';
 import type { CustomerAction } from '../state/customer-action';
 import { useShopShell } from '../state/shop-shell';
+import { tu } from '../strings-account';
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset-password' | 'verify-email';
 type PendingProfile = { session: CustomerSession; registered: boolean; previousToken: string | undefined; slug: string; reset?: boolean };
@@ -33,6 +35,20 @@ function whatsappHref(store: Store, phone: string, expired: boolean): string | n
   const mine = deviceMobile(phone);
   const text = `Olá! ${expired ? 'O link para criar a senha nova da minha conta' : 'Esqueci a senha da minha conta'} na loja online da ${store.name} ${expired ? 'expirou' : 'e não tenho e-mail cadastrado'}.${mine ? ` Meu celular é ${maskPhone(mine)}.` : ''} Pode me enviar ${expired ? 'outro' : 'um link para criar uma senha nova'}?`;
   return `https://wa.me/55${digits}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * O TOPO DA ENTRADA, igual para as duas portas (senha e perfil neste aparelho).
+ *
+ * A lei (L:901-906) desenha o LOGO da loja num circulo branco de 60 px sobre o
+ * degrade da marca, e embaixo "Rede · Filial". A entrada desenhava a inicial
+ * propria e so o nome da rede (m29): quem tem duas filiais nao sabia em qual
+ * estava entrando. Agora e a mesma `StoreMark` da home (logo, ou as iniciais no
+ * campo de cor quando a loja nao tem logo) e o rotulo da filial que o dono
+ * preenche na aba Loja publica.
+ */
+export function EntryHero({ store, heading, titleRef, backLabel, backDisabled, onBack }: { store: Store; heading: string; titleRef: RefObject<HTMLHeadingElement | null>; backLabel: string; backDisabled?: boolean; onBack: () => void }) {
+  return <header className="shop-entry__hero"><button type="button" className="shop-entry__back" aria-label={backLabel} disabled={backDisabled} onClick={onBack}><Icon name="chevron-left" /></button><span className="shop-entry__watermark" aria-hidden="true" data-letter={store.name.trim().charAt(0)} /><StoreMark store={store} /><h1 ref={titleRef} data-step-title="login" tabIndex={-1}>{heading}</h1><p>{(store.network?.name ?? store.name) + (store.branchLabel ? ` · ${store.branchLabel}` : '')}</p></header>;
 }
 
 export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allowVisitor = true, checkoutEntry = false }: { action?: CustomerAction | null; onActionConsumed?: () => void; onAuthenticated?: (session: CustomerSession) => void; allowVisitor?: boolean; checkoutEntry?: boolean }) {
@@ -109,7 +125,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
       if (caught instanceof ShopError && (caught.status === 401 || caught.status === 403)) {
         changeMode('login'); setError('Seu acesso expirou. Entre novamente com seu telefone e sua senha.');
       } else {
-        setError('Seu acesso foi confirmado, mas não conseguimos carregar os dados da conta. Tente carregar novamente. Sua sacola continua guardada.');
+        setError('Acesso confirmado, mas a conta não carregou. Tente de novo.');
       }
     }
   };
@@ -142,7 +158,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
     try {
       if (mode === 'forgot') {
         await apiCustomer.forgotPassword(store.slug, deviceMobile(phone)!, captchaToken);
-        if (valid()) setFeedback('Se existe uma conta com este telefone e e-mail confirmado, enviamos um link para criar uma senha nova. Não chegou? Fale com a loja logo abaixo.');
+        if (valid()) setFeedback('Se houver e-mail confirmado, enviamos um link. Não chegou? Fale com a loja.');
       } else if (mode === 'verify-email') {
         await apiCustomer.verifyEmail(store.slug, action!.token!);
         if (valid()) {
@@ -190,10 +206,10 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
       const unavailable = caught instanceof ShopError && (caught.status === 503 || caught.status === 404);
       setPasswordError(tooCommon);
       setError(tooCommon && caught instanceof ShopError ? caught.userMessage ?? PASSWORD_TOO_COMMON_MESSAGE
-        : unavailable ? allowVisitor ? 'Este serviço está indisponível agora. Você pode continuar pedindo como visitante.' : 'Este serviço está indisponível agora. Tente novamente em instantes. Sua sacola continua guardada.'
+        : unavailable ? allowVisitor ? 'Serviço indisponível. Você pode pedir como visitante.' : 'Serviço indisponível. Tente em instantes; a sacola continua guardada.'
         : caught instanceof ShopError && caught.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
         : mode === 'login' ? 'Telefone ou senha não conferem. Tente novamente ou recupere o acesso.'
-        : mode === 'register' ? 'Não foi possível criar a conta. Confira os dados ou entre para recuperar seu acesso.'
+        : mode === 'register' ? 'Não deu para criar a conta. Confira os dados ou entre para recuperar o acesso.'
         : mode === 'reset-password' ? 'Não foi possível salvar a senha agora. Tente de novo em instantes.'
         : 'Não foi possível concluir. O link pode ter expirado; solicite outro.');
     } finally { running.current = false; if (alive.current) setBusy(false); }
@@ -213,10 +229,10 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
     {/* Na troca de senha pelo link, "Voltar" leva ao cardapio SEM gastar o link
         (UX da R1, m11): o fragmento ja saiu da barra, e consumir a acao aqui
         obrigava a pessoa a reabrir a conversa para achar o link de novo. */}
-    <header className="shop-entry__hero"><button type="button" className="shop-entry__back" aria-label="Voltar" disabled={busy} onClick={() => pendingProfile || mode === 'login' ? shell.back() : mode === 'reset-password' ? shell.goTo({ step: 'menu' }) : changeMode('login')}><Icon name="chevron-left" /></button><span className="shop-entry__watermark" aria-hidden="true" data-letter={store.name.trim().charAt(0)} /><span className="shop-entry__mark" aria-hidden="true">{store.name.trim().charAt(0)}</span><h1 ref={title} data-step-title="login" tabIndex={-1}>{heading}</h1><p>{store.network?.name ?? store.name}</p></header>
+    <EntryHero store={store} heading={heading} titleRef={title} backLabel={tu.profile.back} backDisabled={busy} onBack={() => pendingProfile || mode === 'login' ? shell.back() : mode === 'reset-password' ? shell.goTo({ step: 'menu' }) : changeMode('login')} />
     <form className="shop-entry__form" onSubmit={submit}>
-      {pendingProfile ? <p role="status">Acesso confirmado. {busy ? 'Carregando os dados da sua conta…' : 'Carregue sua conta para continuar de onde parou.'}</p> : deadLink ? <p role="alert" className="shop-field__error" ref={message} tabIndex={-1}>{`O link para criar a senha nova dura 30 minutos e só pode ser usado uma vez. ${action?.store ? 'Peça um novo à loja: ela envia outro na hora.' : 'Peça outro em “Esqueci minha senha”.'}`}</p> : <>
-      <p>{mode === 'register' ? 'Seu histórico, endereços e pontos acompanham você nesta rede. Use o telefone e a senha para entrar em qualquer aparelho.' : mode === 'forgot' ? 'Confirmou um e-mail na sua conta? Informe o celular e enviamos para ele um link para criar uma senha nova.' : mode === 'verify-email' ? 'Confirme para usar este e-mail na recuperação da sua conta.' : mode === 'reset-password' ? 'Seus pontos, pedidos e endereços continuam na conta. Ao salvar, você entra neste aparelho e os outros aparelhos saem da conta.' : checkoutEntry ? shell.couponCode ? `Entre ou crie sua conta para concluir o pedido. Sua sacola e o cupom ${shell.couponCode} continuam aqui. Primeira vez? Toque em Criar uma conta.` : 'Entre ou crie sua conta para concluir o pedido. Sua sacola continua aqui.' : 'Entre com seu telefone e sua senha.'}</p>
+      {pendingProfile ? <p role="status">Acesso confirmado. {busy ? 'Carregando os dados da sua conta…' : 'Carregue sua conta para continuar de onde parou.'}</p> : deadLink ? <p role="alert" className="shop-field__error" ref={message} tabIndex={-1}>{`O link dura 30 minutos e só pode ser usado uma vez. ${action?.store ? 'Peça um novo à loja.' : 'Peça outro em “Esqueci minha senha”.'}`}</p> : <>
+      <p>{mode === 'register' ? 'Seu histórico, endereços e pontos acompanham você nesta rede. Use o telefone e a senha para entrar em qualquer aparelho.' : mode === 'forgot' ? 'Confirmou um e-mail na sua conta? Informe o celular e enviamos para ele um link para criar uma senha nova.' : mode === 'verify-email' ? 'Confirme para usar este e-mail na recuperação da sua conta.' : mode === 'reset-password' ? 'Seus pontos, pedidos e endereços continuam na conta. Ao salvar, você entra neste aparelho e os outros aparelhos saem da conta.' : checkoutEntry ? shell.couponCode ? `Entre ou crie sua conta para concluir o pedido. Sua sacola e o cupom ${shell.couponCode} continuam aqui.` : 'Entre ou crie sua conta para concluir o pedido. Sua sacola continua aqui.' : 'Entre com seu telefone e sua senha.'}</p>
       {mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? 'Celular da conta, com DDD' : 'Celular com DDD'}</span><input type="tel" autoComplete="tel-national" inputMode="tel" maxLength={22} required disabled={busy} value={maskPhone(phone)} onChange={event => setPhone(event.target.value)} /></label> : null}
       {mode !== 'forgot' && mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? 'Nova senha' : 'Senha'}</span><input ref={passwordField} type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required disabled={busy} aria-invalid={passwordError || undefined} aria-describedby={passwordError ? 'entry-password-error' : undefined} value={password} onChange={event => setPassword(event.target.value)} /><small>{mode === 'login' ? 'Mínimo de 5 caracteres.' : 'Mínimo de 5 caracteres. Evite 12345 e o seu telefone.'}</small></label> : null}
       {passwordError ? <p id="entry-password-error" role="alert" className="shop-field__error">{error}</p> : null}
@@ -227,16 +243,16 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
       {deadLink ? action?.store ? null : <button type="button" className="shop-entry__submit" onClick={() => changeMode('forgot')}>Pedir outro link por e-mail</button> : !emailConfirmed ? <button type="submit" className="shop-entry__submit" disabled={busy || blocked}>{busy ? 'Aguarde…' : pendingProfile ? 'Carregar minha conta' : mode === 'login' ? 'Entrar' : mode === 'register' ? 'Criar minha conta' : mode === 'forgot' ? 'Enviar link para o e-mail' : mode === 'reset-password' ? 'Salvar nova senha' : 'Confirmar e-mail'}</button> : <button type="button" className="shop-entry__submit" onClick={() => shell.account ? shell.goTo({ step: 'account' }) : changeMode('login')}>Continuar</button>}
       {helpOpen ? <section className="shop-entry__help" aria-labelledby="entry-help-title">
         <strong id="entry-help-title">{deadLink ? 'Peça um link novo à loja' : 'Não tem e-mail na conta?'}</strong>
-        <p>{deadLink ? 'A loja confere que a conta é sua e envia outro link. Seus pontos, pedidos e endereços continuam na conta.' : 'Fale com a loja. Ela confere que a conta é sua e envia um link para você criar uma senha nova. Seus pontos, pedidos e endereços continuam na conta.'}</p>
+        <p>{deadLink ? 'A loja confere e envia outro link; pontos, pedidos e endereços continuam na conta.' : 'A loja confere e envia o link; pontos, pedidos e endereços continuam na conta.'}</p>
         {/* "Ligar para a loja", e nao "Falar com a loja" (UX da R1, m3): ao lado
             do WhatsApp, os dois pareciam a mesma coisa. */}
         <div className="shop-entry__help-actions">{whatsapp ? <a href={whatsapp} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" />Chamar no WhatsApp</a> : null}<StoreContact store={store} className="shop-entry__help-call" icon="phone" label="Ligar para a loja" /></div>
         {!whatsapp && !(store.contactPhone ?? '').replace(/\D/g, '') ? <p>{store.addressLabel ? `Fale com a loja no balcão: ${store.addressLabel}.` : 'Procure o atendimento no balcão da loja.'}</p> : null}
       </section> : null}
       {mode === 'login' && !pendingProfile ? <><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('register')}>Criar uma conta</button><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('forgot')}>Esqueci minha senha</button></> : null}
-      {allowVisitor && !pendingProfile ? <button type="button" className="shop-entry__guest" disabled={busy || shell.paymentOpen} onClick={() => { shell.setAccount(null); shell.goTo({ step: 'menu' }); }}>Continuar como visitante</button> : null}<button type="button" className="shop-entry__privacy" onClick={() => setNoticeOpen(true)}>Seus dados e privacidade</button>
+      {allowVisitor && !pendingProfile ? <button type="button" className="shop-entry__guest" disabled={busy || shell.paymentOpen} onClick={() => { shell.setAccount(null); shell.goTo({ step: 'menu' }); }}>Continuar como visitante</button> : null}<button type="button" className="shop-entry__privacy" onClick={() => setNoticeOpen(true)}>{tu.login.privacy}</button>
     </form>
     {captchaOpen && store.captcha ? <Sheet title="Confirme para continuar" onClose={() => setCaptchaOpen(false)}><CaptchaDialog descriptor={store.captcha} action="customer-login" onProof={proof => void run(proof)} onCancel={() => setCaptchaOpen(false)} /></Sheet> : null}
-    {noticeOpen ? <Sheet title="Seus dados e privacidade" onClose={() => setNoticeOpen(false)}>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
+    {noticeOpen ? <Sheet title={tu.login.privacy} onClose={() => setNoticeOpen(false)}>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
   </main>;
 }

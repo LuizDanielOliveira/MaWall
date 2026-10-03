@@ -4,7 +4,7 @@ import test from "node:test";
 import * as apiModule from "./api.ts";
 import { createCheckoutDraft } from "./state/checkout-draft.ts";
 import type { Quote } from "./api.ts";
-import { click, input, loadComponent, mount, waitFor } from "../../web/src/lib/test-support/component-harness.mjs";
+import { act, click, input, loadComponent, mount, waitFor } from "../../web/src/lib/test-support/component-harness.mjs";
 
 /**
  * O CUPOM ESCOLHIDO NA TELA, ESTADO POR ESTADO (02/10/2026).
@@ -164,7 +164,7 @@ test("422 QUOTE_STALE: o cupom nao e tirado — a cotacao e refeita COM ele e a 
     assert.deepEqual(asked, [CODE]);
     // m4 (revisao de UX da onda R0): conferido, a nota diz que conferiu — e nao
     // "conferimos" enquanto a reconferencia ainda estava no ar.
-    assert.match(text(screen.element, ".shop-co__discount") ?? "", /Cupom conferido de novo com a loja/);
+    assert.match(text(screen.element, ".shop-co__discount") ?? "", /Cupom conferido de novo\. Confira o total/);
     assert.equal(screen.element.querySelector(".shop-coupon-refusal__fix"), null, "envelhecido nao e recusado");
   } finally { await screen.unmount(); }
 });
@@ -190,7 +190,7 @@ test("sacola: o chip diz conferindo, recusado (com motivo) ou aplicado — e Rem
     assert.match(text(screen.element, ".shop-coupon-refusal.is-pending") ?? "", /Conferindo o cupom BEMVINDO10…/);
     assert.equal(screen.element.querySelector(".shop-coupon-refusal__retry"), null, "com cotacao no ar, nada de reconferir");
     await screen.render({ ...chip, selection: { kind: "pending", code: CODE }, checking: false, needsAddress: true });
-    assert.match(text(screen.element, ".shop-coupon-refusal.is-pending") ?? "", /conferido quando você confirmar o endereço/);
+    assert.match(text(screen.element, ".shop-coupon-refusal.is-pending") ?? "", /O desconto sai ao confirmar o endereço/);
     await screen.render({ ...chip, quote: refusedForAccount, selection: { kind: "refused", code: CODE, reason: "FIRST_ORDER_ONLY" } });
     assert.match(text(screen.element, ".shop-coupon-refusal") ?? "", /Não aplicado.*Só no 1º pedido/);
     assert.equal(screen.element.querySelector(".shop-coupon-chip"), null);
@@ -273,7 +273,7 @@ test("m5 + M4: na revisao ha um Conferir cupom so; conferido, a nota diz e o foc
     await click(retry);
     assert.equal(ready, true);
     await screen.render({ ...props, deliveryQuote: applied, couponSelection: { kind: "applied", code: CODE } });
-    assert.match(text(screen.element, ".shop-co__discount") ?? "", /Cupom BEMVINDO10 conferido\. Confira o total/);
+    assert.match(text(screen.element, ".shop-co__discount") ?? "", /Cupom BEMVINDO10 conferido: total/);
     const submit = screen.element.querySelector('button[type="submit"]') as HTMLButtonElement;
     await waitFor(() => document.activeElement === submit, "o foco vai para Fazer pedido, nao para o body");
   } finally { await screen.unmount(); }
@@ -346,4 +346,58 @@ test("M3 tela Cupons: conta que ja pediu nao le 'Válidos', e o codigo que a lis
     assert.match(screen.element.textContent ?? "", /Cupom BEMVINDO10 não aplicado\. Só no 1º pedido — esta conta ou este telefone já fez pedido aqui/);
     assert.equal(screen.element.querySelector(".shop-coupons__cart"), null, "nada de 'Conferir na sacola' para um cupom que nao vale");
   } finally { await screen.unmount(); }
+});
+
+/*
+ * UX m10 (onda R3): a escolha do cupom vale 6 h. Vencida, a sacola diz UMA vez
+ * que ela saiu, com "Aplicar de novo" — e nao some calada.
+ */
+test("m10 sacola: o cupom que saiu por prazo e dito uma vez, e Aplicar de novo o devolve pela cotacao", async () => {
+  const { CHOSEN_COUPON_TTL_MS, writeChosenCoupon } = await import("./state/chosen-coupon.ts");
+  const rows = new Map<string, string>();
+  const storage = { getItem: (key: string) => rows.get(key) ?? null, setItem: (key: string, value: string) => { rows.set(key, value); }, removeItem: (key: string) => { rows.delete(key); } };
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: storage });
+  const applied: string[] = [];
+  const shell = {
+    store: { name: "Design", slug: "design", currency: "BRL", locale: "pt-BR", minOrderCents: 0, maxOrderCents: 100000, maxItems: 100, capabilities: { coupon: true } },
+    categories: [], table: { selected: false }, fulfillment: "PICKUP", quote: withoutCoupon, couponCode: "", couponSelection: { kind: "none" },
+    cart: { lines: [{ productId: "fixture", name: "Pedido", priceCents: 1000, quantity: 1, note: null }], count: 1, subtotalCents: 1000 },
+    totals: { subtotalCents: 1000, discountCents: 0, feeCents: 0, totalCents: 1000 }, feeLabel: "Retirada", canOrder: true, paymentOpen: false,
+    goTo: noop, inCart: () => 0, customer: { addresses: [] }, editLine: noop, removeLine: noop, supportsQuickAdd: () => false,
+    applyCoupon: async (code: string) => { applied.push(code); return true; }, removeCoupon: async () => true,
+  };
+  const { CartScreen } = loadComponent(fileURLToPath(new URL("./screens/CartScreen.tsx", import.meta.url)), {
+    "../state/shop-shell": { useShopShell: () => shell },
+    "../state/catalog-footer": { useCatalogFooter: () => ({ footerRef: null, footerInFlow: false, footerHeight: 0 }) },
+  });
+  try {
+    const chosenAt = Date.now() - CHOSEN_COUPON_TTL_MS - 60_000;
+    writeChosenCoupon("design", CODE, storage, chosenAt);
+    // O App, na volta da aba: a leitura veio vazia (venceu) e ele grava "".
+    writeChosenCoupon("design", "", storage);
+    const screen = await mount(CartScreen, { onStepQuantity: () => true });
+    try {
+      const notice = screen.element.querySelector("[data-coupon-state='expired']")!;
+      assert.match(notice.textContent ?? "", /BEMVINDO10/);
+      assert.match(notice.textContent ?? "", /Expirou/);
+      assert.match(notice.textContent ?? "", /Ficou 6 h na sacola sem pedido/);
+      assert.equal(rows.size, 0, "dito uma vez: o registro sai assim que o aviso nasce");
+      await click(notice.querySelector(".shop-coupon-refusal__retry"));
+      assert.deepEqual(applied, [CODE], "Aplicar de novo passa pela cotacao, como qualquer escolha");
+      assert.equal(screen.element.querySelector("[data-coupon-state='expired']"), null);
+      // O foco nao cai no body quando o aviso some (revisao de UX da R3, M1):
+      // vai ao primeiro botao habilitado do cupom.
+      await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
+      assert.notEqual(document.activeElement, document.body);
+      assert.ok(document.activeElement?.closest(".shop-cart__coupon"), "o foco foi ao cupom");
+    } finally { await screen.unmount(); }
+    const again = await mount(CartScreen, { onStepQuantity: () => true });
+    try {
+      assert.equal(again.element.querySelector("[data-coupon-state='expired']"), null, "a proxima visita a sacola nao repete o aviso");
+    } finally { await again.unmount(); }
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "sessionStorage", descriptor);
+    else delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+  }
 });

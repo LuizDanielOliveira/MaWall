@@ -1178,12 +1178,12 @@ button.sfx-card__open.sfx-card__open.sfx-card__open.sfx-card__open:active:not(:d
 .sfx-preview__body {
   min-height: 0;
   overflow: auto;
-  /* O canto de 96x96 da Sinapse e reservado pela PROPRIA linha de navegacao
-     da previa (`.sfx-pvnav`, recuo de 5,75rem a direita, SPEC §1.2 item 10).
-     Ate a integracao R1/R2 este corpo reservava ALEM disso 3,5rem embaixo: o
-     celular encolhia ~50 px e sobrava uma faixa vazia sob as setas, longe do
-     desenho (capturas 01/03/54/55 da bancada). Nenhum controle entra no canto
-     sem esse respiro — o gate mede a posicao real do botao. */
+  /* Nenhuma reserva embaixo: ate a integracao R1/R2 este corpo guardava
+     3,5rem para o botao da Sinapse (o celular encolhia ~50 px e sobrava uma
+     faixa vazia sob as setas), e ate 03/10/2026 a linha de navegacao da previa
+     recuava 5,75rem a direita pelo mesmo motivo. O botao saiu do painel
+     (decisao do dono); o paginador fica centrado sob o celular, e o gate
+     settings-storefront mede os dois eixos. */
   scrollbar-width: thin;
 }
 .sfx-preview__loading {

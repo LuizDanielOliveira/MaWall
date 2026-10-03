@@ -422,8 +422,6 @@ test("loja v5: ausente passa, presente passa, e cada campo com tipo errado derru
     ["banners", [{ id: "b", targetKind: "NONE" }]], // sem title
     ["banners", [{ id: "b", title: "x", targetKind: "NONE", focalX: "meio" }]],
     ["stories", [{ id: "s", label: "Combos" }]], // sem targetKind
-    ["openingHours", [{ weekday: 7, opensAt: "18:00", closesAt: "23:00" }]],
-    ["openingHours", [{ weekday: 1, opensAt: 18, closesAt: "23:00" }]],
     ["location", { latitude: "sul", longitude: -46 }],
     ["rating", { average: 4.8, count: -1 }],
     ["fulfillment", { pickup: true, delivery: true, table: "sim" }],
@@ -446,6 +444,11 @@ test("loja v5: ausente passa, presente passa, e cada campo com tipo errado derru
   // Chave desconhecida continua passando: este schema nao e exato.
   const comChaveNova = { ...STORE_V5, novidade: true };
   assert.equal(storeResponseV1.parse(comChaveNova), comChaveNova);
+  // R3 (C9): `openingHours` so alimentava o seletor de horario, que saiu da
+  // loja. A chave continua chegando do servidor e passa como qualquer chave
+  // nao lida — um defeito nela nao derruba mais a loja inteira.
+  const horarioTorto = { ...STORE_V5, openingHours: [{ weekday: 7, opensAt: 18 }] };
+  assert.equal(storeResponseV1.parse(horarioTorto), horarioTorto);
 });
 
 test("cardapio v5: nota da categoria, selos do item, modo de preco e foto da opcao", () => {
@@ -672,4 +675,7 @@ test("c6 (02/10/2026): 'exigir conta' sem porta de entrada que funcione vira vis
   assert.equal(storeResponseV1.parse({ ...base, capabilities: { coupon: false, addressMap: false } }).requireCustomerAccountBeforePayment, false);
   // Login ligado mas sem nenhum modo de entrar (senha desligada e codigo desligado): visitante.
   assert.equal(storeResponseV1.parse({ ...base, captcha, capabilities: { coupon: false, addressMap: false, customerLogin: true, customerPasswordLogin: false, customerOtpLogin: false } }).requireCustomerAccountBeforePayment, false);
+  // So o codigo por SMS legado ligado: a loja nao tem mais essa porta (D-R3-1), e o
+  // servidor tambem nao a conta (customerLoginAvailable). Visitante, nas duas pontas.
+  assert.equal(storeResponseV1.parse({ ...base, captcha, capabilities: { coupon: false, addressMap: false, customerLogin: true, customerPasswordLogin: false, customerOtpLogin: true } }).requireCustomerAccountBeforePayment, false);
 });

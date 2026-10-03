@@ -398,70 +398,9 @@
     flex-wrap: wrap;
     margin-bottom: 1.5rem;
   }
-  .shop .shop-identity__inner {
-    box-shadow: none;
-    border: 1px solid var(--store-hairline);
-  }
-  .shop .shop-identity__kicker {
-    letter-spacing: 0.04em;
-    text-transform: none;
-  }
   @media (max-width: 61.9375rem) {
     .shop .shop-cover img {
       max-height: 8rem;
-    }
-    .shop .shop-identity__inner {
-      display: grid;
-      grid-template-columns: 3.5rem minmax(0, 1fr);
-      align-items: start;
-      gap: 0.75rem;
-      padding: 1rem;
-    }
-    .shop .shop-identity .shop-mark {
-      width: 3.5rem;
-      height: 3.5rem;
-      margin: 0;
-      border-width: 2px;
-      box-shadow: none;
-    }
-    .shop .shop-identity__text {
-      display: contents;
-    }
-    .shop .shop-identity__kicker {
-      grid-column: 2;
-      margin-top: 0;
-    }
-    .shop .shop-identity__titlerow {
-      grid-column: 2;
-    }
-    .shop .shop-identity .shop-mark {
-      grid-row: 1 / span 2;
-    }
-    .shop .shop-identity__closed {
-      grid-column: 1 / -1;
-    }
-    .shop .shop-identity h1 {
-      font-size: var(--store-text-title);
-      margin-top: 0.125rem;
-    }
-    .shop .shop-identity__ops {
-      grid-column: 1 / -1;
-      flex-direction: row;
-      gap: 0.4rem;
-      margin: 0;
-    }
-    .shop .shop-identity__ops .shop-state-dot.is-open,
-    .shop .shop-ops-pill {
-      padding-inline: 0.625rem;
-    }
-    .shop .shop-identity__ops > span[aria-hidden="true"] {
-      display: none;
-    }
-    .shop .shop-identity__side {
-      grid-column: 1 / -1;
-    }
-    .shop .shop-cover + .shop-identity {
-      margin-top: -1.5rem;
     }
     .shop .shop-fulfil-top {
       margin-top: 0;
