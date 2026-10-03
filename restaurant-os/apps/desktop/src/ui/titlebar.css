@@ -13,8 +13,10 @@ body {
 
 .bar {
   height: var(--ml-chrome-height); display: flex; align-items: center; gap: 4px;
-  /* The right side belongs to the native Windows buttons (minimize, maximize/Snap, close). */
-  padding: 0 var(--ml-caption-reserve) 0 0;
+  /* The right side belongs to the native Windows buttons (minimize, maximize/Snap, close).
+     No Mac os botões do sistema ficam à esquerda: theme.css zera a reserva da direita e define
+     --ml-traffic-reserve; no Windows a variável não existe e a esquerda continua em 0. */
+  padding: 0 var(--ml-caption-reserve) 0 var(--ml-traffic-reserve, 0px);
   -webkit-app-region: drag;
 }
 .notices { display: flex; align-items: center; gap: 4px; min-width: 0; }

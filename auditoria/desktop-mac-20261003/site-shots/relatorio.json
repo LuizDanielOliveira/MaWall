@@ -1,0 +1,1317 @@
+{
+  "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none';",
+  "shots": [
+    "390-mac-light.png",
+    "390-mac-light-pagina-inteira.png",
+    "390-windows-light.png",
+    "390-windows-light-pagina-inteira.png",
+    "390-mac-dark.png",
+    "390-mac-dark-pagina-inteira.png",
+    "390-windows-dark.png",
+    "390-windows-dark-pagina-inteira.png",
+    "1280-mac-light.png",
+    "1280-mac-light-pagina-inteira.png",
+    "1280-windows-light.png",
+    "1280-windows-light-pagina-inteira.png",
+    "1280-mac-dark.png",
+    "1280-mac-dark-pagina-inteira.png",
+    "1280-windows-dark.png",
+    "1280-windows-dark-pagina-inteira.png",
+    "390-iphone-light.png",
+    "390-iphone-light-pagina-inteira.png",
+    "390-mac-light-depois-do-clique.png",
+    "1280-mac-light-depois-do-clique.png",
+    "390-sem-javascript-pagina-inteira.png"
+  ],
+  "states": [
+    {
+      "name": "390-mac-light",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "390-windows-light",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "windows"
+      ],
+      "panels": [
+        "windows"
+      ],
+      "here": [
+        "windows"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "390-mac-dark",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "390-windows-dark",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "windows"
+      ],
+      "panels": [
+        "windows"
+      ],
+      "here": [
+        "windows"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "1280-mac-light",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "1280-windows-light",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "windows"
+      ],
+      "panels": [
+        "windows"
+      ],
+      "here": [
+        "windows"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "1280-mac-dark",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "1280-windows-dark",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "windows"
+      ],
+      "panels": [
+        "windows"
+      ],
+      "here": [
+        "windows"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "name": "390-iphone-light",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "windows"
+      ],
+      "panels": [
+        "windows"
+      ],
+      "here": [],
+      "shown": [
+        "dl-hero-phone"
+      ],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    }
+  ],
+  "lines": [
+    {
+      "width": 360,
+      "overflowX": 0,
+      "over": [
+        {
+          "kind": "passo do Windows",
+          "lines": 4,
+          "text": "O arquivo MaWall-0.1.0-beta.3-windows-x64-setup.exe vai para a pasta Downloads. Abra pela lista de downloads do navegador (Ctrl+J)."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "Esta versão piloto ainda não tem assinatura digital. Por isso o navegador pode dizer que o arquivo é pouco baixado, e o Windows pode mostrar “O Windows protegeu o computador” com “Editor desconhecido”."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "Antes de abrir, confira o arquivo pelo código SHA-256. Em dúvida, não abra e fale com a equipe MaWall. Se o antivírus bloquear o arquivo, não crie exceção: avise a equipe MaWall."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "O MaWall instala sozinho, sem perguntas, só para o seu usuário do Windows e sem pedir senha de administrador. Ele abre quando termina: entre com o mesmo e-mail e senha do MaWall."
+        }
+      ],
+      "listRows": [
+        {
+          "list": "dl-updates windows",
+          "rows": [
+            "Baixe e abra o instalador novo, de",
+            "preferência fora do horário de pico."
+          ]
+        },
+        {
+          "list": "dl-updates windows",
+          "rows": [
+            "Se o MaWall estiver aberto, o instalador",
+            "mostra como fechar antes de atualizar."
+          ]
+        },
+        {
+          "list": "dl-updates windows",
+          "rows": [
+            "As impressoras escolhidas continuam",
+            "configuradas neste computador."
+          ]
+        },
+        {
+          "list": "dl-updates mac",
+          "rows": [
+            "Feche o MaWall com Command Q, de",
+            "preferência fora do horário de pico."
+          ]
+        },
+        {
+          "list": "dl-updates mac",
+          "rows": [
+            "Baixe a versão nova, arraste para",
+            "Aplicativos e escolha Substituir."
+          ]
+        },
+        {
+          "list": "dl-updates mac",
+          "rows": [
+            "Se o Mac avisar de novo, repita a",
+            "liberação em Privacidade e Segurança."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "Janela própria, com login separado do",
+            "navegador."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "No Windows, imprime direto nas térmicas",
+            "da cozinha, bar e caixa."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "No Windows, fechar só leva à bandeja.",
+            "Para sair, use Sair do MaWall."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "No Mac, fechar só esconde a janela. Para",
+            "sair, use Command Q."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "Não funciona sem internet."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "Não se atualiza sozinha. Versões novas",
+            "aparecem nesta página."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "Ainda não tem assinatura digital, nem no",
+            "Windows nem no Mac."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "A impressão ainda está em teste nas",
+            "térmicas. Confira sempre o papel."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "No Mac, o painel ainda imprime pelo",
+            "navegador."
+          ]
+        }
+      ],
+      "items": [
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "O MaWall é para Windows e Mac. Abra este link num deles ou use o navegador."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Instale no computador do restaurante: envie este link para o Windows ou o Mac."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "O download começa em instantes. Depois, abra com Ctrl+J. Não começou?"
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este Windows parece ser de 32 bits. O MaWall precisa de Windows 64 bits."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este computador parece ser ARM. O MaWall ainda não foi testado em ARM."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este Windows parece ser anterior ao 10. O MaWall precisa de Windows 10 ou 11."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Versão piloto, sem assinatura digital: o Windows pode avisar. Confira o arquivo"
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Um SHA-256 tem 64 caracteres, de 0 a 9 e de A a F."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Confere. É o mesmo arquivo publicado nesta página."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Não confere. Não abra: apague, baixe de novo e confira outra vez."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "O download começa em instantes. Depois, siga a Primeira vez no Mac, abaixo."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este Mac parece ser anterior ao macOS 13, que o MaWall precisa."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Versão piloto, sem assinatura da Apple: o Mac vai avisar. Veja como abrir"
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Um SHA-256 tem 64 caracteres, de 0 a 9 e de a a f."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Confere. É o arquivo para Mac com chip Apple publicado aqui."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Confere. É o arquivo para Mac com Intel publicado aqui."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Não confere. Não abra: apague, baixe de novo e confira outra vez."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Abra o .zip em Downloads e arraste o MaWall para a pasta Aplicativos."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "No aviso, clique em OK ou Concluído, nunca em Mover para o Lixo."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Ajustes do Sistema › Privacidade e Segurança › “Abrir Mesmo Assim”."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Só para o MaWall baixado daqui: cole no Terminal, aperte Enter e abra de novo."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Arraste para Aplicativos"
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Abra o MaWall e feche o aviso"
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Libere uma vez nos Ajustes"
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Se o Mac disser “está danificado”"
+        },
+        {
+          "kind": "dica",
+          "lines": 1,
+          "text": "Windows 10 e 11"
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "macOS 13 ou mais novo"
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Ctrl+C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Ctrl+C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não sabe? Menu Apple › Sobre este Mac › Chip.Se lá aparecer “Processador” com Intel, é Intel."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Requer macOS 13 Ventura ou mais novo · chip Apple ou Intel"
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "botão do Mac",
+          "lines": 2,
+          "text": "Baixar para Mac com chip Apple M1, M2, M3… · 130 MB"
+        },
+        {
+          "kind": "botão do Mac",
+          "lines": 2,
+          "text": "Baixar para Mac com Intel Processador Intel · 136 MB"
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "Janela própria, com login separado do navegador."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Windows, imprime direto nas térmicas da cozinha, bar e caixa."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Windows, fechar só leva à bandeja. Para sair, use Sair do MaWall."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Mac, fechar só esconde a janela. Para sair, use Command Q."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 1,
+          "text": "Não funciona sem internet."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "Não se atualiza sozinha. Versões novas aparecem nesta página."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "Ainda não tem assinatura digital, nem no Windows nem no Mac."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "A impressão ainda está em teste nas térmicas. Confira sempre o papel."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Mac, o painel ainda imprime pelo navegador."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Baixe e abra o instalador novo, de preferência fora do horário de pico."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Se o MaWall estiver aberto, o instalador mostra como fechar antes de atualizar."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "As impressoras escolhidas continuam configuradas neste computador."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Feche o MaWall com Command Q, de preferência fora do horário de pico."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Baixe a versão nova, arraste para Aplicativos e escolha Substituir."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Se o Mac avisar de novo, repita a liberação em Privacidade e Segurança."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 4,
+          "text": "O arquivo MaWall-0.1.0-beta.3-windows-x64-setup.exe vai para a pasta Downloads. Abra pela lista de downloads do navegador (Ctrl+J)."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "Esta versão piloto ainda não tem assinatura digital. Por isso o navegador pode dizer que o arquivo é pouco baixado, e o Windows pode mostrar “O Windows protegeu o computador” com “Editor desconhecido”."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "Antes de abrir, confira o arquivo pelo código SHA-256. Em dúvida, não abra e fale com a equipe MaWall. Se o antivírus bloquear o arquivo, não crie exceção: avise a equipe MaWall."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "O MaWall instala sozinho, sem perguntas, só para o seu usuário do Windows e sem pedir senha de administrador. Ele abre quando termina: entre com o mesmo e-mail e senha do MaWall."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 2,
+          "text": "Para imprimir, clique no ícone de impressora no alto da janela e escolha as impressoras."
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "overflowX": 0,
+      "over": [
+        {
+          "kind": "passo do Windows",
+          "lines": 3,
+          "text": "O arquivo MaWall-0.1.0-beta.3-windows-x64-setup.exe vai para a pasta Downloads. Abra pela lista de downloads do navegador (Ctrl+J)."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "Esta versão piloto ainda não tem assinatura digital. Por isso o navegador pode dizer que o arquivo é pouco baixado, e o Windows pode mostrar “O Windows protegeu o computador” com “Editor desconhecido”."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 4,
+          "text": "Antes de abrir, confira o arquivo pelo código SHA-256. Em dúvida, não abra e fale com a equipe MaWall. Se o antivírus bloquear o arquivo, não crie exceção: avise a equipe MaWall."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 4,
+          "text": "O MaWall instala sozinho, sem perguntas, só para o seu usuário do Windows e sem pedir senha de administrador. Ele abre quando termina: entre com o mesmo e-mail e senha do MaWall."
+        }
+      ],
+      "listRows": [
+        {
+          "list": "dl-updates windows",
+          "rows": [
+            "Baixe e abra o instalador novo, de preferência",
+            "fora do horário de pico."
+          ]
+        },
+        {
+          "list": "dl-updates windows",
+          "rows": [
+            "Se o MaWall estiver aberto, o instalador",
+            "mostra como fechar antes de atualizar."
+          ]
+        },
+        {
+          "list": "dl-updates windows",
+          "rows": [
+            "As impressoras escolhidas continuam",
+            "configuradas neste computador."
+          ]
+        },
+        {
+          "list": "dl-updates mac",
+          "rows": [
+            "Feche o MaWall com Command Q, de",
+            "preferência fora do horário de pico."
+          ]
+        },
+        {
+          "list": "dl-updates mac",
+          "rows": [
+            "Baixe a versão nova, arraste para Aplicativos e",
+            "escolha Substituir."
+          ]
+        },
+        {
+          "list": "dl-updates mac",
+          "rows": [
+            "Se o Mac avisar de novo, repita a liberação em",
+            "Privacidade e Segurança."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "Janela própria, com login separado do",
+            "navegador."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "No Windows, imprime direto nas térmicas da",
+            "cozinha, bar e caixa."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "No Windows, fechar só leva à bandeja. Para",
+            "sair, use Sair do MaWall."
+          ]
+        },
+        {
+          "list": "dl-list as duas",
+          "rows": [
+            "No Mac, fechar só esconde a janela. Para sair,",
+            "use Command Q."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "Não funciona sem internet."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "Não se atualiza sozinha. Versões novas",
+            "aparecem nesta página."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "Ainda não tem assinatura digital, nem no",
+            "Windows nem no Mac."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "A impressão ainda está em teste nas térmicas.",
+            "Confira sempre o papel."
+          ]
+        },
+        {
+          "list": "cartão dl-list as duas",
+          "rows": [
+            "No Mac, o painel ainda imprime pelo",
+            "navegador."
+          ]
+        }
+      ],
+      "items": [
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "O MaWall é para Windows e Mac. Abra este link num deles ou use o navegador."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Instale no computador do restaurante: envie este link para o Windows ou o Mac."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "O download começa em instantes. Depois, abra com Ctrl+J. Não começou?"
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este Windows parece ser de 32 bits. O MaWall precisa de Windows 64 bits."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este computador parece ser ARM. O MaWall ainda não foi testado em ARM."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este Windows parece ser anterior ao 10. O MaWall precisa de Windows 10 ou 11."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Versão piloto, sem assinatura digital: o Windows pode avisar. Confira o arquivo"
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Um SHA-256 tem 64 caracteres, de 0 a 9 e de A a F."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Confere. É o mesmo arquivo publicado nesta página."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Não confere. Não abra: apague, baixe de novo e confira outra vez."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "O download começa em instantes. Depois, siga a Primeira vez no Mac, abaixo."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Este Mac parece ser anterior ao macOS 13, que o MaWall precisa."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Versão piloto, sem assinatura da Apple: o Mac vai avisar. Veja como abrir"
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Um SHA-256 tem 64 caracteres, de 0 a 9 e de a a f."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Confere. É o arquivo para Mac com chip Apple publicado aqui."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Confere. É o arquivo para Mac com Intel publicado aqui."
+        },
+        {
+          "kind": "aviso",
+          "lines": 2,
+          "text": "Não confere. Não abra: apague, baixe de novo e confira outra vez."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Abra o .zip em Downloads e arraste o MaWall para a pasta Aplicativos."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "No aviso, clique em OK ou Concluído, nunca em Mover para o Lixo."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Ajustes do Sistema › Privacidade e Segurança › “Abrir Mesmo Assim”."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Só para o MaWall baixado daqui: cole no Terminal, aperte Enter e abra de novo."
+        },
+        {
+          "kind": "passo do Mac",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Arraste para Aplicativos"
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Abra o MaWall e feche o aviso"
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Libere uma vez nos Ajustes"
+        },
+        {
+          "kind": "título do passo",
+          "lines": 1,
+          "text": "Se o Mac disser “está danificado”"
+        },
+        {
+          "kind": "dica",
+          "lines": 1,
+          "text": "Windows 10 e 11"
+        },
+        {
+          "kind": "dica",
+          "lines": 1,
+          "text": "macOS 13 ou mais novo"
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Ctrl+C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Ctrl+C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não sabe? Menu Apple › Sobre este Mac › Chip.Se lá aparecer “Processador” com Intel, é Intel."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Requer macOS 13 Ventura ou mais novo · chip Apple ou Intel"
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "dica",
+          "lines": 2,
+          "text": "Não foi possível copiar. Selecione o texto e copie com Command C."
+        },
+        {
+          "kind": "botão do Mac",
+          "lines": 2,
+          "text": "Baixar para Mac com chip Apple M1, M2, M3… · 130 MB"
+        },
+        {
+          "kind": "botão do Mac",
+          "lines": 2,
+          "text": "Baixar para Mac com Intel Processador Intel · 136 MB"
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "Janela própria, com login separado do navegador."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Windows, imprime direto nas térmicas da cozinha, bar e caixa."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Windows, fechar só leva à bandeja. Para sair, use Sair do MaWall."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Mac, fechar só esconde a janela. Para sair, use Command Q."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 1,
+          "text": "Não funciona sem internet."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "Não se atualiza sozinha. Versões novas aparecem nesta página."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "Ainda não tem assinatura digital, nem no Windows nem no Mac."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "A impressão ainda está em teste nas térmicas. Confira sempre o papel."
+        },
+        {
+          "kind": "item de lista",
+          "lines": 2,
+          "text": "No Mac, o painel ainda imprime pelo navegador."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Baixe e abra o instalador novo, de preferência fora do horário de pico."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Se o MaWall estiver aberto, o instalador mostra como fechar antes de atualizar."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "As impressoras escolhidas continuam configuradas neste computador."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Feche o MaWall com Command Q, de preferência fora do horário de pico."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Baixe a versão nova, arraste para Aplicativos e escolha Substituir."
+        },
+        {
+          "kind": "item de atualização",
+          "lines": 2,
+          "text": "Se o Mac avisar de novo, repita a liberação em Privacidade e Segurança."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 3,
+          "text": "O arquivo MaWall-0.1.0-beta.3-windows-x64-setup.exe vai para a pasta Downloads. Abra pela lista de downloads do navegador (Ctrl+J)."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 5,
+          "text": "Esta versão piloto ainda não tem assinatura digital. Por isso o navegador pode dizer que o arquivo é pouco baixado, e o Windows pode mostrar “O Windows protegeu o computador” com “Editor desconhecido”."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 4,
+          "text": "Antes de abrir, confira o arquivo pelo código SHA-256. Em dúvida, não abra e fale com a equipe MaWall. Se o antivírus bloquear o arquivo, não crie exceção: avise a equipe MaWall."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 4,
+          "text": "O MaWall instala sozinho, sem perguntas, só para o seu usuário do Windows e sem pedir senha de administrador. Ele abre quando termina: entre com o mesmo e-mail e senha do MaWall."
+        },
+        {
+          "kind": "passo do Windows",
+          "lines": 2,
+          "text": "Para imprimir, clique no ícone de impressora no alto da janela e escolha as impressoras."
+        }
+      ]
+    }
+  ],
+  "interactions": [
+    {
+      "step": "início",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "step": "toque em Windows",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "windows"
+      ],
+      "panels": [
+        "windows"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "#windows",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    },
+    {
+      "step": "seta para a direita",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "mac"
+      ],
+      "shown": [],
+      "hash": "#mac",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js",
+      "focused": "dl-tab-mac"
+    },
+    {
+      "step": "conferência do Mac (x64 em maiúsculas, arm64 como o shasum escreve, outro, curto)",
+      "sha": [
+        "match:dl-sha-x64",
+        "match:dl-sha-arm64",
+        "mismatch",
+        "invalid"
+      ]
+    },
+    {
+      "step": "depois do clique em chip Apple",
+      "started": true
+    },
+    {
+      "step": "1280x800: clique em chip Apple, sem rolar",
+      "shown": true,
+      "top": 739,
+      "bottom": 803,
+      "viewport": 800
+    },
+    {
+      "step": "Windows abrindo /baixar#mac",
+      "mac": {
+        "meta": "Versão 0.1.0-beta.4 · publicada em 3 de outubro de 2026",
+        "arm64": "054b260b2e0c39b87f7244e7f863b0e7cee1724f8cf0a90f1f2341b766f9972f",
+        "x64": "f251e781746386cb45033be8066970f18a8ce7f014e17a9a70468685070b40b6",
+        "buttons": [
+          "M1, M2, M3… · 130 MB",
+          "Processador Intel · 136 MB"
+        ]
+      },
+      "selected": [
+        "mac"
+      ],
+      "panels": [
+        "mac"
+      ],
+      "here": [
+        "windows"
+      ],
+      "shown": [],
+      "hash": "#mac",
+      "overflowX": 0,
+      "brokenImages": [],
+      "js": "js"
+    }
+  ],
+  "problems": [
+    {
+      "name": "390-mac-light",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=AKv9uiVzkYn9O6lBjLwKpsl2Csclf-nZTdo6ntilW3v11MYue_xZ8t3z6UWliaQA' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "390-windows-light",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=2CgPKKca4eY5ydeK6yuEMMtkbbKpeo4G_0hjVzEcydyOeIo_UQobrd_Isi-A14ct' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "390-mac-dark",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=HnWEhvA2-iDMl-BDgRFqq2CLNdxMSRdZLySOEmInrJ1snkQ0TK9gvMAKrFrCIS5e' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "390-windows-dark",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=AqjDHeLxsw95wxBRyR80W6wW-Gb_qyZbBsF6kki7XITV90LLbYJvlcb2j9aQIo2w' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "1280-mac-light",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=Ll1sd8LvbgGzxNJyfmRHS1mCtULOVfu9g3WV0XKcT86l6AhXNlXk_Qrpu3l2A4s9' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "1280-windows-light",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=Pm9-7Pnmtnlvg4QfvTzllElpUsgdSncPNzvrayaZukNq9FB02GGRCPQimW3JXeS7' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "1280-mac-dark",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=qnnSYMl08it0BX0DaGEqIx-AoMxk2ZWUPI8Y8JjXB4mfqt0uV4o3uCiJBz5JheFC' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "1280-windows-dark",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=ukcVDYLl-thh8mEh-Q9EErQS0MBBu-jOSbCATfxuHf6EKKI_x0tbRddKZe-4s0dZ' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "390-iphone-light",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=I6oQbdoX1hdkqfZI-aMTn_SDgt2Z5jGUnGw9jvoBOTua3YXAlSOu4GfqVJXiInP1' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "interação",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=PEZM4Wz4HUt92Wfs7y06TrK6pDX1lLfuJLVUokWJ3Vd97qWXoVfk1ELHmXRvXIBJ' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    },
+    {
+      "name": "interação 1280",
+      "problems": [
+        "log.error: Loading the script 'http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=pw0EvwGGEoPG_UvWnfALSIi6ce8cDJ4-GEiBz_aIYMzgMeEb2oNd4X-H2U0mLq5B' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked. http://127.0.0.1:59898/baixar"
+      ]
+    }
+  ]
+}

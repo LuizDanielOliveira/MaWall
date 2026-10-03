@@ -5,6 +5,12 @@ const notice = document.getElementById('notice');
 const network = document.getElementById('network');
 let retrying = false;
 let crashed = false;
+// O processo principal marca o Mac no theme.css (--ml-os: mac), carregado antes deste script.
+// Sem a marca, o texto é o do Windows de sempre.
+const SYSTEM = (() => {
+  try { return window.getComputedStyle?.(document.documentElement).getPropertyValue('--ml-os').trim() === 'mac' ? 'Mac' : 'Windows'; }
+  catch { return 'Windows'; }
+})();
 
 // The title bar no longer speaks about the connection: this page says what Windows reports.
 // Not a live region, so #notice stays the only announcer.
@@ -15,10 +21,10 @@ function showNetwork() {
   }
   network.hidden = false;
   if (navigator.onLine) {
-    network.textContent = 'O Windows informa rede, mas o painel não abriu.';
+    network.textContent = `O ${SYSTEM} informa rede, mas o painel não abriu.`;
     network.dataset.tone = 'attention';
   } else {
-    network.textContent = 'O Windows informa que este computador está sem rede.';
+    network.textContent = `O ${SYSTEM} informa que este computador está sem rede.`;
     network.dataset.tone = 'danger';
   }
 }

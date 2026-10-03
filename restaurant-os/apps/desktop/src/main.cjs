@@ -7,22 +7,33 @@ const { APP_URL, SETTINGS_URL, UNAVAILABLE_URL, TITLEBAR_URL, BOOT_URL, isAppUrl
 const { DesktopStore } = require('./store.cjs');
 const { PrintService } = require('./printing.cjs');
 const { createRawSubmitter, unpackedScriptPath } = require('./spooler.cjs');
+const { createCupsSubmitter, isCupsQueueName } = require('./cups.cjs');
 const { registerIpc } = require('./ipc.cjs');
 const { installPermissions } = require('./permissions.cjs');
 const { createLocalProtocolHandler } = require('./local-protocol.cjs');
 const { PALETTES, isTheme, themeFromColor, overlayFor, cleanTitle, layout, nextZoomLevel, zoomPercent,
-  shortcutFor, printerSummary, menuAnchor } = require('./chrome.cjs');
+  shortcutFor, printerSummary, menuAnchor, windowChrome } = require('./chrome.cjs');
 const { WINDOW_STATE_FILE, MIN_WIDTH, MIN_HEIGHT, readWindowState, placeWindow, createWindowStateSaver } = require('./window-state.cjs');
 const { UNCERTAIN_BADGE_DESCRIPTION, createTray, notifyStillRunning, requestsDevices, requestsQuit,
   userTasks } = require('./tray.cjs');
+const { MAC_CLOSE_NOTICE, isMac, systemName, acceleratorsFor, macAppMenuTemplate, dockMenuTemplate } = require('./mac.cjs');
+
+// Tudo o que é só do Mac fica atrás desta constante; o Windows segue pelo caminho de sempre.
+const MAC = isMac(process.platform);
+const SYSTEM = systemName(process.platform);
+const KEYS = acceleratorsFor(process.platform);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'mawall-local', privileges: { standard: true, secure: true } }]);
 app.enableSandbox();
-app.setAppUserModelId('com.mawall.desktop');
+// Identidade da barra de tarefas e das notificações do Windows; a API nem existe no Mac.
+if (!MAC) app.setAppUserModelId('com.mawall.desktop');
 
 const assets = path.join(__dirname, '..', 'assets');
 const icon = path.join(assets, 'icon.ico');
 const uncertainBadge = path.join(assets, 'overlay-uncertain.png');
+// Barra de menus do Mac: imagem modelo (preto + transparência) que o macOS pinta no tema do sistema.
+// O sufixo "Template" e o par @2x são lidos pelo próprio nativeImage.
+const trayTemplate = path.join(assets, 'trayTemplate.png');
 const LOCAL_PAGE_OF = Object.freeze({ settings: SETTINGS_URL, chrome: TITLEBAR_URL, boot: BOOT_URL });
 // After Windows asks whether the session may end, a close request in this window of
 // time really closes (Restart Manager, shutdown). It expires or clears on show/focus.
@@ -52,6 +63,8 @@ let panelRelease = null;
 let quitPromptOpen = false;
 let externalPromptOpen = false;
 let uncertainCount = -1;
+// Mac: o Dock pode pedir a janela ("activate") antes de ela aparecer pela primeira vez.
+let revealed = false;
 let unavailableLoading;
 let appLoading;
 let attemptSerial = 0;
@@ -123,7 +136,7 @@ function configureSession(ses, allowDownloads = false) {
       filters: [{ name: `Documento ${extension.toUpperCase()}`, extensions: [extension] }] });
   });
   ses.protocol.handle('mawall-local', createLocalProtocolHandler({ uiDirectory: path.join(__dirname, 'ui'),
-    getTheme: () => theme }));
+    getTheme: () => theme, platform: process.platform }));
 }
 
 function preferences(partition, nativeBridge = true) {
@@ -271,7 +284,8 @@ function applyTheme(next) {
   theme = next;
   const palette = PALETTES[next];
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.setTitleBarOverlay(overlayFor(next));
+    // No Mac não há overlay: os botões do sistema já acompanham o tema do próprio macOS.
+    if (!MAC) mainWindow.setTitleBarOverlay(overlayFor(next));
     mainWindow.setBackgroundColor(palette.canvas);
   }
   for (const view of [appView, chromeView, bootView]) view?.setBackgroundColor(palette.canvas);
@@ -302,6 +316,11 @@ function dismissBoot() {
 function applyTaskbarBadge() {
   if (!mainWindow || mainWindow.isDestroyed() || uncertainCount < 0) return;
   const show = uncertainCount > 0;
+  if (MAC) {
+    // O Dock não tem selo sobreposto como a barra de tarefas; o "!" no ícone faz o mesmo papel.
+    try { app.dock?.setBadge(show ? '!' : ''); } catch { /* Só um sinal; Dispositivos guarda o registro. */ }
+    return;
+  }
   try {
     mainWindow.setOverlayIcon(show ? nativeImage.createFromPath(uncertainBadge) : null, show ? UNCERTAIN_BADGE_DESCRIPTION : '');
   } catch { /* The badge is only a hint; Dispositivos keeps the record. */ }
@@ -397,38 +416,46 @@ async function openSettings() {
   // Dispositivos keeps the theme of the moment it opens; its page is never reloaded mid-operation.
   settingsWindow = new BrowserWindow({ title: 'Dispositivos — MaWall', width: 880, height: 760,
     minWidth: 620, minHeight: 540, parent: mainWindow, autoHideMenuBar: true,
-    backgroundColor: PALETTES[theme].canvas, icon, titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme),
+    backgroundColor: PALETTES[theme].canvas, icon, ...windowChrome(theme, process.platform),
     webPreferences: preferences('persist:mawall-local') });
-  settingsWindow.setMenu(null);
+  // O Mac não tem menu por janela: o menu do aplicativo vale para todas.
+  if (!MAC) settingsWindow.setMenu(null);
   protectContents(settingsWindow.webContents, 'settings');
   settingsWindow.on('closed', () => { settingsWindow = null; });
   await settingsWindow.loadURL(SETTINGS_URL);
 }
 
 function showAbout() {
-  return showMessage({ type: 'info', title: 'Sobre o MaWall', message: `MaWall para Windows ${app.getVersion()}`,
-    detail: 'Cliente online. A operação exige conexão com o servidor.\nImpressão nativa usa as impressoras instaladas neste Windows.\nA aceitação pelo Windows não confirma a saída física do papel.\nAtualizações deste cliente são instaladas manualmente, fora da operação.' });
+  return showMessage({ type: 'info', title: 'Sobre o MaWall', message: `MaWall para ${SYSTEM} ${app.getVersion()}`,
+    detail: `Cliente online. A operação exige conexão com o servidor.\nImpressão nativa usa as impressoras instaladas neste ${SYSTEM}.\nA aceitação pelo ${SYSTEM} não confirma a saída física do papel.\nAtualizações deste cliente são instaladas manualmente, fora da operação.` });
 }
 
 /** `handOff` marks items that open another window or a dialog, which keeps the focus. */
 function appMenuTemplate(handOff = () => {}) {
   const away = (action) => () => { handOff(); action(); };
+  // No Mac o menu da barra mostra os atalhos com ⌘ do menu do aplicativo; no Windows, os de sempre.
   return [
-    { label: 'Dispositivos…', click: away(() => { void openSettings(); }) },
-    { label: 'Recarregar tela…', accelerator: 'Ctrl+R', click: away(() => { void confirmReload(); }) },
+    { label: 'Dispositivos…', ...(KEYS.devices ? { accelerator: KEYS.devices } : {}), click: away(() => { void openSettings(); }) },
+    { label: 'Recarregar tela…', accelerator: KEYS.reload, click: away(() => { void confirmReload(); }) },
     { type: 'separator' },
-    { label: 'Ampliar', accelerator: 'Ctrl+=', click: () => zoomApp('in') },
-    { label: 'Reduzir', accelerator: 'Ctrl+-', click: () => zoomApp('out') },
-    { label: 'Tamanho original', accelerator: 'Ctrl+0', enabled: chromeFields.zoomPercent !== 100,
+    { label: 'Ampliar', accelerator: KEYS.zoomIn, click: () => zoomApp('in') },
+    { label: 'Reduzir', accelerator: KEYS.zoomOut, click: () => zoomApp('out') },
+    { label: 'Tamanho original', accelerator: KEYS.zoomReset, enabled: chromeFields.zoomPercent !== 100,
       click: () => zoomApp('reset') },
-    { label: 'Tela cheia', accelerator: 'F11', type: 'checkbox',
+    { label: 'Tela cheia', accelerator: KEYS.fullScreen, type: 'checkbox',
       checked: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
       click: () => toggleFullScreen() },
     { type: 'separator' },
     { label: 'Sobre o MaWall', click: away(() => { void showAbout(); }) },
     { type: 'separator' },
-    { label: 'Sair do MaWall', click: away(() => app.quit()) },
+    { label: 'Sair do MaWall', ...(KEYS.quit ? { accelerator: KEYS.quit } : {}), click: away(() => app.quit()) },
   ];
+}
+
+/** Menu Dispositivos vindo de fora da janela (Dock, barra de menus): a janela principal volta antes. */
+function openDevicesFromShell() {
+  showMainWindow();
+  void openSettings().catch(() => {});
 }
 
 function popupAppMenu(anchor) {
@@ -457,7 +484,8 @@ async function chromeAction(name, anchor) {
 
 /** F10 opens the menu under the MaWall button; at the top edge in full screen. */
 function currentMenuAnchor() {
-  return menuAnchor({ fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
+  return menuAnchor({ fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
+    platform: process.platform });
 }
 
 function watchApp(contents) {
@@ -521,17 +549,30 @@ function onMainClose(event) {
     return;
   }
   event.preventDefault();
-  if (!tray) {
+  // No Mac o ícone do Dock sempre traz a janela de volta, com ou sem ícone na barra de menus.
+  if (!tray && !MAC) {
     // Without a tray icon, hiding would strand an invisible app: leave through the normal quit path.
     setImmediate(() => app.quit());
     return;
   }
-  mainWindow.hide();
+  hideMainWindow();
   if (!windowState.trayNoticeShown) {
     windowState.trayNoticeShown = true;
     stateSaver?.flush();
-    trayNotice = notifyStillRunning({ Notification, tray, icon, onClick: showMainWindow });
+    trayNotice = MAC
+      ? notifyStillRunning({ Notification, tray, onClick: showMainWindow, notice: MAC_CLOSE_NOTICE })
+      : notifyStillRunning({ Notification, tray, icon, onClick: showMainWindow });
   }
+}
+
+function hideMainWindow() {
+  // Mac: esconder uma janela em tela cheia deixa o espaço dela preto. Sai da tela cheia antes.
+  if (MAC && mainWindow.isFullScreen()) {
+    mainWindow.once('leave-full-screen', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide(); });
+    mainWindow.setFullScreen(false);
+    return;
+  }
+  mainWindow.hide();
 }
 
 function onMainClosed() {
@@ -550,7 +591,7 @@ function createMainWindow() {
   const palette = PALETTES[theme];
   const bounds = placeWindow(windowState.bounds, { displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() });
   mainWindow = new BaseWindow({ title: 'MaWall', ...bounds, minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT,
-    show: false, icon, backgroundColor: palette.canvas, titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme) });
+    show: false, icon, backgroundColor: palette.canvas, ...windowChrome(theme, process.platform) });
   // In the tray the panel must keep polling and printing: without this Chromium
   // marks the page hidden, throttles its timers and the auto-print query stops.
   // Only the panel opts out; the bar and the opening screen keep the default.
@@ -600,14 +641,54 @@ function createMainWindow() {
 }
 
 function createTrayIcon() {
+  if (MAC) {
+    try {
+      const image = nativeImage.createFromPath(trayTemplate);
+      image.setTemplateImage?.(true);
+      tray = createTray({ Tray, Menu, image, onOpen: showMainWindow, onDevices: openDevicesFromShell,
+        onQuit: () => app.quit(), openOnClick: false });
+    } catch { tray = null; }
+    return;
+  }
   try {
     tray = createTray({ Tray, Menu, image: nativeImage.createFromPath(icon), onOpen: showMainWindow,
       onDevices: () => { showMainWindow(); void openSettings().catch(() => {}); }, onQuit: () => app.quit() });
   } catch { tray = null; }
 }
 
+/**
+ * Mac: o macOS exige um menu de aplicativo (sem ele, ⌘C/⌘V/⌘Q não funcionam) e o Dock ganha
+ * "Dispositivos…" no lugar da lista de atalhos do Windows. Sair (⌘Q, Dock ou barra de menus)
+ * passa pelo mesmo before-quit de "Sair do MaWall".
+ */
+function installMacMenus() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(macAppMenuTemplate({
+    onAbout: () => { void showAbout(); },
+    onDevices: openDevicesFromShell,
+    onReload: () => { void confirmReload(); },
+    onZoom: (direction) => zoomApp(direction),
+    onQuit: () => app.quit(),
+  })));
+  try { app.dock?.setMenu(Menu.buildFromTemplate(dockMenuTemplate({ onDevices: openDevicesFromShell }))); }
+  catch { /* O menu do Dock é opcional, como a lista de atalhos do Windows. */ }
+}
+
+/**
+ * Mac: sair da conta, reiniciar ou desligar nunca espera o MaWall (mesma regra do session-end
+ * do Windows). Sem perguntas: uma impressão em andamento fica registrada como incerta no
+ * histórico durável, e o painel não recebe beforeunload.
+ */
+function onSystemShutdown() {
+  clearSessionEnding();
+  sessionEnded = true;
+  quitting = true;
+  stateSaver?.flush();
+  app.quit();
+}
+
 function revealMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  revealed = true;
   if (windowState.maximized) mainWindow.maximize();
   mainWindow.show();
   mainWindow.focus();
@@ -669,8 +750,9 @@ function releasePanel() {
 }
 
 async function start() {
-  if (process.platform !== 'win32') throw new Error('Esta versão do MaWall Desktop é destinada ao Windows.');
-  Menu.setApplicationMenu(null);
+  if (process.platform !== 'win32' && !MAC) throw new Error('Esta versão do MaWall Desktop é destinada ao Windows e ao Mac.');
+  if (MAC) installMacMenus();
+  else Menu.setApplicationMenu(null);
   const userData = app.getPath('userData');
   const stateFile = path.join(userData, WINDOW_STATE_FILE);
   windowState = readWindowState(stateFile);
@@ -683,10 +765,14 @@ async function start() {
     listPrinters: () => {
       const contents = appContents();
       if (!contents) throw new Error('A janela do MaWall não está disponível.');
+      // Mac: só filas que o lp aceita como destino; uma fila com nome fora da regra do CUPS nem aparece.
+      if (MAC) return contents.getPrintersAsync().then((printers) => printers.filter((printer) => isCupsQueueName(printer?.name)));
       return contents.getPrintersAsync();
     },
-    submitRaw: createRawSubmitter({ scriptPath: unpackedScriptPath(__dirname),
+    // Mac: lp do CUPS com -o raw; Windows: o script fixo do spooler. Mesmas regras de resultado.
+    submitRaw: MAC ? createCupsSubmitter() : createRawSubmitter({ scriptPath: unpackedScriptPath(__dirname),
       powershellPath: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') }),
+    ...(MAC ? { systemName: SYSTEM } : {}),
   });
   registerIpc({ ipcMain, printing, openSettings, retry: retryFromUnavailable, unavailableStatus,
     windows: { app: () => appWindow, unavailable: () => appWindow, settings: () => settingsWindow, chrome: () => chromeWindow },
@@ -699,14 +785,19 @@ async function start() {
       detail: `Impressora: ${printerName}\nConfirme que você pode operar este equipamento. A gaveta precisa ser compatível com o pulso ESC/POS padrão.`,
       buttons: ['Cancelar', 'Abrir gaveta'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
     confirmAcknowledge: async () => (await dialog.showMessageBox(settingsWindow, { type: 'warning', title: 'Conferir tentativa incerta',
-      message: 'Você conferiu o papel e a fila de impressão do Windows?',
+      message: `Você conferiu o papel e a fila de impressão do ${SYSTEM}?`,
       detail: 'Confirmar libera um novo envio manual da mesma operação. Um envio anterior ainda pode sair ou abrir a gaveta. Esta conferência não executa o dispositivo e não muda vendas ou pagamentos.',
       buttons: ['Voltar e conferir', 'Conferi; liberar novo envio manual'], defaultId: 0, cancelId: 0, noLink: true })).response === 1,
   });
   createMainWindow();
   createTrayIcon();
-  if (app.isPackaged) {
+  // A lista de atalhos é do Windows; no Mac o menu do Dock faz esse papel (installMacMenus).
+  if (app.isPackaged && !MAC) {
     try { app.setUserTasks(userTasks(process.execPath)); } catch { /* The jump list is optional. */ }
+  }
+  if (MAC) {
+    try { require('electron').powerMonitor.on('shutdown', onSystemShutdown); }
+    catch { /* Sem o aviso do sistema, o before-quit continua sendo o caminho. */ }
   }
   refreshPrinterSummary();
   const opening = loadApp();
@@ -718,21 +809,26 @@ async function start() {
   await opening;
 }
 
+// O pedido de saída vem do instalador NSIS, que só existe no Windows; no Mac o argumento não significa nada.
+const installerQuit = (argv) => !MAC && requestsQuit(argv);
+
 if (!app.requestSingleInstanceLock()) app.quit();
 // The installer's request with nothing running: there is nothing to close, and it never opens MaWall.
-else if (requestsQuit(process.argv)) app.quit();
+else if (installerQuit(process.argv)) app.quit();
 else {
   app.on('second-instance', (_event, argv) => {
     // The installer asks MaWall to leave before replacing its files. Same path as "Sair do
     // MaWall": prints in progress and unsaved changes are still asked about, and the window
     // comes back only when there is something to ask.
-    if (requestsQuit(argv)) {
+    if (installerQuit(argv)) {
       app.quit();
       return;
     }
     showMainWindow();
     if (requestsDevices(argv)) void openSettings().catch(() => {});
   });
+  // Mac: clicar no ícone do Dock traz de volta a janela escondida pelo fechar.
+  if (MAC) app.on('activate', () => { if (revealed) showMainWindow(); });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (event) => {
     if (quitting) return;

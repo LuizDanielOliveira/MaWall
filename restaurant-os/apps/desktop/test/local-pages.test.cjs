@@ -14,7 +14,12 @@ function element(id) {
     getAttribute: (name) => attributes[name] ?? null,
     addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); },
     getBoundingClientRect: () => ({ left: 8.4, bottom: 34 }),
-    click: () => Promise.all((listeners.click ?? []).map((listener) => listener({}))) };
+    click: () => Promise.all((listeners.click ?? []).map((listener) => listener({}))),
+    // Enough of a container for the Dispositivos script (rows, options, journal).
+    children: [], options: [], value: '', classList: { toggle() {}, add() {}, remove() {} },
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = [...nodes]; this.textContent = ''; },
+    add(option) { this.options.push(option); } };
 }
 
 function run(file, globals) {
@@ -23,9 +28,11 @@ function run(file, globals) {
   const window = { innerWidth: 1440, innerHeight: 40, ...globals.window,
     addEventListener: (type, listener) => { (windowListeners[type] ??= []).push(listener); } };
   const document = { documentElement: { dataset: {} },
-    getElementById: (id) => { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); } };
+    getElementById: (id) => { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); },
+    createElement: (tag) => element(tag), querySelectorAll: () => [] };
+  class Option { constructor(text, value) { this.text = text; this.value = value; } }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/ui', file), 'utf8'),
-    { window, document, navigator: globals.navigator, Date, Number, Object, Math, Promise });
+    { window, document, navigator: globals.navigator, Date, Number, Object, Math, Promise, Option });
   return { el: (id) => document.getElementById(id), document,
     fire: (type) => Promise.all((windowListeners[type] ?? []).map((listener) => listener({}))) };
 }
@@ -164,4 +171,77 @@ test('unavailable page shows when the last attempt failed, or that the panel sto
   assert.equal(retries, 1);
   assert.equal(page.el('retry').disabled, true);
   assert.equal(page.el('notice').textContent, 'Conexão de rede voltou. Tentando abrir o MaWall…');
+});
+
+// ---- Mac: the main process marks the Mac in theme.css (--ml-os: mac); the pages read it, and
+// without the mark (Windows, or this harness by default) every text stays the Windows one.
+
+const onMac = { getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--ml-os' ? ' mac' : '') }) };
+
+function texts(node) {
+  return [node.textContent ?? '', ...(node.children ?? []).flatMap(texts)].join(' ');
+}
+
+test('Mac: the title bar names the Mac queue and the ⌘0 shortcut; F10 is not promised', () => {
+  let push;
+  const bridge = { getState: () => new Promise(() => {}), onState: (callback) => { push = callback; }, action: async () => {} };
+  const mac = run('titlebar.js', { navigator: { onLine: true }, window: { ...onMac, mawallChrome: bridge } });
+  const none = { kitchen: 0, bar: 0, cashier: 0, drawer: 0, test: 0 };
+  push({ theme: 'dark', zoomPercent: 110, focused: true, printers: { configured: 2, total: 3, uncertain: 0, pending: none } });
+  assert.equal(mac.el('printers').title,
+    'Dispositivos: impressoras e gaveta. 2 de 3 funções com impressora. A entrega à fila do Mac não confirma o papel.');
+  assert.equal(mac.el('zoom').title, 'Zoom da tela: 110%. Clique para voltar a 100% (⌘0).');
+  assert.equal(mac.el('menu').title, 'Menu do MaWall');
+  push({ theme: 'dark', zoomPercent: 100, focused: true, printers: { configured: 1, total: 3, uncertain: 1, pending: { ...none, kitchen: 1 } } });
+  assert.match(mac.el('printers').title, /^A entrega à fila do Mac não confirmou o papel\./);
+  // Windows (no mark): the title bar keeps its exact texts.
+  const windows = run('titlebar.js', { navigator: { onLine: true }, window: { mawallChrome: bridge } });
+  push({ theme: 'dark', zoomPercent: 110, focused: true, printers: { configured: 2, total: 3, uncertain: 0, pending: none } });
+  assert.equal(windows.el('zoom').title, 'Zoom da tela: 110%. Clique para voltar a 100% (Ctrl+0).');
+  assert.equal(windows.el('menu').title, '', 'the HTML title (with F10) stays');
+  // A page that cannot read styles falls back to Windows instead of breaking.
+  const broken = run('titlebar.js', { navigator: { onLine: true }, window: { getComputedStyle: () => { throw new Error('x'); }, mawallChrome: bridge } });
+  push({ theme: 'dark', zoomPercent: 100, focused: true, printers: { configured: 2, total: 3, uncertain: 0, pending: none } });
+  assert.match(broken.el('printers').title, /fila do Windows/);
+});
+
+test('Mac: the unavailable page says what the Mac reports', () => {
+  const status = { status: async () => null, retry: () => new Promise(() => {}), openSettings: async () => {} };
+  const online = run('unavailable.js', { navigator: { onLine: true }, window: { ...onMac, mawallUnavailable: status } });
+  assert.equal(online.el('network').textContent, 'O Mac informa rede, mas o painel não abriu.');
+  const offline = run('unavailable.js', { navigator: { onLine: false }, window: { ...onMac, mawallUnavailable: status } });
+  assert.equal(offline.el('network').textContent, 'O Mac informa que este computador está sem rede.');
+});
+
+test('Mac: Dispositivos speaks of the Mac queue in every status and message', async () => {
+  const devices = (printers) => ({
+    listPrinters: async () => printers, getRoutes: async () => ({ cashier: 'Caixa_B' }),
+    getJournal: async () => [{ attemptId: '0123abcd-0000-4000-8000-00000000abcd', kind: 'receipt', role: 'cashier',
+      printerName: 'Caixa_B', status: 'submitted', createdAt: 0 }],
+  });
+  const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve)); };
+  const empty = run('settings.js', { navigator: {}, window: { ...onMac, mawallDevices: devices([]) } });
+  await settle();
+  assert.equal(empty.el('notice').textContent, 'Nenhuma impressora instalada no Mac. Instale o driver da térmica e atualize esta lista.');
+  assert.match(texts(empty.el('journal')), /Enviado ao Mac/);
+  const windows = run('settings.js', { navigator: {}, window: { mawallDevices: devices([]) } });
+  await settle();
+  assert.equal(windows.el('notice').textContent, 'Nenhuma impressora instalada no Windows. Instale o driver da térmica e atualize esta lista.');
+  assert.match(texts(windows.el('journal')), /Enviado ao Windows/);
+});
+
+test('local pages name the system only through the Mac mark: no stray "Windows" left for a Mac user', () => {
+  const ui = path.join(__dirname, '../src/ui');
+  const pair = '<span class="os-win">Windows</span><span class="os-mac" hidden>Mac</span>';
+  for (const file of ['settings.html', 'unavailable.html']) {
+    const html = fs.readFileSync(path.join(ui, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const paired = html.split(pair).length - 1;
+    assert.ok(paired >= 3, `${file}: ${paired} pairs`);
+    assert.doesNotMatch(html.split(pair).join(''), /Windows/, `${file}: every "Windows" has its Mac pair`);
+  }
+  for (const file of ['settings.js', 'unavailable.js', 'titlebar.js']) {
+    const code = fs.readFileSync(path.join(ui, file), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    // Only the fallback name itself; every message uses ${SYSTEM}.
+    assert.deepEqual(code.match(/Windows/g), ['Windows', 'Windows'], file);
+  }
 });

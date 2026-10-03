@@ -18,6 +18,12 @@ const live = document.getElementById('live');
 const STATIONS = { kitchen: 'Cozinha', bar: 'Bar', cashier: 'Caixa' };
 const GROUPS = ['kitchen', 'bar', 'cashier', 'drawer', 'test'];
 const NONE_LEFT = 'Nenhuma impressão a conferir.';
+// O processo principal marca o Mac no theme.css (--ml-os: mac), carregado antes deste script.
+// Sem a marca, o texto é o do Windows de sempre.
+const SYSTEM = (() => {
+  try { return window.getComputedStyle?.(root).getPropertyValue('--ml-os').trim() === 'mac' ? 'Mac' : 'Windows'; }
+  catch { return 'Windows'; }
+})();
 
 let announced = '';
 
@@ -42,7 +48,7 @@ function uncertainView(summary) {
       hint = 'A folha de teste pode não ter saído. Confira em Dispositivos; isso não bloqueia outras impressões.';
     } else {
       text = n === 1 ? `${STATIONS[group]}: conferir impressão` : `${STATIONS[group]}: conferir ${n} impressões`;
-      hint = 'A entrega à fila do Windows não confirmou o papel. Até a conferência em Dispositivos, essa impressora não recebe novas impressões do painel.';
+      hint = `A entrega à fila do ${SYSTEM} não confirmou o papel. Até a conferência em Dispositivos, essa impressora não recebe novas impressões do painel.`;
     }
   } else {
     text = count(pending.drawer) > 0 ? `Conferir ${n} envios` : (n === 1 ? 'Conferir 1 impressão' : `Conferir ${n} impressões`);
@@ -59,7 +65,7 @@ function printersView(summary) {
       hint: 'Nenhuma função tem impressora neste computador. Clique para abrir Dispositivos.' };
   }
   return { kind: 'icon', text: '', label: `Dispositivos: ${configured} de 3 funções com impressora`,
-    hint: `Dispositivos: impressoras e gaveta. ${configured} de 3 funções com impressora. A entrega à fila do Windows não confirma o papel.` };
+    hint: `Dispositivos: impressoras e gaveta. ${configured} de 3 funções com impressora. A entrega à fila do ${SYSTEM} não confirma o papel.` };
 }
 
 function announce(text) {
@@ -108,7 +114,7 @@ function render(state) {
   zoomLabel.textContent = `${percent}%`;
   zoomPlus.setAttribute('visibility', percent > 100 ? 'visible' : 'hidden');
   zoom.setAttribute('aria-label', `Zoom da tela em ${percent}%. Voltar para 100%`);
-  zoom.title = `Zoom da tela: ${percent}%. Clique para voltar a 100% (Ctrl+0).`;
+  zoom.title = `Zoom da tela: ${percent}%. Clique para voltar a 100% (${SYSTEM === 'Mac' ? '⌘0' : 'Ctrl+0'}).`;
 }
 
 async function act(name, anchor) {
@@ -127,6 +133,9 @@ zoom.addEventListener('click', () => { void act('zoom-reset'); });
 
 // The bar never zooms: the main process locks it and Ctrl+wheel is ignored here too.
 window.addEventListener('wheel', (event) => { if (event.ctrlKey) event.preventDefault(); }, { passive: false });
+
+// No Mac o F10 é tecla de volume; o menu do aplicativo, na barra de menus, tem os mesmos itens.
+if (SYSTEM === 'Mac') menu.title = 'Menu do MaWall';
 
 let pushed = false;
 bridge.onState((state) => { pushed = true; render(state); });

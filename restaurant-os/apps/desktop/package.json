@@ -1,8 +1,8 @@
 {
   "name": "@restaurant-os/desktop",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "private": true,
-  "description": "MaWall para Windows",
+  "description": "MaWall para Windows e Mac",
   "author": "MaWall Tecnologia",
   "main": "src/main.cjs",
   "scripts": {
@@ -11,6 +11,7 @@
     "test": "node --test test/*.test.cjs",
     "package:win": "electron-builder --win nsis --x64 --publish never",
     "package:dir": "electron-builder --win --x64 --dir --publish never",
+    "package:mac:dir": "electron-builder --mac dir --arm64 --x64 --publish never",
     "publish:win": "node scripts/publish-release.mjs"
   },
   "devDependencies": {
@@ -42,6 +43,7 @@
       "!assets/installer-*.ttf",
       "!assets/x86-unicode{,/**/*}",
       "!assets/installer.nsh",
+      "!assets/icon-mac.png",
       "package.json"
     ],
     "win": {
@@ -50,6 +52,26 @@
       ],
       "artifactName": "MaWall-${version}-windows-x64-setup.${ext}",
       "icon": "assets/icon.ico"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "icon": "assets/icon-mac.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "MaWall-${version}-macos-${arch}.${ext}",
+      "extendInfo": {
+        "LSMinimumSystemVersion": "13.0"
+      }
     },
     "nsis": {
       "oneClick": false,

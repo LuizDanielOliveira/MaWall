@@ -5,8 +5,10 @@ const { decodeEscPos, validateRole, validatePrinterName } = require('./security.
 const DUPLICATE_WINDOW_MS = 30_000;
 
 class PrintService {
-  constructor({ store, listPrinters, submitRaw, now = Date.now, duplicateWindowMs = DUPLICATE_WINDOW_MS }) {
+  // `systemName` só muda o nome do sistema na mensagem ("no Mac"); o padrão mantém o texto do Windows.
+  constructor({ store, listPrinters, submitRaw, now = Date.now, duplicateWindowMs = DUPLICATE_WINDOW_MS, systemName = 'Windows' }) {
     this.store = store;
+    this.systemName = systemName;
     this.readPrinters = listPrinters;
     this.submitRaw = submitRaw;
     this.now = now;
@@ -31,7 +33,7 @@ class PrintService {
     if (printerName !== null) {
       validatePrinterName(printerName);
       if (!(await this.listPrinters()).some((printer) => printer.name === printerName)) {
-        throw new Error('A impressora selecionada não está instalada no Windows.');
+        throw new Error(`A impressora selecionada não está instalada no ${this.systemName}.`);
       }
     }
     if (this.inflight.size) throw new Error('Aguarde o envio em andamento antes de alterar impressoras.');

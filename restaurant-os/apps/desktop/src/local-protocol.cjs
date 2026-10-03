@@ -39,7 +39,8 @@ function notFound() {
   return new Response('Not found', { status: 404 });
 }
 
-function createLocalProtocolHandler({ uiDirectory, getTheme, readFile = fs.readFile }) {
+// `platform` só acrescenta o bloco do Mac ao theme.css; no Windows a folha é a mesma de sempre.
+function createLocalProtocolHandler({ uiDirectory, getTheme, platform, readFile = fs.readFile }) {
   return async (request) => {
     let url;
     try { url = new URL(request.url); } catch { return notFound(); }
@@ -49,7 +50,7 @@ function createLocalProtocolHandler({ uiDirectory, getTheme, readFile = fs.readF
         (!entry && url.pathname !== THEME_PATH)) {
       return notFound();
     }
-    if (url.pathname === THEME_PATH) return new Response(themeCss(getTheme()), { headers: localHeaders(STYLE) });
+    if (url.pathname === THEME_PATH) return new Response(themeCss(getTheme(), platform), { headers: localHeaders(STYLE) });
     return new Response(await readFile(path.join(uiDirectory, entry[0])), { headers: localHeaders(entry[1]) });
   };
 }
