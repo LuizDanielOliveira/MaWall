@@ -1,0 +1,8 @@
+/* store-art.css — the customer's store look inside the admin (gradient art presets of lib/storefront-gradient-presets.ts, the Clube teaser).
+   Same family as the phone preview sheet: it depicts the STORE, so it lives outside the admin gradient ban (check-web-design-contract). */
+:root { --art-fry: radial-gradient(120% 120% at 30% 20%, #ffd98f, #e8963f, #a8511b); --art-ember: radial-gradient(120% 120% at 30% 20%, #ff9d6b, #a83c14, #3a140a);
+  --art-shrimp: radial-gradient(120% 120% at 30% 20%, #ffc9a3, #ef7f47, #b4431d); --art-beer: radial-gradient(120% 120% at 30% 20%, #ffe08a, #e79f2d, #8e5410);
+  --art-soda: radial-gradient(120% 120% at 30% 20%, #8a6a55, #4a2c1e, #241209); --art-broth: radial-gradient(120% 120% at 30% 20%, #ffcf8f, #d0691f, #7c3410);
+  --art-flan: radial-gradient(120% 120% at 30% 20%, #ffe3a9, #d99a3a, #8a5314); --art-mand: radial-gradient(120% 120% at 30% 20%, #ffe9ad, #edb84f, #a8741f);
+  --art-sea: radial-gradient(120% 120% at 30% 20%, #c4e4e0, #5f9aa3, #2c5660); }
+.club { background: linear-gradient(135deg, var(--sfc-from), var(--sfc-to)); }

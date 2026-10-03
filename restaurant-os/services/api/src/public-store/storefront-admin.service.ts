@@ -7,14 +7,30 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CouponType, Prisma, StorefrontSlugStatus } from '@prisma/client';
+import {
+  CouponType,
+  Prisma,
+  PublicOrderTicketStatus,
+  StorefrontSlugStatus,
+} from '@prisma/client';
 import {
   localDateKey,
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
+import { ClientIpTrustObserver } from '../observability/client-ip-trust.observer';
+import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
+import {
+  accountRequirementOf,
+  blocksTurningRequirementOn,
+  customerLoginAvailable,
+  requireAccountNeedsLoginMessage,
+  STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN,
+  type AccountRequirementBlockedReason,
+} from './store-account-requirement';
 import {
   normalizeSlug,
   PublicStoreResolverService,
@@ -172,7 +188,36 @@ export type StorefrontConfig = {
    * upload — nao depois do 400.
    */
   imageStorageActive: boolean;
+  /*
+   * ONDA R1 (02/10/2026, contrato c3) — o que a aba nova precisa para mostrar
+   * VERDADE em vez de configuracao:
+   */
+  /**
+   * Ticket medio dos pedidos do link ACEITOS nos ultimos 30 dias, em centavos
+   * inteiros. `null` sem pedido aceito na janela: zero afirmaria um ticket que
+   * nao existe.
+   */
+  avgTicketCents30d: number | null;
+  /**
+   * A API esta vendo o IP de verdade do cliente nas rotas publicas? MEDIDO numa
+   * janela de 60 min em memoria (`ClientIpTrustObserver`), nunca lido da
+   * env. `false` tambem quando ainda nao ha amostra suficiente.
+   */
+  clientIpTrusted: boolean;
+  /** Ponto focal da capa, 0-100 em X e Y (centro = 50/50). */
+  coverFocal: { x: number; y: number };
+  /**
+   * Por que "exigir conta" NAO PODE valer agora, ligada ou nao:
+   * `LOGIN_DISABLED` (o login de clientes desta loja esta desligado),
+   * `LOGIN_UNAVAILABLE` (a plataforma esta sem login) ou
+   * `REGISTRATION_CAPPED` (o teto de cadastro da hora fechou: cliente novo
+   * pede como visitante ate a hora virar — M1). `null` = pode valer.
+   */
+  requireAccountBlockedReason: AccountRequirementBlockedReason | null;
 };
+
+/** A janela do ticket medio da aba (c3). */
+const AVG_TICKET_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000;
 
 /**
  * Administração do link público.
@@ -198,6 +243,19 @@ export class StorefrontAdminService {
      * pode ser gravada — o mesmo comportamento da instalacao sem R2.
      */
     @Optional() private readonly config?: ConfigService,
+    /*
+     * A medida do IP real (onda R1, c3). Por ULTIMO e opcional pelo mesmo motivo
+     * da configuracao acima; sem ela o painel le `clientIpTrusted: false`
+     * ("ainda medindo"), que e o lado honesto.
+     */
+    @Optional() private readonly clientIpTrust?: ClientIpTrustObserver,
+    /*
+     * O teto de cadastro por filial (M1), para o painel dizer por que "exigir
+     * conta" esta suspensa nesta hora. Por ULTIMO e opcional pela regra acima;
+     * sem ele o painel nao afirma o motivo (le como aberto).
+     */
+    @Optional()
+    private readonly registrationCap?: CustomerRegistrationCapService,
   ) {}
 
   async get(user: JwtPayload): Promise<StorefrontConfig> {
@@ -291,6 +349,8 @@ export class StorefrontAdminService {
         publicTrackingShowsMap: true,
         publicTrackingMapMonthlyCap: true,
         publicOrderAcceptsDebitOnDelivery: true,
+        publicStoreCoverFocalX: true,
+        publicStoreCoverFocalY: true,
       },
     });
 
@@ -339,6 +399,26 @@ export class StorefrontAdminService {
         take: 10,
       }),
     ]);
+
+    /*
+     * O TICKET MEDIO (c3): dos tickets ACEITOS — os que viraram pedido — nos
+     * ultimos 30 dias. Recusado, vencido e cancelado nao venderam nada e
+     * puxariam a media para um numero que nao aconteceu.
+     */
+    const ticket = await this.prisma.publicOrderTicket.aggregate({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: PublicOrderTicketStatus.ACCEPTED,
+        createdAt: { gte: new Date(Date.now() - AVG_TICKET_WINDOW_MS) },
+      },
+      _avg: { totalCents: true },
+      _count: { _all: true },
+    });
+    const avgTicketCents30d =
+      ticket._count._all > 0 && ticket._avg.totalCents !== null
+        ? Math.round(ticket._avg.totalCents)
+        : null;
 
     const quoteQuota = await this.quota.snapshot(
       { tenantId: user.tenantId, branchId },
@@ -509,7 +589,31 @@ export class StorefrontAdminService {
         settings?.publicOrderAcceptsDebitOnDelivery ?? true,
       freeDeliveryAboveCents: deriveFreeAboveCents(freeShipping, new Date()),
       imageStorageActive: Boolean(this.mediaPublicBaseUrl()),
+      avgTicketCents30d,
+      clientIpTrusted: this.clientIpTrust?.trusted() ?? false,
+      coverFocal: {
+        x: settings?.publicStoreCoverFocalX ?? 50,
+        y: settings?.publicStoreCoverFocalY ?? 50,
+      },
+      requireAccountBlockedReason: accountRequirementOf({
+        required: settings?.publicRequireCustomerAccountBeforePayment ?? false,
+        branchLoginEnabled: settings?.publicCustomerLoginEnabled ?? false,
+        loginAvailable: this.customerLoginAvailable(),
+        registrationOpen: this.registrationCap
+          ? (await this.registrationCap.state({
+              tenantId: user.tenantId,
+              branchId,
+            })) === 'OPEN'
+          : undefined,
+      }).blockedReason,
     };
+  }
+
+  /** A capacidade de login do cliente DA PLATAFORMA, pela mesma leitura da loja. */
+  private customerLoginAvailable(): boolean {
+    return customerLoginAvailable(
+      resolveReleaseCapabilitiesFrom((key) => this.config?.get(key)),
+    );
   }
 
   /**
@@ -684,6 +788,8 @@ export class StorefrontAdminService {
       trackingShowsMap?: boolean;
       trackingMapMonthlyCap?: number;
       acceptsDebitOnDelivery?: boolean;
+      /** Onda R1 (c3): ponto focal da capa; as faixas moram no DTO e no CHECK. */
+      coverFocal?: { x: number; y: number };
     },
     permissions: readonly string[] = [],
   ) {
@@ -875,6 +981,36 @@ export class StorefrontAdminService {
         throw new BadRequestException(
           'Marque no mapa onde a filial fica, em Entregas, antes de mostrar a distancia na loja',
         );
+      }
+    }
+
+    if (input.requireCustomerAccountBeforePayment === true) {
+      /*
+       * A TRAVA DO "EXIGIR CONTA" (X8, contrato c6): pelo ESTADO RESULTANTE,
+       * como as regras de modalidade e de pagamento acima — o PUT que liga o
+       * login e a exigencia no mesmo corpo passa. Sem login na filial ou na
+       * plataforma, ligar a exigencia nao tem efeito (o envio aceita visitante
+       * para a loja nunca ficar sem pedido); recusar aqui e dizer isso ao dono
+       * na hora, em vez de deixar o interruptor ligado e mentindo.
+       */
+      const login = await this.prisma.branchSettings.findFirst({
+        where: { tenantId: user.tenantId, branchId },
+        select: { publicCustomerLoginEnabled: true },
+      });
+      const blockedReason = accountRequirementOf({
+        required: true,
+        branchLoginEnabled:
+          input.customerLoginEnabled ??
+          login?.publicCustomerLoginEnabled ??
+          false,
+        loginAvailable: this.customerLoginAvailable(),
+      }).blockedReason;
+      if (blocksTurningRequirementOn(blockedReason)) {
+        throw new ConflictException({
+          code: STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN,
+          reason: blockedReason,
+          message: requireAccountNeedsLoginMessage(blockedReason),
+        });
       }
     }
 
@@ -1277,6 +1413,13 @@ export class StorefrontAdminService {
         : {}),
       ...(input.acceptsDebitOnDelivery !== undefined
         ? { publicOrderAcceptsDebitOnDelivery: input.acceptsDebitOnDelivery }
+        : {}),
+      // Onda R1 (c3): o ponto focal da capa, os dois eixos juntos.
+      ...(input.coverFocal !== undefined
+        ? {
+            publicStoreCoverFocalX: input.coverFocal.x,
+            publicStoreCoverFocalY: input.coverFocal.y,
+          }
         : {}),
     };
 

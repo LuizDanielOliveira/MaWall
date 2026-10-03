@@ -26,7 +26,23 @@
 .shop-account__address { padding: .875rem; border: 1px solid var(--store-border); border-radius: 1.25rem; background: var(--store-surface); }
 .shop-account__address p { margin: .375rem 0 .75rem; overflow-wrap: anywhere; color: var(--store-text-muted); font-size: var(--store-text-support); }
 .shop-account__address > div { display: flex; flex-wrap: wrap; gap: .5rem; }
-.shop-account__privacy { padding-left: 1.25rem; display: grid; gap: .75rem; }
+/* Privacidade (aviso 2026-10-02): o que a pessoa controla, o aviso e a saida sem volta. */
+.shop-account__consent { display: grid; gap: .5rem; margin: .25rem 0 1.25rem; padding: 1rem; border-radius: var(--store-radius-md); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop-account__consent p { margin: 0; font-size: var(--store-text-support); color: var(--store-text-muted); }
+.shop-account__notice-title { margin: 0 0 .75rem; font: 700 var(--store-text-body)/var(--store-lh-title) var(--store-font-display); letter-spacing: var(--store-track-tight); }
+.shop-account__erase-account { display: block; width: 100%; min-height: 2.75rem; margin-top: 1.5rem; padding: .5rem .75rem; border: 1px solid currentColor; border-radius: 999px; background: var(--store-surface); color: var(--store-danger); font-size: var(--store-text-support); font-weight: 700; }
+.shop-account__erase-sheet { display: grid; gap: .875rem; }
+.shop-account__erase-sheet p { margin: 0; font-size: var(--store-text-support); line-height: var(--store-lh-body); color: var(--store-text-muted); }
+.shop-account__erase-sheet strong { color: var(--store-text); }
+.shop-account__erase-sheet .shop-account__edit { justify-self: center; }
+/* Revisoes da R1 (UX M3/m8): o erro da exclusao em tinta de erro, logo abaixo
+   dos campos; a palavra a digitar destacada fora da caixa alta do rotulo; e a
+   saida SEGURA forte e neutra (tinta), longe da familia vermelha do perigo. */
+.shop-account__erase-sheet .shop-field__error { margin: 0; color: var(--store-danger); font-weight: 600; }
+.shop-account__erase-word { padding: .05em .4em; border-radius: .375rem; background: var(--store-bg); color: var(--store-text); font-size: var(--store-text-support); letter-spacing: .08em; }
+.shop-action.is-ink { background: var(--store-ink-surface); color: var(--store-ink-on); }
+.shop-action.is-danger { border: 1px solid currentColor; background: var(--store-surface); color: var(--store-danger); }
+.shop-action:disabled, .shop-action[aria-disabled="true"] { cursor: not-allowed; opacity: .6; }
 .shop-entry { max-width: 34rem; margin: 0 auto; padding-bottom: calc(var(--shop-tabbar-height) + 1rem); background: var(--store-bg); }
 .shop-entry__hero { position: relative; overflow: hidden; padding: calc(1rem + env(safe-area-inset-top, 0px)) 1.375rem 2rem; background: var(--store-hero-solid); color: var(--store-hero-on); }
 .shop-entry__back { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; margin-bottom: 1.25rem; padding: .5rem; border: 1px solid currentColor; border-radius: 50%; background: var(--store-hero-solid); color: var(--store-hero-on); }
@@ -38,6 +54,8 @@
 .shop-entry__form { position: relative; padding: 1.5rem 1.25rem; border-radius: 1.875rem 1.875rem 0 0; background: var(--store-bg); color: var(--store-text); margin-top: -.75rem; }
 .shop-entry__form h2 { font: 700 var(--store-text-title)/var(--store-lh-title) var(--store-font-display); letter-spacing: var(--store-track-tight); margin: 0 0 .5rem; }
 .shop-entry__form p { font-size: var(--store-text-support); color: var(--store-text-muted); }
+/* O erro do formulario em tinta de erro (antes saia no cinza dos paragrafos). */
+.shop-entry__form .shop-field__error { color: var(--store-danger); font-weight: 600; }
 .shop-entry__phone { display: flex; align-items: center; gap: .625rem; --store-target-block: 3.625rem; min-height: var(--store-target-block); padding: .5rem; border: 1px solid var(--store-border); border-radius: 1.125rem; background: var(--store-surface); }
 .shop-entry__phone > span:first-child { display: grid; place-items: center; min-height: 2.625rem; padding: 0 .75rem; border-radius: .75rem; background: var(--store-bg); font-weight: 800; }
 .shop-entry__phone input { flex: 1; min-width: 0; min-height: 2.75rem; border: 0; padding: .5rem 0; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-body); }
@@ -45,6 +63,11 @@
 .shop-entry__benefits li { display: flex; gap: .5rem; align-items: center; font-size: var(--store-text-support); color: var(--store-text-muted); }
 .shop-entry__benefits .shop-icon { flex: 0 0 1rem; color: var(--store-success); }
 .shop-entry__submit { width: 100%; --store-target-block: 3.625rem; min-height: var(--store-target-block); margin-top: 1rem; border: 0; border-radius: 999px; background: var(--store-brand-strong); color: var(--store-brand-contrast); font-size: var(--store-text-body); font-weight: 800; box-shadow: var(--store-shadow-md); }
+/* "Nao tem e-mail na conta?" (X9): a saida humana do "Esqueci minha senha". */
+.shop-entry__help { display: grid; gap: .5rem; margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--store-border); border-radius: var(--store-radius-md); background: var(--store-surface); }
+.shop-entry__help p { margin: 0; }
+.shop-entry__help-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.shop-entry__help-actions a { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; flex: 1 1 10rem; min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid var(--store-border-strong); border-radius: 999px; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-support); font-weight: 700; text-decoration: none; }
 .shop-entry__guest, .shop-entry__privacy { width: 100%; min-height: 2.75rem; margin-top: .25rem; padding: .5rem; border: 0; border-radius: 999px; background: var(--store-bg); color: var(--store-text-muted); font-size: var(--store-text-support); font-weight: 700; }
 @media (forced-colors: active) { .shop-account__avatar, .shop-account__rows, .shop-account__address, .shop-entry__hero, .shop-entry__phone, .shop-entry__submit { border: 1px solid CanvasText; } .shop-entry__watermark { display: none; } }
 }

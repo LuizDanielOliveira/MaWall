@@ -128,7 +128,7 @@ test('the real App announces consecutive removals of the same named product thro
     './state/customer-session': { useCustomerSession: () => ({ account: null, setAccount: noop, loading: false, restoreIssue: null, retryRestore: noop, continueAsVisitor: noop, expireAccount: noop, logout: async () => true }) },
     './state/shop-shell': { ShopShellProvider: ({ value, children }: any) => { shell = value; return children; } },
     './state/checkout-captcha': { CaptchaCancelled: class extends Error {}, useCheckoutCaptcha: () => ({ request: async () => null, pending: false, dialog: null }) },
-    './state/lazy-screens': { CartScreen: CartFixture, prefetchCheckout: noop, prefetchWelcomeCoupon: noop },
+    './state/lazy-screens': { CartScreen: CartFixture, prefetchAfterOrder: noop, prefetchCheckout: noop, prefetchWelcomeCoupon: noop },
     './components/StoreIdentity': { StoreBar: nothing, StoreHero: nothing, useStickyHeader: () => ({ compact: false, sentinelRef: { current: null } }) },
     './components/HomeContent': { HomeContent: nothing }, './components/LoyaltyTeaser': { LoyaltyTeaser: nothing },
     './components/RecentOrders': { RecentOrderList: nothing, RecentOrderStrip: nothing }, './components/ActiveOrders': { ActiveOrderStrips: nothing },

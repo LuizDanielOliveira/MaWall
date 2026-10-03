@@ -120,7 +120,7 @@ function ScopedCouponsScreen() {
     const conditions = [coupon.minSubtotalCents > 0 ? tco.minimum(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? tco.first : null, mode].filter(Boolean).join(' · ');
     const summary = [coupon.minSubtotalCents > 0 ? tco.minimumShort(format(coupon.minSubtotalCents)) : null, coupon.firstOrderOnly ? tco.firstShort : null, coupon.appliesToPickup && coupon.appliesToDelivery ? null : coupon.appliesToPickup ? tco.pickupOnly : coupon.appliesToDelivery ? tco.deliveryOnly : tco.noMode].filter(Boolean).join(' · ');
     const why = ineligible === 'FIRST_ORDER_USED' ? ta.coupon.first : ineligible === 'LIMIT_REACHED' ? ta.coupon.limit
-      : refusal?.code === coupon.code ? couponRefusalText(refusal.reason) : null;
+      : refusal?.code === coupon.code ? couponRefusalText(refusal.reason, refusal.missingCents ? format(refusal.missingCents) : null) : null;
     // m8: no cartao apagado o motivo ja diz tudo ("Só no 1º pedido — …"); o
     // resumo "1º pedido" logo acima dele so repetia.
     return <li className={ineligible ? 'shop-coupons__card is-ineligible' : 'shop-coupons__card'} key={coupon.code} data-eligibility={coupon.eligibility}>

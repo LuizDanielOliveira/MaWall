@@ -119,7 +119,12 @@ test('optional recovery email needs an explicit action and current password, cle
     assert.equal(screen.element.querySelector<HTMLInputElement>('input[type="password"]')!.value, '');
     assert.equal((profiles[0] as any).customerContextRef, owner.customerContextRef);
     await screen.render({ account: updated });
-    assert.equal(screen.element.querySelector('input[type="email"]'), null); assert.ok(button(screen.element, 'Enviar link de confirmação'));
+    assert.equal(screen.element.querySelector('input[type="email"]'), null);
+    // UX da R1, m4: logo depois do envio o botao principal nao convida a
+    // mandar de novo — vira o secundario "Reenviar link".
+    const resend = button(screen.element, 'Reenviar link');
+    assert.ok(resend); assert.equal(resend.className, 'shop-account__edit');
+    assert.equal(button(screen.element, 'Enviar link de confirmação'), undefined);
   } finally { await screen.unmount(); }
 });
 

@@ -592,6 +592,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /v1/storefront/config/opening-hours | branch.manage',
   'GET /v1/storefront/coupons | branch.manage',
   'GET /v1/storefront/coupons/:id | branch.manage',
+  // Onda R1 (c4): recusas por motivo de UM cupom da filial — so contagem, sem
+  // cliente. Mesma permissao da administracao de cupons.
+  'GET /v1/storefront/coupons/:id/refusals | branch.manage',
   'GET /v1/storefront/loyalty | tenant.manage',
   'GET /v1/storefront/loyalty/rewards | tenant.manage',
   'GET /v1/storefront/orders | order.view',
@@ -1007,6 +1010,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // Resgate do clube (B3): o Bearer do CLIENTE (`StoreCustomerGuard`, B2) e o
   // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.
   'POST /public/v1/s/:storeSlug/me/cards | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
+  // Onda R1: "Excluir minha conta" — Bearer do proprio cliente + confirmacao.
+  'POST /public/v1/s/:storeSlug/me/erase | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/me/loyalty/redeem/:rewardId | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders/receipt | PUBLIC | PublicOrderProtocolGuard,PublicStoreGuard',
@@ -1038,6 +1043,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /v1/media/uploads | branch.manage',
   'POST /v1/media/uploads/confirm | branch.manage',
   // Loja App v5 / B2 — "encerrar sessoes" da conta do cliente (LGPD, S-07).
+  // Onda R1 (X9): "redefinir acesso" — mesma autoridade das outras acoes do
+  // encarregado sobre a conta (customer.manage), auditada.
+  'POST /v1/storefront/accounts/:id/reset-access | customer.manage',
   'POST /v1/storefront/accounts/:id/sessions/revoke | customer.manage',
   'POST /v1/storefront/banners | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',

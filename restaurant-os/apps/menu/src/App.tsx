@@ -21,7 +21,7 @@ import { LoyaltyTeaser } from "./components/LoyaltyTeaser";
 import { Icon } from "./components/Icon";
 import { ta } from "./strings-app";
 import { tcap } from "./strings-captcha";
-import { CaptchaCancelled, useCheckoutCaptcha } from "./state/checkout-captcha";
+import { CaptchaCancelled, prefetchCaptcha, useCheckoutCaptcha } from "./state/checkout-captcha";
 import type { CaptchaDescriptor } from "./state/turnstile";
 import { showToast } from "./state/toasts";
 import {
@@ -87,7 +87,6 @@ import {
  */
 import {
   AddressStep,
-  BagDrawer,
   StoreInfoDrawer,
   CheckoutScreen,
   TableCheckoutScreen,
@@ -104,10 +103,12 @@ import {
   RateScreen,
   BranchSwitcher,
   WelcomeCouponPopup,
+  prefetchAfterOrder,
   prefetchCheckout,
   prefetchWelcomeCoupon,
 } from "./state/lazy-screens";
 import { hasSeenWelcomeCoupon, markWelcomeCouponSeen } from './state/welcome-visit';
+import { guardDeployReload } from "./state/lazy-recovery";
 import { MenuScreen } from "./screens/MenuScreen";
 import {
   ACCENT_STYLE_ID,
@@ -116,7 +117,7 @@ import {
   resolveTheme,
 } from "./state/accent";
 import { bootOpenedAt } from "./state/boot-clock";
-import { checkoutTotals, couponNeedsRefresh, couponRefusalOf, couponRefusalText, couponSelectionState, normalizeCouponCode, rememberAskedCoupon, requestedCouponApplied } from "./state/coupon";
+import { checkoutTotals, couponFloors, couponNeedsRefresh, couponRefusalOf, couponRefusalText, couponSelectionState, normalizeCouponCode, rememberAskedCoupon, requestedCouponApplied } from "./state/coupon";
 import { readChosenCoupon, writeChosenCoupon } from "./state/chosen-coupon";
 import { createCheckoutDraft } from "./state/checkout-draft";
 import { allowsOrderAtAvailability, changeLimitFor,submitBlock,validateChange } from "./state/checkout-rules";
@@ -137,7 +138,6 @@ import {
 } from "./state/customer";
 import { stepFromOrderStatus } from "./state/journey";
 import {
-  gapFillers,
   maximumOrderState,
   minimumOrderState,
 } from "./state/menu-view";
@@ -362,7 +362,6 @@ export function App() {
     editingIndex: number | null;
     draft?: ConfiguratorDraft;
   } | null>(null);
-  const [orderOpen, setOrderOpen] = useState(false);
   const acceptedConfigurationRef = useRef(false);
   const productReturnRef = useRef<Step>("menu");
   const productOpenerRef = useRef<{ id: string; element: HTMLElement; selector: ".shop-card__hit" | ".shop-card__add" } | null>(null);
@@ -612,6 +611,9 @@ export function App() {
     transactionState === "recovering";
   const submissionLockedRef = useRef(submissionLocked);
   submissionLockedRef.current = submissionLocked;
+  // X13: a recarga automatica depois de um deploy nunca atravessa um envio de
+  // pedido — com o comando no ar quem decide e o trilho de pagamento.
+  guardDeployReload(() => !submissionLockedRef.current);
 
   // Outra aba pode iniciar ou resolver o mesmo comando. O evento de storage
   // atualiza imediatamente a trava desta aba; ela nunca continua editavel com
@@ -809,10 +811,8 @@ export function App() {
       // configurador que vem a seguir nasceria atrás dela.
       setInfoOpen(false);
       if (queue.length > 0) {
-        setOrderOpen(false);
         openNextReview();
       } else {
-        setOrderOpen(false);
         if (lines.length > 0) goTo("cart"); else goTo("menu");
       }
     },
@@ -872,7 +872,15 @@ export function App() {
    */
   useEffect(() => {
     if (cart.count > 0) prefetchCheckout();
-  }, [cart.count]);
+    // M7 (UX da R1): o CAPTCHA do envio vem junto — um deploy no meio do
+    // fechamento nao pode deixar o "Fazer pedido" sem o pedaco dele.
+    if (cart.count > 0 && store?.captcha) prefetchCaptcha();
+  }, [cart.count, store?.captcha]);
+  // Com o fechamento aberto, a confirmacao e o acompanhamento vem junto (um
+  // deploy no meio do fechamento nao pode deixar a tela pos-pedido em 404).
+  useEffect(() => {
+    if (step === "checkout" && cart.count > 0) prefetchAfterOrder();
+  }, [step, cart.count]);
 
   /**
    * ADIÇÃO RÁPIDA — o "+" do card e a sugestão que fecha o pedido mínimo.
@@ -983,9 +991,26 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
+  /*
+   * "SAIR DO SITE?" SO QUANDO SAIR PODE CUSTAR (revisao de UX da R1, M7; fora
+   * dos blocos congelados, lido pelo integrador como mudanca do trilho).
+   *
+   * O aviso nativo protege o comando que JA cruzou a rede (ou pode ter
+   * cruzado): ali so a resposta do servidor diz se houve pedido. O comando
+   * gravado que NUNCA saiu (`prepared` com zero tentativas — o CAPTCHA do envio
+   * ainda aberto) nao corre risco: a pagina nova retoma os mesmos bytes e envia
+   * UMA vez. Era justamente o "Recarregar" da tela de falha depois de um deploy
+   * que caia no "Sair do site?" e assustava quem estava pedindo.
+   *
+   * O CARTAO CONTINUA COM O AVISO: o token selado nao fica no aparelho, e a
+   * pagina nova teria de pedir o cartao de novo. Nenhum caminho de dinheiro
+   * muda aqui — o aviso so pergunta; aceitar ja levava a esta mesma retomada.
+   */
   useEffect(() => {
     if (!submissionLocked) return;
     const guard = (event: BeforeUnloadEvent) => {
+      const pending = transactionRef.current;
+      if (pending && "snapshot" in pending && pending.outcome.state === "prepared" && pending.outcome.attempts === 0 && !pending.snapshot.includes('"CARD_ONLINE"')) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -2186,27 +2211,14 @@ export function App() {
     }
   };
 
-  /**
-   * As sugestões que fecham o mínimo, para a GAVETA do celular.
-   *
-   * CÁLCULO SIMPLES, e não `useMemo`. Este ponto do arquivo fica DEPOIS dos
-   * retornos antecipados do passo "done" (logo acima): um hook aqui não roda
-   * naquele caminho, a contagem de hooks entre renders diverge e o React derruba
-   * a tela de acompanhamento inteira no error boundary. Foi exatamente o que
-   * aconteceu — e nem o typecheck nem os testes unitários enxergam, só o gate de
-   * navegador, que abre a tela de verdade.
-   *
-   * Sem `useMemo` também não custa nada: `gapFillers` é uma varredura do
-   * cardápio, e um cardápio tem o tamanho de um cardápio.
+  /*
+   * A GAVETA DA SACOLA ("bag") SAIU EM 02/10/2026 (achado m19): desde a sacola
+   * v5 (`CartScreen`, passo proprio) nada a abria — nenhum `openSheet("bag")`
+   * existia e o estado dela nunca virava verdadeiro —, mas o `BagDrawer`, as
+   * sugestoes do minimo calculadas para ela e o JSX da camada seguiam viajando
+   * na entrada de toda Home. As sugestoes do minimo continuam no painel do
+   * desktop e na sacola (`MenuScreen`/`CartScreen`).
    */
-  const cartFillers =
-    minimum.required && !minimum.reached
-      ? gapFillers(
-          categories ?? [],
-          new Set(cart.lines.map((line) => line.productId)),
-          minimum.missingCents,
-        )
-      : [];
 
 
   /** Abre o configurador para EDITAR uma linha que já está na sacola. */
@@ -2221,7 +2233,6 @@ export function App() {
     acceptedConfigurationRef.current = false;
     productReturnRef.current = step;
     productOpenerRef.current = null;
-    setOrderOpen(false);
     setSheet({
       item,
       editingIndex: index,
@@ -2349,7 +2360,6 @@ export function App() {
   const closeSheet = useCallback((id?: ShopModal) => {
     const closing = id ?? modal;
     if (closing === "product") { reviewQueueRef.current = []; setSheet(null); }
-    if (closing === "bag") setOrderOpen(false);
     if (closing === "info") setInfoOpen(false);
     setModalQueue((queue) => removeModal(queue, closing ?? undefined));
   }, [modal]);
@@ -2364,19 +2374,17 @@ export function App() {
       welcomeSeen.current = true;
       if (slug && storeStateRef.current?.welcomeCoupon) markWelcomeCouponSeen(slug, storeStateRef.current.welcomeCoupon);
     }
-    if (id === "bag") setOrderOpen(true);
     if (id === "info") setInfoOpen(true);
     setModalQueue((queue) => enqueueModal(queue, id));
   }, [slug]);
   useEffect(() => {
     setModalQueue((queue) => {
-      let next = queue.filter((id) => id === "product" ? sheet !== null : id === "bag" ? orderOpen : id === "info" ? infoOpen : true);
+      let next = queue.filter((id) => id === "product" ? sheet !== null : id === "info" ? infoOpen : true);
       if (sheet) next = enqueueModal(next, "product");
-      if (orderOpen) next = enqueueModal(next, "bag");
       if (infoOpen) next = enqueueModal(next, "info");
       return next;
     });
-  }, [sheet, orderOpen, infoOpen]);
+  }, [sheet, infoOpen]);
   useEffect(() => {
     if (!slug || step !== "menu" || modalQueue.length || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
     if (hasSeenWelcomeCoupon(slug, store.welcomeCoupon)) { welcomeSeen.current = true; return; }
@@ -2386,10 +2394,10 @@ export function App() {
     return () => { cancelled = true; };
   }, [slug, step, modalQueue.length, store?.welcomeCoupon, store?.capabilities.coupon]);
   useEffect(() => {
-    if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); setOrderOpen(false); return; }
+    if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); return; }
     if (step === "menu") { setSheet(null); return; }
-    if (step === "cart") { setModalQueue((queue) => queue.filter((id) => id === "cart-address")); setInfoOpen(false); setOrderOpen(false); setSheet(null); return; }
-    setModalQueue([]); setInfoOpen(false); setOrderOpen(false); setSheet(null);
+    if (step === "cart") { setModalQueue((queue) => queue.filter((id) => id === "cart-address")); setInfoOpen(false); setSheet(null); return; }
+    setModalQueue([]); setInfoOpen(false); setSheet(null);
   }, [step]);
   useEffect(() => {
     if (!slug || !store) return;
@@ -2481,16 +2489,27 @@ export function App() {
    * mais). Vale tambem quando ela chega em segundo plano, como depois do
    * login da conta que ja pediu.
    */
-  const refusalKey = couponRefusal ? `${couponRefusal.code}|${couponRefusal.reason ?? ""}` : "";
+  // M6 (UX da R1): o piso PUBLICO do cupom de boas-vindas tambem fica a mao
+  // para a recusa do visitante dizer quanto falta.
+  if (store?.welcomeCoupon) couponFloors.set(store.welcomeCoupon.code, store.welcomeCoupon.minSubtotalCents);
+  const refusalKey = couponRefusal ? `${couponRefusal.code}|${couponRefusal.reason ?? ""}` : couponSelection.kind === "applied" ? couponSelection.code : "";
   const announcedRefusal = useRef("");
   useEffect(() => {
     if (refusalKey && refusalKey !== announcedRefusal.current && couponRefusal) {
-      setAnnouncement(ta.coupon.refused(couponRefusal.code, couponRefusalText(couponRefusal.reason)));
+      setAnnouncement(ta.coupon.refused(couponRefusal.code, couponRefusalText(couponRefusal.reason, couponRefusal.missingCents && store ? money(couponRefusal.missingCents, store) : null)));
+      setAnnouncementSequence((sequence) => sequence + 1);
+    } else if (couponSelection.kind === "applied" && announcedRefusal.current.startsWith(`${refusalKey}|`) && quote?.coupon && store) {
+      // m9 (UX da R1): a recusa virou aplicado (mais um item cobriu o piso).
+      // A regiao viva diz isso — antes continuava repetindo "nao aplicado".
+      setAnnouncement(ta.coupon.applied(refusalKey, money(quote.coupon.discountCents, store)));
       setAnnouncementSequence((sequence) => sequence + 1);
     }
     announcedRefusal.current = refusalKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refusalKey]);
+  // m13 (UX da R1): no acompanhamento, a frase velha da sacola ("... adicionado
+  // ao pedido") nao volta a ser lida quando a casca troca de tela.
+  useEffect(() => { if (step === "done") setAnnouncement(""); }, [step]);
   const shellTotals = checkoutTotals({ items: quoteItems, subtotalCents: cart.subtotalCents, feeCents: !tableSelected&&fulfillment === "DELIVERY" ? quote?.delivery.feeCents ?? 0 : 0, quote });
   const deliveryAddresses: SavedAddress[] = account ? account.addresses.map(address => ({ ...address, complement: '', reference: '' })) : deviceMemory.addresses ?? [];
   const useDeliveryAddress = async (address: SavedAddress) => {
@@ -2904,7 +2923,11 @@ export function App() {
       ) : (step === "account" || step === "login" || (step === "address" && addressReturnStep.current === "account")) && store ? (
         <PublicErrorBoundary surface={`public-${step}`} resetKey={`${step}:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
           {step !== "login" ? <AccountScreen /> : <LoginScreen action={customerAction} onActionConsumed={() => setCustomerAction(null)} allowVisitor={!checkoutLoginPending} checkoutEntry={checkoutLoginPending} onAuthenticated={() => {
-            if (!checkoutLoginPending) return;
+            // Fora do fechamento, quem entrou (pela aba Conta, pelo cadastro ou
+            // pelo link "redefinir acesso" da loja) vai para a CONTA: ate
+            // 02/10/2026 este retorno nao navegava, e a pessoa ja conectada
+            // ficava olhando o formulario de entrada vazio.
+            if (!checkoutLoginPending) { goTo(shell.accountRecovery ? 'checkout' : 'account', { replace: true }); return; }
             setCheckoutLoginPending(false); saveCheckoutAddressForAccount.current = fulfillment === 'DELIVERY' && addressForm !== null;
             setCheckoutDraft(previous => ({ ...previous, stepIndex: 1 })); goTo('checkout', { replace: true });
           }} />}
@@ -3082,27 +3105,6 @@ export function App() {
             },
           })}
         </Suspense></PublicErrorBoundary>
-      ) : null}
-
-      {/* A sacola do mobile: a MESMA lista do painel do desktop, dentro da
-          camada. Dois componentes seriam duas verdades sobre o mesmo pedido. */}
-      {modal === "bag" && orderOpen && store ? (
-        <PublicErrorBoundary surface="public-bag" resetKey={`bag:${slug}`} contactPhone={store.contactPhone}>
-        <Suspense fallback={<Sheet title={t.cart.title} onClose={() => setOrderOpen(false)}><p role="status">{t.a11y.loading}</p></Sheet>}>
-        <BagDrawer
-          onClose={() => setOrderOpen(false)}
-          footer={cart.lines.length > 0 ? {
-            minimum, maximum, currency: store.currency, locale: store.locale,
-            fillers: cartFillers, onAddFiller: quickAdd, disabled: !canOrder,
-            checkoutLabel: canScheduleWhenClosed ? t.schedule.startOrder : undefined,
-            onCheckout: () => { setOrderOpen(false); void enterCheckout(); },
-          } : undefined}
-          panel={{ lines: cart.lines, currency: store.currency, locale: store.locale,
-            subtotalCents: cart.subtotalCents, minimum, disabled: !canOrder,
-            onEdit: editLine, onRemove: removeLine, onStepQuantity: cart.stepQuantity,
-            onBrowse: () => setOrderOpen(false),
-          }}
-        /></Suspense></PublicErrorBoundary>
       ) : null}
 
       {/* A fila de avisos (B-02): qualquer código chama `showToast`; quem

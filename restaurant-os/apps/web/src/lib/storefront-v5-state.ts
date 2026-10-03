@@ -2,126 +2,78 @@ import type {
   StorefrontConfig,
   StorefrontConfigInput,
   StorefrontOpeningHours,
-  StorefrontPublishedState,
 } from "./api";
+import {
+  STOREFRONT_PAYMENT_METHODS,
+  type StorefrontPaymentMethod,
+  type StorefrontPaymentState,
+} from "./storefront-payment-status";
 
-export type StorefrontSectionId =
-  | "visao"
-  | "aparencia"
-  | "vitrine"
-  | "clube"
-  | "avaliacoes"
-  | "cupons"
-  | "mesas"
-  | "contas"
-  | "atendimento"
-  | "acompanhamento"
+/*
+ * OS 8 ESSENCIAIS — a unica coisa que conta como "pronta para vender"
+ * (SPEC §5, reescrita na R2).
+ *
+ * O checklist anterior contava 13 itens, separava "obrigatorio" de "opcional"
+ * e dizia "4 de 4" com logo e capa vazios (relatorio de 01/10/2026, m37). A
+ * lista nova tem SO o que impede ou estraga a primeira venda, e cada item e
+ * verdade medida:
+ *  - logo e capa vazios NAO contam como feitos;
+ *  - "um pagamento" exige o selo `active` com a loja no ar (o que o cliente
+ *    ve), e antes de ir ao ar basta um ligado que nao esteja esperando
+ *    liberacao;
+ *  - leitura que nao chegou e `null`: nem feito, nem falta.
+ * Telefone, frase e "sobre" ajudam, mas nao impedem a loja de vender — e por
+ * isso nao estao aqui.
+ */
+export type StorefrontEssentialId =
+  | "endereco"
+  | "logo"
+  | "capa"
+  | "horarios"
+  | "recebe"
+  | "cardapio"
   | "pagamento"
-  | "publicacao"
-  | "capacidade";
-export type StorefrontChecklistItem = {
-  id: string;
-  section: StorefrontSectionId;
-  configured: boolean | null;
-  required: boolean;
+  | "noar";
+
+export type StorefrontEssential = {
+  id: StorefrontEssentialId;
+  done: boolean | null;
 };
 
-/** Progresso de cadastro; nunca e uma certificacao operacional ou de pagamento. */
-export function storefrontChecklist(
-  data: StorefrontConfig,
-  hours: StorefrontOpeningHours | undefined,
-  published: StorefrontPublishedState | undefined,
-  configured?: { loyalty?: boolean; welcome?: boolean; catalog?: boolean },
-): StorefrontChecklistItem[] {
+export function storefrontEssentials(input: {
+  data: StorefrontConfig;
+  hours: StorefrontOpeningHours | undefined;
+  /** Produtos ativos; `undefined` = sem permissao ou sem leitura. */
+  catalogCount: number | undefined;
+  paymentStates: Record<StorefrontPaymentMethod, StorefrontPaymentState>;
+}): StorefrontEssential[] {
+  const { data, hours, catalogCount, paymentStates } = input;
+  const live = Boolean(data.slug) && data.enabled;
+  const states = STOREFRONT_PAYMENT_METHODS.map(
+    (method) => paymentStates[method],
+  );
+  const payment = live
+    ? states.includes("active")
+      ? true
+      : states.includes("unverified")
+        ? null
+        : false
+    : states.some((state) => state !== "off" && state !== "pending");
   return [
+    { id: "endereco", done: Boolean(data.slug) },
+    { id: "logo", done: Boolean(data.logoUrl) },
+    { id: "capa", done: Boolean(data.coverUrl) },
+    { id: "horarios", done: hours ? hours.windows.length > 0 : null },
     {
-      id: "address",
-      section: "visao",
-      configured: Boolean(data.slug),
-      required: true,
+      id: "recebe",
+      done: data.acceptsPickup || data.acceptsDelivery || data.acceptsTable,
     },
     {
-      id: "service",
-      section: "atendimento",
-      configured:
-        data.acceptsPickup || data.acceptsDelivery || data.acceptsTable,
-      required: true,
+      id: "cardapio",
+      done: catalogCount === undefined ? null : catalogCount > 0,
     },
-    {
-      id: "catalog",
-      section: "vitrine",
-      configured: configured?.catalog ?? null,
-      required: true,
-    },
-    {
-      id: "logo",
-      section: "aparencia",
-      configured: Boolean(data.logoUrl),
-      required: false,
-    },
-    {
-      id: "cover",
-      section: "aparencia",
-      configured: Boolean(data.coverUrl),
-      required: false,
-    },
-    {
-      id: "hours",
-      section: "atendimento",
-      configured: hours ? hours.windows.length > 0 : null,
-      required: false,
-    },
-    {
-      id: "payment",
-      section: "pagamento",
-      configured:
-        data.acceptsCashOnDelivery ||
-        data.acceptsCardOnDelivery ||
-        data.acceptsDebitOnDelivery ||
-        data.acceptsPixOnDelivery ||
-        data.acceptsVoucher ||
-        data.acceptsOnlineCard ||
-        data.onlinePixMode !== "DISABLED",
-      required: true,
-    },
-    {
-      id: "delivery",
-      section: "atendimento",
-      configured: data.acceptsDelivery,
-      required: false,
-    },
-    {
-      id: "table",
-      section: "mesas",
-      configured: data.acceptsTable && data.activeTableQrCount > 0,
-      required: false,
-    },
-    {
-      id: "welcome",
-      section: "cupons",
-      configured:
-        configured?.welcome ?? (published?.welcomeCoupon ? true : null),
-      required: false,
-    },
-    {
-      id: "reviews",
-      section: "avaliacoes",
-      configured: data.reviewsEnabled,
-      required: false,
-    },
-    {
-      id: "loyalty",
-      section: "clube",
-      configured:
-        configured?.loyalty ?? (published?.capabilities.loyalty ? true : null),
-      required: false,
-    },
-    {
-      id: "login",
-      section: "contas",
-      configured: data.customerLoginEnabled,
-      required: false,
-    },
+    { id: "pagamento", done: payment },
+    { id: "noar", done: live },
   ];
 }
 

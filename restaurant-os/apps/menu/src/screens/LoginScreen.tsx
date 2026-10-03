@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { maskPhone } from '../format';
-import { controllerIdentity, privacyNoticeLines } from '../privacy-notice';
+import { controllerIdentity, PRIVACY_NOTICE_VERSION } from '../privacy-notice';
+import { PrivacyNotice } from '../components/PrivacyNotice';
 import { useShopShell } from '../state/shop-shell';
 import { deviceMobile, phoneEntryPatch } from '../state/device-profile';
 import { tu } from '../strings-account';
@@ -9,7 +10,6 @@ import { Sheet } from '../components/Sheet';
 import { CaptchaDialog } from '../components/CaptchaDialog';
 import { apiCustomer, type CustomerSession } from '../api-customer';
 import { ShopError } from '../api';
-import { PRIVACY_NOTICE_VERSION } from '../privacy-notice';
 import type { CustomerAction } from '../state/customer-action';
 import { PasswordLogin } from './PasswordLogin';
 
@@ -90,7 +90,7 @@ function VerifiedLogin({ onAuthenticated, allowVisitor }: { onAuthenticated?: (s
       <button type="button" className="shop-entry__privacy" onClick={() => setPrivacyOpen(true)}>Seus dados e privacidade</button>
     </form>
     {captchaOpen && shell.store?.captcha ? <Sheet title="Confirme para receber o código" onClose={() => setCaptchaOpen(false)}><CaptchaDialog descriptor={shell.store.captcha} action="customer-login" onProof={proof => void requestCode(proof)} onCancel={() => setCaptchaOpen(false)} /></Sheet> : null}
-    {privacyOpen ? <Sheet title="Seus dados e privacidade" onClose={() => setPrivacyOpen(false)}>{controller ? <ul className="shop-account__privacy">{privacyNoticeLines(controller).map(line => <li key={line}>{line}</li>)}</ul> : null}</Sheet> : null}
+    {privacyOpen ? <Sheet title="Seus dados e privacidade" onClose={() => setPrivacyOpen(false)}>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
   </main>;
 }
 
@@ -141,6 +141,6 @@ function DeviceProfileEntry() {
       <button type="button" className="shop-entry__privacy" onClick={() => setPrivacy(true)}>{tu.login.privacy}</button>
     </form>
     {confirm ? <Sheet title={tu.login.changed} onClose={() => setConfirm(false)}><p>{tu.login.changedBody}</p><button type="button" className="shop-action" onClick={finish}>{tu.login.changedConfirm}</button></Sheet> : null}
-    {privacy ? <Sheet title={tu.options.privacy} onClose={() => setPrivacy(false)}><p>{tu.profile.local}</p>{controller ? <ul className="shop-account__privacy">{privacyNoticeLines(controller).map((line) => <li key={line}>{line}</li>)}</ul> : null}</Sheet> : null}
+    {privacy ? <Sheet title={tu.options.privacy} onClose={() => setPrivacy(false)}><p>{tu.profile.local}</p>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
   </main>;
 }

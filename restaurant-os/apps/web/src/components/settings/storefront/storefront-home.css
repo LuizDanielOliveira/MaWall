@@ -1,0 +1,1430 @@
+/*
+ * INÍCIO DA ABA LOJA PÚBLICA (R2, SPEC §3) — o painel do dia (herói, Pausar,
+ * Pronta para vender, Vendas do link, Como o cliente paga, Aviso do dia) e a
+ * jornada dos 8 passos, mais as camadas do celular (Início e área).
+ *
+ * As regras da casa (contrato `storefront-shell-contract`): só tokens
+ * `--ros-*` e variáveis locais `--sfx-*`, nenhum gradiente, tipografia em rem,
+ * campo digitável com 16 px e alvos de 44 px.
+ *
+ * SEM ROLAGEM NO COMPUTADOR (SPEC §2): o Início é uma grade de duas colunas
+ * cujas linhas do meio DIVIDEM a altura que sobra (`minmax(0, 1fr)`). Os
+ * cartões são `container-type: size`, e abaixo de certas alturas somem SÓ o
+ * texto secundário (a frase de ajuda, as barras do funil) — nunca um valor ou
+ * um estado.
+ */
+
+/* ── O painel do dia ── */
+.sfx-home {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.875rem;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ── Herói ── */
+.sfx-hero {
+  --sfx-hero-c: var(--ros-success);
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.125rem;
+  padding: 1rem 1.125rem 1rem 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  overflow: hidden;
+  min-width: 0;
+}
+.sfx-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--sfx-hero-c);
+}
+.sfx-hero[data-tone="warn"] {
+  --sfx-hero-c: var(--ros-warning);
+}
+.sfx-hero[data-tone="bad"] {
+  --sfx-hero-c: var(--ros-danger);
+}
+.sfx-hero[data-tone="info"] {
+  --sfx-hero-c: var(--ros-info);
+}
+.sfx-hero__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfx-hero__status {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ros-text-soft);
+}
+.sfx-hero__status > .sfx-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--sfx-hero-c);
+}
+.sfx-hero__line {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-hero__title {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.5625rem;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+.sfx-hero__sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--ros-text-muted);
+}
+.sfx-hero__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-hero__acts {
+  margin-top: 0.75rem;
+}
+.sfx-hero__acts .sfx-link-buttons {
+  gap: 0.5rem;
+}
+.sfx-hero__aside {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sfx-hero__qr {
+  appearance: none;
+  display: block;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sfx-hero__qr:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-qrbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+}
+/* Papel claro nos dois temas: leitor de QR não lê módulo escuro em fundo
+   escuro de forma confiável. */
+.sfx-qrbox__img {
+  width: 7.25rem;
+  height: 7.25rem;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: var(--ros-color-ivory-50);
+  border: 1px solid var(--ros-border);
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-muted);
+}
+.sfx-qrbox__img img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.sfx-qrbox__caption {
+  font-family: var(--ros-font-mono);
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-qrbox__caption strong {
+  color: var(--ros-text-soft);
+}
+
+/* A chave "Loja no ar": o rótulo antes do trilho, como no desenho. */
+.sfx-air {
+  margin-left: auto;
+  flex: none;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sfx-air .ds-toggle {
+  flex-direction: row-reverse;
+  min-height: 44px;
+  padding: 0 0.25rem;
+}
+.sfx-air .ds-toggle-text strong {
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+/* A pergunta de tirar do ar, no próprio herói (foco em "Manter no ar"). */
+.sfx-airconfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
+  color: var(--ros-danger-strong);
+}
+.sfx-airconfirm__q {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.sfx-airconfirm__p {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+.sfx-airconfirm__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Alertas do herói: frase + um gesto. */
+.sfx-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.84375rem;
+  font-weight: 650;
+  line-height: 1.35;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-alert > svg {
+  flex: none;
+}
+.sfx-alert--bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.sfx-alert--info {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.sfx-alert__t {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-linkbtn.sfx-alert__go {
+  flex: none;
+  padding: 0 0.5rem;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Os cartões do Início ── */
+.sfx-tile {
+  --sfx-c: var(--ros-brand-action);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.875rem 1rem;
+  border-radius: 1.25rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  overflow: hidden;
+}
+.sfx-tile--pause {
+  --sfx-c: var(--ros-warning);
+}
+.sfx-tile--ready {
+  --sfx-c: var(--ros-success);
+}
+.sfx-tile--funnel,
+.sfx-tile--pay {
+  --sfx-c: var(--ros-cat-5);
+}
+.sfx-tile--wide {
+  grid-column: 1 / -1;
+}
+.sfx-tile__h {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.125rem;
+  flex: none;
+}
+.sfx-tile__ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--sfx-c);
+  background: color-mix(in srgb, var(--sfx-c) 14%, transparent);
+}
+/* A seta do cabecalho encosta na borda: o alvo continua com 44 px, e o
+   titulo ganha a largura que a borda nao usava. */
+.sfx-tile__h > .sfx-btn--icon {
+  margin-right: -0.5rem;
+}
+.sfx-tile__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.03125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.sfx-tile__p {
+  margin: 0.25rem 0 0;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.sfx-tile__error {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-danger-strong);
+}
+
+/* Pausar */
+.sfx-pausegrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: auto;
+}
+.sfx-pausebtn {
+  appearance: none;
+  min-height: 4rem;
+  min-width: 44px;
+  padding: 0.25rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.sfx-pausebtn b {
+  font-family: var(--ros-font-display);
+  font-size: 1.3125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.sfx-pausebtn small {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfx-pausebtn:hover:not(:disabled) {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+.sfx-pausebtn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-pausebtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sfx-paused {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  background: var(--ros-warning-soft);
+}
+.sfx-paused__line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.625rem;
+  margin: 0;
+}
+.sfx-paused__big {
+  font-family: var(--ros-font-display);
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ros-warning-strong);
+}
+.sfx-paused__left {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-warning-strong);
+}
+.sfx-paused__reason input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+}
+.sfx-paused__reason input:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.sfx-paused__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Pronta para vender */
+.sfx-ready {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem;
+  margin-top: 0.5rem;
+  min-height: 0;
+}
+.sfx-ready__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sfx-ready__t > b {
+  font-size: 0.90625rem;
+  line-height: 1.3;
+}
+.sfx-ready__list {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ros-text-muted);
+}
+.sfx-todo {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-todo:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-todo__t {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-todo__ck {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--ros-warning);
+  flex: none;
+}
+
+/* O anel "x de 8" */
+.sfx-ring {
+  --sfx-ring: var(--ros-success);
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+}
+.sfx-ring--warn {
+  --sfx-ring: var(--ros-warning);
+}
+.sfx-ring--brand {
+  --sfx-ring: var(--ros-brand-action);
+}
+.sfx-ring--lg {
+  width: 104px;
+  height: 104px;
+}
+.sfx-ring--sm {
+  width: 44px;
+  height: 44px;
+}
+.sfx-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.sfx-ring__bg {
+  fill: none;
+  stroke: var(--ros-border-strong);
+  stroke-width: 4;
+}
+.sfx-ring__fg {
+  fill: none;
+  stroke: var(--sfx-ring);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.sfx-ring__t {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.sfx-ring__t b {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+}
+.sfx-ring__t small {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfx-ring--lg .sfx-ring__t b {
+  font-size: 1.75rem;
+}
+.sfx-ring--sm .sfx-ring__t b {
+  font-size: 0.9375rem;
+}
+
+/* Vendas do link */
+.sfx-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: auto 0 0;
+}
+.sfx-kpis div {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 0;
+}
+.sfx-kpis dt {
+  font-size: 0.78125rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.sfx-kpis dd {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.875rem;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sfx-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 0.625rem;
+}
+.sfx-fbar {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+.sfx-fbar__track {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--ros-canvas-soft);
+  overflow: hidden;
+}
+.sfx-fbar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--sfx-c);
+}
+.sfx-ticketline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4375rem;
+  margin: 0.625rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-ticketline > svg {
+  flex: none;
+  color: var(--sfx-c);
+}
+.sfx-ticketline strong {
+  color: var(--ros-text);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Como o cliente paga */
+.sfx-paychips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-tile--wide .sfx-paychips {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sfx-paychip {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: 2rem;
+  padding: 0.125rem 0.625rem 0.125rem 0.5rem;
+  border-radius: 0.6875rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  min-width: 0;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.sfx-paychip > svg {
+  flex: none;
+}
+.sfx-paychip__t {
+  min-width: 0;
+}
+.sfx-paychip--off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+  color: var(--ros-text-muted);
+}
+.sfx-paychip--off .sfx-paychip__t {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.sfx-paychip--wait {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-paychip--info {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+/* A faixa de baixo: Aviso do dia + Modo defensivo */
+.sfx-strip {
+  --sfx-c: var(--ros-cat-1);
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  min-width: 0;
+}
+.sfx-strip__ic {
+  width: 36px;
+  height: 36px;
+}
+.sfx-strip__lbl {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.sfx-strip__lbl .sfx-st {
+  font-size: 0.75rem;
+}
+.sfx-strip__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+}
+.sfx-strip__input:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.sfx-strip__input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+.sfx-strip__sep {
+  width: 1px;
+  align-self: stretch;
+  flex: none;
+  background: var(--ros-border);
+}
+.sfx-strip__defense {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+/* O atalho do Modo defensivo e um botao comum (captura 01): o escudo diz o
+   assunto; o vermelho fica para o que JA esta errado. */
+.sfx-btn.sfx-strip__shield {
+  flex: none;
+}
+.sfx-st.sfx-st--error {
+  color: var(--ros-danger-strong);
+}
+
+/* Cartão baixo: some só o texto SECUNDÁRIO (SPEC §2), nunca valor ou estado. */
+@container (max-height: 11rem) {
+  .sfx-tile__p--pay,
+  .sfx-funnel {
+    display: none;
+  }
+}
+@container (max-height: 10.5rem) {
+  .sfx-paused__reason {
+    display: none;
+  }
+}
+@container (max-height: 9.25rem) {
+  .sfx-tile--pause .sfx-tile__p {
+    display: none;
+  }
+}
+@container (max-height: 9.5rem) {
+  .sfx-ready .sfx-ring {
+    width: 56px;
+    height: 56px;
+  }
+  .sfx-todo + .sfx-todo,
+  .sfx-paused__left {
+    display: none;
+  }
+  .sfx-pausebtn {
+    min-height: 3.25rem;
+  }
+  .sfx-kpis dd {
+    font-size: 1.5rem;
+  }
+}
+@container (max-height: 10rem) {
+  .sfx-paychip {
+    min-height: 1.625rem;
+    font-size: 0.75rem;
+  }
+  .sfx-paychips {
+    gap: 0.25rem;
+  }
+}
+@container (max-width: 18rem) {
+  .sfx-tile__title {
+    font-size: 0.96875rem;
+  }
+}
+@container (max-width: 17rem) {
+  .sfx-ready {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sfx-ready .sfx-ring {
+    display: none;
+  }
+  .sfx-kpis dd {
+    font-size: 1.375rem;
+  }
+}
+
+/* ── A jornada da primeira vez ── */
+.sfx-journey {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  min-height: 0;
+  min-width: 0;
+}
+.sfx-jhero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.125rem;
+  padding: 1.25rem 1.375rem;
+  border-radius: 1.5rem;
+  background: var(--ros-surface);
+  border: 1px solid
+    color-mix(in srgb, var(--ros-brand-action) 25%, var(--ros-border));
+  box-shadow: var(--ros-shadow-sm);
+  min-width: 0;
+}
+.sfx-jhero__t {
+  min-width: 0;
+}
+.sfx-jhero h3 {
+  margin: 0.5rem 0 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.6875rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.sfx-jhero p {
+  max-width: 34rem;
+  margin: 0.375rem 0 0;
+  font-size: 0.90625rem;
+  line-height: 1.45;
+  color: var(--ros-text-soft);
+}
+.sfx-jhero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  margin-top: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-soft);
+}
+.sfx-jhero__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.sfx-jhero__cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+.sfx-jhero__cta small {
+  max-width: 12rem;
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-pill.sfx-pill--brand {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+.sfx-jsteps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(3.5rem, 1fr);
+  gap: 0.5rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-jsteps > li {
+  min-height: 0;
+  display: flex;
+}
+.sfx-jrow {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.625rem;
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-jrow:hover {
+  border-color: var(--ros-border-strong);
+}
+.sfx-jrow:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-jrow.is-next {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfx-jrow__n {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 800;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ros-border-strong);
+}
+.sfx-jrow.is-done .sfx-jrow__n {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  box-shadow: none;
+}
+.sfx-jrow.is-next .sfx-jrow__n {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: none;
+}
+.sfx-jrow__t {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-jrow__t b {
+  display: block;
+  font-size: 0.90625rem;
+  line-height: 1.25;
+}
+.sfx-jrow__t small {
+  display: block;
+  font-size: 0.78125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+.sfx-jrow__time {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 750;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+}
+.sfx-jrow.is-done .sfx-jrow__time {
+  color: var(--ros-success-strong);
+}
+.sfx-jrow > svg {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+.sfx-jfoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  margin: 0;
+  padding: 0 0.25rem 0 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-jfoot > svg {
+  flex: none;
+}
+
+/* ── Alturas do computador (SPEC §2): menos respiro, nada que é valor some ── */
+@media (max-height: 860px) and (min-width: 768px) {
+  .sfx-home {
+    gap: 0.75rem;
+  }
+  .sfx-hero {
+    padding: 0.75rem 1rem 0.75rem 1.125rem;
+  }
+  .sfx-hero__title {
+    font-size: 1.375rem;
+  }
+  .sfx-hero__modes {
+    display: none;
+  }
+  .sfx-hero__acts {
+    margin-top: 0.5rem;
+  }
+  .sfx-qrbox__img {
+    width: 6.25rem;
+    height: 6.25rem;
+  }
+  .sfx-tile {
+    padding: 0.75rem 0.875rem;
+  }
+  .sfx-jhero {
+    padding: 1rem 1.125rem;
+  }
+  .sfx-jhero h3 {
+    font-size: 1.4375rem;
+  }
+  .sfx-jhero .sfx-ring--lg {
+    width: 88px;
+    height: 88px;
+  }
+  .sfx-jsteps {
+    grid-auto-rows: minmax(3.25rem, 1fr);
+  }
+}
+@media (max-height: 799px) and (min-width: 768px) {
+  .sfx-home {
+    gap: 0.625rem;
+  }
+  .sfx-hero__title {
+    font-size: 1.25rem;
+  }
+  .sfx-hero__sub {
+    margin-top: 0.125rem;
+  }
+  .sfx-tile {
+    padding: 0.625rem 0.875rem;
+  }
+  .sfx-jhero p {
+    display: none;
+  }
+}
+
+/* Tablet em retrato e telas estreitas: o herói empilha o QR embaixo. */
+@media (min-width: 768px) {
+  @container sfx (max-width: 760px) {
+    .sfx-hero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sfx-hero__aside {
+      display: none;
+    }
+    .sfx-strip {
+      flex-wrap: wrap;
+    }
+    .sfx-strip__sep {
+      display: none;
+    }
+    .sfx-jhero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sfx-jhero__cta {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      text-align: left;
+    }
+  }
+}
+
+/* ── Celular (< 768 px): Início e área (SPEC §2, capturas 70-82) ── */
+.sfx-mhome,
+.sfx-marea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4375rem;
+  min-width: 0;
+}
+.sfx-mtop {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-mtop .sfx-crumb {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-mtop .sfx-crumb__button {
+  margin: 0;
+  padding: 0 0.25rem;
+}
+.sfx-mtop .sfx-crumb__text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+.sfx-mtop .sfx-savesum {
+  flex: none;
+  align-self: center;
+}
+/* "Tudo salvo" vira só o visto; o texto continua para o leitor de tela. */
+.sfx-mtop .sfx-savesum--ok > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sfx-mhero {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0.25rem 0.625rem 0.625rem 0.875rem;
+  border-radius: 1.25rem;
+}
+.sfx-mhero .sfx-hero__status {
+  font-size: 0.71875rem;
+}
+.sfx-mhero__link {
+  display: flex;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.sfx-mhero__link .sfx-link__url {
+  font-size: 0.84375rem;
+}
+/* No telefone o endereco aparece inteiro ("…/pedir/design"), como no desenho. */
+.sfx-mhero .sfx-link__pre {
+  display: inline;
+}
+.sfx-alerts--compact .sfx-alert {
+  font-size: 0.78125rem;
+  line-height: 1.3;
+}
+.sfx-mhero__noslug {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-mhero .sfx-alerts {
+  margin-top: 0.5rem;
+}
+.sfx-mhero .sfx-airconfirm {
+  margin-top: 0;
+}
+.sfx-mpays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.625rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--ros-success-strong);
+}
+.sfx-mpays li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.sfx-mpays.is-bad {
+  color: var(--ros-danger-strong);
+}
+.sfx-mfunnel {
+  margin: 0.25rem 0 0;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+}
+.sfx-mfunnel b {
+  color: var(--ros-text);
+}
+.sfx-mrow {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.3125rem 0.375rem 0.3125rem 0.75rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+}
+button.sfx-mrow {
+  cursor: pointer;
+}
+button.sfx-mrow:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-mpause__l {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-right: auto;
+  font-size: 0.875rem;
+  font-weight: 750;
+  color: var(--ros-warning-strong);
+}
+.sfx-btn.sfx-mpause__b {
+  min-width: 3.375rem;
+  padding: 0 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 0.9375rem;
+}
+.sfx-mpaused {
+  background: var(--ros-warning-soft);
+  border-color: transparent;
+  color: var(--ros-warning-strong);
+}
+.sfx-mpaused__t {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+.sfx-mrow .sfx-tile__error {
+  flex-basis: 100%;
+  margin: 0 0 0.25rem;
+}
+.sfx-mready {
+  gap: 0.75rem;
+  flex-wrap: nowrap;
+}
+.sfx-mready__t {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-mready__t b {
+  display: block;
+  font-size: 0.90625rem;
+}
+.sfx-mready__t small {
+  display: block;
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-mgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4375rem;
+}
+.sfx-mtile {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.sfx-mtile:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-mtile__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.sfx-mtile__t b {
+  font-size: 0.875rem;
+  line-height: 1.15;
+}
+.sfx-mtile__t small {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+/* O rodapé do Início reserva o canto da Sinapse (96 px), que segue visível. */
+.sfx-mfoot {
+  display: flex;
+  gap: 0.5rem;
+  padding-right: 5.75rem;
+  margin-top: 0.125rem;
+}
+.sfx-mfoot .sfx-btn--primary {
+  flex: 1;
+  min-width: 0;
+}
+
+.sfx-mahead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+.sfx-mahead__t {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-mahead h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.sfx-mahead p {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.sfx-mlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-mcard {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 4.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-mcard:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-mcard > svg {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+.sfx-mcard__ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--sfx-c);
+  background: color-mix(in srgb, var(--sfx-c) 13%, transparent);
+  overflow: hidden;
+}
+.sfx-mcard__swatch {
+  width: 100%;
+  height: 100%;
+}
+.sfx-mcard__t {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-mcard__t b {
+  display: block;
+  font-family: var(--ros-font-display);
+  font-size: 0.96875rem;
+  font-weight: 600;
+}
+.sfx-mcard__t small {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfx-pausebtn {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sfx-tile,
+  .sfx-strip,
+  .sfx-jhero,
+  .sfx-jrow,
+  .sfx-mrow,
+  .sfx-mtile,
+  .sfx-mcard,
+  .sfx-paychip,
+  .sfx-alert {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* 1280 px: a pergunta "Pedidos falsos?" cede a largura ao campo do aviso
+   (captura 11); o botao continua dizendo "Modo defensivo". */
+@container sfx (max-width: 1239px) {
+  .sfx-strip__ask {
+    display: none;
+  }
+}
+
+/* Tablet (sem a previa ao lado): o Inicio e a jornada chegam ao canto
+   inferior direito, onde mora o botao da Sinapse (decisao do dono: ele fica
+   visivel). A ultima linha cede esse canto — a faixa do aviso recua, e a
+   jornada guarda uma folga embaixo — para nenhum controle ficar sob o botao. */
+@media (min-width: 768px) {
+  @container sfx (max-width: 1119px) {
+    .sfx-strip {
+      margin-right: 5.5rem;
+    }
+    .sfx-journey {
+      padding-bottom: 4.5rem;
+    }
+  }
+}

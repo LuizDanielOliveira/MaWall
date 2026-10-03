@@ -1086,7 +1086,7 @@ async function main() {
         longTimers:
           "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
         network:
-          "fetch de /public/v1/* dublado no documento. Em TODOS os percursos E em todos os cenarios do PUB-03 o `security.js` que apps/menu/serve.mjs injeta no <head> (serve.mjs:696,754) e respondido localmente por um dublê ESTREITO, que so conhece a origem www.mercadopago.com — ate 03/09/2026 ele era buscado na internet de verdade nos doze percursos historicos e nos cenarios do PUB-03 (cada um registra o que o dublê serviu em `hermeticity`). Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente. Nos dois casos uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade",
+          "fetch de /public/v1/* dublado no documento. Em TODOS os percursos E em todos os cenarios do PUB-03 o `security.js` (desde 02/10/2026 criado pelo app no fechamento e na sacola, `apps/menu/src/state/device-session.ts`, com o nonce que `serve.mjs` costura na politica de cada resposta) e respondido localmente por um dublê ESTREITO, que so conhece a origem www.mercadopago.com — ate 03/09/2026 ele era buscado na internet de verdade nos doze percursos historicos e nos cenarios do PUB-03 (cada um registra o que o dublê serviu em `hermeticity`). Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente. Nos dois casos uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade",
         screenshots:
           "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS",
       },
@@ -1260,8 +1260,9 @@ async function auditJourney({
     // Nos percursos de pagamento online ele cobre as seis origens do provedor.
     // Nos doze percursos historicos (e nos cenarios do PUB-03, em
     // `auditPub03Scenario`) ele cobre UMA: `www.mercadopago.com`, de
-    // onde `apps/menu/serve.mjs` injeta o `security.js` no `<head>` de toda
-    // resposta HTML. Ate 03/09/2026 aquele script era buscado na internet de
+    // onde o `security.js` e carregado (desde 02/10/2026 pelo proprio app, na
+    // sacola e no fechamento — `apps/menu/src/state/device-session.ts` —, com o
+    // nonce que `apps/menu/serve.mjs` costura na politica). Ate 03/09/2026 aquele script era buscado na internet de
     // verdade dentro de uma rodada que se dizia hermetica — 13 s de espera e
     // reprovacao intermitente quando a rede engasgava (cluster A). O argumento
     // para nao dublar era o transporte das doze entradas congeladas; mas a
@@ -1707,8 +1708,8 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       }),
     });
     // O MESMO DUBLÊ ESTREITO DOS PERCURSOS (cluster A). Cada cenario abre a
-    // loja pelo mesmo `serve.mjs`, que injeta o `security.js` de
-    // www.mercadopago.com no <head>. Ate 03/09/2026 os cenarios do PUB-03 nao
+    // loja pelo mesmo `serve.mjs` (o `security.js` de www.mercadopago.com
+    // nasce no app, so na sacola e no fechamento, desde 02/10/2026). Ate 03/09/2026 os cenarios do PUB-03 nao
     // instalavam dublê nenhum, e e justamente deles que sai o LCP que a
     // catraca dos vitais congela (cluster C): um numero que dependia de um CDN
     // de terceiro responder nao pode ser comparado entre duas rodadas. Uma URL
@@ -5423,8 +5424,9 @@ function deterministicEnvironment(config, rules) {
  * provedor pede, para as mesmas origens, nas mesmas diretivas —
  *
  *   `script-src`   `sdk.mercadopago.com` (a biblioteca) e
- *                  `www.mercadopago.com` (o `security.js`, que este servidor
- *                  injeta com nonce por requisicao — `serve.mjs:710`);
+ *                  `www.mercadopago.com` (o `security.js`, que o app cria na
+ *                  sacola e no fechamento com o nonce que `serve.mjs` costura
+ *                  por requisicao — `apps/menu/src/state/device-session.ts`);
  *   `connect-src`  o preflight dos campos, a API que resolve bandeira e emite
  *                  token, e o XHR do antifraude;
  *   `frame-src`    os tres iframes dos campos e o iframe do antifraude.
@@ -5677,8 +5679,9 @@ function cardSdkDouble() {
 }
 
 /**
- * O `security.js`, que NAO e do build: quem o injeta e `apps/menu/serve.mjs`,
- * com nonce por requisicao. O dublê publica o mesmo global e — nos percursos de
+ * O `security.js`, que NAO e do build: quem o poe na pagina e o app
+ * (`apps/menu/src/state/device-session.ts`, desde 02/10/2026), com o nonce que
+ * `apps/menu/serve.mjs` costura por requisicao. O dublê publica o mesmo global e — nos percursos de
  * cartao — dispara as duas coisas que custaram um deploy: o XHR do etid
  * (`connect-src`) e o iframe do armor (`frame-src`), os dois no host
  * `www.mercadolibre.com`, que nao tem "mercadopago" no nome e por isso ficou de

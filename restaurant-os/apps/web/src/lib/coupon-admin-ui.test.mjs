@@ -289,10 +289,28 @@ test("as CINCO rotas de cupom sao chamadas por uma tela", () => {
 });
 
 test("a tela esta montada num painel que o dono alcanca", () => {
-  // Componente sem montagem e rota sem chamador com passos extras.
+  // Componente sem montagem e rota sem chamador com passos extras. Desde a R2
+  // o painel e "Cupons" da casa nova, ligado ao registro de paineis.
   const panel = readFileSync(
-    new URL("../components/settings/StorefrontPanel.tsx", import.meta.url),
+    new URL(
+      "../components/settings/storefront/panels/CuponsPanel.tsx",
+      import.meta.url,
+    ),
     "utf8",
   );
   assert.match(panel, /<CouponsBlock/, "CouponsBlock nao esta montado");
+  const registry = readFileSync(
+    new URL(
+      "../components/settings/storefront/panels/registry.ts",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  // Cada painel e um chunk proprio: o registro carrega o arquivo do painel
+  // sob demanda (panels/registry.ts).
+  assert.match(
+    registry,
+    /^ {2}cupons: \(\) => import\("\.\/CuponsPanel"\)\.then\(pick\("CuponsPanel"\)\),$/m,
+    "o painel Cupons nao esta no registro",
+  );
 });

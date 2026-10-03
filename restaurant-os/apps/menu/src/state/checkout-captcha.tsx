@@ -6,6 +6,14 @@ import { Sheet } from '../components/Sheet';
 import { tcap } from '../strings-captcha';
 
 const CaptchaDialog = recoverableLazy(() => import('../components/CaptchaDialog'), module => module.CaptchaDialog, 'CaptchaDialog');
+/**
+ * O CAPTCHA DO ENVIO VEM JUNTO COM A SACOLA (revisao de UX da R1, M7). Era o
+ * unico pedaco do envio que ninguem pre-carregava: um deploy no meio do
+ * fechamento fazia o "Fazer pedido" cair num 404 do proprio CAPTCHA. Quem
+ * chama e o mesmo efeito que pre-carrega o fechamento, so quando a loja pede
+ * CAPTCHA. Falha aqui nao e falha: o `recoverableLazy` refaz na montagem.
+ */
+export function prefetchCaptcha(): void { void import('../components/CaptchaDialog').catch(() => {}); }
 export class CaptchaCancelled extends Error { constructor() { super('captcha_cancelled'); } }
 type Pending = { id: number; descriptor: CaptchaDescriptor; resolve: (token: string) => void; reject: (error: Error) => void };
 

@@ -30,7 +30,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -639,6 +639,737 @@ async function withCaseDeadline(caseDefinition, work) {
   }
 }
 
+/*
+ * O CASO settings-storefront (SPEC §11 da aba Loja publica, R2).
+ *
+ * A aba Configuracoes › Loja publica nasceu com uma lei de desenho que nenhum
+ * caso do portao media: SEM ROLAGEM. O quadro divide a altura que existe, a
+ * gaveta encosta na previa (que nunca e coberta), nada fica cortado, nenhum
+ * alvo tem menos de 44 px, nenhum campo menos de 16 px e o canto de 96 px da
+ * Sinapse fica livre. A bancada do desenho (design-aba/final/tools/bench.mjs)
+ * provou isso no prototipo em 696 estados; esta passada leva as MESMAS
+ * assercoes para o app real, sobre fixtures da loja Design, em cada viewport
+ * do caso /app/settings — e, no desktop, tambem no 1280x800 do desenho.
+ *
+ * Por que dentro do caso /app/settings e nao uma linha nova da matriz: a
+ * matriz canonica (185 por tema) e o contrato do pipeline de promocao GO
+ * (manifesto, agregador, testes), e cada linha nova exige baseline estrutural
+ * revisada por gente. A passada nao muda a baseline: ela roda depois da
+ * captura estrutural da pagina padrao, e cada falha sai com o nome do estado.
+ *
+ * A passada so LE: nenhum clique grava (a fixture recusa PUT com 409).
+ */
+const STOREFRONT_GATE_STATES = Object.freeze([
+  { variant: "ready", name: "inicio", action: "home" },
+  { variant: "ready", name: "marca", action: "panel", area: "aparencia", panel: "marca", tab: "fotos" },
+  { variant: "ready", name: "banners", action: "panel", area: "vitrine", panel: "banners" },
+  { variant: "ready", name: "horarios", action: "panel", area: "pedidos", panel: "horarios", tab: "semana" },
+  { variant: "ready", name: "pix", action: "panel", area: "pagamentos", panel: "pix" },
+  { variant: "ready", name: "presente-quem-ganha", action: "panel", area: "clientes", panel: "boasvindas", tab: "regra" },
+  { variant: "ready", name: "protecao", action: "panel", area: "avancado", panel: "protecao", tab: "modo" },
+  { variant: "ready", name: "indice", action: "index" },
+  /*
+   * M1 da revisao de fidelidade (02/10): os estados em que o corpo da gaveta
+   * rolava e que esta passada nao media. `then` sao os passos depois de abrir
+   * o painel (clicar, digitar, trocar de aba), sempre por gancho estavel
+   * (classe, data-field, id da aba), nunca por texto.
+   */
+  { variant: "ready", name: "presente", action: "panel", area: "clientes", panel: "boasvindas", tab: "presente" },
+  { variant: "ready", name: "presente-testar", action: "panel", area: "clientes", panel: "boasvindas", tab: "testar" },
+  { variant: "ready", name: "clube-programa", action: "panel", area: "clientes", panel: "clube", tab: "programa" },
+  { variant: "ready", name: "clube-banner", action: "panel", area: "clientes", panel: "clube", tab: "banner" },
+  { variant: "ready", name: "clube-banner-arte", action: "panel", area: "clientes", panel: "clube", tab: "banner", then: [{ click: ".sfc-editor > .sfk-f .sfk-seg [role=radio]", index: 1 }] },
+  { variant: "ready", name: "clube-banner-acoes", action: "panel", area: "clientes", panel: "clube", tab: "banner", then: [{ click: ".sfc-editor > .sfk-f .sfk-seg [role=radio]", index: 2 }] },
+  { variant: "ready", name: "recompensa-nova", action: "panel", area: "clientes", panel: "clube", tab: "recompensas", then: [{ wait: ".sfk-reward--add" }, { click: ".sfk-reward--add" }, { wait: "[data-part=\"reward-editor\"]" }] },
+  { variant: "ready", name: "story-leva", action: "panel", area: "vitrine", panel: "stories", then: [{ wait: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { click: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { tab: "toque" }] },
+  { variant: "ready", name: "sabado-editando", action: "panel", area: "pedidos", panel: "horarios", tab: "semana", then: [{ wait: ".sfx-tl__row" }, { click: ".sfx-tl__row", index: 5 }, { wait: ".sfx-tl__edit" }] },
+  { variant: "ready", name: "pronta", action: "panel", area: "inicio", panel: "pronta" },
+  { variant: "ready", name: "lgpd-apagar", action: "panel", area: "clientes", panel: "privacidade", then: [{ wait: "[data-field=\"exactPhone\"] input" }, { type: "[data-field=\"exactPhone\"] input", value: "11999994821" }, { click: ".sfk-searchrow button[type=submit]" }, { wait: ".sfk-account" }, { click: ".sfk-account .sfk-btn--dangertext" }, { wait: ".sfk-account.is-acting" }] },
+  { variant: "first", name: "primeira-vez", action: "home" },
+  { variant: "couponsoff", name: "cupons-desligados", action: "home" },
+]);
+const STOREFRONT_GATE_VARIANTS = Object.freeze(["ready", "first", "couponsoff"]);
+/** O 1280x800 do desenho (SPEC §11, "laptop"), medido dentro do caso desktop. */
+const STOREFRONT_LAPTOP_VIEWPORT = Object.freeze({
+  name: "laptop",
+  width: 1280,
+  height: 800,
+  deviceScaleFactor: 1,
+});
+
+async function setStorefrontViewport(cdp, size, mobile) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: size.width,
+    height: size.height,
+    deviceScaleFactor: size.deviceScaleFactor ?? 1,
+    mobile: Boolean(mobile),
+    screenWidth: size.width,
+    screenHeight: size.height,
+  });
+}
+
+async function auditSettingsStorefront(cdp, viewport) {
+  const failures = [];
+  const states = [];
+  const sizes =
+    viewport.name === "desktop"
+      ? [viewport, STOREFRONT_LAPTOP_VIEWPORT]
+      : [viewport];
+  try {
+    for (const size of sizes) {
+      if (size !== viewport)
+        await setStorefrontViewport(cdp, size, viewport.mobile);
+      for (const variant of STOREFRONT_GATE_VARIANTS) {
+        await evaluateWithArgument(
+          cdp,
+          (value) => {
+            sessionStorage.setItem("ros-quality-storefront", value);
+            return true;
+          },
+          variant,
+        );
+        await cdp.send("Page.navigate", {
+          url: `${previewUrl}/app/settings/storefront`,
+        });
+        await waitForDocument(cdp, 12_000);
+        try {
+          await waitForSelector(cdp, ".sfx-shell", 12_000, 1);
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message.split("\n")[0] : String(error);
+          failures.push(
+            `settings-storefront ${size.name}/${variant}: a aba nao montou (${message})`,
+          );
+          continue;
+        }
+        await evaluate(cdp, installDeterministicVisualMode);
+        for (const state of STOREFRONT_GATE_STATES.filter(
+          (entry) => entry.variant === variant,
+        )) {
+          const label = `settings-storefront ${size.name}/${state.name}`;
+          const step = await evaluateWithArgument(
+            cdp,
+            browserStorefrontStep,
+            state,
+          );
+          if (!step.ok) {
+            failures.push(`${label}: ${step.reason}`);
+            continue;
+          }
+          const bench = await evaluateStorefrontBench(cdp, {
+            allowPageScroll: size.height < 700,
+            previewBesidePanel: size.width >= 1280 && !viewport.phone,
+          });
+          states.push({
+            viewport: size.name,
+            state: state.name,
+            ...bench.summary,
+          });
+          for (const issue of bench.issues) failures.push(`${label}: ${issue}`);
+        }
+        if (variant === "ready" && size === viewport && viewport.name === "desktop") {
+          const clicks = await auditStorefrontRealClicks(cdp);
+          states.push({ viewport: size.name, state: "clique-real-cartoes", ...clicks.summary });
+          for (const issue of clicks.issues)
+            failures.push(`settings-storefront ${size.name}/clique-real: ${issue}`);
+        }
+        const runtimeErrors = await evaluate(
+          cdp,
+          () => globalThis.__restaurantQuality?.runtimeErrors ?? [],
+        );
+        for (const runtimeError of runtimeErrors)
+          failures.push(
+            `settings-storefront ${size.name}/${variant}: runtime ${runtimeError.kind}: ${runtimeError.message}`,
+          );
+      }
+    }
+  } finally {
+    if (sizes.length > 1)
+      await setStorefrontViewport(cdp, viewport, viewport.mobile);
+    await evaluate(cdp, () => {
+      try {
+        sessionStorage.removeItem("ros-quality-storefront");
+      } catch {
+        // Sem sessionStorage nao ha variante a limpar.
+      }
+      return true;
+    });
+  }
+  return { failures, check: { name: "settings-storefront", states } };
+}
+
+/*
+ * O CLIQUE DE VERDADE NOS CARTOES (B1 da revisao de fidelidade R1+R2).
+ *
+ * O cartao do quadro abre o painel pelo `::after` do botao do titulo, que
+ * cobre o cartao inteiro. Uma regra global (`button:active` com transform)
+ * fazia o botao virar o bloco de contencao do proprio `::after` no
+ * mousedown: a sobreposicao encolhia para o titulo, o mouseup caia fora do
+ * botao e o clique ia para o <article>, que nao faz nada. Os passos desta
+ * passada usam `element.click()`, que nao passa pelo `:active`, e por isso
+ * nao viram — 30 de 30 cartoes so abriam pelo titulo.
+ *
+ * Aqui o clique e do CDP (Input.dispatchMouseEvent: mover, apertar, soltar),
+ * no centro visual de cada cartao de cada area. Um cartao cujo centro cai num
+ * controle proprio (os interruptores de "Como recebe") e pulado: ali o clique
+ * e do controle, de proposito.
+ */
+async function auditStorefrontRealClicks(cdp) {
+  const issues = [];
+  let clicked = 0;
+  let skipped = 0;
+  const pause = (milliseconds) =>
+    new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
+  for (const area of ["aparencia", "vitrine", "pedidos", "pagamentos", "clientes", "avancado"]) {
+    const cards = await evaluateWithArgument(cdp, browserStorefrontAreaCards, area);
+    if (!cards.ok) {
+      issues.push(`area ${area}: ${cards.reason}`);
+      continue;
+    }
+    for (const card of cards.cards) {
+      if (card.control) {
+        skipped += 1;
+        continue;
+      }
+      await evaluate(cdp, () => {
+        document.querySelector(".sfx-drawer:not([hidden]) .sfx-drawer__close")?.click();
+        return true;
+      });
+      await pause(350);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: card.x, y: card.y });
+      await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: card.x, y: card.y, button: "left", buttons: 1, clickCount: 1 });
+      await pause(80);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: card.x, y: card.y, button: "left", buttons: 0, clickCount: 1 });
+      await pause(600);
+      const opened = await evaluate(
+        cdp,
+        () => document.querySelector(".sfx-drawer:not([hidden])")?.dataset.panel ?? null,
+      );
+      clicked += 1;
+      if (opened !== card.card)
+        issues.push(
+          `clique real no meio do cartao ${area}/${card.card} nao abriu o painel (abriu: ${opened ?? "nada"})`,
+        );
+    }
+  }
+  await evaluate(cdp, () => {
+    document.querySelector(".sfx-drawer:not([hidden]) .sfx-drawer__close")?.click();
+    return true;
+  });
+  return { issues, summary: { clicked, skipped } };
+}
+
+/** Abre a area pelo trilho e devolve o centro visual de cada cartao. */
+async function browserStorefrontAreaCards(area) {
+  const pause = (milliseconds) =>
+    new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
+  const waitFor = async (probe, timeoutMs = 5_000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      const value = probe();
+      if (value) return value;
+      await pause(50);
+    }
+    return null;
+  };
+  const shown = (element) =>
+    element instanceof HTMLElement &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility !== "hidden" &&
+    !element.closest("[hidden], [inert]");
+  document.querySelector(".sfx-drawer:not([hidden]) .sfx-drawer__close")?.click();
+  await waitFor(() => !document.querySelector(".sfx-drawer:not([hidden])"));
+  const nav = document.querySelector(`.sfx-nav .sfx-navi.sfx-tone--${area}`);
+  if (!shown(nav)) return { ok: false, reason: "a area nao esta no trilho" };
+  nav.click();
+  const ready = await waitFor(() => [...document.querySelectorAll("[data-card]")].find(shown));
+  if (!ready) return { ok: false, reason: "o quadro nao mostrou cartoes" };
+  await pause(300);
+  const cards = [];
+  for (const element of document.querySelectorAll("[data-card]")) {
+    if (!shown(element)) continue;
+    const box = (element.querySelector(".sfx-card__vis") ?? element).getBoundingClientRect();
+    const x = Math.round(box.left + box.width / 2);
+    const y = Math.round(box.top + box.height / 2);
+    const hit = document.elementFromPoint(x, y);
+    const control = hit?.closest(
+      "button, a[href], input, select, textarea, label, summary, [role=switch], [role=radio], [role=slider]",
+    );
+    cards.push({
+      card: element.dataset.card,
+      x,
+      y,
+      control: Boolean(control && !control.matches(".sfx-card__open")),
+    });
+  }
+  return { ok: true, cards };
+}
+
+async function evaluateStorefrontBench(cdp, options) {
+  const response = await cdp.send("Runtime.evaluate", {
+    expression: `(${browserStorefrontBench.toString()})(${createBrowserColorTools.toString()}, ${JSON.stringify(options)})`,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (response.exceptionDetails) {
+    throw new Error(
+      `BROWSER_EVALUATION_FAILED: ${response.exceptionDetails.text ?? "unknown"}`,
+    );
+  }
+  return response.result.value;
+}
+
+/**
+ * Um estado da aba, pelo caminho que a pessoa faz: Inicio pelo trilho (ou o
+ * "voltar" do celular), area -> cartao -> aba, ou o indice. Antes de cada
+ * estado a passada fecha o que estiver aberto, como quem volta ao quadro.
+ */
+async function browserStorefrontStep(state) {
+  const pause = (milliseconds) =>
+    new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
+  const waitFor = async (probe, timeoutMs = 5_000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      const value = probe();
+      if (value) return value;
+      await pause(50);
+    }
+    return null;
+  };
+  const shown = (element) =>
+    element instanceof HTMLElement &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility !== "hidden" &&
+    !element.closest("[hidden], [inert]");
+  const mobile = innerWidth < 768;
+  const openDrawer = () => document.querySelector(".sfx-drawer:not([hidden])");
+
+  if (openDrawer()) {
+    document
+      .querySelector(".sfx-drawer:not([hidden]) .sfx-drawer__close")
+      ?.click();
+    if (!(await waitFor(() => !openDrawer())))
+      return { ok: false, reason: "a gaveta aberta nao fechou" };
+  }
+  if (document.querySelector(".sfx-index")) {
+    document.querySelector(".sfx-index__close")?.click();
+    await waitFor(() => !document.querySelector(".sfx-index"));
+  }
+  if (mobile) {
+    const back = document.querySelector(".sfx-mahead button");
+    if (shown(back)) {
+      back.click();
+      await waitFor(() => document.querySelector(".sfx-mhome"));
+    }
+  } else {
+    const home = document.querySelector(".sfx-nav .sfx-navi.sfx-tone--inicio");
+    if (home && !home.classList.contains("is-on")) {
+      home.click();
+      await waitFor(() => document.querySelector(".sfx-home, .sfx-journey"));
+    }
+  }
+
+  if (state.action === "home") {
+    const ready = await waitFor(() =>
+      document.querySelector(
+        mobile ? ".sfx-mhome" : ".sfx-home, .sfx-journey",
+      ),
+    );
+    await pause(250);
+    return ready
+      ? { ok: true }
+      : { ok: false, reason: "o Inicio nao apareceu" };
+  }
+
+  if (state.action === "index") {
+    const opener = [
+      ...document.querySelectorAll('[data-sfx-action="index"]'),
+    ].find(shown);
+    if (!opener)
+      return {
+        ok: false,
+        reason: "o botao Todas as configuracoes nao esta visivel",
+      };
+    opener.click();
+    const item = await waitFor(() =>
+      document.querySelector(".sfx-index .sfx-index__item"),
+    );
+    await pause(300);
+    return item ? { ok: true } : { ok: false, reason: "o indice abriu vazio" };
+  }
+
+  if (state.area === "inicio") {
+    const opener = [
+      ...document.querySelectorAll(
+        mobile ? ".sfx-mready" : ".sfx-tile--ready .sfx-tile__h .sfx-btn",
+      ),
+    ].find(shown);
+    if (!opener)
+      return { ok: false, reason: `o ${state.panel} nao abre pelo Inicio` };
+    opener.click();
+  } else if (mobile) {
+    const tile = document.querySelector(`.sfx-mtile[data-area="${state.area}"]`);
+    if (!shown(tile))
+      return {
+        ok: false,
+        reason: `a area ${state.area} nao esta no Inicio do celular`,
+      };
+    tile.click();
+    const card = await waitFor(() => {
+      const candidate = document.querySelector(
+        `.sfx-mcard[data-panel="${state.panel}"]`,
+      );
+      return shown(candidate) ? candidate : null;
+    });
+    if (!card)
+      return {
+        ok: false,
+        reason: `o cartao ${state.panel} nao apareceu na area`,
+      };
+    card.click();
+  } else {
+    const area = document.querySelector(
+      `.sfx-nav .sfx-navi.sfx-tone--${state.area}`,
+    );
+    if (!shown(area))
+      return { ok: false, reason: `a area ${state.area} nao esta no trilho` };
+    area.click();
+    const card = await waitFor(() => {
+      const candidate = document.querySelector(`[data-card="${state.panel}"]`);
+      return shown(candidate) ? candidate : null;
+    });
+    if (!card)
+      return {
+        ok: false,
+        reason: `o cartao ${state.panel} nao esta no quadro`,
+      };
+    (card.querySelector(".sfx-card__open") ?? card).click();
+  }
+  const drawer = await waitFor(() => {
+    const open = openDrawer();
+    return open?.dataset.panel === state.panel ? open : null;
+  });
+  if (!drawer)
+    return { ok: false, reason: `o painel ${state.panel} nao abriu` };
+  if (state.tab && drawer.dataset.tab !== state.tab) {
+    const tab = document.getElementById(`sfx-tab-${state.panel}-${state.tab}`);
+    if (!shown(tab))
+      return {
+        ok: false,
+        reason: `a aba ${state.tab} do painel ${state.panel} nao existe`,
+      };
+    tab.click();
+    if (!(await waitFor(() => openDrawer()?.dataset.tab === state.tab)))
+      return {
+        ok: false,
+        reason: `a aba ${state.tab} nao ficou selecionada`,
+      };
+  }
+  for (const step of state.then ?? []) {
+    const scope = openDrawer();
+    if (!scope) return { ok: false, reason: "a gaveta fechou no meio dos passos" };
+    if (step.tab) {
+      const tab = document.getElementById(`sfx-tab-${state.panel}-${step.tab}`);
+      if (!shown(tab))
+        return { ok: false, reason: `a aba ${step.tab} nao apareceu` };
+      tab.click();
+      if (!(await waitFor(() => openDrawer()?.dataset.tab === step.tab)))
+        return { ok: false, reason: `a aba ${step.tab} nao ficou selecionada` };
+    } else if (step.wait) {
+      if (!(await waitFor(() => [...scope.querySelectorAll(step.wait)].find(shown))))
+        return { ok: false, reason: `${step.wait} nao apareceu` };
+    } else if (step.type) {
+      const field = [...scope.querySelectorAll(step.type)].find(shown);
+      if (!field) return { ok: false, reason: `o campo ${step.type} nao existe` };
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, step.value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    } else if (step.click) {
+      const target = [...scope.querySelectorAll(step.click)].filter(shown)[step.index ?? 0];
+      if (!target) return { ok: false, reason: `${step.click} nao existe` };
+      target.click();
+    }
+    await pause(250);
+  }
+  await pause(350);
+  return { ok: true };
+}
+
+/**
+ * A BANCADA DO DESENHO, no app real (porta de tools/bench.mjs). Mede:
+ * rolagem da pagina (vertical so e permitida abaixo de 700 px de altura;
+ * horizontal nunca), transbordo do corpo do painel e do indice, caixa com
+ * conteudo maior que ela, texto cortado, campo abaixo de 16 px, alvo abaixo
+ * de 44 px, controle no canto de 96 px da Sinapse, contraste dos selos (AA,
+ * 4,5:1 sobre o fundo real), ids repetidos e — de 1280 px para cima — a
+ * previa visivel ao lado do painel aberto, sem se cruzar com ele.
+ *
+ * Fica de fora o CELULAR DESENHADO da previa (.sfx-preview): ele e a loja em
+ * escala, com as regras da loja, e nao um controle do painel.
+ */
+async function browserStorefrontBench(colorToolsFactory, options) {
+  await document.fonts?.ready;
+  await new Promise((resolvePromise) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolvePromise)),
+  );
+  const convertedColors = new Map();
+  let colorContext;
+  const { parseColor, composite } = colorToolsFactory((value) => {
+    if (convertedColors.has(value)) return convertedColors.get(value);
+    if (!CSS.supports("color", value)) return null;
+    if (!colorContext) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      colorContext = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!colorContext) return null;
+    colorContext.clearRect(0, 0, 1, 1);
+    colorContext.fillStyle = value;
+    colorContext.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = colorContext.getImageData(0, 0, 1, 1)
+      .data;
+    const color = { red, green, blue, alpha: alpha / 255 };
+    convertedColors.set(value, color);
+    return color;
+  });
+  const issues = [];
+  const shell = document.querySelector(".sfx-shell");
+  if (!shell) return { issues: ["a aba nao esta na tela"], summary: {} };
+  const outsideMeasure = (element) =>
+    Boolean(element.closest("[hidden], [inert], .sfx-preview"));
+  const shown = (element) => {
+    if (!(element instanceof Element) || outsideMeasure(element)) return false;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    const style = getComputedStyle(element);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
+  // Texto escondido de proposito (so para leitor de tela) nao e corte.
+  const visuallyHidden = (element) => {
+    for (let node = element; node && node !== shell; node = node.parentElement) {
+      if (node.classList.contains("sr-only")) return true;
+      if (getComputedStyle(node).clipPath === "inset(50%)") return true;
+    }
+    return false;
+  };
+  const label = (element) =>
+    String(
+      element.getAttribute("aria-label") ||
+        element.textContent ||
+        element.className ||
+        element.tagName,
+    )
+      .trim()
+      .replace(/\s+/g, " ")
+      .slice(0, 48);
+
+  const page = document.scrollingElement ?? document.documentElement;
+  const horizontal = page.scrollWidth - innerWidth;
+  const vertical = page.scrollHeight - innerHeight;
+  if (horizontal > 1) issues.push(`rolagem horizontal de ${horizontal}px`);
+  if (vertical > 1 && !options.allowPageScroll)
+    issues.push(`a pagina rola ${vertical}px (o desenho nao rola)`);
+
+  for (const selector of [
+    ".sfx-drawer:not([hidden]) .sfx-drawer__body",
+    ".sfx-index__main",
+  ]) {
+    const element = document.querySelector(selector);
+    if (!element) continue;
+    const overflow = element.scrollHeight - element.clientHeight;
+    if (overflow > 1) issues.push(`${selector} transborda ${overflow}px`);
+  }
+
+  const boxes = [
+    ".sfx-card",
+    ".sfx-tile",
+    ".sfx-hero",
+    ".sfx-strip",
+    ".sfx-jhero",
+    ".sfx-jrow",
+    ".sfx-mtile",
+    ".sfx-mcard",
+    ".sfx-mrow",
+    ".sfx-li",
+    ".sfx-index__item",
+  ].join(",");
+  const clipped = [];
+  for (const element of shell.querySelectorAll(boxes)) {
+    if (!shown(element)) continue;
+    const down = element.scrollHeight - element.clientHeight;
+    const across = element.scrollWidth - element.clientWidth;
+    if (down > 2 || across > 2)
+      clipped.push(
+        `caixa ${label(element).slice(0, 30)} (+${Math.max(down, across)}px)`,
+      );
+  }
+  for (const element of shell.querySelectorAll("*")) {
+    if (element.children.length || !element.textContent.trim()) continue;
+    if (!shown(element) || visuallyHidden(element)) continue;
+    const style = getComputedStyle(element);
+    const cuts =
+      style.overflow === "hidden" ||
+      style.overflowX === "hidden" ||
+      style.overflowY === "hidden" ||
+      style.textOverflow === "ellipsis";
+    if (!cuts) continue;
+    if (
+      element.scrollWidth > element.clientWidth + 1 ||
+      element.scrollHeight > element.clientHeight + 2
+    )
+      clipped.push(`texto cortado: ${label(element)}`);
+  }
+  issues.push(...clipped.slice(0, 8));
+
+  const smallFields = [];
+  for (const element of shell.querySelectorAll(
+    "input:not([type=range]):not([type=color]):not([type=radio]):not([type=checkbox]), textarea, select",
+  )) {
+    if (!shown(element)) continue;
+    const size = Number.parseFloat(getComputedStyle(element).fontSize);
+    if (size < 16) smallFields.push(`campo com ${size}px: ${label(element)}`);
+  }
+  issues.push(...smallFields.slice(0, 6));
+
+  const fab = document.querySelector(".sinapse-fab");
+  const fabRect =
+    fab instanceof HTMLElement && getComputedStyle(fab).display !== "none"
+      ? fab.getBoundingClientRect()
+      : null;
+  const bottom = fabRect ? Math.min(innerHeight, fabRect.bottom + 24) : 0;
+  const corner =
+    fabRect && fabRect.width > 0
+      ? { left: innerWidth - 96, right: innerWidth, top: bottom - 96, bottom }
+      : null;
+  const smallTargets = [];
+  const inCorner = [];
+  for (const element of shell.querySelectorAll(
+    "button, a[href], input, select, textarea, summary, [role=tab], [role=switch], [role=radio]",
+  )) {
+    if (element.matches(".sfx-card__open")) continue;
+    // O interruptor do design system e o rotulo inteiro; o input e invisivel.
+    const target = element.matches("input[role=switch], input[type=checkbox]")
+      ? element.closest("label.ds-toggle")
+      : element;
+    if (!target || !shown(target)) continue;
+    const rect = target.getBoundingClientRect();
+    if (rect.width < 43.5 || rect.height < 43.5)
+      smallTargets.push(
+        `${label(element)} ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+      );
+    // O canto conta o que a pessoa VE: um controle rolado para fora do corpo
+    // do painel (escondido pelo recorte do ancestral) nao esta sob o botao —
+    // o transbordo desse corpo ja reprova por conta propria.
+    let seen = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const clip = node.getBoundingClientRect();
+      seen = {
+        left: Math.max(seen.left, clip.left),
+        right: Math.min(seen.right, clip.right),
+        top: Math.max(seen.top, clip.top),
+        bottom: Math.min(seen.bottom, clip.bottom),
+      };
+    }
+    if (
+      corner &&
+      seen.right > seen.left &&
+      seen.bottom > seen.top &&
+      seen.right > corner.left &&
+      seen.left < corner.right &&
+      seen.bottom > corner.top &&
+      seen.top < corner.bottom
+    )
+      inCorner.push(label(element));
+  }
+  for (const item of smallTargets.slice(0, 6))
+    issues.push(`alvo abaixo de 44px: ${item}`);
+  for (const item of inCorner.slice(0, 4))
+    issues.push(`controle no canto da Sinapse: ${item}`);
+
+  const luminance = (color) =>
+    ["red", "green", "blue"]
+      .map((key) => {
+        const value = color[key] / 255;
+        return value <= 0.03928
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      })
+      .reduce(
+        (sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index],
+        0,
+      );
+  const backgroundOf = (element) => {
+    const layers = [];
+    for (let node = element; node; node = node.parentElement) {
+      const color = parseColor(getComputedStyle(node).backgroundColor);
+      if (color && color.alpha > 0) {
+        layers.push(color);
+        if (color.alpha >= 0.99) break;
+      }
+    }
+    let result = parseColor(
+      getComputedStyle(document.body).backgroundColor,
+    ) ?? { red: 255, green: 255, blue: 255, alpha: 1 };
+    for (const layer of layers.reverse()) result = composite(layer, result);
+    return result;
+  };
+  const lowContrast = [];
+  for (const element of shell.querySelectorAll(
+    ".sfx-pill, .sfx-count, .sfx-paychip, .sfx-savesum, .sfx-st, .sfx-hero__status, .sfx-alert, .sfx-todo, .sfx-mpays, .sfx-jrow__time",
+  )) {
+    if (!shown(element)) continue;
+    const foreground = parseColor(getComputedStyle(element).color);
+    if (!foreground) continue;
+    const background = backgroundOf(element);
+    const text = composite(foreground, background);
+    const a = luminance(text);
+    const b = luminance(background);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio < 4.5)
+      lowContrast.push(`${label(element)} ${ratio.toFixed(2)}:1`);
+  }
+  for (const item of lowContrast.slice(0, 6))
+    issues.push(`contraste abaixo de 4,5:1: ${item}`);
+
+  const ids = new Map();
+  for (const element of shell.querySelectorAll("[id]"))
+    ids.set(element.id, (ids.get(element.id) ?? 0) + 1);
+  for (const [id, count] of ids)
+    if (count > 1) issues.push(`id repetido: ${id} (${count}x)`);
+
+  if (options.previewBesidePanel) {
+    const drawer = document.querySelector(".sfx-drawer:not([hidden])");
+    const preview = document.querySelector(".sfx-preview");
+    if (drawer && preview) {
+      const panelRect = drawer.getBoundingClientRect();
+      const previewRect = preview.getBoundingClientRect();
+      if (previewRect.width <= 300)
+        issues.push(
+          `a previa sumiu ao lado do painel (${Math.round(previewRect.width)}px)`,
+        );
+      else if (
+        panelRect.right > previewRect.left + 1 &&
+        panelRect.left < previewRect.right - 1
+      )
+        issues.push("o painel cobre a previa");
+    }
+  }
+
+  return {
+    issues,
+    summary: {
+      pageScroll: Math.max(0, vertical),
+      clipped: clipped.length,
+      smallFields: smallFields.length,
+      smallTargets: smallTargets.length,
+      sinapseCorner: inCorner.length,
+      lowContrast: lowContrast.length,
+    },
+  };
+}
+
 async function auditPage({
   browserHttpUrl,
   path,
@@ -1060,6 +1791,15 @@ async function auditPage({
       ...interaction.failures,
     ];
 
+    // O CASO settings-storefront (SPEC §11): a aba Loja publica inteira,
+    // medida DEPOIS de tudo o que depende da pagina de Configuracoes padrao
+    // (estrutura, foco, desempenho, interacao). Ver `auditSettingsStorefront`.
+    if (path === "/app/settings") {
+      const storefront = await auditSettingsStorefront(cdp, viewport);
+      interaction.checks.push(storefront.check);
+      failures.push(...storefront.failures);
+    }
+
     if (screenshot.byteLength < 2_048 || !isPng(screenshot)) {
       failures.push(
         `visual screenshot is invalid (${screenshot.byteLength} bytes)`,
@@ -1234,6 +1974,75 @@ function loginQualityFixtureScript() {
       };
     })();
   `;
+}
+
+/*
+ * AS TRES LOJAS DO CASO settings-storefront (SPEC §11).
+ *
+ * Base: a loja Design como a API publica e o painel leem (payload publico +
+ * configuracao do contrato R1), com telefone, endereco, chaves e imagens
+ * ficticios (`scripts/fixtures/storefront-design-quality.fixture.json`). As
+ * variantes mudam so o que o estado exige:
+ *  - `ready`: no ar, aberta, Exigir conta ligado, cupom de boas-vindas visivel;
+ *  - `first`: sem endereco, fora do ar, sem logo e capa (a jornada);
+ *  - `couponsoff`: a capacidade de cupom desligada na plataforma.
+ */
+const STOREFRONT_QUALITY_FIXTURE = JSON.parse(
+  readFileSync(
+    resolve(root, "scripts/fixtures/storefront-design-quality.fixture.json"),
+    "utf8",
+  ),
+);
+
+function storefrontQualityFixtureVariants() {
+  const base = STOREFRONT_QUALITY_FIXTURE;
+  const paths = ({ config, published, coupons }) => ({
+    "/api/v1/storefront/config": config,
+    "/api/v1/storefront/config/opening-hours": base.hours,
+    "/api/v1/storefront/coupons": coupons,
+    "/api/v1/storefront/loyalty": base.loyalty,
+    "/api/v1/storefront/banners": base.banners,
+    "/api/v1/storefront/stories": base.stories,
+    "/api/v1/storefront/reviews/summary": base.reviewsSummary,
+    "/api/v1/storefront/reviews": base.reviews,
+    "/api/v1/storefront/tables/qr": base.tablesQr,
+    "/api/v1/storefront/accounts": base.accounts ?? { accounts: [] },
+    "/api/branches/current": base.branch,
+    __published: published,
+    __refusals: base.refusals,
+  });
+  return {
+    ready: paths({
+      config: base.config,
+      published: base.published,
+      coupons: base.coupons,
+    }),
+    first: paths({
+      config: {
+        ...base.config,
+        enabled: false,
+        slug: null,
+        retiredSlugs: [],
+        logoUrl: null,
+        coverUrl: null,
+        funnel: { windowHours: 24, visits: 0, orders: 0, conversionPercent: null },
+      },
+      published: null,
+      coupons: base.coupons,
+    }),
+    couponsoff: paths({
+      config: base.config,
+      published: {
+        ...base.published,
+        capabilities: { ...base.published.capabilities, coupon: false },
+        welcomeCoupon: null,
+      },
+      coupons: {
+        ...base.coupons,
+        capabilities: { coupon: false },
+      },
+    }),
+  };
 }
 
 function authenticatedQualityFixtureScript() {
@@ -3600,10 +4409,17 @@ function authenticatedQualityFixtureScript() {
     hints: [],
   };
   const serialized = JSON.stringify(fixtures);
+  const serializedStorefront = JSON.stringify(storefrontQualityFixtureVariants());
   const serializedWaiter = JSON.stringify(waiterFixtures);
   return `
     (() => {
       const fixtures = ${serialized};
+      // A LOJA PUBLICA DA ABA DE CONFIGURACOES (caso settings-storefront,
+      // SPEC §11). Inerte por padrao: so responde quando a passada da aba
+      // escolhe uma variante em sessionStorage (pronta, primeira vez, cupons
+      // desligados). Assim o caso /app/settings de sempre, o smoke do Firefox
+      // e o da jornada continuam vendo exatamente as fixtures de antes.
+      const storefrontVariants = ${serializedStorefront};
       const waiterFixtures = ${serializedWaiter};
       const waiterRoute = globalThis.location.pathname.startsWith("/waiter/");
       const activeFixtures = waiterRoute ? waiterFixtures : fixtures;
@@ -3705,6 +4521,35 @@ function authenticatedQualityFixtureScript() {
               globalThis.__resolveQualityFeatureFlags = null;
             };
           });
+        }
+        const storefrontVariant = (() => {
+          try {
+            return globalThis.sessionStorage.getItem("ros-quality-storefront");
+          } catch {
+            return null;
+          }
+        })();
+        const storefrontFixtures = storefrontVariant
+          ? storefrontVariants[storefrontVariant]
+          : null;
+        if (storefrontFixtures && method === "GET") {
+          if (storefrontFixtures[url.pathname] !== undefined) {
+            return respond(storefrontFixtures[url.pathname]);
+          }
+          if (
+            url.pathname.startsWith("/api/v1/storefront/coupons/") &&
+            url.pathname.endsWith("/refusals")
+          ) {
+            return respond(storefrontFixtures.__refusals);
+          }
+          if (url.pathname.startsWith("/api/public/v1/s/")) {
+            return respond(storefrontFixtures.__published, storefrontFixtures.__published ? 200 : 404);
+          }
+        }
+        if (storefrontFixtures && method !== "GET" && url.pathname.startsWith("/api/v1/storefront/")) {
+          // A passada da aba so LE: nenhum clique dela grava. Um PUT aqui e
+          // defeito da passada (ou da tela), e responde como recusa visivel.
+          return respond({ code: "QUALITY_STOREFRONT_READ_ONLY", message: "A passada da aba nao grava." }, 409);
         }
         const value = activeFixtures[url.pathname];
         if (

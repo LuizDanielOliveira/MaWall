@@ -7,6 +7,7 @@ import { RumController } from './rum.controller';
 import { PublicStorefrontSignalsService } from './public-storefront-signals.service';
 import { RequestContextService } from './request-context.service';
 import { DatabaseObservabilityService } from './database-observability.service';
+import { ClientIpTrustObserver } from './client-ip-trust.observer';
 
 @Global()
 @Module({
@@ -36,12 +37,15 @@ import { DatabaseObservabilityService } from './database-observability.service';
     FleetHealthObserver,
     PublicStorefrontSignalsService,
     DatabaseObservabilityService,
+    // Onda R1 (c3): a medida do IP real do cliente, lida pelo painel da loja.
+    ClientIpTrustObserver,
   ],
   exports: [
     MetricsService,
     RequestContextService,
     FleetRegistryService,
     PublicStorefrontSignalsService,
+    ClientIpTrustObserver,
   ],
 })
 export class ObservabilityModule {}

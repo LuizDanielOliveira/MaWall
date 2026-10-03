@@ -216,3 +216,29 @@ test("the three sentences that contradicted production are gone from both catalo
     assert.doesNotMatch(source, /PagBank account/);
   }
 });
+
+/*
+ * M-A (revisao de pagamento da R1+R2): com "Exigir Pix acima de" e o Pix
+ * desligado na plataforma, o servidor recusa TODO pedido e publica
+ * `onlinePayment.unavailable`. A aba dizia "Ativo na loja" em dinheiro e
+ * cartao na porta — zero pedidos sem aviso. Agora toda forma LIGADA e
+ * "blocked", a desligada continua "off", e os dois catalogos dizem isso.
+ */
+test("a store that refuses every order (Pix required, platform Pix off) never shows a method as active", () => {
+  const blocked = published({ onlinePayment: { pix: "required", unavailable: true } });
+  const states = storefrontPaymentStates(config({ onlinePixMode: "REQUIRED" }), blocked);
+  assert.equal(states.onlinePix, "blocked");
+  assert.equal(states.onlineCard, "blocked");
+  assert.equal(states.cashOnDelivery, "blocked", "o dinheiro listado pela porta nao recebe pedido nenhum");
+  assert.equal(states.cardOnDelivery, "off", "desligado continua desligado");
+  assert.ok(STOREFRONT_PAYMENT_STATES.includes("blocked"));
+  for (const catalog of [ptBRSettings, enUSSettings]) {
+    const text = catalog.settings.storefront.payment.status.blocked;
+    assert.ok(text && !/ativo|live/i.test(text), `selo de bloqueio: ${text}`);
+  }
+  // Sem a bandeira, o mesmo Pix exigido continua ativo como sempre.
+  assert.equal(
+    storefrontPaymentState("cashOnDelivery", config({ onlinePixMode: "REQUIRED" }), published({ onlinePayment: { pix: "required" } })),
+    "active",
+  );
+});

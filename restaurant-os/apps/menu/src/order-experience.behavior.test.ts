@@ -99,3 +99,58 @@ test('reopening a completed review restores only its actual credited bonus', asy
     assert.equal(submits, 0);
   } finally { await screen.unmount(); }
 });
+
+test('X9: depois do pedido, a conta sem e-mail ganha UM convite opcional para recuperar a senha — dispensavel e nunca de novo', async () => {
+  const owner = { token: 'session-proof', customerContextRef: 'account:v1:aaaaaaaa-1111-4111-8111-111111111111', recoveryEmailMasked: null };
+  const navigations: unknown[][] = [];
+  const { TrackingScreen } = loadComponent(fileURLToPath(new URL('./screens/TrackingScreen.tsx', import.meta.url)), { ...stubs, '../api-review': { reviewApi: { receivedEligibility: async () => ({ canReview: false, review: null }) } } });
+  const passwordStore = { ...store, capabilities: { ...store.capabilities, customerPasswordLogin: true } };
+  const justPlaced = { ...view('EM_PREPARO', 'nudge-order'), store: passwordStore, paymentLabel: 'Dinheiro na retirada' };
+  window.localStorage.removeItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`);
+  // Link reaberto (sem `paymentLabel`, que so existe na memoria de quem acabou de pedir): nada.
+  resetShell(); shell.account = owner; shell.goTo = (...args: unknown[]) => navigations.push(args);
+  let screen = await mount(TrackingScreen, { view: { ...justPlaced, paymentLabel: null } });
+  try { assert.equal(screen.element.querySelector('.shop-order__nudge'), null); } finally { await screen.unmount(); }
+  // Visitante: nada. Conta com e-mail: nada.
+  for (const account of [null, { ...owner, recoveryEmailMasked: 'c***@example.test' }]) {
+    resetShell(); shell.account = account;
+    screen = await mount(TrackingScreen, { view: justPlaced });
+    try { assert.equal(screen.element.querySelector('.shop-order__nudge'), null); } finally { await screen.unmount(); }
+  }
+  /*
+   * Revisoes da R1+R2 (UX M2 e pagamento m-D): sem o pedido CONFIRMADO pelo
+   * acompanhamento (o envio ainda trava a navegacao, o botao seria morto), com
+   * o Pix por pagar ou com o desafio do banco aberto (tocar tiraria a pessoa
+   * do pagamento), o convite espera.
+   */
+  resetShell(); shell.account = owner;
+  for (const waiting of [{ tracked: null }, { awaitingPayment: true }, { challengeContent: 'desafio do banco' }]) {
+    screen = await mount(TrackingScreen, { view: { ...justPlaced, ...waiting } });
+    try { assert.equal(screen.element.querySelector('.shop-order__nudge'), null, JSON.stringify(waiting)); } finally { await screen.unmount(); }
+  }
+  // Conta por senha, sem e-mail, que ACABOU de pedir: o convite, com as duas saidas.
+  resetShell(); shell.account = owner; shell.goTo = (...args: unknown[]) => navigations.push(args);
+  screen = await mount(TrackingScreen, { view: justPlaced });
+  try {
+    const nudge = screen.element.querySelector('.shop-order__nudge')!;
+    assert.match(nudge.textContent!, /Proteja o acesso à sua conta/);
+    assert.match(nudge.textContent!, /É opcional\./);
+    assert.doesNotMatch(nudge.textContent!, /só serve para isso/, 'a folha tambem fala em salvar cartoes (m4)');
+    await click([...nudge.querySelectorAll('button')].find((item) => item.textContent === 'Adicionar e-mail'));
+    assert.deepEqual(navigations, [[{ step: 'account', param: 'recuperar' }]]);
+    // O toque sozinho nao grava "atendido": quem grava e a conta quando abre
+    // a folha do e-mail (`VerifiedAccountScreen`, M2).
+    assert.equal(window.localStorage.getItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`), null);
+  } finally { await screen.unmount(); }
+  // Ja respondido neste aparelho (a conta abriu o e-mail, ou "Agora nao"): nunca mais.
+  window.localStorage.setItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`, '1');
+  screen = await mount(TrackingScreen, { view: justPlaced });
+  try { assert.equal(screen.element.querySelector('.shop-order__nudge'), null); } finally { await screen.unmount(); }
+  window.localStorage.removeItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`);
+  screen = await mount(TrackingScreen, { view: justPlaced });
+  try {
+    await click([...screen.element.querySelectorAll('.shop-order__nudge button')].find((item) => item.textContent === 'Agora não'));
+    assert.equal(screen.element.querySelector('.shop-order__nudge'), null);
+    assert.equal(window.localStorage.getItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`), '1');
+  } finally { await screen.unmount(); window.localStorage.removeItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`); }
+});

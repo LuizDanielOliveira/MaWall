@@ -30,6 +30,7 @@ import {
 import { MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
 import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import { CouponUnavailableException } from '../coupons/coupons.service';
 import { invalidSavedCard } from '../payments/mercadopago-wallet.client';
 import { publicStoreTokenKeyring } from './public-store-token-keyring';
 import { tenantRefOf } from './storefront-vitrine';
@@ -121,6 +122,11 @@ import {
   PublicOrderProtocolBoundary,
 } from './public-order-context';
 import { TrackingV5EnrichmentService } from './tracking-v5-enrichment.service';
+import {
+  accountRequirementOf,
+  customerLoginAvailable,
+} from './store-account-requirement';
+import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
 import { readPublicTrackingView } from './public-tracking-view';
 
 const PUBLIC_ORDER_IDEMPOTENCY = {
@@ -297,7 +303,43 @@ export class PublicStoreController {
      */
     @Optional()
     private readonly syntheticMonitor?: SyntheticMonitorAdmission,
+    /*
+     * O TETO DE CADASTRO POR FILIAL (M1 da revisao de seguranca da R1+R2). POR
+     * ULTIMO e `@Optional()` pela regra de todos os parametros acima. Ausente,
+     * a exigencia de conta nao le o teto (conta como aberto) — o comportamento
+     * de antes desta correcao, so num controller montado a mao.
+     */
+    @Optional()
+    private readonly registrationCap?: CustomerRegistrationCapService,
   ) {}
+
+  /**
+   * O cadastro de conta nova esta aberto nesta filial? So e lido quando muda a
+   * resposta — exigencia gravada, login ligado na filial e na plataforma —, para
+   * a loja que nao exige conta nao pagar uma leitura do contador por pedido.
+   */
+  private async registrationOpenFor(
+    store: ResolvedStore,
+    input: {
+      required: boolean;
+      branchLoginEnabled: boolean;
+      loginAvailable: boolean;
+    },
+  ): Promise<boolean | undefined> {
+    if (
+      !this.registrationCap ||
+      !input.required ||
+      !input.branchLoginEnabled ||
+      !input.loginAvailable
+    )
+      return undefined;
+    return (
+      (await this.registrationCap.state({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      })) === 'OPEN'
+    );
+  }
 
   /**
    * Cabeçalho da loja: nome, marca, tempo de preparo, aviso.
@@ -448,6 +490,8 @@ export class PublicStoreController {
         publicCustomerLoginEnabled: true,
         publicRequireCustomerAccountBeforePayment: true,
         publicContactViaWhatsApp: true,
+        publicStoreCoverFocalX: true,
+        publicStoreCoverFocalY: true,
       },
     });
 
@@ -536,6 +580,15 @@ export class PublicStoreController {
        * quatro becos sem saida.
        */
       coverUrl: store.coverUrl,
+      /*
+       * O PONTO FOCAL DA CAPA (onda R1): 0-100 em X e Y, para a loja usar como
+       * `object-position`. Sem linha de settings, o centro — o mesmo
+       * enquadramento que toda capa tinha antes deste campo.
+       */
+      coverFocal: {
+        x: settings?.publicStoreCoverFocalX ?? 50,
+        y: settings?.publicStoreCoverFocalY ?? 50,
+      },
       description: store.description,
       addressLabel: store.addressLabel,
       contactPhone: store.contactPhone,
@@ -816,8 +869,25 @@ export class PublicStoreController {
       customerSessionTenantRefs: publicStoreTokenKeyring(
         this.config,
       ).verification.map((secret) => tenantRefOf(store.tenantId, secret)),
-      requireCustomerAccountBeforePayment:
-        settings?.publicRequireCustomerAccountBeforePayment ?? false,
+      /*
+       * O QUE VALE AGORA (X8, onda R1), e nao so o que o dono gravou: sem login
+       * na filial ou na plataforma a loja nao pode empurrar o cliente para uma
+       * conta que ele nao consegue abrir — o envio aceita visitante nesse caso,
+       * e a tela precisa dizer a mesma coisa.
+       */
+      requireCustomerAccountBeforePayment: accountRequirementOf({
+        required: settings?.publicRequireCustomerAccountBeforePayment === true,
+        branchLoginEnabled: settings?.publicCustomerLoginEnabled === true,
+        loginAvailable: customerLoginAvailable(release),
+        // M1: com o teto de cadastro fechado, a loja nao empurra o cliente
+        // novo para uma conta que ele nao consegue abrir nesta hora.
+        registrationOpen: await this.registrationOpenFor(store, {
+          required:
+            settings?.publicRequireCustomerAccountBeforePayment === true,
+          branchLoginEnabled: settings?.publicCustomerLoginEnabled === true,
+          loginAvailable: customerLoginAvailable(release),
+        }),
+      }).effective,
       network: vitrine.network,
       branchLabel: vitrine.branchLabel,
       tagline: vitrine.tagline,
@@ -1357,6 +1427,15 @@ export class PublicStoreController {
       await this.orders.preflightSavedCard(store, dto, accountId);
 
     const request = PublicOrderService.canonicalIdempotencyRequest(dto);
+    /*
+     * A TRAVA DO "EXIGIR CONTA" (X8, onda R1): preenchida pela precondicao do
+     * comando quando a filial exige conta mas a PLATAFORMA esta sem login, e o
+     * pedido seguiu como visitante. O aviso sai DEPOIS do commit (abaixo): o
+     * motor de alertas escreve no banco, e nada dele pode correr dentro da
+     * transacao do pedido.
+     */
+    let accountRequirementSuspended:
+      'LOGIN_UNAVAILABLE' | 'REGISTRATION_CAPPED' | null = null;
     // FASE 1 — SO BANCO. Ticket, cobranca reservada, journal e outbox fecham
     // juntos, e nenhum byte sai para a rede aqui dentro.
     const receipt = await runCriticalPublicCommand(this.idempotency, store, {
@@ -1374,10 +1453,39 @@ export class PublicStoreController {
       executePrecondition: async () => {
         const accountSetting = await this.prisma.branchSettings.findFirst({
           where: { tenantId: store.tenantId, branchId: store.branchId },
-          select: { publicRequireCustomerAccountBeforePayment: true },
+          select: {
+            publicRequireCustomerAccountBeforePayment: true,
+            publicCustomerLoginEnabled: true,
+          },
+        });
+        /*
+         * D3: a exigencia vale para TODO pedido (dinheiro e mesa inclusive). X8:
+         * so quando o cliente CONSEGUE entrar — login ligado na filial e na
+         * plataforma. Sem isso, a loja exigiria uma conta que ninguem abre e
+         * ficaria com zero pedidos; o pedido segue como visitante.
+         */
+        const requirementInput = {
+          required:
+            accountSetting?.publicRequireCustomerAccountBeforePayment === true,
+          branchLoginEnabled:
+            accountSetting?.publicCustomerLoginEnabled === true,
+          loginAvailable: customerLoginAvailable(release),
+        };
+        /*
+         * M1 (revisao de seguranca da R1+R2): o teto de cadastro por filial so
+         * importa para quem chega SEM conta — quem ja entrou nao precisa
+         * cadastrar. Com ele fechado, o cliente novo nao consegue abrir conta,
+         * entao a exigencia nao vale para ele nesta hora: entra como visitante
+         * e a central acende (com a alavanca do dono escrita no alerta).
+         */
+        const requirement = accountRequirementOf({
+          ...requirementInput,
+          registrationOpen: accountId
+            ? undefined
+            : await this.registrationOpenFor(store, requirementInput),
         });
         if (
-          accountSetting?.publicRequireCustomerAccountBeforePayment &&
+          requirement.effective &&
           (!accountId || !v5 || !dto.customerContextRef)
         ) {
           throw new UnauthorizedException({
@@ -1385,6 +1493,13 @@ export class PublicStoreController {
             message: 'Entre na sua conta para finalizar o pedido.',
           });
         }
+        accountRequirementSuspended =
+          requirement.required &&
+          !accountId &&
+          (requirement.blockedReason === 'LOGIN_UNAVAILABLE' ||
+            requirement.blockedReason === 'REGISTRATION_CAPPED')
+            ? requirement.blockedReason
+            : null;
         if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
           throw fulfillmentUnavailable('PICKUP');
         }
@@ -1423,6 +1538,11 @@ export class PublicStoreController {
           );
         return this.orders.create(store, dto, ip, accountId);
       },
+    }).catch((error: unknown) => {
+      // c4: a recusa QUOTE_STALE conta no cupom que a tela declarou — aqui,
+      // DEPOIS do rollback, porque achar o cupom pelo codigo e uma leitura.
+      this.reportCouponRefusal(store, dto, error);
+      throw error;
     });
 
     /*
@@ -1453,6 +1573,11 @@ export class PublicStoreController {
      * que nao for do trilho daquele pedido devolve o recibo intacto, sem tocar
      * no banco nem na rede.
      */
+    if (accountRequirementSuspended)
+      this.reportAccountRequirementSuspended(
+        store,
+        accountRequirementSuspended,
+      );
     const cobrado = await this.orders.cobrarCartaoSeNecessario(
       store,
       receipt,
@@ -1460,6 +1585,58 @@ export class PublicStoreController {
       ip,
     );
     return this.orders.emitirPixSeNecessario(store, cobrado);
+  }
+
+  /**
+   * A recusa `QUOTE_STALE` alimenta o contador do cupom (contrato c4). So le
+   * e conta, DEPOIS do rollback: a recusa que o cliente recebe e a mesma com
+   * ou sem o contador, e uma falha aqui nunca troca o erro do envio.
+   *
+   * RUIDO ACEITO, por escrito (m6 da revisao de seguranca da R1+R2): o codigo
+   * contado e o que a tela DECLAROU (`confirmedCouponCode`), entao quem conhece
+   * um codigo pode inflar o "por que nao pegou" dele mandando envios com a
+   * cotacao velha. Nao ha como amarrar ao token: `QUOTE_STALE` nasce
+   * justamente quando o token NAO carrega aquele cupom. O estrago e so de
+   * leitura (um numero no painel, sem cliente, telefone nem IP na chave), cada
+   * envio passa pelos tetos da loja, e nenhum controle le esse contador.
+   */
+  private reportCouponRefusal(
+    store: ResolvedStore,
+    dto: CreatePublicOrderDto,
+    error: unknown,
+  ) {
+    try {
+      if (!(error instanceof CouponUnavailableException)) return;
+      const body: unknown = error.getResponse();
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        (body as { couponReason?: unknown }).couponReason !== 'QUOTE_STALE'
+      )
+        return;
+      void this.orders.reportQuoteStaleRefusal(store, dto.confirmedCouponCode);
+    } catch {
+      /* contar recusa nunca muda a recusa */
+    }
+  }
+
+  /**
+   * O aviso de "exigencia de conta suspensa" (X8). Fire-and-forget e protegido:
+   * o pedido JA foi gravado, e um alerta quebrado nunca pode virar erro na tela
+   * de quem acabou de pedir.
+   */
+  private reportAccountRequirementSuspended(
+    store: ResolvedStore,
+    cause: 'LOGIN_UNAVAILABLE' | 'REGISTRATION_CAPPED',
+  ) {
+    try {
+      this.signals.customerAccountRequirementSuspended(
+        { tenantId: store.tenantId, branchId: store.branchId },
+        cause,
+      );
+    } catch {
+      /* o aviso nunca derruba o pedido */
+    }
   }
 
   /**

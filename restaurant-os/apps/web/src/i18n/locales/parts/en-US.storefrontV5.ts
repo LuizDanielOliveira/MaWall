@@ -1,78 +1,15 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
+import shellPart from "./storefront-v5/shell.en-US";
+import opsPart from "./storefront-v5/ops.en-US";
+import clientsPart from "./storefront-v5/clients.en-US";
+import previewPart from "./storefront-v5/preview.en-US";
+
 export default {
   storefrontV5: {
     builderGuideTitle: "Pizza, platters and half-and-half builders",
     builderGuide: "In Menu, create the Size, Halves and side dish option groups. For each size, enter the amount added to the base price and the flavor multiplier. Then choose Build half and half on the product and link the groups. Names, photos and prices come from your menu.",
     builderGuideLink: "Configure products and options in Menu",
     setup: {
-      subtitle:
-        "Set up your store in five steps. Start with the basics and open the details when you need them.",
-      steps: {
-        store: "Your store",
-        display: "Storefront",
-        service: "Service",
-        customers: "Promotions and customers",
-        share: "Review and share",
-      },
-      stepHints: {
-        store:
-          "Introduce your brand with photos, a tagline and store contact details.",
-        display:
-          "Choose your menu entrance and create banners and stories for your products.",
-        service:
-          "Set how, when and where customers receive orders and how they can pay.",
-        customers:
-          "Manage coupons, reviews and accounts. Enable loyalty when your store is ready.",
-        share:
-          "Review the setup, open the store and test an order before sharing your link.",
-      },
-      tasksLabel: "What to configure in this step",
-      tasks: {
-        aparencia: "Photos and brand",
-        visao: "Link address",
-        vitrine: "Menu",
-        banners: "Banners",
-        stories: "Stories",
-        atendimento: "Orders and hours",
-        pagamento: "Payment",
-        mesas: "Tables and QR",
-        acompanhamento: "Tracking",
-        cupons: "Coupons",
-        avaliacoes: "Reviews",
-        clube: "Loyalty",
-        "clube-banner": "Loyalty banner",
-        contas: "Accounts and privacy",
-        publicacao: "Link and review",
-        capacidade: "Diagnostics and protection",
-      },
-      status: {
-        session: "Updating your access…",
-        error: "A change has not been saved",
-        saving: "Saving configuration…",
-        draft: "There are changes being edited",
-        saved: "Last configuration change saved",
-        loaded: "Configuration loaded",
-      },
-      saveHint:
-        "Simple fields save when you leave them. For images, hours and campaigns, confirm with the form's button. Switching steps preserves your edits.",
-      stepActions: "Navigate setup steps",
-      previousStep: "Back: {{name}}",
-      nextStep: "Continue: {{name}}",
-      headline: "{{name}} · Adjust one thing at a time",
-      topicLabel: "Topic",
-      taskLabel: "What do you want to adjust?",
-      previewOption: "Preview your store",
-      previewShow: "View preview",
-      previewHide: "Back to settings",
-      optional: "optional",
-      optionalTools: "Optional features",
-      optionalHint:
-        "Choose what fits your store. These features do not reduce basic setup progress.",
-      identityDetails: "Names, theme and WhatsApp contact",
-      displayDetails: "More menu options",
-      displayDetailsHint:
-        "Customize how products open, checkout steps and the details customers see.",
-      publicationTitle: "Publish your store",
       publicationOff: "Publish the store to check its public link.",
       publicationFailed:
         "We could not open the store data now. Try again before sharing the link.",
@@ -80,24 +17,6 @@ export default {
       publicationRead:
         "The store data responded to the check. Open the link and verify a complete order before sharing it.",
       publicationUnknown: "The public link check has not been confirmed yet.",
-      receivingTitle: "How to receive orders",
-      receivingHint:
-        "Choose pickup, delivery and how incoming orders are accepted.",
-      accountsTitle: "Customer account",
-      accountsHint:
-        "Customers create an account with a phone number and password. They can add their name and an optional email later. Their account keeps their details across devices.",
-      accountsAvailable:
-        "Account access is available in the public response. Check registration, sign-in and recovery on the store link.",
-      accountsUnavailable:
-        "Accounts are not publicly available yet. Prepare the configuration and complete access service activation. The store can continue accepting guest orders.",
-      accountsRequiredUnavailable:
-        "Accounts are required to finish an order, but sign-in is not available on the public link yet. New orders are blocked until access works or you turn off this requirement.",
-      accountRequiredBeforeDisable:
-        "Turn off the account requirement before disabling sign-in, so that new orders are not blocked.",
-      accountsUnknown:
-        "Account access has not been checked on the public link yet. Typing a phone number alone does not grant access to someone else's details.",
-      accountLimits: "Optional SMS: limit for future activation",
-      scheduleDetails: "Scheduling and free delivery",
     },
     admin: {
       destinationSearch: "Search destination",
@@ -216,7 +135,9 @@ export default {
       publicCouponRules:
         "Public coupons require a headline, end date, positive global limit and at least one allowed use per phone. Welcome coupons must be public and first-order-only; only one may be active per branch.",
       firstOrderWarning:
-        "Without verified login, first order is checked against the entered phone and can be bypassed. A local profile does not make this phone an authenticated account.",
+        // SPEC §4.5 (Agent C, R2): the R0 rule, in production since 1e567491.
+        // Without `clientIpTrusted` the screen uses `welcome.firstOrderWarningNoIp`.
+        "The device doesn't count: “first order only” is checked by the phone typed at this branch — and, when the customer has an account, by that account across the whole network. Without an account, the same internet connection can take only one first-order gift every 24 hours. Refused or cancelled orders don't count.",
       tablePermissions:
         "Viewing tables requires table and branch configuration access. Issuing QR also requires table management permission.",
       qrHint:
@@ -232,6 +153,9 @@ export default {
       rotateConfirm:
         "Replace this table QR? All previous sheets will stop working.",
       issueConfirm: "Issue the first sheet for this table?",
+      rotateDo: "Replace QR",
+      issueDo: "Issue QR",
+      rotateKeep: "Keep this QR",
       noTables: "No tables registered in this branch.",
       secretLifetime:
         "The secret stays on this screen for up to 5 minutes, until printing or closing. This clears the screen; the printed QR stays valid until replaced.",
@@ -256,7 +180,7 @@ export default {
         "Personal data download prepared. Keep it only to fulfill the holder request.",
       revokeSessions: "Revoke sessions",
       erase: "Erase personal data",
-      confirmationPhone: "Confirm full phone or last 4 digits",
+      confirmationPhone: "Phone or last 4 digits",
       reason: "Reason (3 to 280 characters)",
       erasureWarning:
         "Verify the holder identity before erasing. Addresses, sessions and personal data will be erased or anonymized. Legally required records may remain. The server may block erasure while orders are in progress.",
@@ -447,58 +371,8 @@ export default {
         "Create the public address to open the store and generate its QR.",
       show: "Show preview",
       hide: "Collapse preview",
-    },
-    checklist: {
-      title: "Review the basics",
-      progress: "{{ready}} of {{total}} basic items configured",
-      hint: "Select an item to review it. A complete setup does not replace testing an order on the public link.",
-      jump: "{{item}}: {{state}}. View section.",
-      unknown: "not checked",
-      configured: "configured",
-      pending: "pending",
-      items: {
-        address: "Link address",
-        service: "How to receive",
-        catalog: "Menu products",
-        logo: "Logo",
-        cover: "Cover",
-        hours: "Hours",
-        payment: "Payment",
-        delivery: "Delivery",
-        table: "Table QR",
-        welcome: "Welcome coupon",
-        reviews: "Reviews",
-        loyalty: "Loyalty club",
-        login: "Customer account",
-      },
-    },
-    readiness: {
-      title: "Public storefront availability",
-      hint: "Saved configuration prepares the function. The public lookup shows what the service offers now. This lookup does not test SMS, images or maps.",
-      feature: "Function",
-      configured: "Configuration",
-      observed: "Public lookup",
-      login: "Customer account",
-      reviews: "Reviews",
-      table: "Table ordering",
-      coupons: "Coupons",
-      release: "Service release",
-      on: "On",
-      off: "Off",
-      unknown: "Not checked",
-      available: "Available",
-      unavailable: "Unavailable",
-      failed:
-        "The public lookup failed. Availability cannot be confirmed; saved configuration remains visible.",
-      unpublished:
-        "The store must be published and have an address to check public availability.",
-      loading: "Checking availability…",
-      deviceProfile:
-        "Accounts, private addresses, history and balances require authentication. Typing a phone number alone does not grant account access.",
-      tablePolicy:
-        "If payment policy requires prepayment, table ordering may be unavailable. Do not change charging rules to bypass this condition.",
-      tracking:
-        "Maps and courier location depend on service availability and valid consent. Configuration does not replace this check.",
+      // A previa nova (Onda 1, Agente C) acrescenta as chaves dela aqui dentro.
+      ...previewPart.preview,
     },
     media: {
       wait: "Wait for image confirmation or cancel the upload before saving.",
@@ -546,14 +420,6 @@ export default {
         aborted: "Upload canceled.",
       },
     },
-    workspace: {
-      previous: "Previous",
-      next: "Next",
-      goToPage: "Go to page",
-      pageOf: "Page {{page}} of {{total}}",
-      pageStatus: "Page {{page}} of {{total}}. {{label}}",
-      checkField: "Check this field before saving.",
-    },
     club: {
       heading: "Loyalty banner",
       intro:
@@ -563,6 +429,8 @@ export default {
       messageGroup: "Message",
       artGroup: "Art and colors",
       actionsGroup: "What the customer can do",
+      artGroupShort: "Art",
+      actionsGroupShort: "Actions",
       fields: {
         eyebrow: "Short eyebrow",
         title: "Title",
@@ -571,7 +439,8 @@ export default {
       },
       artLabel: "Banner art",
       artHint:
-        "Without a custom image we use the 3D loyalty art. Pick a square image, ideally with a transparent background.",
+        "Without your own image we use the 3D loyalty art. Square, ideally with a transparent background.",
+      changeArt: "Change art",
       colors: {
         backgroundFrom: "Background start",
         backgroundTo: "Background end",
@@ -597,5 +466,13 @@ export default {
         buttonLabel: "Conhecer o Clube",
       },
     },
+    // A casa nova da aba (R2, SPEC §9.1): cada dono escreve so o proprio
+    // arquivo em `storefront-v5/`. Paineis e quadros sao montados por id —
+    // os ids de cada dono sao disjuntos (registro `areas.ts`).
+    ...shellPart,
+    ...opsPart,
+    ...clientsPart,
+    panels: { ...shellPart.panels, ...opsPart.panels, ...clientsPart.panels },
+    cards: { ...shellPart.cards, ...opsPart.cards, ...clientsPart.cards },
   },
 } as const;

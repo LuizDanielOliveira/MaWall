@@ -11,8 +11,8 @@ import { t } from '../strings';
 /**
  * Quanto tempo o toast fica LEGÍVEL antes de começar a sair.
  *
- * 5 segundos: o suficiente para ler uma frase curta e tocar "Desfazer" — e o
- * bastante curto para o aviso não virar mobília. (A janela antiga de 12s
+ * 5 segundos: o suficiente para ler uma frase curta — e o bastante curto
+ * para o aviso não virar mobília. (A janela antiga de 12s
  * existia porque o toast nascia ATRÁS da camada da sacola e passava metade da
  * vida invisível; com o empilhamento corrigido — z-index 70 sobre 60 — os 12s
  * viraram só espera.)
@@ -30,38 +30,44 @@ const TOAST_LINGER_MS = 5_000;
  * duração lida do token faz o desmonte real. Movimento reduzido pula tudo.
  *
  * As variantes mudam só a VOZ: `ok` confirma (check, `role="status"`), `bad`
- * avisa falha (alerta, `role="alert"`), `undo` carrega a ação de desfazer. O
- * dono do estado continua sendo quem chamou; este componente só decide QUANDO
- * avisar que a janela acabou.
+ * avisa falha (alerta, `role="alert"`). O dono do estado continua sendo quem
+ * chamou; este componente só decide QUANDO avisar que a janela acabou.
+ *
+ * A VARIANTE `undo` SAIU EM 02/10/2026 (achado m19): o "Desfazer" da sacola foi
+ * removido a pedido do dono em #408 e a remocao passou a ser anunciada na
+ * regiao viva; o `UndoToast`, o botao de acao e a barra do tempo ficaram sem
+ * ninguem que os montasse, viajando na entrada de toda Home.
  */
 export function Toast({
   variant,
   message,
-  actionLabel,
-  onAction,
   onExpire,
 }: {
-  variant: 'undo' | 'ok' | 'bad';
+  variant: 'ok' | 'bad';
   message: string;
-  actionLabel?: string;
-  onAction?: () => void;
   onExpire: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
   const expireRef = useRef(onExpire);
-  const hasAction = Boolean(actionLabel && onAction);
   expireRef.current = onExpire;
 
+  /*
+   * O TOAST SEGUE O FOCO DA PESSOA, nao o do script (revisao de UX da R1, M1).
+   * O titulo de cada tela tem `tabIndex={-1}` e recebe foco por codigo quando
+   * ela monta; quando a tela de destino e um pedaco preguicoso, esse foco chega
+   * DEPOIS do toast e o matava antes de pintar — "Sua conta foi excluida" e
+   * "Senha nova salva" sumiam sem ninguem ver. Alvo com `tabindex="-1"` nao e
+   * gesto de ninguem: so um toque real num controle dispensa o aviso.
+   */
   useEffect(() => {
-    if (hasAction) return;
     const initialFocus = document.activeElement;
     const followFocus = (event: FocusEvent) => {
       const target = event.target;
-      if (target !== initialFocus && target instanceof HTMLElement && target.matches('button, input, select, textarea, a[href], [tabindex], [contenteditable="true"]')) expireRef.current();
+      if (target !== initialFocus && target instanceof HTMLElement && target.matches('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]')) expireRef.current();
     };
     document.addEventListener('focusin', followFocus);
     return () => document.removeEventListener('focusin', followFocus);
-  }, [hasAction]);
+  }, []);
 
   useEffect(() => {
     let exitTimer = 0;
@@ -93,62 +99,13 @@ export function Toast({
 
   return (
     <div
-      className={`shop-undo shop-toast is-${variant}${!hasAction ? ' shop-toast--passive' : ''}${leaving ? ' is-leaving' : ''}`}
+      className={`shop-undo shop-toast is-${variant} shop-toast--passive${leaving ? ' is-leaving' : ''}`}
       // Falha interrompe (o gesto não deu certo); o resto informa.
       role={variant === 'bad' ? 'alert' : 'status'}
     >
-      {variant === 'ok' ? (
-        <Icon name="check" />
-      ) : variant === 'bad' ? (
-        <Icon name="alert" />
-      ) : (
-        // O DESFAZER tambem ganha desenho: sem icone nenhum, a pilula escura
-        // com duas linhas de texto e um sublinhado na ponta lia-se como um
-        // aviso de erro (captura do dono). A sacola diz do que se trata antes
-        // da primeira palavra.
-        <Icon name="bag" />
-      )}
+      <Icon name={variant === 'ok' ? 'check' : 'alert'} />
       <span className="shop-toast__text">{message}</span>
-      {actionLabel && onAction ? (
-        <button type="button" onClick={onAction}>
-          {actionLabel}
-        </button>
-      ) : null}
-      {/*
-        A BARRA DO TEMPO — só onde há o que desfazer.
-
-        Ela responde a pergunta que o toast de desfazer sempre deixou no ar:
-        "quanto tempo eu tenho?". O cliente que hesita ve a janela encolhendo e
-        decide; sem ela, o toast some no meio do gesto e a remocao vira
-        definitiva sem aviso. Anda por CSS (a mesma janela do `linger`), some
-        junto com a saida, e nao existe para `ok`/`bad`, onde nao ha acao a
-        perder.
-      */}
-      {actionLabel && onAction ? (
-        <i className="shop-toast__time" aria-hidden="true" />
-      ) : null}
     </div>
-  );
-}
-
-/** O toast de desfazer de sempre — a variante que carrega ação. */
-export function UndoToast({
-  message,
-  onUndo,
-  onExpire,
-}: {
-  message: string;
-  onUndo: () => void;
-  onExpire: () => void;
-}) {
-  return (
-    <Toast
-      variant="undo"
-      message={message}
-      actionLabel={t.cart.undo}
-      onAction={onUndo}
-      onExpire={onExpire}
-    />
   );
 }
 

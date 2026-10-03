@@ -1,0 +1,1427 @@
+/*
+ * CASCA DA ABA LOJA PÚBLICA (R2, SPEC §2) — trilho, palco, quadro, cartões,
+ * Início, índice e os estados de aba inteira.
+ *
+ * Regras da casa que esta folha cumpre (e o contrato
+ * `storefront-shell-contract.test.mjs` cobra):
+ *  - só tokens `--ros-*` (nenhuma cor literal), nenhum gradiente — a arte da
+ *    loja mora na folha da prévia, fora da lista do design contract;
+ *  - tipografia em rem; alvos de 44 px; campos de 16 px;
+ *  - sem rolagem de página pelo desenho: o quadro DIVIDE a altura que existe
+ *    (`minmax(0, 1fr)`) e só o corpo da gaveta rola quando precisa.
+ *
+ * Larguras (SPEC §2), medidas pela LARGURA DA ÁREA DE CONFIGURAÇÕES (container
+ * `sfx`, e não a janela): o trilho do app (80 px) e o respiro da página já
+ * ficaram de fora quando a regra decide.
+ *   ≥ 1240 : trilho 236 · palco · prévia 372 (gap 16)  — janela ≈ 1360+
+ *   1120–1239: trilho 212 · palco · prévia 340 (gap 14) — janela ≈ 1280
+ *   < 1120 : trilho de ícones 76 · palco; prévia num botão (folha)
+ *   janela < 768: três camadas (trilho → área → painel em folha cheia)
+ */
+
+/* ── A página de Configurações cede a altura e o respiro para a aba ── */
+.set-page[data-settings-active="storefront"] {
+  /* O piso (656 px) e a altura util de uma tela de 768 px: abaixo dela a
+     PAGINA rola (reflow, SPEC §2), e nada e cortado. */
+  height: max(var(--sfx-height, calc(100dvh - 7.5rem)), 41rem);
+  min-height: 0;
+  gap: 0;
+  animation: none;
+}
+.set-page[data-settings-active="storefront"] > .set-head {
+  display: none;
+}
+.set-page[data-settings-active="storefront"] .set-shell {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+.set-page[data-settings-active="storefront"] .set-body {
+  height: 100%;
+  min-height: 0;
+  container: sfx / inline-size;
+}
+.app-content:has(.set-page[data-settings-active="storefront"]) {
+  padding: 16px 20px 16px 16px;
+  min-height: 0;
+}
+
+/* ── Tons das áreas: a cor da categoria vem do token, nunca de literal ── */
+.sfx-tone--inicio {
+  --sfx-c: var(--ros-brand-action);
+}
+.sfx-tone--aparencia {
+  --sfx-c: var(--ros-cat-4);
+}
+.sfx-tone--vitrine {
+  --sfx-c: var(--ros-cat-1);
+}
+.sfx-tone--pedidos {
+  --sfx-c: var(--ros-cat-2);
+}
+.sfx-tone--pagamentos {
+  --sfx-c: var(--ros-cat-5);
+}
+.sfx-tone--clientes {
+  --sfx-c: var(--ros-cat-6);
+}
+.sfx-tone--avancado {
+  --sfx-c: var(--ros-text-soft);
+}
+
+/* ── A grade da aba ── */
+.sfx-shell {
+  --sfx-nav-w: 14.75rem;
+  --sfx-pv-w: 23.25rem;
+  --sfx-gap: 1rem;
+  display: grid;
+  grid-template-columns: var(--sfx-nav-w) minmax(0, 1fr) var(--sfx-pv-w);
+  gap: var(--sfx-gap);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+.sfx-shell--state {
+  grid-template-columns: var(--sfx-nav-w) minmax(0, 1fr);
+}
+
+/* Botões da casca: o reset global não basta (o painel antigo pintava todo
+   botão de `.sfv-shell`); aqui cada classe declara o próprio corpo. */
+.sfx-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 0.8125rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.90625rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-instant) var(--ros-ease-standard);
+}
+.sfx-btn:hover {
+  background: var(--ros-canvas-soft);
+}
+.sfx-btn:active {
+  transform: scale(0.98);
+}
+.sfx-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sfx-btn--primary {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+.sfx-btn--primary:hover {
+  background: var(--ros-brand-strong);
+  border-color: var(--ros-brand-strong);
+}
+.sfx-btn--danger {
+  background: var(--ros-danger-strong);
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-on-brand);
+}
+.sfx-btn--danger:hover {
+  background: var(--ros-danger);
+}
+.sfx-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.sfx-btn--icon {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.sfx-linkbtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sfx-linkbtn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: 0.5rem;
+}
+.sfx-self-start {
+  align-self: flex-start;
+}
+.sfx-spin {
+  animation: sfx-spin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes sfx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Selos, pontos, contadores ── */
+.sfx-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  background: var(--ros-text-disabled);
+}
+.sfx-dot--ok {
+  background: var(--ros-success);
+}
+.sfx-dot--warn {
+  background: var(--ros-warning);
+}
+.sfx-dot--bad {
+  background: var(--ros-danger);
+}
+.sfx-dot--info {
+  background: var(--ros-info);
+}
+.sfx-dot--live {
+  animation: sfx-live 2.4s var(--ros-ease-standard) infinite;
+}
+@keyframes sfx-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-success) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.sfx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 26px;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text-soft);
+  flex: none;
+}
+.sfx-pill--ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.sfx-pill--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-pill--bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.sfx-pill--info {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.sfx-pill--off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+  color: var(--ros-text-muted);
+}
+.sfx-pill--lg {
+  min-height: 32px;
+  padding: 0 0.8125rem;
+  font-size: 0.84375rem;
+}
+.sfx-count {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 0.4375rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.sfx-count--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-count--bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.sfx-okmark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  flex: none;
+}
+.sfx-kbd {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 0.375rem;
+  border-radius: 7px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border-strong);
+  color: var(--ros-text-soft);
+}
+
+/* ── Trilho da aba ── */
+.sfx-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  min-width: 0;
+}
+.sfx-crumb {
+  position: relative;
+}
+.sfx-crumb__button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.625rem;
+  margin: 0 0 0.25rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-crumb__button:hover {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+.sfx-crumb__button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-crumb__button > svg:last-child {
+  margin-left: auto;
+}
+.sfx-crumb__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+.sfx-crumb__text small {
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.sfx-crumb__text strong {
+  font-family: var(--ros-font-display);
+  font-size: 0.96875rem;
+  font-weight: 600;
+  color: var(--ros-text);
+}
+.sfx-crumb__menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max(100%, 17.5rem);
+  max-height: min(70vh, 36rem);
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-lg);
+}
+.sfx-crumb__menu button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-crumb__menu button:hover,
+.sfx-crumb__menu button[aria-current="page"] {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+}
+.sfx-crumb__menu button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.sfx-store {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  margin-bottom: 0.375rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  min-width: 0;
+}
+.sfx-store__id {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.sfx-store__logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-family: var(--ros-font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sfx-store__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sfx-store__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfx-store__name strong {
+  font-size: 0.875rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.sfx-status {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.sfx-store__noslug {
+  width: 100%;
+}
+.sfx-link {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sfx-link__url {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  overflow: hidden;
+}
+.sfx-link__url strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfx-link__url:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-link__pre {
+  color: var(--ros-text-muted);
+}
+.sfx-savesum {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: 26px;
+  margin: 0;
+  padding: 0 0.5625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  color: var(--ros-text-soft);
+}
+.sfx-savesum--ok svg {
+  color: var(--ros-success);
+}
+.sfx-savesum--warn {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  box-shadow: none;
+}
+.sfx-savesum--bad {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  box-shadow: none;
+}
+.sfx-savesum--busy {
+  color: var(--ros-info-strong);
+  background: var(--ros-info-soft);
+  box-shadow: none;
+}
+.sfx-nav__label {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.1875rem;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.sfx-nav__sep {
+  display: block;
+  height: 1px;
+  margin: 0.375rem;
+  background: var(--ros-border);
+}
+.sfx-navi {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6875rem;
+  width: 100%;
+  min-height: 46px;
+  padding: 0.3125rem 0.625rem 0.3125rem 0.5rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.90625rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.sfx-navi:hover {
+  background: color-mix(in srgb, var(--ros-surface) 70%, transparent);
+  color: var(--ros-text);
+}
+.sfx-navi:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-navi.is-on {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow:
+    var(--ros-shadow-xs),
+    inset 0 0 0 1px var(--ros-border);
+}
+.sfx-navi.is-on::before {
+  content: "";
+  position: absolute;
+  left: -0.75rem;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ros-brand-action);
+}
+.sfx-navi__ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--sfx-c, var(--ros-text-soft));
+  background: color-mix(in srgb, var(--sfx-c, var(--ros-text)) 13%, transparent);
+}
+.sfx-navi__t {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.sfx-navi__state {
+  flex: none;
+}
+.sfx-navi--index {
+  margin-top: auto;
+  border: 1px dashed var(--ros-border-strong);
+  font-size: 0.84375rem;
+  gap: 0.5rem;
+}
+
+/* ── Palco ── */
+.sfx-stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.sfx-ahead {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.125rem 0.25rem 0.75rem;
+  min-width: 0;
+}
+.sfx-ahead__back {
+  display: none;
+}
+.sfx-ahead__text {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-ahead h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.6875rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.sfx-ahead p {
+  margin: 0.1875rem 0 0;
+  font-size: 0.90625rem;
+  color: var(--ros-text-muted);
+}
+.sfx-ahead__right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+.sfx-ahead__preview {
+  display: none;
+}
+.sfx-stage__body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.sfx-boardwrap {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-row: 2;
+}
+.sfx-boardwrap[data-session="true"] {
+  opacity: 0.5;
+}
+.sfx-session,
+.sfx-failure {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sfx-session {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.sfx-failure {
+  justify-content: flex-start;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* ── Quadro e cartões ── */
+.sfx-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.875rem;
+  min-height: 0;
+  min-width: 0;
+}
+.sfx-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 1rem 1rem 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  overflow: hidden;
+  container-type: size;
+  transition:
+    transform var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast);
+}
+.sfx-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ros-shadow-sm);
+  border-color: var(--ros-border-strong);
+}
+.sfx-card.is-open {
+  border-color: color-mix(in srgb, var(--ros-brand-action) 60%, transparent);
+  box-shadow:
+    0 0 0 3px var(--ros-highlight),
+    var(--ros-shadow-sm);
+}
+.sfx-card--span2 {
+  grid-column: span 2;
+}
+.sfx-card--span3 {
+  grid-column: span 3;
+}
+.sfx-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.sfx-card__ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--sfx-c);
+  background: color-mix(in srgb, var(--sfx-c) 13%, transparent);
+}
+.sfx-card__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.sfx-card__open {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.sfx-card__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 1.25rem;
+}
+/*
+ * B1 da revisao de fidelidade (R1+R2): o "press" global de `styles.css`
+ * (`button…:active { transform: translateY(1px) }`, especificidade 0,5,1)
+ * fazia este botao virar o bloco de contencao do proprio ::after no
+ * mousedown: a sobreposicao encolhia para o titulo, o mouseup caia fora do
+ * botao e o click ia para o <article>, que nao faz nada — o meio do cartao e
+ * o "Editar ›" nao abriam o painel. A classe repetida passa a especificidade
+ * (0,6,1) sem tocar a folha legada (que so pode encolher). O gate clica com
+ * mouse de verdade no centro de cada cartao (`auditStorefrontRealClicks`).
+ */
+button.sfx-card__open.sfx-card__open.sfx-card__open.sfx-card__open:active:not(:disabled) {
+  transform: none;
+}
+.sfx-card__open:focus-visible::after {
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-card__vis {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0.75rem 0 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.sfx-card__val {
+  margin: 0.5rem 0 0;
+  font-size: 0.90625rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.sfx-card__sub {
+  margin: 0.125rem 0 0;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.sfx-card__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  min-width: 0;
+}
+.sfx-card__go {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  color: var(--ros-brand-strong);
+  white-space: nowrap;
+}
+.sfx-card__go svg {
+  transition: transform var(--ros-duration-fast);
+}
+.sfx-card:hover .sfx-card__go svg {
+  transform: translateX(3px);
+}
+/* Cartão baixo: some só o texto SECUNDÁRIO, nunca valor ou estado (SPEC §2). */
+@container (max-height: 9rem) {
+  .sfx-card__sub {
+    display: none;
+  }
+}
+
+/* ── Selos em lista e os botões do link (Início, Situação, celular) ── */
+.sfx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-link-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ── Índice "Todas as configurações" ── */
+.sfx-index {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-radius: 1.5rem;
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-lg);
+  overflow: hidden;
+}
+.sfx-index__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--ros-border);
+  min-width: 0;
+}
+.sfx-index__head h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sfx-index__search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 48px;
+  padding: 0 0.875rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+.sfx-index__search:focus-within {
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+/* Sem o "x" nativo do campo de busca: ele nao segue a cor da casa nem o alvo
+   de 44 px, e o Esc ja fecha o indice. */
+.sfx-index__search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.sfx-index__search input:focus,
+.sfx-index__search input:focus-visible {
+  /* O anel e da caixa inteira (:focus-within), nunca um segundo no campo. */
+  outline: none;
+  box-shadow: none;
+}
+.sfx-index__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+  outline: none;
+}
+.sfx-index__count {
+  font-size: 0.78125rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+}
+.sfx-index__body {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  min-height: 0;
+}
+.sfx-index__body:has(> .sfx-index__main:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sfx-index__areas {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0.75rem 0.5rem;
+  border-right: 1px solid var(--ros-border);
+  overflow: auto;
+}
+.sfx-index__area {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  padding: 0.25rem 0.625rem 0.25rem 0.375rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-index__area > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.sfx-index__area em {
+  font-style: normal;
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--ros-text-muted);
+}
+.sfx-index__area[aria-pressed="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow:
+    var(--ros-shadow-xs),
+    inset 0 0 0 1px var(--ros-border);
+}
+.sfx-index__area:focus-visible,
+.sfx-index__item:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-index__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+  overflow: auto;
+}
+.sfx-index__result {
+  margin: 0;
+  font-size: 0.84375rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+/* A grade ocupa a altura que sobra e e MEDIDA: a pagina do indice cabe nela
+   (SettingsIndex, `usePageSize`), entao nada rola nem e cortado. */
+.sfx-index__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  gap: 0.375rem;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-index__item {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.25rem 1.875rem 0.25rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-index__item:hover {
+  border-color: var(--ros-brand-action);
+}
+.sfx-index__item strong {
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+.sfx-index__item small {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ros-text-muted);
+}
+.sfx-index__item > svg {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--ros-text-muted);
+}
+.sfx-index__foot {
+  margin: 0;
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+/* Ajuste avancado: o nome em italico (SPEC §3). */
+.sfx-index__item.is-advanced strong {
+  /* A fonte da casa nao tem desenho italico e o sistema desliga a sintese
+     (`font-synthesis: none` em foundations.css): aqui o italico E a
+     informacao, entao a inclinacao sintetica volta so neste nome. */
+  font-synthesis: style;
+  font-style: italic;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+.sfx-index__item mark {
+  border-radius: 3px;
+  background: var(--ros-warning-soft);
+  color: inherit;
+}
+.sfx-index__pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-soft);
+}
+.sfx-index__pager > span {
+  margin-right: 0.25rem;
+}
+
+/* O painel que ainda esta chegando (cada painel e um chunk proprio). */
+.sfx-panel-loading {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+
+/* ── Estados de aba inteira (carregando, falha) ── */
+.sfx-tabstate {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.sfx-tabstate__loading {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+.sfx-tabstate__card {
+  width: min(28.75rem, 92%);
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 1.75rem;
+  border-radius: 1.5rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-md);
+  text-align: center;
+}
+.sfx-tabstate__card h3 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.3125rem;
+  font-weight: 600;
+}
+.sfx-tabstate__text,
+.sfx-tabstate__detail {
+  margin: 0;
+  font-size: 0.90625rem;
+  color: var(--ros-text-muted);
+}
+.sfx-tabstate__art {
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* ── Coluna da prévia (o conteúdo é do Agente C; aqui só o lugar dela) ── */
+.sfx-preview {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.875rem;
+  border-radius: 1.5rem;
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+}
+.sfx-preview__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-preview__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.sfx-preview__close {
+  display: none;
+}
+.sfx-preview__body {
+  min-height: 0;
+  overflow: auto;
+  /* O canto de 96x96 da Sinapse e reservado pela PROPRIA linha de navegacao
+     da previa (`.sfx-pvnav`, recuo de 5,75rem a direita, SPEC §1.2 item 10).
+     Ate a integracao R1/R2 este corpo reservava ALEM disso 3,5rem embaixo: o
+     celular encolhia ~50 px e sobrava uma faixa vazia sob as setas, longe do
+     desenho (capturas 01/03/54/55 da bancada). Nenhum controle entra no canto
+     sem esse respiro — o gate mede a posicao real do botao. */
+  scrollbar-width: thin;
+}
+.sfx-preview__loading {
+  margin: 2rem 0;
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+
+/* ── Larguras: 1280 (trilho e prévia mais estreitos) ── */
+@container sfx (max-width: 1239px) {
+  .sfx-shell {
+    --sfx-nav-w: 13.25rem;
+    --sfx-pv-w: 21.25rem;
+    --sfx-gap: 0.875rem;
+  }
+  .sfx-ahead h2 {
+    font-size: 1.5rem;
+  }
+  .sfx-navi {
+    font-size: 0.875rem;
+  }
+  .sfx-link__pre,
+  .sfx-navi--index .sfx-kbd {
+    display: none;
+  }
+  .sfx-board {
+    gap: 0.75rem;
+  }
+  .sfx-card {
+    padding: 0.875rem 0.875rem 0.625rem;
+  }
+}
+
+/* ── Tablet: trilho de ícones; a prévia vira folha por um botão. Só com a
+   janela de 768 px ou mais: abaixo disso valem as três camadas do celular,
+   e o trilho precisa dos rótulos. ── */
+@media (min-width: 768px) {
+@container sfx (max-width: 1119px) {
+  .sfx-shell {
+    --sfx-nav-w: 4.75rem;
+    grid-template-columns: var(--sfx-nav-w) minmax(0, 1fr);
+  }
+  .sfx-navi__t,
+  .sfx-navi__state,
+  .sfx-nav__label,
+  .sfx-crumb__text,
+  .sfx-crumb__button > svg:last-child,
+  .sfx-store__name,
+  .sfx-link,
+  .sfx-savesum,
+  .sfx-store__noslug,
+  .sfx-kbd {
+    display: none;
+  }
+  .sfx-store {
+    align-items: center;
+    padding: 0.5rem 0.25rem;
+  }
+  .sfx-navi {
+    justify-content: center;
+    padding: 0.3125rem;
+  }
+  .sfx-crumb__button {
+    justify-content: center;
+  }
+  .sfx-ahead__preview {
+    display: inline-flex;
+  }
+  .sfx-preview {
+    display: none;
+  }
+  .sfx-shell[data-preview-open="true"] .sfx-preview {
+    display: grid;
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(26rem, 100%);
+    border-radius: 0;
+    box-shadow: var(--ros-shadow-lg);
+    background: var(--ros-surface);
+  }
+  .sfx-shell[data-preview-open="true"] .sfx-preview__close {
+    display: inline-flex;
+  }
+}
+}
+
+/* ── Altura curta (≤ 860 px): menos respiro, nada some que seja valor ── */
+@media (max-height: 860px) and (min-width: 768px) {
+  .sfx-ahead {
+    padding-bottom: 0.5rem;
+  }
+  .sfx-navi {
+    min-height: 44px;
+  }
+}
+@media (max-height: 799px) and (min-width: 768px) {
+  .sfx-ahead p {
+    display: none;
+  }
+}
+
+/* ── Celular: três camadas (SPEC §2) ──
+   O Início e a área do telefone moram em storefront-home.css
+   (mobile/StorefrontMobile); aqui ficam a página, o índice e a prévia, que
+   viram folha cheia por cima deles. */
+/*
+ * AS FOLHAS CHEIAS FICAM POR CIMA DA MOLDURA DO APP (integracao R1/R2,
+ * bancada 77/78/80). A gaveta, o indice e a previa do celular sao
+ * `position: fixed; inset: 0`, mas moram dentro de `.app-section-swap`, que
+ * isola o empilhamento (`isolation: isolate`) abaixo do cabecalho do app
+ * (z 30) e da barra de baixo (z 60). Resultado medido no app real: o titulo, o
+ * X e o "Salvar semana" ficavam ATRAS das barras. Enquanto uma folha cheia
+ * esta aberta, a secao inteira sobe acima das barras; as camadas do app
+ * (paleta, suporte: z 1200+) continuam por cima. So no celular — no desktop a
+ * gaveta e absoluta no palco e a pagina pode rolar sob o cabecalho fixo.
+ */
+@media (max-width: 767px) {
+  .app-section-swap:has(.sfx-drawer:not([hidden]), .sfx-index) {
+    z-index: 70;
+  }
+}
+/* A previa em folha (celular e tablet, botao "Ver como o cliente ve") e fixa
+   de cima a baixo em qualquer largura onde ela abre. */
+.app-section-swap:has(.sfx-shell[data-preview-open="true"]) {
+  z-index: 70;
+}
+
+@media (max-width: 767px) {
+  .set-page[data-settings-active="storefront"] {
+    height: auto;
+  }
+  .app-content:has(.set-page[data-settings-active="storefront"]) {
+    padding: 8px 12px 16px;
+  }
+  .sfx-shell,
+  .sfx-shell--state {
+    display: block;
+    height: auto;
+  }
+  .sfx-stage--sheets {
+    display: contents;
+  }
+  .sfx-preview {
+    display: none;
+  }
+  .sfx-shell[data-preview-open="true"] .sfx-preview {
+    display: grid;
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    inset: 0;
+    border-radius: 0;
+    background: var(--ros-surface);
+  }
+  .sfx-shell[data-preview-open="true"] .sfx-preview__close {
+    display: inline-flex;
+  }
+  .sfx-index {
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    inset: 0;
+    border-radius: 0;
+    border: 0;
+  }
+  .sfx-index__head {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.625rem 0.625rem 0.625rem 1rem;
+  }
+  .sfx-index__head h2 {
+    flex: 1;
+    font-size: 1.1875rem;
+  }
+  .sfx-index__search {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .sfx-index__count {
+    display: none;
+  }
+  .sfx-index__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .sfx-index__areas {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.5rem 0.625rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--ros-border);
+    overflow: visible;
+  }
+  .sfx-index__area {
+    flex: none;
+    padding: 0 0.625rem 0 0.25rem;
+    border: 1px solid var(--ros-border);
+    font-size: 0.8125rem;
+  }
+  .sfx-index__area .sfx-navi__ic {
+    width: 26px;
+    height: 26px;
+  }
+  .sfx-index__area em {
+    display: none;
+  }
+  .sfx-index__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfx-dot--live,
+  .sfx-spin {
+    animation: none;
+  }
+  .sfx-card,
+  .sfx-card__go svg,
+  .sfx-btn,
+  .sfx-navi {
+    transition: none;
+  }
+  .sfx-card:hover {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sfx-card,
+  .sfx-store,
+  .sfx-index,
+  .sfx-preview,
+  .sfx-navi.is-on,
+  .sfx-pill,
+  .sfx-savesum {
+    border: 1px solid CanvasText;
+  }
+}

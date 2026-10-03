@@ -72,6 +72,15 @@ function allRequests(): MailRenderRequest[] {
         occurredAt: new Date('2026-08-07T12:00:00Z'),
       },
     },
+    {
+      template: 'customer-account-inactivity-notice',
+      data: {
+        recipientName: 'Ana Souza',
+        storeName: 'Pizzaria Centro',
+        storeUrl: 'https://pedir.mawall.test/pedir/pizzaria',
+        erasesAt: new Date('2028-10-02T15:00:00Z'),
+      },
+    },
   ];
 }
 
@@ -217,5 +226,50 @@ describe('regionalizacao dos templates (MONEY-01)', () => {
     expect(saoPaulo.text).toContain('12:00');
     expect(newYork.text).toContain('8/8/26');
     expect(newYork.text).toContain('11:00');
+  });
+
+  /*
+   * ONDA R1 (aviso de privacidade 2026-10-02): o aviso de conta parada diz a
+   * data, o que se perde e o unico gesto que mantem a conta — e nao carrega
+   * token nenhum (o link e o endereco publico da loja).
+   */
+  it('o aviso de conta parada diz a data local, o que se perde e como manter, sem token', () => {
+    const rendered = renderMailTemplate(
+      {
+        template: 'customer-account-inactivity-notice',
+        data: {
+          recipientName: 'Ana <b>Souza</b>',
+          storeName: 'Pizzaria Centro',
+          storeUrl: 'https://pedir.mawall.test/pedir/pizzaria',
+          erasesAt: new Date('2028-10-02T15:00:00Z'),
+        },
+      },
+      PT_BR,
+    );
+    expect(rendered.subject).toBe(
+      'Sua conta na Pizzaria Centro sera apagada por falta de uso',
+    );
+    expect(rendered.text).toContain('2 de outubro de 2028');
+    expect(rendered.text).toContain('pontos');
+    expect(rendered.text).toContain('entrar na loja ou fazer um pedido');
+    expect(rendered.text).toContain('https://pedir.mawall.test/pedir/pizzaria');
+    expect(rendered.html).toContain('Ana &lt;b&gt;Souza&lt;/b&gt;');
+    expect(rendered.html).not.toContain('<b>Souza</b>');
+    expect(`${rendered.text}${rendered.html}`).not.toMatch(/token|redefinir/i);
+    // Sem endereco da loja, a frase continua certa — so sem botao.
+    const semLink = renderMailTemplate(
+      {
+        template: 'customer-account-inactivity-notice',
+        data: {
+          recipientName: 'Ana',
+          storeName: 'Pizzaria Centro',
+          storeUrl: null,
+          erasesAt: new Date('2028-10-02T15:00:00Z'),
+        },
+      },
+      PT_BR,
+    );
+    expect(semLink.html).not.toContain('href=');
+    expect(semLink.text).toContain('entrar na loja ou fazer um pedido');
   });
 });

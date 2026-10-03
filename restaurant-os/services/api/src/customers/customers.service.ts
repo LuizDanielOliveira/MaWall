@@ -20,6 +20,7 @@ import {
   UpdateCustomerNoteDto,
 } from './dto/customer-note.dto';
 import { CustomerQueryDto } from './dto/customer-query.dto';
+import { marketingConsentOf } from '../public-store/customer/store-customer-marketing';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 
 @Injectable()
@@ -148,6 +149,9 @@ export class CustomersService {
       name: string | null;
       phone: string;
       marketingOptIn: boolean;
+      /** D5 (onda R1): utilizavel so com o telefone provado. */
+      marketingOptInUsable: boolean;
+      phoneVerified: boolean;
       ordersCount: number;
       lastOrderAt: string | null;
     };
@@ -167,6 +171,8 @@ export class CustomersService {
         name: true,
         phoneE164: true,
         marketingOptInAt: true,
+        // So como sinal de prova do telefone (D5), nunca o hash da senha.
+        passwordChangedAt: true,
       },
     });
     const orders = await this.prisma.publicOrderTicket.groupBy({
@@ -186,7 +192,8 @@ export class CustomersService {
         since: account.createdAt.toISOString(),
         name: account.name,
         phone: account.phoneE164,
-        marketingOptIn: account.marketingOptInAt !== null,
+        // D5: a ficha do CRM le o opt-in junto da trava de uso.
+        ...marketingConsentOf(account),
         ordersCount: summary?._count.id ?? 0,
         lastOrderAt: summary?._max.createdAt?.toISOString() ?? null,
       });

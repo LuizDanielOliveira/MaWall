@@ -62,7 +62,7 @@ const { PublicErrorBoundary, PublicFailureScreen } =
   await import("./components/PublicErrorBoundary.tsx");
 const { buildClientErrorDiagnostic } =
   await import("./client-error-telemetry.ts");
-const { recoverableLazy, retryFailedLazyImports } =
+const { recoverableLazy, retryFailedLazyImports, guardDeployReload, reloadForNewRelease, releaseIsStale } =
   await import("./state/lazy-recovery.ts");
 
 /**
@@ -97,6 +97,8 @@ test("erro no filho entra em estado de captura sem rethrow e sem vazar a mensage
   assert.deepEqual(PublicErrorBoundary.getDerivedStateFromError(boom), {
     failed: true,
     diagnostic: null,
+    // Erro de render nao e falha de BUSCA de tela (X13): sem o "Recarregar".
+    chunk: false,
   });
 
   const children = createElement("div", { id: "menu" }, "cardápio");
@@ -166,11 +168,11 @@ test("estado de captura rende a tela segura com retry e identidade de release �
 
   // Retry: volta ao estado inicial e o filho é renderizado de novo.
   fallback.props.onRetry();
-  assert.deepEqual(instance.state, { failed: false, diagnostic: null });
+  assert.deepEqual(instance.state, { failed: false, diagnostic: null, chunk: false });
   assert.equal(instance.render(), children);
 
   // resetKey novo (navegação) também limpa a falha.
-  instance.state = { failed: true, diagnostic: null };
+  instance.state = { failed: true, diagnostic: null, chunk: false };
   instance.props = { ...instance.props, resetKey: "rota-2" };
   instance.componentDidUpdate({ ...instance.props, resetKey: "rota-1" });
   assert.equal(instance.state.failed, false);
@@ -270,7 +272,9 @@ test("retry recovers a rejected lazy screen without remounting the App or losing
     );
   }
   const retry = async () => {
-    const button = container.querySelector("button");
+    // "Tentar novamente" e o SEGUNDO botao desde 02/10 (X13): falha de BUSCA
+    // de tela poe "Recarregar" na frente.
+    const button = [...container.querySelectorAll("button")].find((item) => item.textContent === "Tentar novamente");
     assert.ok(button);
     await act(async () => {
       button.click();
@@ -284,27 +288,36 @@ test("retry recovers a rejected lazy screen without remounting the App or losing
       changeDraft("card;cart:two;schedule:19h;coupon:CASA");
       openAddress(true);
     });
-    assert.match(container.textContent ?? "", /Esta tela encontrou uma falha/);
+    // X13 (02/10/2026): a PRIMEIRA falha de busca ganha UMA nova tentativa
+    // automatica com URL nova (sem como saber a versao publicada, este
+    // ambiente nao recarrega). Falhou de novo: a tela de falha, com
+    // "Recarregar" — e daqui em diante so com o toque da pessoa.
+    assert.match(container.textContent ?? "", /Não conseguimos abrir esta etapa/);
+    assert.ok([...container.querySelectorAll("button")].some((item) => item.textContent === "Recarregar"));
     assert.equal(normalImports, 1);
     assert.deepEqual(
       freshImports,
-      [],
-      "failure does not start an automatic import loop",
+      [`${chunk}?mawall_retry=1`],
+      "one automatic attempt, never a loop",
     );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    assert.equal(freshImports.length, 1, "no second automatic attempt");
     await retry();
     assert.equal(
       normalImports,
       1,
       "cached rejected loader is bypassed only for its own chunk",
     );
-    assert.deepEqual(freshImports, [`${chunk}?mawall_retry=1`]);
-    assert.match(container.textContent ?? "", /Esta tela encontrou uma falha/);
+    assert.deepEqual(freshImports, [`${chunk}?mawall_retry=1`, `${chunk}?mawall_retry=2`]);
+    assert.match(container.textContent ?? "", /Não conseguimos abrir esta etapa/);
     await act(async () => {
       await Promise.resolve();
     });
     assert.equal(
       freshImports.length,
-      1,
+      2,
       "a failed explicit attempt waits for another click",
     );
     healthy = true;
@@ -312,6 +325,7 @@ test("retry recovers a rejected lazy screen without remounting the App or losing
     assert.deepEqual(freshImports, [
       `${chunk}?mawall_retry=1`,
       `${chunk}?mawall_retry=2`,
+      `${chunk}?mawall_retry=3`,
     ]);
     assert.equal(
       container.querySelector("#address-step")?.textContent,
@@ -328,7 +342,7 @@ test("retry recovers a rejected lazy screen without remounting the App or losing
     );
     assert.equal(
       freshImports.length,
-      2,
+      3,
       "ordinary rerenders do not refetch a recovered module",
     );
   } finally {
@@ -341,5 +355,119 @@ test("retry recovers a rejected lazy screen without remounting the App or losing
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else Reflect.deleteProperty(globalThis, name);
     }
+  }
+});
+
+test("deploy novo com a aba aberta: o pedaco velho que sumiu vira UMA recarga, sem tela de falha (X13)", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { JSDOM } = createRequire(
+    new URL("../../web/package.json", import.meta.url),
+  )("jsdom");
+  const dom = new JSDOM("<!doctype html><div id='root'></div>", {
+    url: "https://pedir.mawall.com.br/pedir/canalle/sacola",
+  });
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  for (const [name, value] of Object.entries({
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  })) {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { configurable: true, value, writable: true });
+  }
+  const { createRoot } = await import("react-dom/client");
+  const { act, Suspense } = await import("react");
+  const container = dom.window.document.getElementById("root")!;
+  const root = createRoot(container);
+  const reloads: number[] = [];
+  const freshImports: string[] = [];
+  const marks = new Map<string, string>();
+  const chunk = "https://pedir.mawall.com.br/assets/CartScreen-C0tHVBju.js";
+  const LazyCart = recoverableLazy(
+    async (): Promise<{ Cart: () => null }> => {
+      throw new TypeError(`Failed to fetch dynamically imported module: ${chunk}`);
+    },
+    (module: { Cart: () => null }) => module.Cart,
+    "CartScreen",
+    {
+      origin: () => "https://pedir.mawall.com.br",
+      importModule: async (url) => { freshImports.push(url); throw new TypeError(`Failed to fetch dynamically imported module: ${url}`); },
+      published: async () => "2026-10-02T15:00:00.000Z",
+      current: () => "2026-10-02T09:00:00.000Z",
+      reload: () => { reloads.push(1); },
+      storage: () => ({ getItem: (key: string) => marks.get(key) ?? null, setItem: (key: string, value: string) => { marks.set(key, value); } }),
+    },
+  );
+  try {
+    await act(async () => {
+      root.render(createElement(PublicErrorBoundary, { surface: "public-cart", children: createElement(Suspense, { fallback: createElement("p", { id: "loading" }, "Carregando") }, createElement(LazyCart)) }));
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.equal(reloads.length, 1, "a versao publicada mudou: recarrega uma vez");
+    assert.deepEqual(freshImports, [], "o arquivo velho nao existe mais: nao adianta repetir a URL");
+    assert.equal(marks.get("shop:release-reload:v1"), "2026-10-02T15:00:00.000Z");
+    assert.doesNotMatch(container.textContent ?? "", /Não conseguimos abrir|encontrou uma falha/);
+    assert.ok(container.querySelector("#loading"), "ate a pagina ir embora, o quadro e o de carregando");
+  } finally {
+    await act(async () => { root.unmount(); });
+    retryFailedLazyImports();
+    dom.window.close();
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  }
+});
+
+/*
+ * M7 e m10 (revisao de UX da R1): depois de um deploy, a tela de falha de
+ * pedaco tem saida — "Recarregar" e "Voltar ao cardapio" —, e "Tentar
+ * novamente" so fica quando a loja publicada NAO mudou (a falha pode ter sido
+ * a rede). No envio do pedido (CAPTCHA) a frase diz o que a recarga faz. O
+ * `role="alert"` embrulha so o titulo e a frase. FICA POR ULTIMO neste arquivo:
+ * a marca de "versao nova" e do modulo e vale para o resto do processo.
+ */
+test("falha de pedaco depois de um deploy: Recarregar e Voltar ao cardapio; no envio, so recarregar, com a frase certa", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", { configurable: true, value: { pathname: "/pedir/canalle/sacola" } });
+  try {
+    // Mesma versao (ou sem como saber): a nova tentativa no lugar continua.
+    let markup = renderToStaticMarkup(createElement(PublicFailureScreen, { onRetry: () => {}, chunk: true, surface: "public-cart", stale: false }));
+    assert.match(markup, />Tentar novamente</);
+    assert.match(markup, /<a href="\/pedir\/canalle">Voltar ao cardápio<\/a>/);
+    assert.match(markup, /Sua sacola continua guardada\./);
+    assert.doesNotMatch(markup, /antes de reenviar qualquer pedido/);
+    assert.match(markup, /<div role="alert"><h2 class="shop-state__title">/);
+    assert.doesNotMatch(markup, /<main[^>]*role="alert"/);
+    // A recuperacao descobriu a versao nova (e nao pode recarregar: envio no ar).
+    guardDeployReload(() => false);
+    const reloaded = await reloadForNewRelease({
+      origin: () => null, importModule: async () => ({}),
+      published: async () => "2026-10-02T20:00:00Z", current: () => "2026-10-02T12:00:00Z",
+      reload: () => { throw new Error("nunca recarrega com o envio no ar"); },
+      storage: () => ({ getItem: () => null, setItem: () => {} }),
+    });
+    guardDeployReload(() => true);
+    assert.equal(reloaded, false);
+    assert.equal(releaseIsStale(), true);
+    markup = renderToStaticMarkup(createElement(PublicFailureScreen, { onRetry: () => {}, chunk: true, surface: "public-cart" }));
+    assert.doesNotMatch(markup, /Tentar novamente/, "com versao nova a tentativa so repetiria o pedaco apagado");
+    assert.match(markup, />Recarregar</);
+    assert.match(markup, /Voltar ao cardápio/);
+    // No CAPTCHA do envio: a pagina nova retoma o pedido gravado e o envia uma vez.
+    markup = renderToStaticMarkup(createElement(PublicFailureScreen, { onRetry: () => {}, chunk: true, surface: "public-captcha" }));
+    assert.match(markup, /Atualizamos a loja/);
+    assert.match(markup, /Toque em Recarregar para continuar o pedido\. Ele é enviado uma vez só\./);
+    assert.doesNotMatch(markup, /Voltar ao cardápio|Tentar novamente/);
+    // Erro de RENDER (nao de busca): o "Tentar novamente" de sempre.
+    markup = renderToStaticMarkup(createElement(PublicFailureScreen, { onRetry: () => {} }));
+    assert.match(markup, />Tentar novamente</);
+    assert.doesNotMatch(markup, /Recarregar|Voltar ao cardápio/);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "location", previous);
+    else delete (globalThis as { location?: unknown }).location;
   }
 });

@@ -13,6 +13,8 @@ import {
   couponRefusalOf,
   couponRefusalText,
   couponSelectionState,
+  couponMissingCents,
+  couponFloors,
   normalizeCouponCode,
   rememberAskedCoupon,
 } from './coupon.ts';
@@ -321,4 +323,51 @@ test('o cupom escolhido so e "aplicado" quando o token o carrega, e so e "recusa
   rememberAskedCoupon(recusada, '');
   assert.deepEqual(couponSelectionState('', recusada), { kind: 'none' });
   assert.equal(normalizeCouponCode(' Bem Vindo10 '), 'BEMVINDO10');
+});
+
+test('c7: a recusa por piso diz QUANTO falta, com o subtotal que a propria cotacao ecoou', () => {
+  const totals = { subtotalCents: 3_200, feeCents: 0, discountCents: 0, totalCents: 3_200 } as Quote['totals'];
+  const abaixo = cotacao({ applied: false, code: null, discountCents: 0, rule: null, reason: 'MIN_SUBTOTAL', minSubtotalCents: 4_000 }, totals);
+  rememberAskedCoupon(abaixo, 'CASA40');
+  assert.equal(couponMissingCents(abaixo), 800);
+  const recusa = couponSelectionState('CASA40', abaixo);
+  assert.deepEqual(recusa, { kind: 'refused', code: 'CASA40', reason: 'MIN_SUBTOTAL', missingCents: 800 });
+  assert.deepEqual(couponRefusalOf(recusa), { code: 'CASA40', reason: 'MIN_SUBTOTAL', missingCents: 800 });
+  assert.equal(couponRefusalText('MIN_SUBTOTAL', 'R$ 8,00'), 'Faltam R$ 8,00 em itens para este cupom valer');
+  // Sem o valor formatado, a frase de sempre.
+  assert.equal(couponRefusalText('MIN_SUBTOTAL'), 'Falta valor em itens para este cupom valer');
+  // API anterior (sem o piso): igual a antes, sem campo novo na recusa.
+  const antiga = cotacao({ applied: false, code: null, discountCents: 0, rule: null, reason: 'MIN_SUBTOTAL' }, totals);
+  rememberAskedCoupon(antiga, 'CASA40');
+  assert.deepEqual(couponSelectionState('CASA40', antiga), { kind: 'refused', code: 'CASA40', reason: 'MIN_SUBTOTAL' });
+  // Cotacao velha (o subtotal ja cobre o piso) ou outro motivo: nada de "faltam".
+  assert.equal(couponMissingCents(cotacao({ applied: false, code: null, discountCents: 0, rule: null, reason: 'MIN_SUBTOTAL', minSubtotalCents: 3_000 }, totals)), null);
+  const outro = cotacao({ applied: false, code: null, discountCents: 0, rule: null, reason: 'FIRST_ORDER_ONLY', minSubtotalCents: 4_000 }, totals);
+  rememberAskedCoupon(outro, 'CASA40');
+  assert.deepEqual(couponSelectionState('CASA40', outro), { kind: 'refused', code: 'CASA40', reason: 'FIRST_ORDER_ONLY' });
+});
+
+/*
+ * M6 (revisao de UX da R1): o VISITANTE nao recebe o motivo (o anonimo segue
+ * sem oraculo), mas o piso e PUBLICO — a lista de cupons e o cupom de
+ * boas-vindas o mostram a qualquer um. Na recusa sem motivo, com um piso ja
+ * visto acima do subtotal que a cotacao ecoou, a sacola diz quanto falta.
+ */
+test('M6: visitante com piso publico conhecido ouve quanto falta, e nao "pode ter vencido"', () => {
+  const totals = { subtotalCents: 3_200, feeCents: 0, discountCents: 0, totalCents: 3_200 } as Quote['totals'];
+  const recusa = cotacao({ applied: false, code: null, discountCents: 0, rule: null }, totals);
+  rememberAskedCoupon(recusa, 'MINIMO50');
+  // Sem piso conhecido: a frase generica de sempre.
+  assert.deepEqual(couponSelectionState('MINIMO50', recusa), { kind: 'refused', code: 'MINIMO50', reason: null });
+  assert.equal(couponRefusalText(null), 'Confira o código com a loja: ele pode ter vencido, ter acabado ou não valer para este pedido.');
+  couponFloors.set('MINIMO50', 5_000);
+  try {
+    const state = couponSelectionState('MINIMO50', recusa);
+    assert.deepEqual(state, { kind: 'refused', code: 'MINIMO50', reason: null, missingCents: 1_800 });
+    assert.equal(couponRefusalText(null, 'R$ 18,00'), 'Faltam R$ 18,00 em itens para este cupom valer');
+    // O subtotal ja cobre o piso: a recusa e por outra coisa, e a frase volta a generica.
+    const coberta = cotacao({ applied: false, code: null, discountCents: 0, rule: null }, { ...totals, subtotalCents: 6_000 } as Quote['totals']);
+    rememberAskedCoupon(coberta, 'MINIMO50');
+    assert.deepEqual(couponSelectionState('MINIMO50', coberta), { kind: 'refused', code: 'MINIMO50', reason: null });
+  } finally { couponFloors.delete('MINIMO50'); }
 });

@@ -860,17 +860,19 @@ const CSP_DO_BUILD =
   "default-src 'self'; script-src 'self' https://sdk.mercadopago.com https://challenges.cloudflare.com; base-uri 'none'";
 const PAGINA = `<html><head><meta http-equiv="Content-Security-Policy" content="${CSP_DO_BUILD}"></head><body></body></html>`;
 
-test('o nonce autoriza a tag do provedor, e so ela', () => {
+test('o nonce autoriza o script do provedor, e so ele — sem tag na pagina (m5, 02/10/2026)', () => {
   const html = withDeviceProfile(PAGINA, 'NONCE-DE-TESTE');
   assert.match(html, /https:\/\/www\.mercadopago\.com https:\/\/challenges\.cloudflare\.com;/u);
   assert.match(
     html,
     /script-src 'nonce-NONCE-DE-TESTE' 'self' https:\/\/sdk\.mercadopago\.com https:\/\/www\.mercadopago\.com/u,
   );
-  assert.match(
-    html,
-    /<script src="https:\/\/www\.mercadopago\.com\/v2\/security\.js" view="checkout" output="deviceId" nonce="NONCE-DE-TESTE" async><\/script><\/head>/u,
-  );
+  // A TAG SAIU DO HTML (achado m5): o `security.js` rodava na Home de todo
+  // visitante. Agora quem cria a tag, com o nonce lido desta mesma politica, e
+  // o fechamento de uma loja com cartao online (`src/state/device-session.ts`).
+  // A politica e a mesma de antes — so o momento da tag mudou.
+  assert.equal(html.includes('security.js'), false);
+  assert.equal(html.includes('<script'), false);
   // `'unsafe-inline'` NUNCA entra. Se um dia entrar, o arranjo inteiro perdeu o
   // sentido: o nonce existe justamente para nao precisar dele.
   assert.equal(html.includes("'unsafe-inline'"), false);

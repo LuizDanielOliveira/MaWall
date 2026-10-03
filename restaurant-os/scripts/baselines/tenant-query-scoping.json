@@ -38,7 +38,7 @@
     "services/api/src/inventory/ingredients.service.ts": 1,
     "services/api/src/inventory/procurement.service.ts": 2,
     "services/api/src/inventory/recipes.service.ts": 2,
-    "services/api/src/inventory/stock.service.ts": 11,
+    "services/api/src/inventory/stock.service.ts": 10,
     "services/api/src/kitchen-stations/kitchen-stations.service.ts": 2,
     "services/api/src/kitchen/kitchen-ranking.service.ts": 2,
     "services/api/src/kitchen/kitchen.service.ts": 16,

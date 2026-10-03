@@ -23,6 +23,7 @@ import {
 } from './store-customer.errors';
 import { newSessionToken } from './store-customer.guard';
 import { mirrorCustomerAccountContacts } from './store-customer-crm';
+import { marketingConsentOf } from './store-customer-marketing';
 import { customerContextRefOf } from '../public-order-context';
 import type { UpdateMeDto } from './dto/store-customer.dto';
 
@@ -48,6 +49,32 @@ export const REACTIVATION_AFTER_MS = 180 * 24 * 60 * 60 * 1_000;
 export const INACTIVITY_ANONYMIZE_AFTER_DAYS = 730;
 const DEFAULT_ANONYMIZE_BATCH = 200;
 
+/**
+ * A CONTA COM SENHA TAMBEM TEM PRAZO (aviso de privacidade 2026-10-02, achado
+ * m7 da analise de 01/10). Ate a onda R1 ela era guardada para sempre ("ate
+ * eliminacao solicitada"); o aviso novo, aprovado pelo dono, promete: "Conta e
+ * pontos: apagados depois de 24 meses sem nenhum pedido ou acesso".
+ *
+ *   - INATIVA = ultimo acesso (`lastLoginAt`: cadastro, login e renovacao de
+ *     sessao carimbam) ha mais de 730 dias, NENHUM pedido ligado a conta e
+ *     NENHUMA sessao usada desde entao;
+ *   - quem tem e-mail CONFIRMADO recebe UM aviso 30 dias antes
+ *     (`StoreCustomerInactivityNoticeService`) e a conta so sai 30 dias
+ *     depois do aviso — entrar ou pedir nesse meio tempo zera o relogio;
+ *   - sem e-mail confirmado nao ha a quem avisar, e a conta sai no prazo;
+ *   - se o aviso nao pode sair (correio fora do ar), a conta sai 60 dias apos
+ *     o prazo: o relogio nao pode depender do correio para sempre.
+ *
+ * A saida e a MESMA lapide da eliminacao a pedido
+ * (`anonymizeStoreCustomerAccount`): telefone, nome, senha e e-mail fora,
+ * enderecos apagados, sessoes revogadas, pontos expirados (`EXPIRE`),
+ * pedidos ficam pelo prazo fiscal sem o vinculo.
+ */
+export const PASSWORD_INACTIVITY_ERASE_AFTER_DAYS = 730;
+export const PASSWORD_INACTIVITY_NOTICE_LEAD_DAYS = 30;
+const PASSWORD_INACTIVITY_UNNOTICED_GRACE_DAYS = 60;
+const DAY_MS = 24 * 60 * 60 * 1_000;
+
 export type StoreCustomerProfileView = {
   /** Identidade estavel da conta, NAO uma credencial. */
   customerContextRef: string;
@@ -66,6 +93,27 @@ export type StoreCustomerProfileView = {
   recoveryEmailMasked: string | null;
   /** Explicit optional permission for store offers, independent of login/SMS. */
   marketingOptIn: boolean;
+  /**
+   * D5 (02/10/2026): a loja so pode USAR o opt-in com o telefone provado. A
+   * conta de senha grava a escolha e mostra "ativa quando seu numero for
+   * confirmado". Ver `store-customer-marketing.ts`.
+   */
+  marketingOptInUsable: boolean;
+  phoneVerified: boolean;
+  /**
+   * A conta tem senha? (`passwordChangedAt` preenchido; a conta do CODIGO nunca
+   * teve.) A loja pede a senha atual antes de "Excluir minha conta" so quando
+   * ela existe (m1, revisao de seguranca da R1+R2).
+   */
+  hasPassword: boolean;
+  /**
+   * Quando a senha ATUAL foi gravada por um link de "redefinir acesso" da
+   * equipe (M2): a pessoa ve "Sua senha foi redefinida pela loja em …". `null`
+   * quando a senha atual foi escolhida por ela (cadastro, e-mail) ou nao ha
+   * senha. Derivado, sem coluna nova: o uso do link grava o MESMO instante no
+   * `consumedAt` do token e no `passwordChangedAt` da conta (`consumeLink`).
+   */
+  passwordResetByStoreAt: string | null;
 };
 
 export type VerifiedLogin = {
@@ -337,9 +385,28 @@ export class StoreCustomerAccountService {
         recoveryEmail: true,
         recoveryEmailVerifiedAt: true,
         marketingOptInAt: true,
+        // So como sinal de PROVA do telefone (D5), nunca o hash da senha.
+        passwordChangedAt: true,
       },
     });
     if (!account || account.erasedAt !== null) return null;
+
+    // M2: a senha atual veio de um link da EQUIPE? O uso grava o mesmo instante
+    // no token e na conta; um link apenas invalidado (por outro mais novo) nao
+    // casa, porque nao mexeu em `passwordChangedAt`.
+    const passwordChangedAt = account.passwordChangedAt ?? null;
+    const resetByStore = passwordChangedAt
+      ? await this.prisma.storeCustomerAuthToken.findFirst({
+          where: {
+            tenantId: input.tenantId,
+            accountId: input.accountId,
+            kind: 'PASSWORD_RESET',
+            staffIssued: true,
+            consumedAt: passwordChangedAt,
+          },
+          select: { id: true },
+        })
+      : null;
 
     const preferredBranchSlug = account.preferredBranchId
       ? await this.slugOfBranch(input.tenantId, account.preferredBranchId)
@@ -376,7 +443,12 @@ export class StoreCustomerAccountService {
       recoveryEmailMasked: account.recoveryEmail
         ? account.recoveryEmail.replace(/^(.).*(@.*)$/, '$1••••$2')
         : null,
-      marketingOptIn: account.marketingOptInAt != null,
+      ...marketingConsentOf(account),
+      hasPassword: passwordChangedAt !== null,
+      passwordResetByStoreAt:
+        resetByStore && passwordChangedAt
+          ? passwordChangedAt.toISOString()
+          : null,
     };
   }
 
@@ -534,6 +606,146 @@ export class StoreCustomerAccountService {
       }
     }
     return { scanned: candidates.length, anonymized, failures };
+  }
+
+  /**
+   * O RELOGIO DA CONTA COM SENHA (24 meses sem pedido nem acesso) — ver o
+   * cabecalho de `PASSWORD_INACTIVITY_ERASE_AFTER_DAYS`.
+   *
+   * PAGINADO POR `id`, e nao por `lastLoginAt`: uma conta antiga que
+   * continua pedindo (sessao longa, sem login novo) e PULADA, e com a
+   * ordenacao pelo login ela voltaria ao topo de todo lote e prenderia o
+   * relogio nas mesmas contas para sempre. O monitor passa `afterId` de lote
+   * em lote; `nextAfterId: null` quer dizer "o tenant acabou".
+   */
+  async anonymizeInactivePasswordAccounts(input: {
+    tenantId: string;
+    now?: Date;
+    batchSize?: number;
+    afterId?: string | null;
+  }): Promise<{
+    scanned: number;
+    anonymized: number;
+    failures: number;
+    nextAfterId: string | null;
+  }> {
+    const now = input.now ?? new Date();
+    const cutoff = new Date(
+      now.getTime() - PASSWORD_INACTIVITY_ERASE_AFTER_DAYS * DAY_MS,
+    );
+    const unnoticedCutoff = new Date(
+      cutoff.getTime() - PASSWORD_INACTIVITY_UNNOTICED_GRACE_DAYS * DAY_MS,
+    );
+    const noticeMaturedBefore = new Date(
+      now.getTime() - PASSWORD_INACTIVITY_NOTICE_LEAD_DAYS * DAY_MS,
+    );
+    const take = Math.max(
+      1,
+      Math.min(1_000, input.batchSize ?? DEFAULT_ANONYMIZE_BATCH),
+    );
+    const candidates = await this.prisma.storeCustomerAccount.findMany({
+      where: {
+        tenantId: input.tenantId,
+        lastLoginAt: { lt: cutoff },
+        erasedAt: null,
+        passwordHash: { not: null },
+        ...(input.afterId ? { id: { gt: input.afterId } } : {}),
+      },
+      select: {
+        id: true,
+        lastLoginAt: true,
+        recoveryEmailVerifiedAt: true,
+        inactivityNoticeSentAt: true,
+      },
+      orderBy: { id: 'asc' },
+      take,
+    });
+    const nextAfterId =
+      candidates.length === take ? candidates[candidates.length - 1].id : null;
+    if (candidates.length === 0)
+      return { scanned: 0, anonymized: 0, failures: 0, nextAfterId };
+
+    const active = await this.activeSince(
+      input.tenantId,
+      candidates.map((candidate) => candidate.id),
+      cutoff,
+    );
+    let anonymized = 0;
+    let failures = 0;
+    for (const candidate of candidates) {
+      if (active.has(candidate.id)) continue;
+      // Quem tem e-mail confirmado so sai 30 dias depois do aviso DESTE ciclo
+      // (aviso posterior ao ultimo acesso), ou na carencia longa se o aviso
+      // nunca saiu.
+      if (candidate.recoveryEmailVerifiedAt !== null) {
+        const lastAccess = candidate.lastLoginAt ?? new Date(0);
+        const noticedThisCycle =
+          candidate.inactivityNoticeSentAt !== null &&
+          candidate.inactivityNoticeSentAt > lastAccess;
+        const noticeMatured =
+          noticedThisCycle &&
+          candidate.inactivityNoticeSentAt! <= noticeMaturedBefore;
+        if (!noticeMatured && lastAccess >= unnoticedCutoff) continue;
+      }
+      try {
+        const result = await this.prisma.$transaction((tx) =>
+          anonymizeStoreCustomerAccount(tx, {
+            tenantId: input.tenantId,
+            accountId: candidate.id,
+            now,
+            ledgerKind: 'EXPIRE',
+            passwordInactivityCutoff: cutoff,
+          }),
+        );
+        if (!result.skipped) anonymized += 1;
+      } catch (error) {
+        failures += 1;
+        this.logger.warn(
+          JSON.stringify({
+            event: 'store_customer_password_inactivity_failed',
+            detail: error instanceof Error ? error.name : 'unknown',
+          }),
+        );
+      }
+    }
+    return { scanned: candidates.length, anonymized, failures, nextAfterId };
+  }
+
+  /**
+   * Das contas do lote, quais tiveram PEDIDO ligado a elas ou SESSAO usada
+   * desde o corte — duas contagens agrupadas, para o lote inteiro. A
+   * transacao da lapide confere de novo, conta por conta, sob a trava.
+   */
+  async activeSince(
+    tenantId: string,
+    accountIds: string[],
+    since: Date,
+  ): Promise<Set<string>> {
+    const active = new Set<string>();
+    if (accountIds.length === 0) return active;
+    const tickets = await this.prisma.publicOrderTicket.groupBy({
+      by: ['storeCustomerAccountId'],
+      where: {
+        tenantId,
+        storeCustomerAccountId: { in: accountIds },
+        createdAt: { gte: since },
+      },
+      _count: { _all: true },
+    });
+    for (const row of tickets) {
+      if (row.storeCustomerAccountId) active.add(row.storeCustomerAccountId);
+    }
+    const sessions = await this.prisma.storeCustomerSession.groupBy({
+      by: ['accountId'],
+      where: {
+        tenantId,
+        accountId: { in: accountIds },
+        lastSeenAt: { gte: since },
+      },
+      _count: { _all: true },
+    });
+    for (const row of sessions) active.add(row.accountId);
+    return active;
   }
 
   private async slugOfBranch(

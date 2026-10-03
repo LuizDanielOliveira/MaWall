@@ -478,7 +478,16 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // recibo reproduziria `Set-Cookie`) e email/add prova a senha atual — nos
   // tres, um recibo duravel guardaria credencial. Medido com a suite inteira:
   // 352 + 3 = 355 em `total`, 61 + 3 = 64 em `explicitSkip`, `required` igual.
-  total: 355,
+  // +2 em `total` e `explicitSkip` (02/10/2026, onda R1), revisadas uma a uma:
+  // `POST /v1/storefront/accounts/:id/reset-access` (ONE_TIME_SECRET: devolve
+  // o link de redefinicao de senha UMA vez; um recibo guardaria o token em
+  // claro, e repetir emite outro link e mata o anterior) e
+  // `POST /public/v1/s/:storeSlug/me/erase` (IDEMPOTENCY_PROTOCOL: "excluir
+  // minha conta" e a lapide por CAS em `erasedAt: null`; a segunda chamada
+  // encontra a sessao revogada e responde 401, e um recibo guardaria a resposta
+  // de uma conta que nao existe mais). Medido com a suite inteira: 355 + 2 =
+  // 357 em `total`, 64 + 2 = 66 em `explicitSkip`, `required` igual.
+  total: 357,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -520,9 +529,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
   required: 291,
-  explicitSkip: 64,
+  explicitSkip: 66,
   legacy: 0,
-  sha256: '01087c5fa9266c59b8514e0e3bec09ec643f81087ceebc23ca5e86309d5c875a',
+  sha256: '1384136c050ad2d921d9ea525b3055df558e54e8c57f0a4d721c476bc5316ba3',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -643,11 +652,18 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /public/v1/s/:storeSlug/auth/session/refresh': 'AUTH_PROTOCOL',
   'POST /public/v1/s/:storeSlug/auth/session/logout': 'AUTH_PROTOCOL',
   'POST /public/v1/s/:storeSlug/auth/email/add': 'AUTH_PROTOCOL',
+  // Onda R1 (02/10/2026): "excluir minha conta" — a lapide e um CAS em
+  // `erasedAt: null`; repetir encontra a sessao revogada (401), sem segundo
+  // efeito, e o recibo guardaria a resposta de uma conta apagada.
+  'POST /public/v1/s/:storeSlug/me/erase': 'IDEMPOTENCY_PROTOCOL',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
   'POST /simulator/what-if': 'READ_ONLY_POST',
   // Loja App v5 (onda 1c, M1): a emissao do QR da mesa devolve o token em
   // claro uma vez; o recibo comum o guardaria no journal (S-24).
   'POST /v1/storefront/tables/:tableId/qr': 'ONE_TIME_SECRET',
+  // Onda R1 (02/10/2026, X9): o link de "redefinir acesso" da equipe sai UMA
+  // vez na resposta; o recibo comum o persistiria em claro.
+  'POST /v1/storefront/accounts/:id/reset-access': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
   'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',

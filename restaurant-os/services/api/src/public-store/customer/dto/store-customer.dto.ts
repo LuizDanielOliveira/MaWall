@@ -97,3 +97,25 @@ export class AddAddressDto {
   @MaxLength(4_096)
   quoteToken!: string;
 }
+
+/**
+ * "EXCLUIR MINHA CONTA" (onda R1): a confirmacao DIGITADA. O servico compara
+ * com "EXCLUIR" (maiusculas, sem espaco nas pontas); aqui so o formato. No
+ * CORPO, e nunca na URL, pelo mesmo motivo da eliminacao do encarregado.
+ */
+export class EraseOwnAccountDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(32)
+  confirmation!: string;
+
+  /**
+   * A senha atual, para a conta que tem senha (m1, revisao de seguranca da
+   * R1+R2). Opcional no formato: a conta do codigo nao tem. O servico exige
+   * quando a conta tem. Mesmo teto de tamanho do login.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128 * 4)
+  password?: string;
+}

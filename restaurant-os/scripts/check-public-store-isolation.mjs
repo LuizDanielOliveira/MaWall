@@ -441,6 +441,11 @@ const TENANT_WIDE_ALLOWLIST = [
   ...[
     ["StoreCustomerDeviceSession", "updateMany", ["id"], "Revoga o device explicitamente associado a sessao apresentada ou limpa ids do lote expirado com CAS; limite1000 e cutoff literal de rotationValidUntil."],
     ["StoreCustomerDeviceSession", "findMany", ["rotationValidUntil"], "Monitor interno de envelopes expirados, tenant e cutoff literais, take1000/orderBy; sem retornar perfis pessoais ao cliente."],
+    // Seguranca M2 da R1+R2 (02/10/2026): o `GET /me` diz "Senha redefinida
+    // pela loja em ..." quando a senha atual veio de um link da equipe. O token
+    // e da conta (rede), sem filial; a busca e por tenantId + accountId da
+    // sessao autenticada, devolve so o id e nunca o hash.
+    ["StoreCustomerAuthToken", "findFirst", ["accountId"], "Confere se a senha atual da conta AUTENTICADA veio de um link emitido pela equipe (staffIssued, consumido no mesmo instante de passwordChangedAt); tenantId + accountId literais, select so do id, sem procurar pessoa por telefone ou e-mail."],
   ].map(([model, operation, identityKeys, reason]) => ({ file: "services/api/src/public-store/customer/store-customer-account.service.ts", model, operation, identityKeys, reason })),
   { file: "services/api/src/public-store/customer/store-customer-password.service.ts", model: "StoreCustomerDeviceSession", operation: "updateMany", identityKeys: ["accountId"], reason: "Reset autenticado por token consumido revoga todos os devices da mesma conta do tenant, sem alterar devices de outras pessoas." },
   ...[
@@ -537,6 +542,50 @@ const TENANT_WIDE_ALLOWLIST = [
     identityKeys: ["lastLoginAt"],
     reason:
       "O relogio da anonimizacao por inatividade (executor `anonymizeInactiveAccounts`, retencao store-customer-account): a varredura e por definicao de todas as contas do tenant sem login ha 730 d — `lastLoginAt` e a coluna que a prende ao prazo, e `erasedAt: null` exclui as lapides.",
+  },
+  // ── Onda R1 (02/10/2026) — a conta com senha parada ha 24 meses ─────────
+  // O aviso de privacidade 2026-10-02 promete "conta e pontos apagados depois
+  // de 24 meses sem nenhum pedido ou acesso". As quatro entradas abaixo sao o
+  // relogio disso: ler a atividade das contas candidatas (pedido ligado a
+  // conta, sessao usada) e avisar por e-mail quem confirmou o e-mail.
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "PublicOrderTicket",
+    operation: "groupBy",
+    identityKeys: ["storeCustomerAccountId"],
+    reason:
+      "A conta e da REDE: um pedido em QUALQUER filial mantem a conta viva. Conta, por " +
+      "conta do lote (storeCustomerAccountId in, no maximo 1000), os tickets ligados a " +
+      "ela desde o corte de 24 meses — so a contagem; nada do pedido e lido.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-account.service.ts",
+    model: "StoreCustomerSession",
+    operation: "groupBy",
+    identityKeys: ["accountId"],
+    reason:
+      "A sessao e da conta (tenant-wide): uma sessao usada desde o corte e acesso, e " +
+      "mantem a conta viva. Conta, por conta do lote (accountId in), as sessoes com " +
+      "lastSeenAt desde o corte — so a contagem, nunca o hash.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-inactivity-notice.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "findMany",
+    identityKeys: ["lastLoginAt"],
+    reason:
+      "O aviso de 30 dias antes de apagar a conta com senha parada: le, em lotes de ate " +
+      "500 paginados por id, as contas do tenant com ultimo acesso antes do corte (o " +
+      "prazo e da conta, que e da rede) e e-mail CONFIRMADO; lapides ficam de fora.",
+  },
+  {
+    file: "services/api/src/public-store/customer/store-customer-inactivity-notice.service.ts",
+    model: "StoreCustomerAccount",
+    operation: "updateMany",
+    identityKeys: ["id"],
+    reason:
+      "Carimba inactivityNoticeSentAt em UMA conta (tenantId + id), so depois de o " +
+      "e-mail sair, e so se ela nao virou lapide no meio (erasedAt nulo).",
   },
   {
     file: "services/api/src/public-store/customer/store-customer-account.service.ts",

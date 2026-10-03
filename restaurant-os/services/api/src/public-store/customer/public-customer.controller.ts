@@ -12,6 +12,7 @@ import {
   Param,
   Post,
   Put,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -29,8 +30,10 @@ import { RateLimitFailClosed } from '../../rate-limit/rate-limit-failure-policy.
 import { CurrentStore } from '../decorators/current-store.decorator';
 import type { ResolvedStore } from '../public-store-resolver.service';
 import { PublicStoreGuard } from '../public-store.guard';
+import { DataSubjectService } from '../../customers/data-subject.service';
 import {
   AddAddressDto,
+  EraseOwnAccountDto,
   OtpRequestDto,
   OtpVerifyDto,
   UpdateMeDto,
@@ -121,6 +124,12 @@ export class PublicCustomerController {
     // Opcional pelo mesmo contrato de `PublicStoreController`: um spec monta o
     // controller a mao sem kernel; producao o injeta pelo modulo.
     @Optional() private readonly idempotency?: IdempotencyService,
+    /*
+     * "Excluir minha conta" (onda R1). Por ULTIMO e opcional pela mesma regra
+     * dos specs que constroem este controller por posicao; sem ele a rota
+     * recusa fechada (503), nunca finge que excluiu.
+     */
+    @Optional() private readonly dataSubject?: DataSubjectService,
   ) {}
 
   /**
@@ -408,6 +417,60 @@ export class PublicCustomerController {
         });
         return this.meResponse(store, customer);
       },
+    });
+  }
+
+  /**
+   * "EXCLUIR MINHA CONTA" (onda R1, 02/10/2026 — aviso de privacidade
+   * 2026-10-02, achado m7). A pessoa logada apaga a propria conta: a MESMA
+   * eliminacao LGPD que o encarregado faz pelo painel
+   * (`DataSubjectService.eraseOwnStoreCustomerAccount`), com a confirmacao
+   * digitada "EXCLUIR". Pontos do Clube, enderecos e sessoes somem; pedidos
+   * ficam pelo prazo fiscal, sem o vinculo com a pessoa.
+   *
+   * MESMO TRANSPORTE das outras rotas `/me`: o Bearer curto que a loja obtem
+   * pela ponte (`customer-session-proxy.mjs`). Depois do 200 todas as sessoes
+   * e aparelhos da conta estao revogados no banco; a loja chama o
+   * `auth/session/logout` da ponte para limpar a credencial do aparelho.
+   *
+   * SEM RECIBO HTTP: a idempotencia e do proprio protocolo — a lapide e um CAS
+   * em `erasedAt: null`, e a segunda chamada encontra a sessao revogada (401).
+   * Um recibo guardaria a resposta de uma conta que deixou de existir.
+   */
+  @PublicRoute(
+    'Exclusao da propria conta do cliente da loja publica (LGPD art. 18, VI): ' +
+      'autenticada pelo token opaco de sessao do cliente, confirmacao digitada ' +
+      'EXCLUIR, teto por IP e por conta; reusa a eliminacao LGPD do encarregado ' +
+      '(retencao legal, pedido em andamento, lapide, sessoes revogadas).',
+  )
+  @RequireCustomerSession()
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  @RateLimitFailClosed()
+  @AccountThrottle({ limit: 3, ttlMs: 3_600_000 })
+  @SkipHttpIdempotency({
+    reason: 'IDEMPOTENCY_PROTOCOL',
+    justification:
+      'A eliminacao e um CAS em erasedAt nulo dentro da transacao da lapide; repetir encontra a sessao revogada e responde 401, sem segundo efeito. Um recibo guardaria a resposta de uma conta que nao existe mais.',
+  })
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(200)
+  @Post('s/:storeSlug/me/erase')
+  async eraseMe(
+    @CurrentStore() store: ResolvedStore,
+    @CurrentCustomer() customer: CustomerAccountBinding,
+    @Body() dto: EraseOwnAccountDto,
+  ): Promise<{ erasedAt: string }> {
+    if (!this.dataSubject)
+      throw new ServiceUnavailableException({
+        code: 'CUSTOMER_ERASURE_UNAVAILABLE',
+        message: 'Nao foi possivel excluir a conta agora. Tente mais tarde.',
+      });
+    return this.dataSubject.eraseOwnStoreCustomerAccount({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      accountId: customer.accountId,
+      confirmation: dto.confirmation,
+      password: dto.password,
     });
   }
 

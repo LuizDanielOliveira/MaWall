@@ -3,7 +3,10 @@
   "build": {
     "watchPatterns": [
       "/restaurant-os/services/api/**",
-      "/restaurant-os/packages/**",
+      "/restaurant-os/packages/contracts/**",
+      "/restaurant-os/packages/help-catalog/**",
+      "/restaurant-os/packages/money-core/**",
+      "/restaurant-os/packages/offline-sync/**",
       "/restaurant-os/patches/**",
       "/restaurant-os/.dockerignore",
       "/restaurant-os/package.json",

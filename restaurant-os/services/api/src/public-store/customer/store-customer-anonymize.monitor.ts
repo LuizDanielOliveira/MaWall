@@ -13,6 +13,7 @@ import {
 } from '../../database/tenant-context.service';
 import { safeErrorDescriptor } from '../../observability/safe-log';
 import { StoreCustomerAccountService } from './store-customer-account.service';
+import { StoreCustomerInactivityNoticeService } from './store-customer-inactivity-notice.service';
 import { StoreCustomerWalletService } from './store-customer-wallet.service';
 
 /**
@@ -89,6 +90,14 @@ export class StoreCustomerAnonymizeMonitor
     private readonly tenantContext: TenantContextService,
     private readonly accounts: StoreCustomerAccountService,
     @Optional() private readonly wallet?: StoreCustomerWalletService,
+    /*
+     * Onda R1 (aviso de privacidade 2026-10-02): o aviso por e-mail 30 dias
+     * antes de apagar a conta com senha parada. Opcional e por ultimo, pela
+     * regra dos specs por posicao; sem ele nao ha aviso, e a conta com e-mail
+     * confirmado so sai na carencia longa (60 dias apos o prazo).
+     */
+    @Optional()
+    private readonly notices?: StoreCustomerInactivityNoticeService,
   ) {}
 
   onModuleInit() {
@@ -216,6 +225,51 @@ export class StoreCustomerAnonymizeMonitor
           // Lote menor que o pedido: o tenant esta drenado. Um lote CHEIO pede
           // outro — ate o teto de lotes por passagem; o resto fica para amanha.
           if (resultado.scanned < ANONYMIZE_BATCH) break;
+        }
+        /*
+         * A CONTA COM SENHA (onda R1): primeiro o AVISO de quem entra na
+         * janela de 30 dias, depois a lapide de quem passou do prazo. Os dois
+         * paginados por id (`afterId`), pela razao escrita no servico.
+         */
+        if (this.notices) {
+          const notices = this.notices;
+          let afterId: string | null = null;
+          for (let lote = 0; lote < MAX_BATCHES_PER_TENANT; lote += 1) {
+            const cursor: string | null = afterId;
+            const aviso: { failures: number; nextAfterId: string | null } =
+              await this.tenantContext.runWithTenant(tenantId, () =>
+                notices.notifyInactivePasswordAccounts({
+                  tenantId,
+                  now,
+                  afterId: cursor,
+                }),
+              );
+            relatorio.failures += aviso.failures;
+            afterId = aviso.nextAfterId;
+            if (!afterId) break;
+          }
+        }
+        let afterId: string | null = null;
+        for (let lote = 0; lote < MAX_BATCHES_PER_TENANT; lote += 1) {
+          const cursor: string | null = afterId;
+          const resultado: {
+            scanned: number;
+            anonymized: number;
+            failures: number;
+            nextAfterId: string | null;
+          } = await this.tenantContext.runWithTenant(tenantId, () =>
+            this.accounts.anonymizeInactivePasswordAccounts({
+              tenantId,
+              now,
+              batchSize: ANONYMIZE_BATCH,
+              afterId: cursor,
+            }),
+          );
+          relatorio.scanned += resultado.scanned;
+          relatorio.anonymized += resultado.anonymized;
+          relatorio.failures += resultado.failures;
+          afterId = resultado.nextAfterId;
+          if (!afterId) break;
         }
       } catch (error) {
         relatorio.failures += 1;

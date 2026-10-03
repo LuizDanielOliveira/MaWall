@@ -213,12 +213,15 @@ export class PublicCustomerPasswordController {
   reset(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: CustomerPasswordResetDto,
+    @Ip() ip: string,
   ) {
+    // O IP so entra na trilha do link da EQUIPE (M2), como hash com sal.
     return this.passwords.consumeLink(
       store,
       dto.token,
       'PASSWORD_RESET',
       dto.password,
+      ip,
     );
   }
 

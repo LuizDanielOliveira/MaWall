@@ -1,0 +1,11 @@
+﻿browser gates start 10/02/2026 13:44:31
+menu-browser-beta exit=1
+menu-browser-online exit=1
+menu-browser-public-link exit=1
+menu-payment-recovery exit=0
+menu-coupon-journey exit=0
+menu-deploy-recovery exit=0
+courier-browser exit=0
+web-browser-light exit=1
+web-browser-dark exit=1
+browser gates end 10/02/2026 14:04:33

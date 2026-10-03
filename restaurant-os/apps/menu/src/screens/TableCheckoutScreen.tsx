@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Quote, Store } from '../api';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { CheckoutPrivacyNotice } from '../components/CheckoutPrivacyNotice';
 import { maskPhone, money } from '../format';
-import { controllerIdentity, privacyNoticeLines } from '../privacy-notice';
+import { controllerIdentity } from '../privacy-notice';
+import { CheckoutPrivacyNotice, PrivacyNotice } from '../components/PrivacyNotice';
 import type { CartLine } from '../state/cart';
 import type { PaymentPolicy } from '../state/online-payment';
 import { tableIntentsFor, type TableContextRef, type TableIntent } from '../state/table-order';
@@ -67,6 +67,6 @@ export function TableCheckoutScreen(props:TableCheckoutScreenProps){
       <footer className="shop-table__footer"><button type="submit" disabled={!canSubmit}>{props.busy?tt.sending:tt.submit}<span>{money(totalCents,store)}</span></button></footer>
     </form>
     {changeOpen?<Sheet title={tt.changeTitle} onClose={()=>setChangeOpen(false)}><p>{tt.changeHint}</p><div className="shop-table__sheet-actions"><button type="button" disabled={editingLocked} onClick={()=>{props.onChangeTable();setChangeOpen(false);}}>{tt.change}</button><button type="button" onClick={()=>setChangeOpen(false)}>{tt.continue}</button></div></Sheet>:null}
-    {privacyOpen&&controller?<Sheet title={tt.privacy} onClose={()=>setPrivacyOpen(false)}><div className="shop-table__privacy-details">{privacyNoticeLines(controller).map(line=><p key={line}>{line}</p>)}</div></Sheet>:null}
+    {privacyOpen&&controller?<Sheet title={tt.privacy} onClose={()=>setPrivacyOpen(false)}><PrivacyNotice controller={controller}/></Sheet>:null}
   </main>;
 }

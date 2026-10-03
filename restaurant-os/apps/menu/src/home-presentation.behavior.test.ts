@@ -9,7 +9,22 @@ const store = {
   fulfillment: { pickup: true, delivery: true }, capabilities: { reviews: true },
   rating: { average: 4.7, count: 20 },
 };
-const closed = { state: 'closed', reason: 'CLOSED_BY_SCHEDULE', nextOpenAt: '2026-10-02T14:00:00Z', serverNow: '2026-10-02T02:00:00Z', staleAt: null };
+/*
+ * A PROXIMA ABERTURA E SEMPRE FUTURA (integracao R1/R2, 02/10/2026). A tela so
+ * escreve "Abre hoje/amanha as 11:00" para um horario que ainda nao passou
+ * (`nextOpenView(nextOpenAt, Date.now(), ...)`), entao a data fixa
+ * '2026-10-02T14:00:00Z' que estava aqui virou bomba-relogio: o teste ficou
+ * vermelho sozinho as 11:00 de Sao Paulo do proprio dia 02/10, sem nenhuma
+ * mudanca de codigo. Agora: o proximo 11:00 de Sao Paulo (UTC-3, sem horario
+ * de verao) a partir do relogio real — a mesma frase, hoje ou amanha.
+ */
+const nextElevenInSaoPaulo = (() => {
+  const now = Date.now();
+  const today = new Date(now);
+  const at = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), 14);
+  return new Date(at > now ? at : at + 86_400_000).toISOString();
+})();
+const closed = { state: 'closed', reason: 'CLOSED_BY_SCHEDULE', nextOpenAt: nextElevenInSaoPaulo, serverNow: new Date().toISOString(), staleAt: null };
 const { StoreHero, StoreStatusChips } = loadComponent(fileURLToPath(new URL('./components/StoreIdentity.tsx', import.meta.url)));
 
 test('the home cover stays still inside its hero while the page scrolls', async () => {
@@ -110,4 +125,15 @@ test('closed home separates the real next opening from the heading and schedules
     assert.equal(screen.element.querySelector('.shop-home-aviso button'), null);
     assert.equal(checkout, 1);
   } finally { await screen.unmount(); }
+});
+
+test('c3: a capa recorta pelo ponto focal que o dono marcou; sem ponto, o centro de sempre', async () => {
+  const focal = await mount(StoreHero, { store: { ...store, coverUrl: 'https://example.test/cover.jpg', coverFocal: { x: 22, y: 81 } }, availability: closed, onOpenInfo: () => {} });
+  try {
+    assert.equal(focal.element.querySelector<HTMLImageElement>('.shop-cover img')!.style.objectPosition, '22% 81%');
+  } finally { await focal.unmount(); }
+  const plain = await mount(StoreHero, { store: { ...store, coverUrl: 'https://example.test/cover.jpg' }, availability: closed, onOpenInfo: () => {} });
+  try {
+    assert.equal(plain.element.querySelector<HTMLImageElement>('.shop-cover img')!.style.objectPosition, '');
+  } finally { await plain.unmount(); }
 });

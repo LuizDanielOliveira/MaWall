@@ -27,11 +27,22 @@ export function artifactHash(dist) {
 export function candidateInputs(root, app) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const commit = git('rev-parse', 'HEAD').trim();
-  const paths = git('ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
+  const scope = [
     `.gitattributes`, `restaurant-os/apps/${app}`, 'restaurant-os/packages',
     'restaurant-os/scripts', 'restaurant-os/package.json', 'restaurant-os/pnpm-lock.yaml',
     'restaurant-os/pnpm-workspace.yaml', ':(exclude)**/dist/**',
-  ).split('\0').filter(Boolean);
+  ];
+  /*
+   * O HASH E DA ARVORE QUE O BUILD LE, e um arquivo apagado na arvore (mas
+   * ainda no indice, porque a delecao nao foi para o `git add`) nao e entrada
+   * de build nenhum. Antes desta linha ele era lido mesmo assim e o gate
+   * morria com ENOENT antes de testar qualquer coisa — o portao parava em vez
+   * de reprovar (onda R1/R2, 02/10/2026: telas apagadas de proposito). Todo
+   * arquivo PRESENTE continua no hash; depois do `git add` a lista e a mesma.
+   */
+  const deleted = new Set(git('ls-files', '--deleted', '-z', '--', ...scope).split('\0').filter(Boolean));
+  const paths = git('ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...scope)
+    .split('\0').filter((path) => path && !deleted.has(path));
   return { commit, sourceHash: hashFiles(root, paths) };
 }
 

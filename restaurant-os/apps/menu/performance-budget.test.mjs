@@ -230,8 +230,12 @@ test("as telas de depois da escolha nao viajam no chunk de entrada", (context) =
     "ProductScreen", "BuilderScreen", "CartScreen", "CheckoutScreen",
     "AddressStep", "CardPaymentForm", "DoneScreen", "PixScreen",
     "TrackingScreen", "RateScreen", "OrdersScreen", "CouponsScreen",
-    "AccountScreen", "LoginScreen", "TableCheckoutScreen", "BagDrawer",
+    "AccountScreen", "LoginScreen", "TableCheckoutScreen",
     "StoreInfoDrawer", "CaptchaDialog",
+    // Onda R1 (02/10/2026): o aviso de privacidade 2026-10-02 (texto longo,
+    // so nas folhas de conta, entrada e fechamento) e um pedaco proprio; o
+    // `BagDrawer` saiu (gaveta que nada abria desde a sacola v5).
+    "PrivacyNotice",
   ]) {
     assert.ok(
       names.some((name) => name.startsWith(`${screen}-`)),

@@ -317,7 +317,13 @@ test("tracking pausa oculto/offline, aplica backoff, nao regride e anuncia marco
   assert.match(done, /!online \|\|[\s\S]*!visible/);
   assert.match(done, /Math\.min\(120_000,[\s\S]*2 \*\* failures\.current\)/);
   assert.match(done, /advanceJourney/);
-  assert.match(done, /aria-current=\{rung\.state === "now" \? "step"/);
+  // O degrau de AGORA anunciado ao leitor de tela mora no acompanhamento que o
+  // cliente ve (`TrackingScreen`) desde que o render antigo do DoneScreen,
+  // que ninguem montava, saiu (correcao da R1+R2, C1): a prova segue o render real.
+  assert.match(
+    read("./src/screens/TrackingScreen.tsx"),
+    /aria-current=\{rung\.state === 'now' \? 'step'/,
+  );
   assert.match(done, /document\.title =/);
   for (const milestone of [
     "pixFiveMinutes",

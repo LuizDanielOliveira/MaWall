@@ -1,0 +1,173 @@
+{
+  "$comment": "Fixture da aba Loja publica (onda R1, 02/10/2026) para o gate de navegador do painel. Cada bloco espelha a resposta REAL da API: services/api/src/public-store/storefront-admin-fixture.contract.spec.ts reprova se uma chave sobrar ou faltar em relacao ao servico. Valores de uma loja de pizza fictícia; nenhum dado de pessoa real.",
+  "/api/v1/storefront/config": {
+    "enabled": true,
+    "slug": "pizzaria-centro",
+    "retiredSlugs": [],
+    "logoUrl": "https://media.mawall.test/branch/logo.png",
+    "coverUrl": "https://media.mawall.test/branch/capa.jpg",
+    "description": "Pizza de longa fermentacao, assada na pedra.",
+    "contactPhone": "+5511987650000",
+    "autoAccept": false,
+    "acceptsDelivery": true,
+    "acceptsPickup": true,
+    "minOrderCents": 3000,
+    "prepMinutesMin": 25,
+    "prepMinutesMax": 40,
+    "notice": null,
+    "theme": "light",
+    "onlinePixMode": "OFFERED",
+    "prepayAboveCents": 0,
+    "acceptsVoucher": false,
+    "acceptsOnlineCard": true,
+    "acceptsCashOnDelivery": true,
+    "acceptsCardOnDelivery": true,
+    "acceptsPixOnDelivery": true,
+    "paymentFirst": true,
+    "cardMaxInstallments": 1,
+    "cardMinInstallmentCents": 500,
+    "hourlyCap": 120,
+    "hourlyValueCapCents": 0,
+    "maxOrderCents": 100000,
+    "maxItems": 30,
+    "maxChangeCents": 10000,
+    "changeHourlyCapCents": 30000,
+    "quoteHourlyCap": 240,
+    "autoAcceptHourlyCap": 20,
+    "quoteQuota": {
+      "limit": 240,
+      "used": 12,
+      "remaining": 228,
+      "resetInSeconds": 1800
+    },
+    "funnel": {
+      "windowHours": 24,
+      "visits": 180,
+      "orders": 14,
+      "conversionPercent": 7.8
+    },
+    "networkName": "Pizzaria Centro",
+    "branchLabel": "Centro",
+    "tagline": "Desde 1998",
+    "contactWhatsApp": true,
+    "homeVariant": "CAPA",
+    "productVariant": "PAGE",
+    "checkoutVariant": "STEPS",
+    "featuredCategoryId": null,
+    "showRating": true,
+    "ratingMinReviews": 10,
+    "rating": {
+      "average": 4.7,
+      "count": 128
+    },
+    "showDistance": false,
+    "showBranchSwitcher": true,
+    "newBadgeDays": 14,
+    "upsellProductIds": [],
+    "loyaltyTeaser": {
+      "enabled": true,
+      "eyebrow": "CLUBE DA CASA",
+      "title": "Ganhe pontos em todo pedido",
+      "description": "Troque seus pontos por pizza.",
+      "imageUrl": null,
+      "backgroundFrom": "#1F1B4D",
+      "backgroundTo": "#4F52B8",
+      "textColor": "#FFFFFF",
+      "accentColor": "#F8CD81",
+      "buttonLabel": "Conhecer o Clube",
+      "destination": "ACCOUNT",
+      "showPoints": true,
+      "showRate": true
+    },
+    "acceptsTable": false,
+    "activeTableQrCount": 0,
+    "deliveryExtraMinutes": 15,
+    "scheduleEnabled": false,
+    "scheduleMinLeadMinutes": 30,
+    "scheduleMaxDays": 7,
+    "scheduleSlotMinutes": 30,
+    "scheduleSlotCapacity": 0,
+    "reviewsEnabled": true,
+    "reviewWindowDays": 7,
+    "customerLoginEnabled": true,
+    "requireCustomerAccountBeforePayment": true,
+    "customerSavedCardsEnabled": true,
+    "otpHourlyCap": 30,
+    "trackingShowsItems": true,
+    "trackingShowsCourier": false,
+    "trackingShowsMap": false,
+    "trackingMapMonthlyCap": 2000,
+    "acceptsDebitOnDelivery": true,
+    "freeDeliveryAboveCents": 8000,
+    "imageStorageActive": true,
+    "avgTicketCents30d": 6450,
+    "clientIpTrusted": true,
+    "coverFocal": {
+      "x": 50,
+      "y": 35
+    },
+    "requireAccountBlockedReason": null
+  },
+  "variants": {
+    "$comment": "Os estados que a aba precisa desenhar alem do caminho feliz.",
+    "clientIpMeasuring": {
+      "clientIpTrusted": false
+    },
+    "noAcceptedOrders": {
+      "avgTicketCents30d": null
+    },
+    "requireAccountLoginDisabled": {
+      "customerLoginEnabled": false,
+      "requireCustomerAccountBeforePayment": true,
+      "requireAccountBlockedReason": "LOGIN_DISABLED"
+    },
+    "requireAccountLoginUnavailable": {
+      "customerLoginEnabled": true,
+      "requireCustomerAccountBeforePayment": true,
+      "requireAccountBlockedReason": "LOGIN_UNAVAILABLE"
+    }
+  },
+  "/api/v1/storefront/accounts?search=11987654321": {
+    "accounts": [
+      {
+        "id": "8a1f3c2e-5b7d-4e9a-9c1b-2f3e4d5a6b7c",
+        "phoneMasked": "+55 11 •••••-4321",
+        "name": "Ana",
+        "since": "2026-10-01T18:24:00.000Z",
+        "lastLoginAt": "2026-10-02T11:05:00.000Z",
+        "erased": false,
+        "hasPassword": true,
+        "recoveryEmailVerified": false,
+        "marketingOptIn": true,
+        "marketingOptInUsable": false,
+        "phoneVerified": false
+      }
+    ]
+  },
+  "POST /api/v1/storefront/accounts/:id/reset-access": {
+    "resetUrl": "https://pedir.mawall.test/pedir/pizzaria-centro#redefinir=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "expiresAt": "2026-10-02T12:35:00.000Z"
+  },
+  "GET /api/v1/storefront/coupons/:id/refusals?days=7": {
+    "since": "2026-09-26T00:00:00.000Z",
+    "days": 7,
+    "total": 23,
+    "byReason": {
+      "NOT_FIRST_ORDER": 11,
+      "PER_PHONE_CAP": 2,
+      "BELOW_MINIMUM": 7,
+      "EXPIRED": 0,
+      "NOT_STARTED": 0,
+      "INACTIVE": 0,
+      "GLOBAL_CAP": 0,
+      "WRONG_FULFILLMENT": 1,
+      "QUOTE_STALE": 2,
+      "ACCOUNT_MISMATCH": 0
+    }
+  },
+  "409 PUT /api/v1/storefront/config requireCustomerAccountBeforePayment=true": {
+    "code": "STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN",
+    "reason": "LOGIN_DISABLED",
+    "message": "Para exigir conta, ligue primeiro o login de clientes desta loja."
+  }
+}

@@ -622,3 +622,54 @@ test("filiais irmas (GET /s/:slug/branches): tolerante por filial, exata no enve
   assert.throws(() => branchesResponseV1.parse({ branches: [], total: 1 }), /branches:keys/);
   assert.throws(() => branchesResponseV1.parse({}), /branches:keys/);
 });
+
+test("c3/c7 (02/10/2026): ponto focal da capa e piso do cupom sao cosmeticos — validos passam, tortos somem sem derrubar a loja", () => {
+  const base = {
+    name: "Casa Luiz", slug: "casa-luiz", logoUrl: null, currency: "BRL", locale: "pt-BR",
+    coverUrl: "https://cdn.example/capa.jpg", timezone: "America/Sao_Paulo", accentColor: null,
+    prepMinutes: { min: 20, max: 40 }, notice: null, minOrderCents: 0, maxChangeCents: 10_000,
+    fulfillment: { pickup: true, delivery: false }, capabilities: { coupon: true, addressMap: false },
+  };
+  // Valido (e o padrao 50/50 da migration aditiva): chega intacto.
+  assert.deepEqual(storeResponseV1.parse({ ...base, coverFocal: { x: 30, y: 72.5 } }).coverFocal, { x: 30, y: 72.5 });
+  assert.equal(storeResponseV1.parse({ ...base, coverFocal: null }).coverFocal, null);
+  // API anterior: o campo nao vem e a capa fica no centro, como sempre.
+  assert.equal(storeResponseV1.parse({ ...base }).coverFocal, undefined);
+  // Torto: vira "sem ponto" — nunca "loja fora do ar" por causa de um recorte.
+  for (const coverFocal of [{ x: 120, y: 50 }, { x: -1, y: 50 }, { x: "50", y: 50 }, { x: 50 }, 7]) {
+    assert.equal(storeResponseV1.parse({ ...base, coverFocal }).coverFocal, null, JSON.stringify(coverFocal));
+  }
+
+  const quote = (coupon) => ({
+    address: { street: "", district: "", city: "", state: "", postalCode: "" },
+    coordinate: null,
+    precision: { source: "CEP_CENTROID", meters: 0, preciseEnough: false },
+    delivery: { withinRange: true, feeCents: 0, distanceMeters: 0, etaMinutes: null },
+    coupon,
+    totals: { subtotalCents: 3_200, feeCents: 0, discountCents: 0, totalCents: 3_200 },
+    quoteToken: "signed",
+  });
+  const refused = { applied: false, code: null, discountCents: 0, rule: null, reason: "MIN_SUBTOTAL" };
+  assert.equal(quoteResponseV1.parse(quote({ ...refused, minSubtotalCents: 4_000 })).coupon.minSubtotalCents, 4_000);
+  for (const minSubtotalCents of [-1, 1.5, "4000", null]) {
+    assert.equal("minSubtotalCents" in quoteResponseV1.parse(quote({ ...refused, minSubtotalCents })).coupon, false, String(minSubtotalCents));
+  }
+});
+
+test("c6 (02/10/2026): 'exigir conta' sem porta de entrada que funcione vira visitante — a loja nunca cai a zero pedidos", () => {
+  const base = {
+    name: "Casa Luiz", slug: "casa-luiz", logoUrl: null, currency: "BRL", locale: "pt-BR",
+    timezone: "America/Sao_Paulo", accentColor: null, prepMinutes: { min: 20, max: 40 }, notice: null,
+    minOrderCents: 0, maxChangeCents: 10_000, fulfillment: { pickup: true, delivery: false },
+    requireCustomerAccountBeforePayment: true,
+  };
+  const captcha = { provider: "turnstile", siteKey: "site-key" };
+  // Login disponivel e CAPTCHA no ar: a exigencia vale.
+  assert.equal(storeResponseV1.parse({ ...base, captcha, capabilities: { coupon: false, addressMap: false, customerLogin: true, customerPasswordLogin: true } }).requireCustomerAccountBeforePayment, true);
+  // Login da plataforma desligado, ou sem o CAPTCHA que o login exige: visitante.
+  assert.equal(storeResponseV1.parse({ ...base, captcha, capabilities: { coupon: false, addressMap: false, customerLogin: false } }).requireCustomerAccountBeforePayment, false);
+  assert.equal(storeResponseV1.parse({ ...base, captcha: null, capabilities: { coupon: false, addressMap: false, customerLogin: true, customerPasswordLogin: true } }).requireCustomerAccountBeforePayment, false);
+  assert.equal(storeResponseV1.parse({ ...base, capabilities: { coupon: false, addressMap: false } }).requireCustomerAccountBeforePayment, false);
+  // Login ligado mas sem nenhum modo de entrar (senha desligada e codigo desligado): visitante.
+  assert.equal(storeResponseV1.parse({ ...base, captcha, capabilities: { coupon: false, addressMap: false, customerLogin: true, customerPasswordLogin: false, customerOtpLogin: false } }).requireCustomerAccountBeforePayment, false);
+});

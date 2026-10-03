@@ -3,6 +3,7 @@ import { newClientRequestId } from '../api';
 import { apiWallet, walletUnavailable, walletSaveRejection, type Wallet } from '../api-wallet';
 import type { CustomerSession } from '../api-customer';
 import { onlineCardPolicy } from '../state/online-payment';
+import { loadDeviceSession } from '../state/device-session';
 import { useShopShell } from '../state/shop-shell';
 import type { CardFormHandle } from './CardPaymentForm';
 import { Sheet } from './Sheet';
@@ -35,7 +36,7 @@ export function AccountWallet({ account, onClose, onSaved, onAddRecoveryEmail }:
           <button type="button" disabled={busy} onClick={() => setRemoving(card.id)}>Remover</button>
           {removing === card.id ? <div className="shop-wallet__confirmation"><p>Remover este cartão da sua conta?</p><button type="button" disabled={busy} onClick={() => void run(async () => { await apiWallet.remove(store.slug, account.token, card.id, newClientRequestId()); if (!valid()) return; setRemoving(null); await refresh(); onSaved?.(); })}>Remover cartão</button><button type="button" disabled={busy} onClick={() => setRemoving(null)}>Manter</button></div> : null}
         </div>)}
-        {wallet.available && policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); }}>+ Novo cartão</button> : wallet.available ? <p>Esta filial não oferece cartão online no momento.</p> : null}
+        {wallet.available && policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); loadDeviceSession(); }}>+ Novo cartão</button> : wallet.available ? <p>Esta filial não oferece cartão online no momento.</p> : null}
       </> : null}
       <button type="button" className="shop-account__edit" disabled={busy} onClick={() => void run(refresh)}>Atualizar cartões</button>
     </div> : <div className="shop-wallet">

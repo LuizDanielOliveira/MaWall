@@ -37,13 +37,32 @@ const initial = {
 const catalog = loadComponent(
   "i18n/locales/parts/pt-BR.storefrontV5.ts",
 ).default;
-const t = (key) => {
-  const value = key
+const lookup = (key) =>
+  key
     .split(".")
     .reduce((node, part) => (node == null ? undefined : node[part]), catalog);
+// Plural como o i18next: com `count`, a forma `_one`/`_other` da chave.
+const t = (key, values) => {
+  let value = lookup(key);
+  if (typeof value !== "string" && values && "count" in values)
+    value = lookup(`${key}_${values.count === 1 ? "one" : "other"}`);
   if (typeof value !== "string") throw new Error(`chave ausente: ${key}`);
-  return value;
+  return value.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? ""));
 };
+
+/*
+ * O editor usa o kit da casa nova (campo, escolha segmentada, linha de
+ * interruptor), que formata pela regiao da filial: o modulo de formatacao
+ * entra configurado, e nao o i18n de verdade da aplicacao.
+ */
+const formatting = loadComponent("ui/formatters.ts", {
+  "../i18n": { __esModule: true, default: { t } },
+});
+formatting.configureFormatting({
+  locale: "pt-BR",
+  currency: "BRL",
+  timeZone: "America/Sao_Paulo",
+});
 
 async function fixture() {
   const mediaCallbacks = [];
@@ -51,6 +70,7 @@ async function fixture() {
   const { StorefrontClubTeaserEditor } = loadComponent(
     "components/settings/StorefrontClubTeaserEditor.tsx",
     {
+      "../../../ui/formatters": formatting,
       "react-i18next": { useTranslation: () => ({ t }) },
       "../../ui/components/StoreMediaField": {
         StoreMediaField: (props) => {

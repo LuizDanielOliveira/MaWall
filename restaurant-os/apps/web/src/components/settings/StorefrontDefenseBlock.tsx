@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  CircleAlert,
+  Info,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldUser,
+} from "lucide-react";
 import type {
   StorefrontCaps,
   StorefrontConfig,
@@ -11,6 +18,11 @@ import {
   formatDateTime,
   parseMoneyInput,
 } from "../../ui/formatters";
+import {
+  StorefrontFieldStatus,
+  type StorefrontBlockProps,
+} from "./storefront-v5-fields";
+import { useDefenseGesture } from "./storefront-defense-gesture";
 
 /**
  * AF6 — OS INTERRUPTORES QUE NAO EXISTIAM.
@@ -57,22 +69,14 @@ type Props = {
   pending: boolean;
   branchId: string | null;
   onCommit: (patch: Partial<StorefrontConfigInput>) => void;
+  /** Estado de gravacao por campo (o selo ao lado de cada teto). */
+  states?: StorefrontBlockProps["states"];
+  /**
+   * Protecao do link tem uma aba por pergunta (SPEC §3.1, X1-X9): o modo
+   * defensivo e as quatro familias de teto.
+   */
+  part: "shield" | CapGroup;
 };
-
-/**
- * ESPELHO DO SERVIDOR — `storefront-admin.service.ts`, ramo `defensiveMode`.
- *
- * Sao os quatro valores que o PUT grava. Ficam aqui porque a tela precisa
- * RECONHECER o conjunto para dizer "aplicado" sem guardar estado proprio. Se o
- * conjunto mudar la, muda aqui junto: um espelho que envelhece faz a tela
- * afirmar o contrario do que o banco tem.
- */
-const CONJUNTO_DEFENSIVO = {
-  hourlyCap: 10,
-  autoAccept: false,
-  maxChangeCents: 0,
-  changeHourlyCapCents: 0,
-} as const;
 
 type CapGroup = "volume" | "money" | "order" | "quote";
 
@@ -134,13 +138,18 @@ const CAPS: readonly CapSpec[] = [
     max: 10_000_000,
     zero: "off",
   },
+  /*
+   * O PISO E R$ 0,01, NAO ZERO (achado 12.1 do brief). O DTO do servidor e
+   * `@Min(1)`: zero recusaria QUALQUER sacola, e a tela antiga aceitava o zero
+   * e recebia 400. Agora zero e "fora da faixa" no proprio campo, antes da rede.
+   */
   {
     key: "maxOrderCents",
     group: "order",
     money: true,
-    min: 0,
+    min: 1,
     max: 10_000_000,
-    zero: "stops",
+    zero: "none",
   },
   {
     key: "maxItems",
@@ -168,213 +177,112 @@ const CAPS: readonly CapSpec[] = [
   },
 ];
 
-const GROUP_ORDER: readonly CapGroup[] = ["volume", "money", "order", "quote"];
-
-type DefenseSnapshot = {
-  savedAt: string;
-  hourlyCap: number;
-  autoAccept: boolean;
-  maxChangeCents: number;
-  changeHourlyCapCents: number;
-};
-
-const SNAPSHOT_PREFIX = "ros.storefront.defense.";
-
-function readSnapshot(branchId: string | null): DefenseSnapshot | null {
-  if (!branchId) return null;
-  try {
-    const raw = window.localStorage.getItem(SNAPSHOT_PREFIX + branchId);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<DefenseSnapshot>;
-    if (
-      typeof parsed.savedAt !== "string" ||
-      typeof parsed.hourlyCap !== "number" ||
-      typeof parsed.autoAccept !== "boolean" ||
-      typeof parsed.maxChangeCents !== "number" ||
-      typeof parsed.changeHourlyCapCents !== "number"
-    ) {
-      return null;
-    }
-    return parsed as DefenseSnapshot;
-  } catch {
-    // Modo privativo, cota estourada ou JSON corrompido. Sem retrato a tela
-    // avisa que a volta e campo a campo, que e melhor que restaurar lixo.
-    return null;
-  }
-}
-
-function writeSnapshot(branchId: string | null, snapshot: DefenseSnapshot) {
-  if (!branchId) return;
-  try {
-    window.localStorage.setItem(
-      SNAPSHOT_PREFIX + branchId,
-      JSON.stringify(snapshot),
-    );
-  } catch {
-    // Falhar aqui nao pode impedir a defesa: o botao continua apertando os
-    // tetos, e o que se perde e apenas o atalho de volta.
-  }
-}
-
 export function StorefrontDefenseBlock({
   data,
   disabled,
   pending,
   branchId,
   onCommit,
+  states = {},
+  part,
 }: Props) {
   const { t } = useTranslation();
-  const [snapshot, setSnapshot] = useState<DefenseSnapshot | null>(() =>
-    readSnapshot(branchId),
-  );
+  const {
+    applied,
+    snapshot,
+    apply: ligarDefesa,
+    restore: voltar,
+  } = useDefenseGesture({ data, branchId, onCommit });
 
-  useEffect(() => setSnapshot(readSnapshot(branchId)), [branchId]);
-
-  const applied =
-    data.hourlyCap === CONJUNTO_DEFENSIVO.hourlyCap &&
-    data.autoAccept === CONJUNTO_DEFENSIVO.autoAccept &&
-    data.maxChangeCents === CONJUNTO_DEFENSIVO.maxChangeCents &&
-    data.changeHourlyCapCents === CONJUNTO_DEFENSIVO.changeHourlyCapCents;
-
-  function ligarDefesa() {
-    // So fotografa o que o servidor de fato informou. Um retrato com buraco
-    // restauraria a loja para um estado que nunca existiu — e o retrato antigo
-    // deste aparelho, se houver, continua sendo a melhor volta disponivel.
-    const completo =
-      Number.isFinite(data.hourlyCap) &&
-      Number.isFinite(data.maxChangeCents) &&
-      Number.isFinite(data.changeHourlyCapCents);
-
-    if (completo) {
-      const retrato: DefenseSnapshot = {
-        savedAt: new Date().toISOString(),
-        hourlyCap: data.hourlyCap,
-        autoAccept: data.autoAccept,
-        maxChangeCents: data.maxChangeCents,
-        changeHourlyCapCents: data.changeHourlyCapCents,
-      };
-      // O retrato e tirado ANTES do PUT: se a escrita falhar, o pior caso e um
-      // retrato igual ao estado atual, que restaura para o mesmo lugar. Tirar
-      // depois arriscaria fotografar ja o conjunto defensivo e perder a volta.
-      writeSnapshot(branchId, retrato);
-      setSnapshot(retrato);
-    }
-
-    // A defesa NUNCA depende do retrato: apertar os freios e o que nao pode
-    // falhar, e a volta e conveniencia.
-    onCommit({ defensiveMode: true });
-  }
-
-  function voltar(retrato: DefenseSnapshot) {
-    // Um PUT so com os quatro campos: e isso que faz a volta ser UM clique.
-    onCommit({
-      hourlyCap: retrato.hourlyCap,
-      autoAccept: retrato.autoAccept,
-      maxChangeCents: retrato.maxChangeCents,
-      changeHourlyCapCents: retrato.changeHourlyCapCents,
-    });
+  if (part === "shield") {
+    // O GESTO. Alvo grande, uma frase, sem numero para conferir: quem chega
+    // aqui as 21h de sabado com a caixa de entrada explodindo precisa de um
+    // botao, nao de um formulario.
+    return (
+      <div className="sfx-part">
+        <div className={`sfx-defhead${applied ? " is-on" : ""}`}>
+          <span className="sfx-defhead__ic" aria-hidden="true">
+            {applied ? <ShieldCheck size={26} /> : <ShieldUser size={26} />}
+          </span>
+          <div>
+            <h4 className="sfx-defhead__title">
+              {applied
+                ? t("settings.storefront.defense.shieldOn")
+                : t("storefrontV5.ops.protecao.normal")}
+            </h4>
+            <p className="sfx-field__hint">
+              {applied
+                ? t("settings.storefront.defense.shieldOnHint")
+                : t("storefrontV5.ops.protecao.normalHint")}
+            </p>
+          </div>
+        </div>
+        {applied ? (
+          snapshot ? (
+            <div className="sfx-defrestore">
+              <button
+                type="button"
+                className="sfx-btn sfx-self-start"
+                disabled={disabled || pending}
+                onClick={() => voltar(snapshot)}
+              >
+                <RotateCcw size={16} aria-hidden="true" />
+                {pending
+                  ? t("settings.storefront.defense.shieldRestoring")
+                  : t("settings.storefront.defense.shieldRestore")}
+              </button>
+              <span className="sfx-field__hint">
+                {t("settings.storefront.defense.shieldRestoreHint", {
+                  when: formatDateTime(snapshot.savedAt),
+                })}
+              </span>
+            </div>
+          ) : (
+            <p className="sfx-note sfx-note--warn">
+              <Info size={16} aria-hidden="true" />
+              <span>{t("settings.storefront.defense.shieldNoSnapshot")}</span>
+            </p>
+          )
+        ) : (
+          <button
+            type="button"
+            className="sfx-btn sfx-btn--danger sfx-btn--lg sfx-self-start"
+            disabled={disabled || pending}
+            onClick={ligarDefesa}
+          >
+            <ShieldAlert size={18} aria-hidden="true" />
+            {pending
+              ? t("settings.storefront.defense.shieldApplying")
+              : t("storefrontV5.ops.protecao.apply")}
+          </button>
+        )}
+        <p className="sfx-note">
+          <Info size={16} aria-hidden="true" />
+          <span>{t("storefrontV5.ops.protecao.applyNote")}</span>
+        </p>
+        <StorefrontFieldStatus states={states} field="defensiveMode" detail />
+      </div>
+    );
   }
 
   return (
-    <section className="sfp__block" aria-labelledby="sfp-defense-title">
-      <div className="sfp__section-head">
-        <h4 id="sfp-defense-title">{t("settings.storefront.defense.title")}</h4>
-        <p className="sfp__hint">{t("settings.storefront.defense.subtitle")}</p>
-      </div>
-
-      {/* O GESTO. Alvo grande, uma frase, sem numero para conferir: quem chega
-          aqui as 21h de sabado com a caixa de entrada explodindo precisa de um
-          botao, nao de um formulario. */}
-      <div className="sfp__shield" data-applied={applied ? "yes" : "no"}>
-        <div className="sfp__shield-text">
-          <span className="sfp__shield-title">
-            {applied ? (
-              <ShieldCheck size={18} aria-hidden="true" />
-            ) : (
-              <ShieldAlert size={18} aria-hidden="true" />
-            )}
-            {applied
-              ? t("settings.storefront.defense.shieldOn")
-              : t("settings.storefront.defense.shieldTitle")}
-          </span>
-          <p className="sfp__hint">
-            {applied
-              ? t("settings.storefront.defense.shieldOnHint")
-              : t("settings.storefront.defense.shieldBody")}
-          </p>
-          <p className="sfp__shield-what">
-            {t("settings.storefront.defense.shieldWhat")}
-          </p>
-        </div>
-
-        <div className="sfp__shield-actions">
-          <button
-            type="button"
-            className="sfp__btn sfp__btn--shield"
-            disabled={disabled || pending || applied}
-            onClick={ligarDefesa}
-          >
-            <ShieldAlert size={16} aria-hidden="true" />
-            {pending && !applied
-              ? t("settings.storefront.defense.shieldApplying")
-              : t("settings.storefront.defense.shieldApply")}
-          </button>
-
-          {applied ? (
-            snapshot ? (
-              <>
-                <button
-                  type="button"
-                  className="sfp__btn sfp__btn--ghost"
-                  disabled={disabled || pending}
-                  onClick={() => voltar(snapshot)}
-                >
-                  <RotateCcw size={16} aria-hidden="true" />
-                  {pending
-                    ? t("settings.storefront.defense.shieldRestoring")
-                    : t("settings.storefront.defense.shieldRestore")}
-                </button>
-                <span className="sfp__hint">
-                  {t("settings.storefront.defense.shieldRestoreHint", {
-                    when: formatDateTime(snapshot.savedAt),
-                  })}
-                </span>
-              </>
-            ) : (
-              <span className="sfp__hint">
-                {t("settings.storefront.defense.shieldNoSnapshot")}
-              </span>
-            )
-          ) : null}
-        </div>
-      </div>
-
-      <div className="sfp__section-head sfp__section-head--sub">
-        <h5>{t("settings.storefront.defense.capsTitle")}</h5>
-        <p className="sfp__hint">
-          {t("settings.storefront.defense.capsSubtitle")}
-        </p>
-      </div>
-
-      {GROUP_ORDER.map((group) => (
-        <div className="sfp__capgroup" key={group}>
-          <span className="sfp__capgroup-title">
-            {t(`settings.storefront.defense.groups.${group}`)}
-          </span>
-          {CAPS.filter((spec) => spec.group === group).map((spec) => (
-            <CapRow
-              key={spec.key}
-              spec={spec}
-              value={data[spec.key]}
-              disabled={disabled}
-              autoAcceptOn={data.autoAccept}
-              quota={spec.key === "quoteHourlyCap" ? data.quoteQuota : null}
-              onCommit={(next) => onCommit({ [spec.key]: next })}
-            />
-          ))}
-        </div>
+    <div className="sfx-part">
+      <p className="sfx-phint sfx-dense-hide">
+        {t(`storefrontV5.ops.protecao.groupHint.${part}`)}
+      </p>
+      {CAPS.filter((spec) => spec.group === part).map((spec) => (
+        <CapRow
+          key={spec.key}
+          spec={spec}
+          value={data[spec.key]}
+          disabled={disabled}
+          autoAcceptOn={data.autoAccept}
+          quota={spec.key === "quoteHourlyCap" ? data.quoteQuota : null}
+          states={states}
+          onCommit={(next) => onCommit({ [spec.key]: next })}
+        />
       ))}
-    </section>
+    </div>
   );
 }
 
@@ -382,7 +290,7 @@ export function StorefrontDefenseBlock({
  * Uma linha de teto: numero, o que ele limita, o que acontece quando fecha e o
  * que o `0` faz NELE.
  *
- * As tres frases ficam sempre visiveis, sem "saiba mais": a informacao que so
+ * As frases ficam sempre visiveis, sem "saiba mais": a informacao que so
  * aparece depois de um clique e a informacao que ninguem le na hora certa.
  */
 function CapRow({
@@ -391,6 +299,7 @@ function CapRow({
   disabled,
   autoAcceptOn,
   quota,
+  states,
   onCommit,
 }: {
   spec: CapSpec;
@@ -398,6 +307,7 @@ function CapRow({
   disabled: boolean;
   autoAcceptOn: boolean;
   quota: StorefrontConfig["quoteQuota"] | null;
+  states: StorefrontBlockProps["states"];
   onCommit: (value: number) => void;
 }) {
   const { t } = useTranslation();
@@ -423,7 +333,9 @@ function CapRow({
   useEffect(() => {
     setDraft(
       Number.isFinite(value)
-        ? displayValue(value)
+        ? spec.money
+          ? formatCurrency(value)
+          : String(Math.round(value))
         : "",
     );
     setOutOfRange(false);
@@ -442,7 +354,7 @@ function CapRow({
    * para digitar outro.
    */
   const parsedMoneyDraft = spec.money
-    ? parseMoneyInput(draft, { minCents: spec.min, maxCents: spec.max })
+    ? parseMoneyInput(draft, { minCents: 0, maxCents: spec.max })
     : null;
   const parsedDraft = spec.money
     ? parsedMoneyDraft?.ok
@@ -470,7 +382,7 @@ function CapRow({
       return;
     }
     const moneyResult = spec.money
-      ? parseMoneyInput(raw, { minCents: spec.min, maxCents: spec.max })
+      ? parseMoneyInput(raw, { minCents: 0, maxCents: spec.max })
       : null;
     const stored = spec.money
       ? moneyResult?.ok
@@ -491,58 +403,86 @@ function CapRow({
     if (stored !== value) onCommit(stored);
   }
 
+  const id = `sfp-cap-${spec.key}`;
   return (
-    <div className="sfp__cap" data-zero={badge ? spec.zero : undefined}>
-      <div className="sfp__cap-head">
-        <label className="sfp__cap-label" htmlFor={`sfp-cap-${spec.key}`}>
+    <div
+      className={`sfx-field sfx-cap${outOfRange ? " is-error" : ""}`}
+      data-field={spec.key}
+      data-zero={badge ? spec.zero : undefined}
+    >
+      <div className="sfx-field__top">
+        <label className="sfx-field__label" htmlFor={id}>
           {t(`${base}.label`)}
         </label>
-        <div className="sfp__number">
-          {!spec.money && (
-            <span className="sfp__unit">{t(`${base}.unit`)}</span>
-          )}
-          <input
-            id={`sfp-cap-${spec.key}`}
-            type={spec.money ? "text" : "number"}
-            inputMode="decimal"
-            value={draft}
-            step={1}
-            min={spec.money ? undefined : spec.min}
-            max={spec.money ? undefined : spec.max}
-            disabled={disabled}
-            aria-invalid={outOfRange || undefined}
-            aria-describedby={`sfp-cap-${spec.key}-range`}
-            onChange={(event) => setDraft(event.target.value.slice(0, 128))}
-            onBlur={(event) => commit(event.target.value)}
-          />
-        </div>
         {badge ? (
-          <span className="sfp__badge" data-tone={spec.zero}>
+          <span
+            className={`sfx-pill sfx-pill--${spec.zero === "off" ? "off" : "warn"}`}
+          >
             {t(`settings.storefront.defense.${badge}`)}
+          </span>
+        ) : null}
+        <StorefrontFieldStatus
+          states={states}
+          field={spec.key}
+          detail={false}
+        />
+      </div>
+      <div
+        className={`sfx-inp sfx-inp--mono${spec.money ? "" : " sfx-inp--suf"}`}
+      >
+        <input
+          id={id}
+          type={spec.money ? "text" : "number"}
+          inputMode="decimal"
+          value={draft}
+          step={1}
+          min={spec.money ? undefined : spec.min}
+          max={spec.money ? undefined : spec.max}
+          disabled={disabled}
+          aria-invalid={outOfRange || undefined}
+          aria-describedby={`${id}-range`}
+          onChange={(event) => setDraft(event.target.value.slice(0, 128))}
+          onBlur={(event) => commit(event.target.value)}
+        />
+        {!spec.money ? (
+          <span className="sfx-inp__suf" aria-hidden="true">
+            {t(`${base}.unit`)}
           </span>
         ) : null}
       </div>
 
       {!reported ? (
-        <p className="sfp__note sfp__note--warn" role="status">
-          {t("settings.storefront.defense.notReported")}
+        <p className="sfx-note sfx-note--warn" role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>{t("settings.storefront.defense.notReported")}</span>
         </p>
       ) : null}
 
-      <p className="sfp__hint">{t(`${base}.does`)}</p>
+      <p className="sfx-field__hint sfx-cap__does">{t(`${base}.does`)}</p>
 
-      <dl className="sfp__cap-facts">
-        <dt>{t("settings.storefront.defense.whenFullLabel")}</dt>
-        <dd>{t(`${base}.closes`)}</dd>
-        <dt>{t("settings.storefront.defense.zeroLabel")}</dt>
-        <dd>{t(`${base}.zero`, { zero: formatCurrency(0) })}</dd>
+      <dl className="sfx-capfacts">
+        <div>
+          <dt>{t("settings.storefront.defense.whenFullLabel")}</dt>
+          <dd>{t(`${base}.closes`)}</dd>
+        </div>
+        <div>
+          <dt>{t("settings.storefront.defense.zeroLabel")}</dt>
+          <dd>
+            {spec.key === "maxOrderCents"
+              ? t("storefrontV5.ops.protecao.maxOrderZero", {
+                  min: formatCurrency(spec.min),
+                })
+              : t(`${base}.zero`, { zero: formatCurrency(0) })}
+          </dd>
+        </div>
       </dl>
 
       <p
-        className={outOfRange ? "sfp__range is-invalid" : "sfp__range"}
-        id={`sfp-cap-${spec.key}-range`}
+        className={`sfx-field__hint sfx-cap__range${outOfRange ? " sfx-field__hint--bad" : ""}`}
+        id={`${id}-range`}
         role={outOfRange ? "alert" : undefined}
       >
+        {outOfRange ? <CircleAlert size={14} aria-hidden="true" /> : null}{" "}
         {t(
           outOfRange
             ? "settings.storefront.defense.outOfRange"
@@ -557,8 +497,9 @@ function CapRow({
       {quota ? <QuotaMeter quota={quota} /> : null}
 
       {spec.key === "autoAcceptHourlyCap" && !autoAcceptOn ? (
-        <p className="sfp__hint sfp__hint--inert">
-          {t("settings.storefront.defense.needsAutoAccept")}
+        <p className="sfx-note">
+          <Info size={16} aria-hidden="true" />
+          <span>{t("settings.storefront.defense.needsAutoAccept")}</span>
         </p>
       ) : null}
     </div>
@@ -572,12 +513,16 @@ function CapRow({
  * `role` proprio obrigaria a leitura por voz a anunciar duas vezes a mesma
  * coisa, e o valor que importa ja esta escrito.
  */
-function QuotaMeter({ quota }: { quota: StorefrontConfig["quoteQuota"] }) {
+export function QuotaMeter({
+  quota,
+}: {
+  quota: StorefrontConfig["quoteQuota"];
+}) {
   const { t } = useTranslation();
 
   if (quota.limit <= 0) {
     return (
-      <p className="sfp__hint sfp__hint--inert">
+      <p className="sfx-field__hint">
         {t("settings.storefront.defense.quotaUnlimited")}
       </p>
     );
@@ -586,14 +531,11 @@ function QuotaMeter({ quota }: { quota: StorefrontConfig["quoteQuota"] }) {
   const ratio = Math.max(0, Math.min(1, quota.used / quota.limit));
 
   return (
-    <div className="sfp__quota">
-      <span className="sfp__quota-track" aria-hidden="true">
-        <span
-          className="sfp__quota-fill"
-          style={{ width: `${(ratio * 100).toFixed(1)}%` }}
-        />
+    <div className="sfx-quota">
+      <span className="sfx-meter sfx-meter--lg" aria-hidden="true">
+        <i style={{ width: `${(ratio * 100).toFixed(1)}%` }} />
       </span>
-      <span className="sfp__quota-text">
+      <span className="sfx-field__hint">
         {t("settings.storefront.defense.quotaLine", {
           used: quota.used,
           limit: quota.limit,

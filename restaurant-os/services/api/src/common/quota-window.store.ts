@@ -47,6 +47,12 @@ export type QuotaSnapshot = {
  * simultaneas na borda do teto leriam o mesmo valor e as duas passariam — que e
  * exatamente o furo que a frente existe para fechar. `peek` existe so para
  * LEITURA de painel e nunca decide nada.
+ *
+ * UMA EXCECAO, escrita e com o motivo (02/10/2026): o teto de cadastro por
+ * filial (`public-store/customer/customer-registration-cap.ts`) consulta com
+ * `peek` antes e soma com `reserve` so DEPOIS do commit. Ali a corrida de poucos
+ * e o preco aceito: reservar antes deixava quem paga captcha esgotar a cota com
+ * cadastros que nunca existiram (revisao de seguranca da R1+R2, M1).
  */
 export interface QuoteQuotaStore {
   /**

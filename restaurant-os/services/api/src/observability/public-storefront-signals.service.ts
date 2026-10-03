@@ -35,7 +35,22 @@ export type PublicStorefrontPressureKind =
    * do restaurante. Ou o movimento e real e o teto esta baixo, ou alguem esta
    * usando a loja para bombardear numeros com a marca dela.
    */
-  | 'otp_budget';
+  | 'otp_budget'
+  /**
+   * Onda R1 (02/10/2026, decisao D4): cadastros de conta DEMAIS nesta filial na
+   * ultima hora. O telefone da conta nao e verificado, entao uma rajada de
+   * cadastros e a forma de alguem ocupar numeros alheios (e o opt-in de
+   * marketing deles) em serie. Acende no patamar de aviso; acima do teto o
+   * cadastro e recusado (`refused: true` na metadata).
+   */
+  | 'account_registrations'
+  /**
+   * Onda R1 (02/10/2026, achado X8): a loja EXIGE conta, mas o login da
+   * plataforma esta indisponivel (captcha mal configurado, capacidade
+   * desligada). Em vez de zerar os pedidos, o pedido entra como visitante — e
+   * este aviso diz ao dono que a exigencia esta suspensa e por que.
+   */
+  | 'account_login_unavailable';
 
 /**
  * Por que o endereco nao virou ponto (28/09/2026): `postal_code` e nenhuma base
@@ -62,6 +77,14 @@ export type PublicStorefrontPressure = {
   reason: PublicOrderRefusalReason | null;
   /** So em `address_lookup`: onde a localizacao do endereco falhou. */
   lookupCause?: PublicAddressLookupFailureCause;
+  /** So em `account_registrations`: o teto da hora e se ele ja recusou. */
+  registrationLimit?: number;
+  registrationRefused?: boolean;
+  /**
+   * So em `account_login_unavailable`: por que a exigencia nao vale —
+   * login da plataforma fora, ou o teto de cadastro da filial fechado (M1).
+   */
+  accountRequirementCause?: 'LOGIN_UNAVAILABLE' | 'REGISTRATION_CAPPED';
 };
 
 export type PublicStorefrontPressureHandler = (
@@ -104,6 +127,13 @@ const DELIVERY_QUOTE_THRESHOLD = 1;
  */
 const ADDRESS_LOOKUP_WINDOW_MS = 600_000;
 const ADDRESS_LOOKUP_THRESHOLD = 3;
+
+/**
+ * Quanto tempo o aviso "a loja exige conta, mas o login esta fora" continua
+ * valendo depois do ULTIMO pedido que passou pela trava. Cada pedido novo
+ * renova; quinze minutos sem pedido pela trava e o motor encerra o alerta.
+ */
+const ACCOUNT_LOGIN_UNAVAILABLE_ACTIVE_MS = 15 * 60_000;
 
 /**
  * Acima disto o mapa e varrido. A chave e (tenant, filial, tipo), entao o
@@ -330,6 +360,62 @@ export class PublicStorefrontSignalsService {
       windowMs: 86_400_000,
       activeUntilMs: Date.now() + resetInMs,
       reason: null,
+    });
+  }
+
+  /**
+   * CADASTROS DEMAIS NA FILIAL (onda R1, D4). A contagem e COMPARTILHADA (o
+   * mesmo `QuoteQuotaStore` com Redis dos tetos de conta), pelo mesmo motivo
+   * do teste de cartao: uma rajada distribuida dividiria as contagens entre as
+   * instancias e o patamar nunca fecharia. Aqui so chega o veredito, com a
+   * janela da propria reserva — e ela que vira o `activeUntilMs` com que o
+   * motor encerra o alerta sozinho quando a hora virar.
+   */
+  customerRegistrationSurge(
+    scope: PublicStorefrontScope,
+    observed: {
+      registrations: number;
+      limit: number;
+      resetInMs: number;
+      refused: boolean;
+    },
+  ) {
+    const resetInMs =
+      Number.isFinite(observed.resetInMs) && observed.resetInMs > 0
+        ? Math.trunc(observed.resetInMs)
+        : 3_600_000;
+    this.emit({
+      scope,
+      kind: 'account_registrations',
+      refusals: observed.registrations,
+      windowMs: 3_600_000,
+      activeUntilMs: Date.now() + resetInMs,
+      reason: null,
+      registrationLimit: observed.limit,
+      registrationRefused: observed.refused,
+    });
+  }
+
+  /**
+   * A TRAVA DO "EXIGIR CONTA" ABRIU (onda R1, X8): um pedido de uma loja que
+   * exige conta entrou como VISITANTE porque o login da plataforma esta fora
+   * — ou porque o teto de cadastro da filial fechou e o cliente novo nao
+   * consegue abrir conta nesta hora (M1, revisao de seguranca da R1+R2).
+   * Dispara a cada pedido (o servico de alertas ja segura a uma escrita por
+   * minuto por filial e causa) e vale por quinze minutos depois do ultimo.
+   */
+  customerAccountRequirementSuspended(
+    scope: PublicStorefrontScope,
+    cause: 'LOGIN_UNAVAILABLE' | 'REGISTRATION_CAPPED',
+  ) {
+    this.emit({
+      scope,
+      kind: 'account_login_unavailable',
+      refusals: 1,
+      windowMs: ACCOUNT_LOGIN_UNAVAILABLE_ACTIVE_MS,
+      activeUntilMs: Date.now() + ACCOUNT_LOGIN_UNAVAILABLE_ACTIVE_MS,
+      reason: null,
+      accountRequirementCause: cause,
     });
   }
 

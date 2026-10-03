@@ -149,3 +149,63 @@ test('new card requires all provider fields; status projection and CVV focus nev
     assert.equal(screen.element.textContent.includes('411111'),false);
   } finally { await screen.unmount(); }
 });
+
+test('m3: SDK em silencio (sem validityChange) libera o Confirmar 1,5 s depois da ultima edicao; um "invalido" explicito continua mandando', async () => {
+  let feedback; let preparations = 0; const ready: boolean[] = [];
+  const { CardPaymentForm } = loadComponent(fileURLToPath(new URL('./components/CardPaymentForm.tsx', import.meta.url)), {
+    '../state/card-tokenization': {
+      loadCardSdk: async () => class {}, createCardSdk: () => ({}),
+      mountSecureFields: (_sdk, _p, _onBin, notify) => { feedback = notify; return { bin: () => '411111', destroy() {} }; },
+      resolvePaymentMethod: async () => null, prepareCardPayment: async () => { preparations++; return { ok: true, sealed }; },
+      SECURE_FIELD_IDS: {cardNumber:'silent-number',expirationDate:'silent-expiry',securityCode:'silent-cvv'},
+    },
+  });
+  const props = { policy: {offered:true,provider:'mercadopago',publicKey:'TEST',maxInstallments:1,minInstallmentCents:0}, totalCents:1000,currency:'BRL',locale:'pt-BR',experience:true,cardPage:true,onPreparedChange:value=>ready.push(value),onCardPageChange() {} };
+  const screen = await mount(CardPaymentForm, props);
+  const wait = (ms: number) => act(async () => { await new Promise(done => setTimeout(done, ms)); });
+  try {
+    await input(screen.element.querySelector('input[autocomplete="cc-name"]'), 'Cliente Teste');
+    await input(screen.element.querySelector('input[inputmode="numeric"]'), '11144477735');
+    const confirm = screen.element.querySelector('.shop-cardpay__confirm') as HTMLButtonElement;
+    // O SDK so diz "mudou" (change), nunca "valido" (validityChange).
+    await act(async () => { feedback('cardNumber',{edited:true}); feedback('expirationDate',{edited:true}); });
+    await wait(1_700);
+    assert.equal(confirm.disabled, true, 'campo NAO editado continua faltando, mesmo em silencio');
+    await act(async () => { feedback('securityCode',{edited:true}); });
+    assert.equal(confirm.disabled, true, 'antes de 1,5 s da ultima tecla, ainda espera o veredito do SDK');
+    await wait(1_700);
+    assert.equal(confirm.disabled, false, 'silencio do SDK nao prende o cliente: quem julga e o createCardToken');
+    assert.equal(screen.element.querySelector('.shop-field__error'), null, 'sem o aviso de campos incompletos');
+    await act(async () => { confirm.click(); }); assert.equal(ready.at(-1), true);
+    assert.equal(preparations, 0, 'Confirmar nunca tokeniza: o token sai no Pagar');
+    // Um "nao" explicito do SDK vence o atalho.
+    await act(async () => { feedback('expirationDate',{valid:false}); });
+    assert.equal(confirm.disabled, true); assert.equal(ready.at(-1), false);
+  } finally { await screen.unmount(); }
+});
+
+test('m-B (pagamento R1+R2): o SDK que JA emitiu validityChange nao ganha o atalho do silencio nos outros campos', async () => {
+  let feedback; const ready: boolean[] = [];
+  const { CardPaymentForm } = loadComponent(fileURLToPath(new URL('./components/CardPaymentForm.tsx', import.meta.url)), {
+    '../state/card-tokenization': {
+      loadCardSdk: async () => class {}, createCardSdk: () => ({}),
+      mountSecureFields: (_sdk, _p, _onBin, notify) => { feedback = notify; return { bin: () => '411111', destroy() {} }; },
+      resolvePaymentMethod: async () => null, prepareCardPayment: async () => ({ ok: true, sealed }),
+      SECURE_FIELD_IDS: {cardNumber:'spoke-number',expirationDate:'spoke-expiry',securityCode:'spoke-cvv'},
+    },
+  });
+  const props = { policy: {offered:true,provider:'mercadopago',publicKey:'TEST',maxInstallments:1,minInstallmentCents:0}, totalCents:1000,currency:'BRL',locale:'pt-BR',experience:true,cardPage:true,onPreparedChange:value=>ready.push(value),onCardPageChange() {} };
+  const screen = await mount(CardPaymentForm, props);
+  const wait = (ms: number) => act(async () => { await new Promise(done => setTimeout(done, ms)); });
+  try {
+    await input(screen.element.querySelector('input[autocomplete="cc-name"]'), 'Cliente Teste');
+    await input(screen.element.querySelector('input[inputmode="numeric"]'), '11144477735');
+    const confirm = screen.element.querySelector('.shop-cardpay__confirm') as HTMLButtonElement;
+    // O SDK FALA: julgou a validade (o CVV valido). O numero e a validade foram
+    // so editados — o numero pela metade, sem veredito ainda.
+    await act(async () => { feedback('securityCode',{valid:true,edited:true}); feedback('cardNumber',{edited:true}); feedback('expirationDate',{edited:true}); });
+    await wait(1_700);
+    assert.equal(confirm.disabled, true, 'sem veredito de um SDK que valida = ainda nao valido, nunca "pronto"');
+    assert.equal(ready.includes(true), false);
+  } finally { await screen.unmount(); }
+});

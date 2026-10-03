@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CartLines } from '../components/CartLines';
 import { CouponChip } from '../components/CouponChip';
 import { DeliveryProgressBar } from '../components/DeliveryProgressBar';
@@ -10,6 +11,7 @@ import { hueOf, initialsOf, maximumOrderState, minimumOrderState, priceFloorOf }
 import { productCoverImage } from '../state/product-media';
 import { useShopShell } from '../state/shop-shell';
 import { useCatalogFooter } from '../state/catalog-footer';
+import { loadDeviceSession } from '../state/device-session';
 import { tp } from '../strings-catalog';
 import { ta } from '../strings-app';
 
@@ -21,6 +23,10 @@ export type CartScreenProps = {
 export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAddressSheet, onCloseAddressSheet, onNewAddress, addressLabel, couponsReady = false, publicCouponsCount }: CartScreenProps) {
   const shell = useShopShell();
   const { footerRef, footerInFlow, footerHeight } = useCatalogFooter(Boolean(shell.store && shell.categories && shell.cart.lines.length));
+  // O perfil de dispositivo do cartao comeca na SACOLA (revisao de pagamento da
+  // R1+R2, m-C): so no fechamento ele nao tinha tempo de chegar antes do Pagar.
+  const cardOnline = shell.store?.onlinePayment?.card?.mode === 'offered';
+  useEffect(() => { if (cardOnline) loadDeviceSession(); }, [cardOnline]);
   if (!shell.store || !shell.categories) return <p role="status">{tp.product.loading}</p>;
   const store = shell.store;
   const tableSelected = shell.table.selected;

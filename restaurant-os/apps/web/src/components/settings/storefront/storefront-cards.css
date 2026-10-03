@@ -1,0 +1,1673 @@
+/*
+ * OS QUADROS DAS ÁREAS DA LOJA PÚBLICA — Aparência, Cardápio na loja, Pedidos
+ * e entrega, Pagamentos e Avançado (R2, SPEC §3 e §9.2; Agente B, Onda 1).
+ *
+ * Cada cartão mostra um pedaço do que o cliente vê (capa, folha de
+ * informações, miniaturas dos banners, a semana em barras, o selo de cada
+ * pagamento). As regras da casa valem aqui como na casca:
+ *  - só tokens `--ros-*` e variáveis locais `--sfx-*`; nenhuma cor literal,
+ *    nenhum gradiente (a arte da loja chega pelo estilo inline do componente,
+ *    a partir das imagens reais e dos presets de campanha);
+ *  - tipografia em rem; alvos de 44 px;
+ *  - o cartão é `container-type: size` (casca): quando falta altura, some só
+ *    o texto secundário, nunca valor ou estado.
+ * No celular (< 768 px) a casca esconde `.sfx-card__vis` e o cartão vira uma
+ * linha: o `.sfx-card__brief` é o valor que fica.
+ */
+
+/* ── Peças comuns dos cartões ── */
+.sfx-card__inner {
+  position: relative;
+  z-index: 2;
+}
+.sfx-card__hstatus {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+.sfx-card__note {
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.sfx-card__brief {
+  display: none;
+}
+.sfx-card__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-card__val .sfx-muted,
+.sfx-muted {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+.sfx-card .sfx-pill {
+  min-width: 0;
+}
+.sfx-card__vis > * {
+  min-height: 0;
+}
+
+/* Estado vazio dentro de um cartão ou de um painel. */
+.sfx-empty {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  border: 1.5px dashed var(--ros-border-strong);
+  background: var(--ros-canvas-soft);
+  text-align: center;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.sfx-empty b {
+  font-size: 0.9375rem;
+  color: var(--ros-text);
+}
+.sfx-empty__art {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  display: grid;
+  place-items: center;
+  background: var(--ros-surface);
+  color: var(--sfx-c, var(--ros-text-muted));
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+.sfx-empty--small {
+  flex: none;
+  padding: 1rem;
+}
+
+/* ── O celular em miniatura (escolhas e cartões) ── */
+.sfx-mini {
+  --sfx-mini-w: 4.625rem;
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--sfx-mini-w);
+  height: calc(var(--sfx-mini-w) * 1.56);
+  border-radius: calc(var(--sfx-mini-w) / 7);
+  overflow: hidden;
+  background: var(--ros-surface);
+  box-shadow:
+    inset 0 0 0 1.5px var(--ros-border-strong),
+    var(--ros-shadow-xs);
+}
+.sfx-mini--sm {
+  --sfx-mini-w: 3.625rem;
+}
+.sfx-mini--lg {
+  --sfx-mini-w: 6rem;
+}
+.sfx-mini__cover {
+  position: relative;
+  display: block;
+  height: 44%;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-mini__logo {
+  position: absolute;
+  left: 0.4375rem;
+  bottom: 0.4375rem;
+  width: calc(var(--sfx-mini-w) / 5);
+  height: calc(var(--sfx-mini-w) / 5);
+  border-radius: 50%;
+  background: var(--ros-surface) center / cover no-repeat;
+  box-shadow: 0 0 0 1.5px var(--ros-surface);
+}
+.sfx-mini__bar {
+  display: block;
+  height: 0.4375rem;
+  width: 55%;
+  margin: 0.4375rem 0.4375rem 0;
+  border-radius: 0.25rem;
+  background: var(--ros-border-strong);
+}
+.sfx-mini__banner {
+  display: block;
+  height: 34%;
+  margin: 0.375rem 0.4375rem 0;
+  border-radius: 0.5rem;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-mini__photo {
+  display: block;
+  height: 50%;
+  background: var(--ros-brand-soft) center / cover no-repeat;
+}
+.sfx-mini__dim {
+  display: block;
+  height: 34%;
+  opacity: 0.45;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-mini__sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  border-radius: 0.625rem 0.625rem 0 0;
+  overflow: hidden;
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
+}
+.sfx-mini__sheet .sfx-mini__photo {
+  height: 44%;
+}
+.sfx-mini__sheet i,
+.sfx-mini__lines i {
+  display: block;
+  height: 0.375rem;
+  margin: 0.3125rem 0.4375rem 0;
+  border-radius: 0.1875rem;
+  background: var(--ros-border-strong);
+}
+.sfx-mini__lines {
+  display: block;
+  padding-top: 0.25rem;
+}
+.sfx-mini__lines i:nth-child(2n) {
+  width: 62%;
+}
+.sfx-mini--single .sfx-mini__lines {
+  padding-top: 0.5rem;
+}
+.sfx-mini__steps {
+  display: flex;
+  gap: 0.1875rem;
+  padding: 0.5rem 0.4375rem 0;
+}
+.sfx-mini__steps i {
+  flex: 1;
+  height: 0.3125rem;
+  border-radius: 0.1875rem;
+  background: var(--ros-border-strong);
+}
+.sfx-mini__steps i.is-on {
+  background: var(--ros-brand-action);
+}
+
+/* ── Aparência ── */
+.sfx-marcavis {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 6.5rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-marcavis__t {
+  position: absolute;
+  left: 0.625rem;
+  right: 0.625rem;
+  bottom: 0.625rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--ros-surface-inverse) 64%, transparent);
+  color: var(--ros-text-inverse);
+}
+.sfx-marcavis__logo {
+  width: 3.375rem;
+  height: 3.375rem;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ros-surface) center / cover no-repeat;
+  color: var(--ros-brand-strong);
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  font-size: 1.125rem;
+  box-shadow: var(--ros-shadow-sm);
+}
+.sfx-marcavis__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfx-marcavis__name small {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.sfx-marcavis__name b {
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.sfx-marcavis__flag {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+}
+.sfx-marcavis__flag--l {
+  right: auto;
+  left: 0.625rem;
+}
+
+.sfx-minisheet {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-height: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border-radius: 1rem 1rem 0.75rem 0.75rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+  overflow: hidden;
+}
+.sfx-minisheet__grab {
+  align-self: center;
+  width: 2rem;
+  height: 0.25rem;
+  border-radius: 0.125rem;
+  background: var(--ros-border-strong);
+}
+.sfx-minisheet b {
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+}
+.sfx-minisheet p {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+  overflow: hidden;
+}
+.sfx-minisheet__btn {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  border-radius: 1.125rem;
+  background: var(--ros-text);
+  color: var(--ros-surface);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.sfx-minisheet__btn.is-wa {
+  background: var(--ros-success-strong);
+  color: var(--ros-on-brand);
+}
+.sfx-minisheet__btn.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+  color: var(--ros-text-muted);
+}
+
+.sfx-corvis {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-height: 0;
+}
+.sfx-corvis__sw {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: flex-end;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.875rem;
+  background: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+.sfx-corvis__sw span {
+  padding: 0.125rem 0.4375rem;
+  border-radius: 0.4375rem;
+  background: color-mix(in srgb, var(--ros-surface-inverse) 40%, transparent);
+  color: var(--ros-text-inverse);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.sfx-corvis__th {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.sfx-corvis__th > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfx-corvis__th > span.is-on {
+  color: var(--ros-brand-strong);
+}
+.sfx-thsw {
+  display: block;
+  width: 100%;
+  height: 1.875rem;
+  border-radius: 0.5625rem;
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+}
+/* O claro e o escuro DA LOJA, nao do painel: os tokens da casa invertem com
+   o tema do admin, entao a amostra usa a cor de sistema `Canvas` com o
+   `color-scheme` fixo — clara no claro e escura no escuro, em qualquer tema. */
+.sfx-thsw--light {
+  color-scheme: light;
+  background: Canvas;
+}
+.sfx-thsw--dark {
+  color-scheme: dark;
+  background: Canvas;
+}
+.sfx-thsw--auto {
+  position: relative;
+  overflow: hidden;
+  color-scheme: dark;
+  background: Canvas;
+}
+.sfx-thsw--auto::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  color-scheme: light;
+  background: Canvas;
+}
+.sfx-corvis__th > span.is-on .sfx-thsw {
+  box-shadow: 0 0 0 2.5px var(--ros-brand-action);
+}
+
+.sfx-entvis {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.875rem;
+  min-height: 0;
+}
+.sfx-entvis > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  opacity: 0.55;
+}
+.sfx-entvis > span.is-on {
+  opacity: 1;
+}
+.sfx-entvis > span.is-on .sfx-mini {
+  box-shadow:
+    0 0 0 3px var(--ros-brand-action),
+    var(--ros-shadow-xs);
+}
+.sfx-entvis small {
+  font-size: 0.75rem;
+  font-weight: 750;
+  color: var(--ros-text-muted);
+}
+.sfx-entvis .is-on small {
+  color: var(--ros-brand-strong);
+}
+
+.sfx-ministore {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.625rem;
+  border-radius: 1rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+}
+.sfx-ministore__seg {
+  display: flex;
+  padding: 0.1875rem;
+  border-radius: 0.75rem;
+  background: var(--ros-color-ivory-200);
+}
+.sfx-ministore__seg i {
+  flex: 1;
+  padding: 0.375rem 0;
+  border-radius: 0.5625rem;
+  text-align: center;
+  font-style: normal;
+  font-size: 0.78125rem;
+  font-weight: 750;
+  color: var(--ros-text-muted);
+}
+.sfx-ministore__seg i.is-on {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+.sfx-noticevis {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.875rem;
+  line-height: 1.38;
+  overflow: hidden;
+}
+.sfx-noticevis svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.sfx-noticevis--closed {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.sfx-noticevis--empty {
+  background: transparent;
+  border: 1px dashed var(--ros-border-strong);
+  color: var(--ros-text-muted);
+}
+
+/* ── Cardápio na loja ── */
+.sfx-bgrid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.5rem;
+  min-height: 0;
+  overflow: hidden;
+}
+.sfx-bthumb {
+  position: relative;
+  aspect-ratio: 2.5 / 1;
+  display: flex;
+  align-items: flex-end;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-bthumb b {
+  position: relative;
+  max-width: 82%;
+  padding: 0.1875rem 0.4375rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ros-surface-inverse) 60%, transparent);
+  color: var(--ros-text-inverse);
+  font-family: var(--ros-font-display);
+  font-size: 0.78125rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.sfx-bthumb i {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.125rem;
+  font-style: normal;
+  font-size: 1.375rem;
+  opacity: 0.6;
+}
+.sfx-bthumb .sfx-dot {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  box-shadow: 0 0 0 2px var(--ros-surface);
+}
+.sfx-bgrid__more {
+  position: absolute;
+  right: 0.375rem;
+  bottom: 0.375rem;
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: 0.75rem;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ros-surface-inverse) 80%, transparent);
+  color: var(--ros-text-inverse);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.sfx-sgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem 0.375rem;
+  min-height: 0;
+  overflow: hidden;
+}
+.sfx-sgrid > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sfx-sgrid small {
+  max-width: 100%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--ros-text-soft);
+}
+/* Cartão estreito (1280, tablet): duas bolas por linha, quatro à vista —
+   em três colunas o nome quebrava letra a letra ("Caldinh / o"). O selo
+   "6 de 8" continua contando todas. */
+@container (max-width: 12.5rem) {
+  .sfx-sgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfx-sgrid > span:nth-child(n + 5) {
+    display: none;
+  }
+}
+.sfx-sdot {
+  --sfx-s: 3.25rem;
+  display: block;
+  flex: none;
+  width: var(--sfx-s);
+  height: var(--sfx-s);
+  padding: 0.15625rem;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+}
+.sfx-sdot > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid var(--ros-surface);
+  font-size: 1.25rem;
+  background-size: cover;
+}
+
+.sfx-featvis {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 4rem;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 0.875rem;
+  overflow: hidden;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfx-featvis--none {
+  border: 1px dashed var(--ros-border-strong);
+}
+.sfx-featvis span {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.5rem;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--ros-surface-inverse) 62%, transparent);
+  color: var(--ros-text-inverse);
+  font-size: 0.875rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.sfx-featvis svg {
+  color: var(--ros-gold);
+  fill: currentColor;
+}
+.sfx-featvis--none span {
+  background: transparent;
+  color: var(--ros-text-muted);
+}
+.sfx-avatars {
+  display: flex;
+  align-items: center;
+  padding-left: 0.5rem;
+  min-width: 0;
+}
+.sfx-avatars span {
+  width: 2.375rem;
+  height: 2.375rem;
+  flex: none;
+  margin-left: -0.5rem;
+  border-radius: 50%;
+  border: 2.5px solid var(--ros-surface);
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfx-avatars em {
+  margin-left: 0.375rem;
+  font-style: normal;
+  font-size: 0.78125rem;
+  font-weight: 800;
+  color: var(--ros-text-muted);
+}
+
+.sfx-jeitovis {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  min-height: 0;
+}
+.sfx-jeitovis > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+.sfx-jeitovis small {
+  max-width: 6.25rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ros-text-muted);
+}
+.sfx-jeitovis__chips {
+  justify-content: center;
+}
+
+.sfx-meiovis {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 0;
+  text-align: center;
+}
+.sfx-meiovis small {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.sfx-meio {
+  position: relative;
+  display: flex;
+  width: 6rem;
+  height: 6rem;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ros-canvas-soft);
+  box-shadow:
+    0 0 0 3px var(--ros-surface),
+    0 0 0 4px var(--ros-border-strong);
+}
+.sfx-meio > span {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-muted);
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfx-meio > span + span {
+  box-shadow: inset 2px 0 0 var(--ros-surface);
+}
+
+/* ── Pedidos e entrega ── */
+.sfx-recebevis {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-height: 0;
+}
+.sfx-recebe {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sfx-recebe--card {
+  flex: 1 1 auto;
+}
+.sfx-recebe__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sfx-recebe__grid[hidden] {
+  display: none;
+}
+.sfx-rcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem;
+  border-radius: 1.125rem;
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.sfx-rcard.is-on {
+  border-color: color-mix(in srgb, var(--ros-success) 55%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--ros-success-soft) 70%,
+    var(--ros-surface)
+  );
+}
+.sfx-rcard.is-warn {
+  border-color: color-mix(in srgb, var(--ros-warning) 60%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--ros-warning-soft) 60%,
+    var(--ros-surface)
+  );
+}
+.sfx-rcard:focus-within {
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-rcard__ic {
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: 0.75rem;
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-soft);
+  background: var(--ros-canvas-soft);
+}
+.sfx-rcard.is-on .sfx-rcard__ic {
+  color: var(--ros-success-strong);
+  background: var(--ros-surface);
+}
+.sfx-rcard__tog {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+}
+/* O interruptor inteiro do cartao: o rotulo do `Toggle` estica um alvo
+   invisivel sobre o cartao, entao tocar em qualquer lugar dele liga ou
+   desliga — sem um segundo controle. */
+.sfx-rcard__tog .ds-toggle {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.sfx-rcard__tog .ds-toggle::after {
+  content: "";
+  position: absolute;
+  inset: calc(-0.625rem - 1.5px);
+  border-radius: 1.125rem;
+}
+.sfx-rcard__t {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.sfx-rcard__s {
+  display: flex;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ros-text-soft);
+}
+.sfx-rcard.is-on .sfx-rcard__s {
+  color: var(--ros-success-strong);
+}
+.sfx-rcard.is-warn .sfx-rcard__s {
+  color: var(--ros-warning-strong);
+}
+.sfx-rcard__s svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.sfx-recebe__ask {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.sfx-recebe__ask .sfx-confirm {
+  flex: 1 1 auto;
+}
+.sfx-recebevis .sfx-sw {
+  flex: none;
+}
+
+.sfx-weekbar {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.375rem;
+  min-height: 4.375rem;
+}
+.sfx-weekbar > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 0;
+}
+.sfx-weekbar i {
+  position: relative;
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: var(--ros-color-ivory-200);
+}
+.sfx-weekbar em {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 0.3125rem;
+  background: color-mix(in srgb, var(--ros-cat-2) 70%, transparent);
+}
+.sfx-weekbar .is-today em {
+  background: var(--ros-cat-2);
+}
+.sfx-weekbar u {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 2px;
+  background: var(--ros-danger);
+}
+.sfx-weekbar small {
+  font-size: 0.71875rem;
+  font-weight: 750;
+  color: var(--ros-text-muted);
+}
+.sfx-weekbar .is-today small {
+  color: var(--ros-text);
+  font-weight: 900;
+}
+
+.sfx-tempovis {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 4rem;
+  border-radius: 1rem;
+  background: var(--ros-canvas-soft);
+}
+.sfx-tempovis__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 1.125rem;
+  background: var(--ros-cat-5);
+  color: var(--ros-surface);
+  font-weight: 800;
+  font-size: 1rem;
+}
+.sfx-tempovis small {
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.sfx-kv {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+.sfx-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.625rem;
+  font-size: 0.8125rem;
+}
+.sfx-kv dt {
+  color: var(--ros-text-muted);
+  font-weight: 650;
+}
+.sfx-kv dd {
+  margin: 0;
+  font-weight: 750;
+  text-align: right;
+}
+
+.sfx-mesavis {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 0;
+}
+.sfx-qrthumb {
+  width: 2.875rem;
+  height: 2.875rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 0.625rem;
+  color: var(--ros-text-muted);
+  background: var(--ros-canvas-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+.sfx-qrthumb.is-on {
+  color: var(--ros-text);
+  background: var(--ros-surface);
+}
+.sfx-qrthumb--lg {
+  width: 4.75rem;
+  height: 4.75rem;
+  border-radius: 0.75rem;
+}
+.sfx-tablegrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.sfx-tablegrid span {
+  height: 1.875rem;
+  border-radius: 0.5625rem;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--ros-border-strong);
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  overflow: hidden;
+}
+.sfx-tablegrid .is-qr {
+  border: 0;
+  background: var(--ros-text);
+  color: var(--ros-surface);
+}
+
+.sfx-trackvis {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-trackvis li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-canvas-soft);
+  font-size: 0.84375rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.sfx-trackvis li.is-on {
+  color: var(--ros-text);
+}
+.sfx-trackvis li.is-on svg {
+  color: var(--ros-success-strong);
+}
+
+/* ── Pagamentos ── */
+.sfx-paymock {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.625rem;
+  border-radius: 1rem;
+  background: var(--ros-canvas-soft);
+}
+.sfx-payrow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem;
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  border: 1.5px solid var(--ros-cat-5);
+}
+.sfx-payrow.is-off {
+  border-color: var(--ros-border-strong);
+  opacity: 0.55;
+}
+.sfx-payrow__ic {
+  width: 2.125rem;
+  height: 2.125rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: var(--ros-color-ivory-200);
+}
+.sfx-payrow__t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sfx-payrow__t b {
+  font-size: 0.875rem;
+}
+.sfx-payrow__t small {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.sfx-payrow > i {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  border-radius: 50%;
+  border: 5px solid var(--ros-cat-5);
+}
+.sfx-payrow.is-off > i {
+  border: 2px solid var(--ros-border-strong);
+}
+.sfx-paymock__mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.78125rem;
+  font-weight: 750;
+  color: var(--ros-text-soft);
+}
+.sfx-brands {
+  display: flex;
+  justify-content: center;
+  gap: 0.3125rem;
+}
+.sfx-brands span {
+  min-height: 1.375rem;
+  padding: 0 0.4375rem;
+  border-radius: 0.375rem;
+  display: grid;
+  place-items: center;
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: 0.6875rem;
+  font-weight: 900;
+}
+.sfx-card .sfx-lockline {
+  font-size: 0.8125rem;
+}
+.sfx-mpvis {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.sfx-mpvis b {
+  font-size: 1rem;
+}
+.sfx-mpmark {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 1rem;
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+  font-weight: 900;
+  font-size: 0.875rem;
+  letter-spacing: -0.02em;
+}
+.sfx-mpmark--lg {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 1.375rem;
+  font-size: 1.125rem;
+}
+.sfx-mplist {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-mplist li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-canvas-soft);
+  font-size: 0.84375rem;
+  font-weight: 700;
+}
+.sfx-mplist .is-ok svg {
+  color: var(--ros-success-strong);
+}
+.sfx-mplist .is-warn svg {
+  color: var(--ros-warning-strong);
+}
+.sfx-mplist .is-bad svg {
+  color: var(--ros-danger-strong);
+}
+.sfx-doorgrid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.625rem;
+  min-height: 0;
+}
+.sfx-doorgrid > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+.sfx-doorgrid > div.is-off {
+  background: transparent;
+}
+.sfx-doorgrid__ic {
+  width: 2.375rem;
+  height: 2.375rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--sfx-c);
+  background: color-mix(in srgb, var(--sfx-c) 12%, transparent);
+}
+.sfx-doorgrid > div.is-off .sfx-doorgrid__ic {
+  color: var(--ros-text-muted);
+  background: var(--ros-color-ivory-200);
+}
+.sfx-doorgrid b {
+  font-size: 0.875rem;
+}
+.sfx-doorgrid small {
+  flex: 1;
+  font-size: 0.78125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+/* O selo de cada forma cabe na coluna: com ~90 px (tablet em pé, 1280),
+   "Ativo na loja" e "Só informativo" passavam da borda do cartão. Quebra em
+   duas linhas em vez de vazar (o selo continua um selo, com o ícone). */
+.sfx-doorgrid > div .sfx-pill {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0.1875rem 0.5rem;
+  gap: 0.25rem;
+  white-space: normal;
+  line-height: 1.15;
+}
+/* Coluna de ~80 px (tablet em pé): o selo perde o ícone (o texto diz o
+   estado sozinho) e a letra encolhe um ponto; "Aguardando" cabe inteiro. */
+@container (max-width: 34rem) {
+  .sfx-doorgrid > div {
+    padding: 0.5rem;
+  }
+  .sfx-doorgrid > div .sfx-pill {
+    padding-inline: 0.375rem;
+    font-size: 0.6875rem;
+  }
+  .sfx-doorgrid > div .sfx-pill svg {
+    display: none;
+  }
+}
+.sfx-doorgrid > div .sfx-paystat.sfp__pub-wrap {
+  max-width: 100%;
+}
+
+/* ── Avançado ── */
+.sfx-slugvis {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfx-slugvis small {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+.sfx-slugvis b {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.sfx-slugqr {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: auto;
+}
+.sfx-slugqr small {
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+/* Cartao estreito (1280, tablet): ao lado do QR a frase "Trocar e para
+   sempre…" virava uma coluna de uma palavra por linha, mais alta que o
+   cartao, e subia por cima do endereco (bancada 17). A frase e SECUNDARIA —
+   ela mora inteira no painel Endereco, onde a troca acontece — entao sai
+   aqui; o endereco e o QR ficam (SPEC §2: some texto secundario, nunca
+   valor). */
+@container (max-width: 12.5rem) {
+  .sfx-slugqr small {
+    display: none;
+  }
+}
+.sfx-qrimg {
+  width: 4.75rem;
+  height: 4.75rem;
+  flex: none;
+  padding: 0.3125rem;
+  border-radius: 0.75rem;
+  background: var(--ros-color-ivory-50);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  image-rendering: pixelated;
+}
+.sfx-capgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem 1.125rem;
+  margin: 0;
+}
+/* Rotulo e valor dividem a celula meio a meio e os DOIS quebram linha, como
+   no desenho ("18 de / 120"). Com o valor em `auto` (integracao R1/R2, bancada
+   17 a 1280) "12 de 240 nesta hora" tomava a celula inteira e o rotulo, que
+   podia encolher a zero, passava por baixo dele: texto sobre texto. */
+.sfx-capgrid > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+.sfx-capgrid dt {
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.sfx-capgrid dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.sfx-capgrid .sfx-meter {
+  grid-column: 1 / -1;
+}
+.sfx-meter {
+  display: block;
+  height: 0.5rem;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  background: var(--ros-color-ivory-200);
+}
+.sfx-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 0.25rem;
+  background: var(--ros-cat-3);
+}
+.sfx-meter--lg {
+  height: 0.75rem;
+  border-radius: 0.375rem;
+}
+.sfx-defrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding: 0.625rem 0.625rem 0.625rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--ros-danger-soft);
+}
+.sfx-defrow.is-on {
+  background: var(--ros-warning-soft);
+}
+.sfx-defrow__ic {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  color: var(--ros-danger-strong);
+}
+.sfx-defrow__t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sfx-defrow__t b {
+  font-size: 0.875rem;
+}
+.sfx-defrow__t small {
+  font-size: 0.78125rem;
+  color: var(--ros-text-soft);
+}
+.sfx-defrow .sfx-btn {
+  flex: none;
+  background: var(--ros-surface);
+}
+.sfx-btn--defense {
+  color: var(--ros-danger-strong);
+  border-color: color-mix(in srgb, var(--ros-danger) 40%, transparent);
+}
+.sfx-diagvis {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 0;
+  overflow: hidden;
+}
+.sfx-diagvis li {
+  display: grid;
+  grid-template-columns: 0.5rem minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-items: center;
+}
+.sfx-diagvis b {
+  font-size: 0.8125rem;
+}
+.sfx-diagvis em {
+  grid-column: 2;
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+}
+.sfx-offvis {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-height: 0;
+  padding: 0.625rem;
+  border-radius: 1rem;
+  background: var(--ros-canvas-soft);
+  text-align: center;
+  overflow: hidden;
+}
+.sfx-offvis > span {
+  position: relative;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+.sfx-offvis > span i {
+  position: absolute;
+  right: -0.3125rem;
+  bottom: -0.3125rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ros-text-muted);
+  color: var(--ros-surface);
+}
+.sfx-offvis p {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+/* ── Quadros: a grade 3×2 e os cartões largos ── */
+.sfx-board--pagamentos .sfx-card--span3 .sfx-card__vis {
+  margin-top: 0.625rem;
+}
+
+/* Cartão estreito (1280 e tablet): o que é secundário encolhe primeiro. */
+@container (max-width: 13.5rem) {
+  .sfx-mesavis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sfx-mesavis .sfx-qrthumb {
+    display: none;
+  }
+  .sfx-corvis__th > span {
+    font-size: 0.6875rem;
+  }
+  .sfx-entvis {
+    gap: 0.5rem;
+  }
+  .sfx-doorgrid small {
+    display: none;
+  }
+}
+/* Cartão baixo (tablet em pé divide a altura em três fileiras): a frase de
+   cada forma de pagar na porta sai primeiro; nome e selo ficam. */
+@container (max-height: 17.5rem) {
+  .sfx-doorgrid small {
+    display: none;
+  }
+}
+@container (max-height: 22.5rem) {
+  .sfx-defrow__t small {
+    display: none;
+  }
+  .sfx-capgrid {
+    gap: 0.5rem 0.875rem;
+  }
+}
+/* Cartao da Protecao estreito E baixo (1280x800): rotulo em cima do valor,
+   letra um ponto menor e a barra decorativa (aria-hidden) fora — os quatro
+   tetos continuam inteiros, sem passar por baixo da faixa "Pedidos falsos
+   chegando?" (bancada 17, integracao R1/R2). */
+@container (max-width: 26rem) and (max-height: 22.5rem) {
+  .sfx-capgrid > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .sfx-capgrid dt {
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
+  .sfx-capgrid dd {
+    text-align: left;
+    line-height: 1.25;
+  }
+  .sfx-capgrid .sfx-meter {
+    display: none;
+  }
+}
+@container (max-height: 15rem) {
+  .sfx-minisheet p {
+    display: none;
+  }
+  .sfx-offvis p {
+    display: none;
+  }
+  .sfx-tempovis small {
+    display: none;
+  }
+}
+
+/* Tablet e 1280: a grade das entregas cabe em 5 colunas só com espaço. */
+@media (min-width: 768px) {
+  @container sfx (max-width: 1239px) {
+    .sfx-doorgrid {
+      gap: 0.5rem;
+    }
+    .sfx-doorgrid > div {
+      padding: 0.625rem;
+    }
+    .sfx-recebe__grid {
+      gap: 0.5rem;
+    }
+    .sfx-rcard {
+      padding: 0.625rem;
+    }
+  }
+}
+
+/* ── Celular: o cartão é uma linha (a casca esconde o desenho) ── */
+@media (max-width: 767px) {
+  .sfx-card__brief {
+    display: block;
+    grid-column: 2;
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--ros-text-soft);
+  }
+  .sfx-card__val,
+  .sfx-card__note,
+  .sfx-card__hstatus {
+    display: none;
+  }
+  .sfx-card .sfx-card__foot .sfx-pill,
+  .sfx-card .sfx-card__foot .sfx-paystat {
+    display: none;
+  }
+  .sfx-recebe__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* No celular, cada jeito de receber é uma LINHA (ícone · nome e estado ·
+     interruptor), como as linhas da folha: três cartões altos empurravam a
+     lista para fora da tela. */
+  .sfx-rcard {
+    display: grid;
+    grid-template-columns: 2.375rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0.125rem;
+    padding: 0.625rem 4rem 0.625rem 0.75rem;
+  }
+  .sfx-rcard__ic {
+    grid-row: 1 / span 2;
+  }
+  .sfx-rcard__t,
+  .sfx-rcard__s {
+    grid-column: 2;
+  }
+  .sfx-rcard__tog {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .sfx-doorgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Até 800 px de altura (SPEC §2, "listas mais justas"): o cartão de Retirada /
+   Entrega / Na mesa perde o ícone (o nome diz o mesmo) e o título sobe para
+   a linha do interruptor. Vale no quadro e no painel Como o cliente recebe. */
+@media (max-height: 800px) {
+  .sfx-recebe:not(.sfx-recebe--card) .sfx-rcard {
+    padding: 0.625rem 0.75rem;
+  }
+  .sfx-recebe:not(.sfx-recebe--card) .sfx-rcard__ic {
+    display: none;
+  }
+  .sfx-recebe:not(.sfx-recebe--card) .sfx-rcard__t {
+    min-height: 1.75rem;
+    padding-right: 3.25rem;
+  }
+}
+
+/* Cartão de uma coluna estreito (1280 e tablet): título de uma palavra longa
+   ("Acompanhamento") não quebra e seria cortado pela borda; o ícone sai e o
+   título fica inteiro. Só nos quadros de B — os outros donos decidem os seus. */
+@container (max-width: 10.5rem) {
+  .sfx-board--aparencia .sfx-card__ic,
+  .sfx-board--vitrine .sfx-card__ic,
+  .sfx-board--pedidos .sfx-card__ic,
+  .sfx-board--pagamentos .sfx-card__ic,
+  .sfx-board--avancado .sfx-card__ic {
+    display: none;
+  }
+  /* O ícone do Pix / cartão dentro da miniatura também sai: com ele, o
+     "Aprovação na hora" era cortado no meio da palavra. */
+  .sfx-payrow__ic {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfx-rcard {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sfx-rcard,
+  .sfx-payrow,
+  .sfx-doorgrid > div,
+  .sfx-empty,
+  .sfx-minisheet,
+  .sfx-ministore,
+  .sfx-offvis,
+  .sfx-tablegrid span {
+    border: 1px solid CanvasText;
+  }
+  .sfx-weekbar em,
+  .sfx-meter i {
+    background: CanvasText;
+  }
+}
+
+/*
+ * "Como recebe" no quadro: os interruptores (Retirada, Entrega, Na mesa,
+ * aceitar sozinho) ficam por cima do botao-titulo do cartao, para o toque
+ * neles ligar e desligar. O resto do visual (o fundo dos tres cartoes, os
+ * vaos) deixa o clique passar para o `::after` do titulo, que abre o painel,
+ * como em todo cartao (B1 da revisao de fidelidade: o meio deste cartao era
+ * o unico que nao abria nada; o gate clica com mouse de verdade).
+ */
+.sfx-recebevis {
+  pointer-events: none;
+}
+.sfx-recebevis :is(input, button, label, a, select, textarea, summary, [role="switch"], [tabindex]) {
+  pointer-events: auto;
+}
+/* A pergunta "Desligar a retirada?" no proprio cartao segura o clique. */
+.sfx-recebevis .sfx-confirm {
+  pointer-events: auto;
+}

@@ -15,33 +15,21 @@ import { BankConfirmation } from "../components/BankConfirmation";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { OfflineBanner, ToastHost } from "../components/Toast";
-import {
-  hasPublishedPhone,
-  StoreContact,
-  storeTime,
-} from "../components/StoreContact";
+import { StoreContact } from "../components/StoreContact";
 import {
   advanceJourney,
   canCancel,
   isBadEnding,
-  primaryActionFor,
   isTerminal,
-  modalityOf,
   settlesActiveOrder,
-  showsPromise,
   stepFromTracked,
-  trailFor,
-  type TrailKey,
-  type TrailRung,
 } from "../state/journey";
 import { copyText } from "../state/copy-text";
-import { scheduledView } from "../state/schedule";
 import { startSerialPolling } from "../state/serial-poll";
 import { sharedOrderRead } from "../state/shared-order-read";
 import type { OrderViewModel } from "../state/order-view";
 import { to } from "../strings-order";
 import { showToast } from "../state/toasts";
-import { money } from "../format";
 import { t } from "../strings";
 
 /**
@@ -74,16 +62,6 @@ const TRACK_INTERVAL_MS = 25_000;
  * A jornada vem do servidor derivada do pedido interno e da corrida. Esta tela
  * nao adivinha nada dela: so escolhe as palavras.
  */
-
-/**
- * O endereco em UMA linha curta para o chip do mapa (Tela 03: "Rua do Porto,
- * 12 — Centro"). O geocoder manda a hierarquia inteira; os dois primeiros
- * segmentos sao rua e numero no formato que ele proprio emite.
- */
-function shortPickupAddress(label: string): string {
-  const parts = label.split(",").map((part) => part.trim());
-  return parts.length > 2 ? `${parts[0]}, ${parts[1]}` : label;
-}
 
 /** `1500` vira "25:00". Segundos sempre com dois digitos, ou o relogio pisca. */
 function formatCountdown(seconds: number): string {
@@ -118,45 +96,6 @@ function PaidSeal() {
       </svg>
     </span>
   );
-}
-
-/** A palavra de cada degrau. O mapa vive aqui; a ordem, em `state/journey.ts`. */
-const TRAIL_LABEL: Record<TrailKey, string> = {
-  sent: t.track.trailSent,
-  payment: t.track.trailPayment,
-  accepted: t.track.trailAccepted,
-  preparing: t.track.trailPreparing,
-  ready: t.track.trailReady,
-  readyPickup: t.track.trailReadyPickup,
-  dispatched: t.track.trailDispatched,
-  delivered: t.track.trailDelivered,
-  pickedUp: t.track.trailPickedUp,
-  concluded: t.track.trailConcluded,
-};
-
-/** A segunda linha de cada degrau (Tela 03, tl-txt span) — frases ESTATICAS:
-    hora por degrau exigiria timestamps por transicao que a API nao manda. */
-const TRAIL_HINT: Record<TrailKey, string> = {
-  sent: t.track.trailHintSent,
-  payment: t.track.trailHintPayment,
-  accepted: t.track.trailHintAccepted,
-  preparing: t.track.trailHintPreparing,
-  ready: t.track.trailHintReady,
-  readyPickup: t.track.trailHintReadyPickup,
-  dispatched: t.track.trailHintDispatched,
-  delivered: t.track.trailHintDelivered,
-  pickedUp: t.track.trailHintPickedUp,
-  concluded: t.track.trailHintConcluded,
-};
-
-/** Receber um pedido ainda nao significa que a loja o aprovou. */
-function trailCopy(rung: TrailRung): { label: string; hint: string } {
-  if (rung.key === "accepted" && rung.state !== "done") {
-    return rung.state === "now"
-      ? { label: "Aguardando confirmação", hint: "A loja recebeu e ainda vai avaliar seu pedido." }
-      : { label: "Confirmação da loja", hint: "A loja avalia o pedido depois que ele chegar." };
-  }
-  return { label: TRAIL_LABEL[rung.key], hint: TRAIL_HINT[rung.key] };
 }
 
 const COPY: Record<JourneyStep, { title: string; body: string }> = {
@@ -383,7 +322,14 @@ export function DoneScreen({
   onNewOrder: () => void;
   /** O circulo de voltar do ck-head (Tela 03): so navega ao cardapio. */
   onViewMenu: () => void;
-  renderView?: (view: OrderViewModel) => ReactNode;
+  /**
+   * QUEM DESENHA A TELA (o `TrackingScreen`, pelo App). Obrigatorio desde a
+   * correcao da R1+R2 (02/10/2026, C1 do plano da R3): o render proprio desta
+   * tela, que nenhum caminho de producao montava mais, saiu — 1,7 KB que toda
+   * pessoa baixava para nada. Esta tela ficou sendo o que de fato e: o motor do
+   * acompanhamento (consulta, Pix, desafio do banco, cancelamento).
+   */
+  renderView: (view: OrderViewModel) => ReactNode;
   onRate?: () => void;
   onBackFromRate?: () => void;
   onReviewed?: () => void;
@@ -400,14 +346,6 @@ export function DoneScreen({
   /** O numero do balcao (Tela 03, "Pedido #2534") — chega pelo tracking. */
   const [displayCode, setDisplayCode] = useState<string | null>(null);
   /**
-   * O CODIGO DA PORTA — o numero que o cliente dita ao entregador.
-   *
-   * Estado e nao prop: ele nasce no DESPACHO, muito depois do envio, entao
-   * nenhuma sessao pode te-lo na memoria. Quem abre o link no celular do
-   * marido, com o motoboy na portaria, precisa ve-lo igual.
-   */
-  const [doorCode, setDoorCode] = useState<string | null>(null);
-  /**
    * A HORA AGENDADA, semeada pela sessao e confirmada pelo servidor.
    *
    * Estado, e nao a prop direto: quem reabre o link noutro aparelho nasce sem
@@ -417,10 +355,6 @@ export function DoneScreen({
   const [scheduledAt, setScheduledAt] = useState<string | null>(scheduledFor);
   const [trackedFulfillment, setTrackedFulfillment] =
     useState<Fulfillment | null>(fulfillment);
-  const [rejectReason, setRejectReason] = useState<string | null>(null);
-  const [promised, setPromised] = useState<{ from: number; to: number } | null>(
-    null,
-  );
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [serverClock, setServerClock] = useState<{
     serverAt: number;
@@ -554,7 +488,6 @@ export function DoneScreen({
             setUpdatedAt(serverAt);
             setServerClock({ serverAt, monotonicAt: performance.now() });
           }
-          setRejectReason(result.rejectReason ?? null);
           // O mesmo token que o POST idempotente devolveu agora resolveu no
           // tracking. Só então outra UUID pode ser criada.
           onTrackingConfirmed(token);
@@ -579,25 +512,6 @@ export function DoneScreen({
           if (result.paymentAction !== undefined) {
             setCharge(result.paymentAction);
           }
-          /*
-           * `!== undefined` pela mesma regra das outras tres formas da porta,
-           * e aqui o `null` importa MAIS que nos outros campos: ele e o
-           * servidor dizendo que o codigo foi gasto — conferido pelo motoboy
-           * ou liberado pela loja. Herdar o valor anterior deixaria na tela um
-           * numero que o servidor ja recusa, e o cliente o ditaria na porta
-           * achando que o sistema quebrou.
-           */
-          if (result.deliveryCode !== undefined) {
-            setDoorCode(result.deliveryCode);
-          }
-          setPromised(
-            result.promisedWindow
-              ? {
-                  from: Date.parse(result.promisedWindow.from),
-                  to: Date.parse(result.promisedWindow.to),
-                }
-              : null,
-          );
         })
         .catch((caught: unknown) => {
           if (cancelled) throw caught;
@@ -777,24 +691,6 @@ export function DoneScreen({
       ? awaitingPaymentCopy(onlineMethod, Boolean(charge))
       : COPY[step];
   const failed = isBadEnding(step);
-  /**
-   * Qual é A ação desta tela, agora.
-   *
-   * `hasPickupAddress` só é verdade em RETIRADA: mandar quem espera entrega
-   * "como chegar" até o restaurante seria o conselho oposto ao certo. Quando a
-   * modalidade não veio (a tela nasceu do link colado, sem memória da sessão),
-   * `fulfillment` é `null` e o endereço não conta — errar para o lado de não
-   * oferecer é mais barato que mandar o cliente sair de casa.
-   */
-  const primary = primaryActionFor(step, {
-    hasContact: hasPublishedPhone(store),
-    hasPickupAddress: fulfillment === 'PICKUP' && Boolean(store.addressLabel),
-  });
-  const modality = modalityOf(step, trackedFulfillment);
-  // A escada precisa saber da retencao pelo mesmo motivo que o titulo: sem
-  // isso ela marca "Confirmado pela loja" como o degrau de agora num pedido
-  // que a loja nem recebeu.
-  const steps = trailFor(step, trackedFulfillment, awaitingPayment);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
   /** A frase do bloco de pagamento; `null` = quem entra ali é o código. */
@@ -827,89 +723,6 @@ export function DoneScreen({
     serverClock === null
       ? null
       : serverClock.serverAt + (performance.now() - serverClock.monotonicAt);
-  /*
-   * O AGENDAMENTO, resolvido uma vez para os dois lugares que o dizem: o ETA
-   * hero e a linha de fatos. O relogio da conta e o do SERVIDOR quando ele ja
-   * respondeu — "hoje" e "amanha" viram a data errada perto da meia-noite se
-   * calculados no relogio do aparelho, que pode estar em qualquer fuso.
-   */
-  const scheduleNowMs = serverNowMs ?? Date.now();
-  const scheduled = scheduledAt
-    ? scheduledView(scheduledAt, scheduleNowMs, store.locale, store.timezone)
-    : null;
-
-  /*
-   * A ANATOMIA DA TELA 03 (Onda Paridade): kicker uppercase em cima, o
-   * NUMERO gigante no meio, legenda embaixo. Com janela prometida e relogio
-   * do servidor, o numero e a HORA em que fica pronto ("20:05") com o
-   * "~ N min" menor ao lado — o desenho literal do mockup. A honestidade das
-   * ondas anteriores continua: janela vencida nunca mostra hora do passado
-   * ("a qualquer momento" assume), e sem relogio do servidor a janela
-   * absoluta sobe de posto em vez de uma conta com o relogio do aparelho.
-   */
-  let etaKicker: string | null = null;
-  let etaHero: string | null = null;
-  let etaSmall: string | null = null;
-  let etaLegend: string | null = null;
-  let etaClock = false;
-  if (!awaitingPayment && scheduled && showsPromise(step)) {
-    /*
-     * O PEDIDO AGENDADO TOMA O HERO — e ele vem ANTES da janela prometida de
-     * proposito. Num pedido para amanha as 20h, "Pronto em 20-40 min" e a
-     * unica frase da tela que a pessoa vai lembrar, e ela e falsa: a cozinha
-     * so comeca no dia marcado. O dia sobe para o kicker e a HORA fica sendo
-     * o numero gigante, que e a mesma anatomia do "Pronto por volta de".
-     */
-    etaKicker = t.schedule.scheduledDay(scheduled.day);
-    etaClock = true;
-    etaHero = scheduled.time;
-  } else if (!awaitingPayment && showsPromise(step)) {
-    if (promised) {
-      etaLegend = t.track.promisedRange(
-        storeTime(promised.from, store),
-        storeTime(promised.to, store),
-      );
-      if (serverNowMs !== null) {
-        const minutesFrom = Math.max(
-          0,
-          Math.floor((promised.from - serverNowMs) / 60_000),
-        );
-        const minutesTo = Math.max(
-          minutesFrom,
-          Math.ceil((promised.to - serverNowMs) / 60_000),
-        );
-        if (minutesTo <= 0) {
-          etaHero = t.track.etaAnyMoment;
-        } else {
-          etaKicker = t.track.etaKicker;
-          etaClock = true;
-          etaHero = storeTime(promised.to, store);
-          etaSmall = t.track.etaAbout(minutesTo);
-        }
-      } else {
-        etaKicker = t.track.etaKicker;
-        etaHero = etaLegend;
-        etaLegend = null;
-      }
-    } else {
-      etaKicker = t.track.etaKickerPrep;
-      etaHero = t.track.etaRange(
-        store.prepMinutes.min,
-        store.prepMinutes.max,
-      );
-    }
-  }
-
-  /**
-   * A chegada POS-ENVIO ganha o desenho do sucesso (Onda 5): circulo em
-   * spring, check tracado, titulo entrando 80ms depois. So quem acabou de
-   * enviar (`initialStep` em memoria) — quem reabriu o link nao acabou de
-   * conquistar nada, e a coreografia mentiria a comemoracao. Sob movimento
-   * reduzido nada disso existe: as animacoes moram inteiras num bloco
-   * `no-preference` e o estado base e o final.
-   */
-  const arrival = initialStep !== null && !failed && !awaitingPayment;
-
   const confirmCancel = async () => {
     if (cancelBusy) return;
     setCancelBusy(true);
@@ -1197,7 +1010,7 @@ export function DoneScreen({
     </div>
   ) : null;
 
-  if (renderView) return <>
+  return <>
     {renderView({ slug, token, store, tracked, step, fulfillment: trackedFulfillment, totalCents,
       displayCode, placedAt: placedAt === null ? null : new Date(placedAt).toISOString(), scheduledAt,
       paymentStatus, onlineMethod, awaitingPayment, secondsLeft, online, checking, trackError, updatedAt,
@@ -1216,540 +1029,4 @@ export function DoneScreen({
     <p className="shop-sr" aria-live="polite" aria-atomic="true">{pixAnnouncement}</p>
     <ToastHost />
   </>;
-
-  return (
-    <main
-      className={online ? "shop" : "shop is-offline"}
-      id="conteudo-principal"
-    >
-      {/* A faixa offline global (B-01): esta tela vive fora da arvore do
-          cardapio e monta a propria faixa — o estado de conexao ela ja tinha. */}
-      {!online ? <OfflineBanner /> : null}
-      {/*
-        DUAS COLUNAS NO DESKTOP (B-07): a historia do pedido (marca, titulo,
-        ETA, trilha) a esquerda; os fatos e as acoes a direita. No celular os
-        dois grupos empilham na mesma ordem de leitura. `data-arrival` fica
-        como ESTADO da chegada pos-envio: a faixa da marca atras do check e o
-        titulo-heroi continuam dizendo "deu certo" depois de a animacao
-        acabar — quem reabriu o link nao acabou de conquistar nada e nao a ve.
-      */}
-      <div className="shop-done2" data-arrival={arrival ? "" : undefined}>
-        <p className="shop-sr" aria-live="polite" aria-atomic="true">
-          {journeyAnnouncement}
-        </p>
-        <p className="shop-sr" aria-live="polite" aria-atomic="true">
-          {pixAnnouncement}
-        </p>
-        <div className="shop-done2__main">
-        {/* A marca so nas EXCECOES que a Tela 03 nao cobre: o desfecho ruim
-            (X) e a celebracao unica da chegada. No estado corrente o
-            cabecalho e a fileira compacta do mockup. */}
-        {failed || arrival ? (
-          <div
-            className={
-              failed ? "shop-done2__mark is-bad" : "shop-done2__mark is-arrival"
-            }
-            aria-hidden="true"
-          >
-            {failed ? (
-              <svg viewBox="0 0 24 24">
-                <path d="M8 8l8 8M16 8l-8 8" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24">
-                {/* `pathLength=1` normaliza o traçado: o desenho do check anima
-                    dashoffset 1→0 sem ninguém medir o comprimento real. */}
-                <path d="M4 12.5l5 5L20 7" pathLength={1} />
-              </svg>
-            )}
-          </div>
-        ) : null}
-
-        {/* A FILEIRA DO CABECALHO (Tela 03, ck-head): o circulo de voltar, o
-            titulo "Pedido #N" com a loja embaixo, e o okchip do pagamento na
-            PONTA — no celular estreito empilha (CSS). */}
-        <div className="shop-done2__head">
-          <button
-            type="button"
-            className="shop-co__back"
-            onClick={onViewMenu}
-            aria-label={t.track.backToMenu}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14.4 4.8l-7.2 7.2 7.2 7.2" />
-            </svg>
-          </button>
-          <div className="shop-done2__id">
-            <h1
-              className="shop-done2__title"
-              data-step-title="done"
-              tabIndex={-1}
-            >
-              {/* O numero do balcao quando o tracking ja o trouxe; o titulo
-                  de estado cobre o resto (antes do aceite, API antiga). */}
-              {displayCode && !awaitingPayment && !failed ? t.track.orderNumber(displayCode) : copy.title}
-            </h1>
-            <p className="shop-done2__sub">{store.name}</p>
-          </div>
-          {/* O CHIP DO PAGAMENTO QUE ENTROU (mockup .okchip): a prova visivel
-              de "ja paguei", na palavra da forma REAL — quem reabriu o link
-              sem memoria da forma le o neutro. */}
-          {paymentStatus === "PAID" && !failed ? (
-            <p className="shop-okchip">
-              <Icon name="check" />
-              {onlineMethod === "CARD"
-                ? t.track.paidChipCard
-                : onlineMethod === "PIX"
-                  ? t.track.paidChipPix
-                  : t.track.paidChip}
-            </p>
-          ) : null}
-        </div>
-        <p className="shop-done2__body">{copy.body}</p>
-
-        {etaHero ? (
-          <p className="shop-eta">
-            {etaKicker ? (
-              <span className="shop-eta__kicker">{etaKicker}</span>
-            ) : null}
-            <strong
-              className={
-                etaClock ? "shop-eta__hero is-clock" : "shop-eta__hero"
-              }
-            >
-              {etaHero}
-              {etaSmall ? (
-                <span className="shop-eta__small">{etaSmall}</span>
-              ) : null}
-            </strong>
-            {etaLegend ? (
-              <span className="shop-eta__legend">{etaLegend}</span>
-            ) : null}
-          </p>
-        ) : null}
-
-        {/*
-          O CODIGO DA PORTA.
-
-          QUEM DECIDE SE ELE APARECE E O SERVIDOR, e por isso nao ha um
-          `step === "SAIU_PARA_ENTREGA"` aqui: a janela (saiu e ainda nao foi
-          conferido) e regra de negocio, mora na projecao publica e tem teste
-          proprio. Repeti-la aqui criaria uma segunda regra que precisa ser
-          mantida junto — e no dia em que a loja decidir revelar o codigo mais
-          cedo, a tela esconderia em silencio o que o servidor mandou.
-
-          `tabular-nums` e o agrupamento de tres em tres nao sao enfeite: o
-          numero e lido em voz alta, muitas vezes por interfone, e um bloco de
-          seis digitos numa fonte proporcional e lido errado.
-        */}
-        {doorCode ? (
-          <div className="shop-doorcode" role="note">
-            <span className="shop-doorcode__label">{t.track.doorCodeLabel}</span>
-            <strong
-              className="shop-doorcode__value"
-              aria-label={t.track.doorCodeAria(doorCode)}
-            >
-              <span aria-hidden="true">
-                {doorCode.replace(/(\d{3})(?=\d)/g, "$1 ")}
-              </span>
-            </strong>
-            <span className="shop-doorcode__hint">{t.track.doorCodeHint}</span>
-          </div>
-        ) : null}
-
-        {/* O MOTIVO da recusa, escrito pelo restaurante PARA o cliente. Ele já
-            era exigido do operador (mínimo de 3 caracteres) e gravado — e
-            nunca chegava a quem foi recusado, que ficava esperando comida que
-            ninguém ia fazer. */}
-        {failed && rejectReason ? (
-          // `is-reject` (B-10): a nota de desfecho ruim deixa de vestir a
-          // mesma roupa neutra das notas informativas.
-          <div className="shop-note is-reject" role="note">
-            <strong>
-              <Icon name="info" />
-              {t.track.rejectReasonLabel}
-            </strong>
-            <div>{rejectReason}</div>
-          </div>
-        ) : null}
-
-        {/*
-          O PAGAMENTO POR PIX — o código, o relógio e os finais possíveis.
-
-          Aparece para quem escolheu pagar agora E para quem REABRIU o link de
-          um pedido que tem cobrança: o estado vem do servidor, o código não —
-          ele nasceu no envio e não é guardado no aparelho. Por isso as duas
-          frases sem código são diferentes: "não saiu" (o provedor caiu no
-          envio, e o pedido entrou assim mesmo) e "ainda não confirmado" (o
-          código existe, só não está nesta aba).
-
-          "Pago" encerra o assunto; "venceu" manda combinar na entrega; e
-          "devolvendo" existe porque quem pagou e foi recusado precisa saber
-          que o dinheiro está voltando antes de ligar para a loja.
-        */}
-        {paymentContent}
-
-        {/*
-          O DESAFIO DO BANCO — o unico bloco desta tela que pede uma acao com
-          prazo, e por isso ele vem ANTES da trilha.
-
-          Nao abre sozinho. Um `window.open` sem gesto do usuario e bloqueado
-          como popup pelos navegadores, e o bloqueio e SILENCIOSO: a pessoa
-          ficaria numa tela que diz "confirme com o banco" sem nada ter aberto.
-          O botao tambem e a unica forma de ela reabrir se fechar a aba por
-          engano — enquanto o `creq` estiver vivo nesta sessao.
-
-          O desafio abre em OUTRA ABA e nao aqui dentro: a CSP desta loja proibe
-          enquadrar o dominio do emissor, e afrouxa-la custaria a protecao que
-          impede um XSS de exfiltrar carrinho e endereco. A aba nova e
-          `3ds.html`, um documento nosso com politica propria — ver
-          `public/3ds.js`.
-        */}
-        {challengeContent}
-
-        {steps ? (
-          /* A trilha veste a anatomia de BLOCO da Tela 03 ("Onde esta seu
-             pedido"): cartao com o titulo de traco — o mesmo bloco do
-             checkout, porque as duas telas falam a mesma lingua. */
-          <section className="shop-co__block shop-trackblk">
-            <h2 className="shop-co__blocktitle">{t.track.timelineLabel}</h2>
-          <ol className="shop-track" aria-label={t.track.timelineLabel}>
-            {steps.map((rung) => (
-              <li
-                key={rung.key}
-                className={`is-${rung.state}`}
-                aria-current={rung.state === "now" ? "step" : undefined}
-              >
-                <span className="shop-track__dot" aria-hidden="true">
-                  {/* O degrau ATIVO leva a panela (mockup tl-dot ativo); o
-                      check do concluido ja e desenhado pelo CSS. */}
-                  {rung.state === "now" ? <Icon name="prep" /> : null}
-                </span>
-                <span className="shop-track__label">
-                  {trailCopy(rung).label}
-                  {rung.state === "now" ? <em>{t.track.stepNow}</em> : null}
-                  {/* A frase do degrau (tl-txt span do mockup). */}
-                  <span className="shop-track__hint">
-                    {trailCopy(rung).hint}
-                  </span>
-                </span>
-                {/*
-                  A HORA HONESTA (B-14): o acompanhamento publico traz UM
-                  timestamp de evento — `placedAt` — e ele pertence ao degrau
-                  do envio. Hora nos demais degraus exige timestamps por
-                  transicao que a API ainda nao manda (C-02); inventa-los a
-                  partir do relogio desta aba seria a trilha afirmando horas
-                  que nao aconteceram.
-                */}
-                {rung.key === "sent" && placedAt !== null ? (
-                  <span className="shop-track__time">
-                    {storeTime(placedAt, store)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-          </section>
-        ) : null}
-
-        {/*
-          O MAPA DA RETIRADA (Tela 03, .map): um desenho DECORATIVO de ruas —
-          o proprio mockup usa geografia falsa — com o pino da loja e o chip
-          de endereco por cima, que e um link para o mapa de verdade. So na
-          retirada e so com endereco publicado: sem endereco nao ha o que
-          apontar, e na entrega quem viaja e o pedido, nao o cliente.
-        */}
-        {steps && modality === "PICKUP" && store.addressLabel ? (
-          <section className="shop-co__block shop-trkmap__blk">
-            <div className="shop-trkmap">
-              <svg
-                className="shop-trkmap__streets"
-                viewBox="0 0 358 190"
-                fill="none"
-                preserveAspectRatio="xMidYMid slice"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path
-                  d="M-10 150 Q 90 120 180 138 T 380 122"
-                  stroke="rgba(101,142,152,.4)"
-                  strokeWidth="26"
-                  strokeLinecap="round"
-                />
-                <path d="M0 46 H 358" stroke="var(--store-surface)" strokeWidth="13" />
-                <path d="M0 104 H 358" stroke="var(--store-surface)" strokeWidth="9" />
-                <path d="M84 0 V 190" stroke="var(--store-surface)" strokeWidth="9" />
-                <path d="M212 0 V 190" stroke="var(--store-surface)" strokeWidth="13" />
-                <path d="M296 0 V 130" stroke="var(--store-surface)" strokeWidth="7" />
-                <rect x="20" y="60" width="46" height="30" rx="5" fill="var(--store-chip)" />
-                <rect x="104" y="14" width="88" height="18" rx="5" fill="var(--store-chip)" />
-                <rect x="104" y="60" width="88" height="30" rx="5" fill="var(--store-chip)" />
-                <rect x="232" y="60" width="46" height="30" rx="5" fill="var(--store-chip)" />
-                <rect x="232" y="14" width="46" height="18" rx="5" fill="var(--store-chip)" />
-                <path
-                  d="M20 170 Q 120 148 212 160"
-                  stroke="var(--ros-brand)"
-                  strokeWidth="3"
-                  strokeDasharray="1 8"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="shop-trkmap__pin" aria-hidden="true">
-                <b>{store.name.trim().charAt(0).toUpperCase() || "•"}</b>
-              </span>
-              <a
-                className="shop-trkmap__where"
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  store.addressLabel,
-                )}`}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                <Icon name="pin" />
-                {shortPickupAddress(store.addressLabel)}
-              </a>
-            </div>
-          </section>
-        ) : null}
-
-        {/*
-          A linha de frescor só afirma o que é verdade. Enquanto o
-          acompanhamento falhava em silêncio ela dizia "Atualizado às HH:MM"
-          com a hora da última tentativa BEM-SUCEDIDA, que podia ser de dez
-          minutos atrás — a tela mentia sobre estar acompanhando.
-        */}
-        {trackError ? (
-          <div className="shop-note is-stale" role="alert">
-            <strong>
-              {trackError === "gone" ? t.track.goneTitle : t.track.staleTitle}
-            </strong>{" "}
-            {trackError === "gone" ? t.track.goneHint : t.track.staleHint}
-            {trackError === "stale" ? (
-              <div>
-                <button
-                  type="button"
-                  className="shop-btn shop-btn--ghost shop-mt-3"
-                  onClick={() => {
-                    failures.current = 0;
-                    setTrackError(null);
-                    setRetryTick((current) => current + 1);
-                  }}
-                >
-                  {t.track.staleRetry}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <p className="shop-done2__meta">
-            {/* A hora é a da FILIAL, e não a do aparelho. Quem pede viajando
-                — ou com o relógio do celular em outro fuso — lia um horário
-                que nunca existiu na cozinha, ao lado de um prazo de preparo
-                que só faz sentido no relógio de lá. */}
-            {online
-              ? updatedAt === null
-                ? t.track.waitingFreshness
-                : t.track.updatedAt(storeTime(updatedAt, store))
-              : t.track.offline(copy.title)}
-          </p>
-        )}
-        </div>
-
-        <div className="shop-done2__side">
-        {/* O que o cliente vai querer conferir depois: loja, prazo, como paga e
-            quanto deu. Sem isso ele volta ao WhatsApp para perguntar. */}
-        <dl className="shop-done2__facts">
-          <div>
-            <dt>{t.track.factStore}</dt>
-            <dd>{store.name}</dd>
-          </div>
-          {/* A modalidade só aparece depois da autoridade do tracking (ou na
-              primeira pintura do POST); nunca nasce de um padrão local. */}
-          {modality ? (
-            <div>
-              <dt>{t.track.factHow}</dt>
-              <dd>
-                {modality === "DELIVERY"
-                  ? t.fulfillment.delivery
-                  : t.store.pickupOnly}
-              </dd>
-            </div>
-          ) : null}
-          {/* ONDE retirar. A tela dizia "Retirada no balcão" e o cliente
-              terminava o pedido para depois procurar o restaurante no Google —
-              com o nome que ele leu no topo e mais nada. */}
-          {modality === "PICKUP" && store.addressLabel ? (
-            <div>
-              <dt>{t.track.factWhere}</dt>
-              <dd>{store.addressLabel}</dd>
-            </div>
-          ) : null}
-          {/* A "Previsão" saiu desta tabela (Onda 5): ela virou o ETA hero
-              logo abaixo do título — protagonista, não linha de rodapé. E o
-              hero é mais honesto que a linha era: `showsPromise` cala a
-              previsão em entregue/pronto-para-retirar, onde esta linha ainda
-              prometia minutos que não respondiam mais nada. */}
-          {placedAt ? (
-            <div>
-              <dt>{t.track.factPlacedAt}</dt>
-              <dd>{storeTime(placedAt, store)}</dd>
-            </div>
-          ) : null}
-          {/* O agendamento TAMBEM aqui, e nao so no hero: o hero cala nos
-              desfechos (`showsPromise`), e e justamente no pedido recusado
-              que a pessoa volta para conferir que horario tinha marcado. */}
-          {scheduled ? (
-            <div>
-              <dt>{t.track.factScheduled}</dt>
-              <dd>
-                <strong>{t.schedule.when(scheduled.day, scheduled.time)}</strong>
-              </dd>
-            </div>
-          ) : null}
-          {paymentLabel ? (
-            <div>
-              <dt>{t.track.factPayment}</dt>
-              <dd>{paymentLabel}</dd>
-            </div>
-          ) : null}
-          {totalCents !== null ? (
-            <div>
-              <dt>{t.track.factTotal}</dt>
-              <dd>
-                <strong>{money(totalCents, store)}</strong>
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-
-        <div className="shop-done2__actions">
-          {/*
-            UMA AÇÃO PRIMÁRIA, E ELA DEPENDE DO ESTADO REAL DO PEDIDO.
-            ========================================================
-            Antes eram quatro botões `ghost` em fileira — cancelar, copiar,
-            compartilhar e fazer outro pedido — todos com o mesmo peso visual.
-            Numa tela que a pessoa abre ansiosa ("cadê minha comida?"), quatro
-            opções equivalentes é o mesmo que nenhuma orientação.
-
-            A decisão já existia em `primaryActionFor` e a tela simplesmente
-            NUNCA a chamava. Ela cobre os casos que importam: pronto para
-            retirar com endereço → como chegar; concluído ou expirado → pedir
-            de novo; qualquer outro com telefone → falar com a loja; e, sem
-            telefone, atualizar — mas só em degrau não-terminal, porque num
-            terminal o acompanhamento já parou de perguntar e o botão não
-            atualizaria nada.
-          */}
-          {/* "Falar com a loja" saiu da malha (Onda Paridade): ele virou o CTA
-              cheio do rodape fixo, como manda a Tela 03 — um so lugar para o
-              gesto mais ansioso da tela. */}
-          {primary === 'directions' && store.addressLabel ? (
-            <a
-              className="shop-btn shop-btn--primary"
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                store.addressLabel,
-              )}`}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              <Icon name="navigation" />
-              {t.store.directions}
-            </a>
-          ) : null}
-
-          {primary === 'refresh' ? (
-            <button
-              type="button"
-              className="shop-btn shop-btn--primary"
-              onClick={() => {
-                failures.current = 0;
-                setTrackError(null);
-                setRetryTick((current) => current + 1);
-              }}
-            >
-              <Icon name="refresh" />
-              {t.track.staleRetry}
-            </button>
-          ) : null}
-
-          {/* "Falar com a loja" e o cancelamento moram no rodape fixo (Tela
-              03); a malha fica com as acoes de comprovante. */}
-          {shareActions}
-          <button
-            type="button"
-            className={
-              primary === 'again'
-                ? 'shop-btn shop-btn--primary'
-                : 'shop-btn shop-btn--ghost'
-            }
-            disabled={newOrderBlocked}
-            onClick={onNewOrder}
-          >
-            <Icon name="plus" />
-            {t.track.newOrder}
-          </button>
-        </div>
-
-        {copyError === "link" ? (
-          <p className="shop-field__error" role="alert">
-            {t.track.copyFailed}
-          </p>
-        ) : null}
-
-        {newOrderBlocked ? (
-          <p className="shop-done2__save" role="status">
-            {t.track.resolveBeforeNew}
-          </p>
-        ) : null}
-        <p className="shop-done2__save">{t.track.saveLink}</p>
-        </div>
-
-        {/* Os toasts desta tela (link copiado, codigo copiado, falha do
-            compartilhar) montam AQUI: a confirmacao vive fora da arvore do
-            cardapio e precisa do proprio anfitriao. */}
-        <ToastHost />
-
-        {/*
-          A CONFIRMAÇÃO DO CANCELAMENTO — a segunda etapa do gesto.
-
-          `Sheet` e não `window.confirm`: a camada do app tem foco preso,
-          Escape e leitor de tela; o confirm nativo não tem a frase do Pix nem
-          o caminho para a loja quando o 409 chega. O erro mora DENTRO da
-          camada porque é aqui que o cliente está olhando quando ele acontece.
-        */}
-        {cancelDialog}
-      </div>
-
-      {/*
-        O RODAPE FIXO DA TELA 03 (.trk-footer): "Falar com a loja" como CTA
-        cheio no arco do polegar e o convite discreto de cancelar embaixo —
-        que abre a MESMA confirmacao em duas etapas de sempre. So existe
-        quando ha o que oferecer: telefone publicado ou a janela de
-        cancelamento ainda aberta.
-      */}
-      {hasPublishedPhone(store) || canCancel(step) ? (
-        <div className="shop-trkfooter">
-          {hasPublishedPhone(store) ? (
-            <StoreContact
-              store={store}
-              className="shop-btn shop-btn--primary shop-trkfooter__cta"
-              // O balao do mockup (paybtn da Tela 03) — opt-in so aqui.
-              icon="chat"
-            />
-          ) : null}
-          {canCancel(step) ? (
-            <button
-              type="button"
-              className="shop-trkfooter__ghost"
-              onClick={() => {
-                setCancelError(null);
-                setCancelOpen(true);
-              }}
-            >
-              {t.track.cancelLink}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </main>
-  );
 }

@@ -40,6 +40,38 @@ const READY: Onda3SchemaPreflightResult = {
 };
 
 describe('Onda 3 schema preflight', () => {
+  it('requires the exact additive R1 migration: cover focal point, staff-issued reset and inactivity notice', () => {
+    const migration = ONDA3_REQUIRED_MIGRATIONS.find(
+      (row) => row.name === '20261002120000_loja_r1_conta_e_capa',
+    );
+    const sql = readFileSync(
+      resolve(
+        __dirname,
+        '../../prisma/migrations/20261002120000_loja_r1_conta_e_capa/migration.sql',
+      ),
+    );
+    expect(migration?.checksum).toBe(
+      createHash('sha256').update(sql).digest('hex'),
+    );
+    // So aditiva: nada de DROP, nenhuma reescrita de dado.
+    const text = sql.toString('utf8');
+    expect(text).not.toMatch(/\bDROP\b/i);
+    expect(text).not.toMatch(/\b(UPDATE|DELETE)\s/i);
+    expect(ONDA3_REQUIRED_COLUMNS).toEqual(
+      expect.arrayContaining([
+        ['BranchSettings', 'publicStoreCoverFocalX'],
+        ['BranchSettings', 'publicStoreCoverFocalY'],
+        ['StoreCustomerAuthToken', 'staffIssued'],
+        ['StoreCustomerAccount', 'inactivityNoticeSentAt'],
+      ]),
+    );
+    expect(ONDA3_REQUIRED_CONSTRAINTS.map((row) => row.name)).toEqual(
+      expect.arrayContaining([
+        'BranchSettings_cover_focal_range_check',
+        'StoreCustomerAuthToken_staff_issued_kind_check',
+      ]),
+    );
+  });
   it('requires the exact optional branch Club presentation migration, column and validated object constraint', () => {
     const migration = ONDA3_REQUIRED_MIGRATIONS.find(
       (row) => row.name === '20261001010000_loyalty_teaser_presentation',

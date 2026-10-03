@@ -31,12 +31,38 @@ import {
   type ProductVariant,
 } from '../storefront-vitrine';
 
+/**
+ * O PONTO FOCAL DA CAPA (onda R1, contrato c3): onde, na foto, fica o assunto
+ * que nao pode ser cortado — em porcentagem da largura (x) e da altura (y). A
+ * loja publica usa como `object-position`; o painel o arrasta sobre a foto.
+ * Os DOIS eixos juntos, sempre: meio ponto nao enquadra nada. O banco tem o
+ * mesmo CHECK de 0 a 100.
+ */
+export class CoverFocalDto {
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  x!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  y!: number;
+}
+
 export class UpdateStorefrontDto {
   @ValidateIf((_object, value) => value !== undefined && value !== null)
   @IsObject()
   @ValidateNested()
   @Type(() => LoyaltyTeaserDto)
   loyaltyTeaser?: LoyaltyTeaserDto | null;
+
+  /** Ausente nao mexe; `null` nao significa nada (o centro e 50/50). */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CoverFocalDto)
+  coverFocal?: CoverFocalDto;
 
   /*
    * OS BOOLEANOS DA OPERACAO usam `@ValidateIf`, e nao `@IsOptional()`, pelo

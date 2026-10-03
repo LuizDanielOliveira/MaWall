@@ -1753,14 +1753,6 @@ a.shop-skip {
    linha e um fato separado — e porque prosa corrida dentro de um disclosure no
    meio do checkout e exatamente o que ninguem le. Sem marcador: os itens ja
    sao frases inteiras, e o ponto na margem so rouba largura no celular. */
-.shop-co__privacylist {
-  display: grid;
-  gap: 0.375rem;
-  margin: 0 0 0.5rem;
-  padding: 0;
-  list-style: none;
-}
-
 /* O respiro entre radio-cards (mockup: 10px empilhados, 12px lado a lado). */
 .shop-pay__grid {
   gap: 0.625rem;

@@ -360,6 +360,11 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /public/v1/s/:storeSlug/me/cards',
   'POST /public/v1/s/:storeSlug/me/cards',
   'DELETE /public/v1/s/:storeSlug/me/cards/:id',
+  // Onda R1 (02/10/2026): "Excluir minha conta" (LGPD art. 18, VI). Mesmo
+  // Bearer privado do cliente e os mesmos guards das rotas /me; confirmacao
+  // digitada EXCLUIR, teto por IP (10/10 min) e por conta (3/h), e a mesma
+  // eliminacao do encarregado (retencao legal e pedido em andamento recusam).
+  'POST /public/v1/s/:storeSlug/me/erase',
 ] as const;
 
 describe('contrato de autenticação das rotas', () => {

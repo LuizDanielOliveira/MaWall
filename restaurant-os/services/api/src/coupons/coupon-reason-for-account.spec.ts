@@ -183,6 +183,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     ).resolves.toEqual({
       coupon: null,
       reason: COUPON_CUSTOMER_REASON.FIRST_ORDER_ONLY,
+      minSubtotalCents: null,
     });
     // A conta e lida no tenant, por id, e so viva — e o hash da senha NUNCA
     // e lido: so o carimbo que diz se houve senha.
@@ -207,6 +208,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     ).resolves.toEqual({
       coupon: null,
       reason: COUPON_CUSTOMER_REASON.FIRST_ORDER_ONLY,
+      minSubtotalCents: null,
     });
     expect(h.prisma.publicOrderTicket.count).toHaveBeenLastCalledWith({
       where: {
@@ -281,6 +283,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     ).resolves.toEqual({
       coupon: null,
       reason: COUPON_CUSTOMER_REASON.PER_CUSTOMER_LIMIT,
+      minSubtotalCents: null,
     });
     expect(h.prisma.couponRedemption.groupBy).toHaveBeenCalledWith({
       by: ['couponId'],
@@ -309,6 +312,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     ).resolves.toEqual({
       coupon: null,
       reason: COUPON_CUSTOMER_REASON.PER_CUSTOMER_LIMIT,
+      minSubtotalCents: null,
     });
     expect(h.prisma.publicOrderTicket.findMany).toHaveBeenCalledWith({
       where: {
@@ -349,6 +353,8 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     ).resolves.toEqual({
       coupon: null,
       reason: COUPON_CUSTOMER_REASON.MIN_SUBTOTAL,
+      // c7 (onda R1): o piso PUBLICO do cupom, para a sacola dizer quanto falta.
+      minSubtotalCents: 5_000,
     });
   });
 
@@ -365,7 +371,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     const h = montar(cupom({ active: false }), { tickets: [1] });
     await expect(
       h.service.quoteCoupon(ESCOPO, cotacao({ accountId: 'conta-dono' })),
-    ).resolves.toEqual({ coupon: null, reason: null });
+    ).resolves.toEqual({ coupon: null, reason: null, minSubtotalCents: null });
     expect(h.prisma.publicOrderTicket.count).not.toHaveBeenCalled();
   });
 
@@ -373,7 +379,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     const h = montar(cupom({ isPublic: false }), { tickets: [1] });
     await expect(
       h.service.quoteCoupon(ESCOPO, cotacao({ accountId: 'conta-dono' })),
-    ).resolves.toEqual({ coupon: null, reason: null });
+    ).resolves.toEqual({ coupon: null, reason: null, minSubtotalCents: null });
   });
 
   it('cupom de OUTRA conta: generico, sem ler a conta nem tickets', async () => {
@@ -382,7 +388,7 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
     });
     await expect(
       h.service.quoteCoupon(ESCOPO, cotacao({ accountId: 'conta-dono' })),
-    ).resolves.toEqual({ coupon: null, reason: null });
+    ).resolves.toEqual({ coupon: null, reason: null, minSubtotalCents: null });
     expect(h.prisma.publicOrderTicket.count).not.toHaveBeenCalled();
   });
 
@@ -415,7 +421,11 @@ describe('cotacao COM conta: a sacola deixa de prometer o que o envio recusa', (
       now: AGORA,
       accountId: 'conta-dono',
     });
-    expect(outcome).toEqual({ coupon: null, reason: null });
+    expect(outcome).toEqual({
+      coupon: null,
+      reason: null,
+      minSubtotalCents: null,
+    });
 
     // Visitante: o automatico continua aplicando como sempre (o envio decide).
     const anon = montar(null, { automaticos: [automatico], resgates: 1 });
@@ -454,6 +464,7 @@ describe('cotacao SEM conta: nada muda (o oraculo continua fechado)', () => {
     await expect(h.service.quoteCoupon(ESCOPO, cotacao())).resolves.toEqual({
       coupon: null,
       reason: null,
+      minSubtotalCents: null,
     });
   });
 });
@@ -510,6 +521,8 @@ describe('envio: o 422 ganha `couponReason` nas MESMAS condicoes', () => {
       ),
     ).resolves.toMatchObject({
       couponReason: COUPON_CUSTOMER_REASON.MIN_SUBTOTAL,
+      // c7: o 422 do envio leva o mesmo piso publico.
+      minSubtotalCents: 5_000,
     });
   });
 

@@ -350,6 +350,26 @@ export const envSchema = z
       .max(100_000)
       .default(500),
     CUSTOMER_SESSION_DAYS: z.coerce.number().int().min(7).max(365).default(90),
+    /*
+     * O TETO DE CADASTRO POR FILIAL (onda R1, decisao D4 do dono). Contas
+     * criadas por hora em UMA filial: acima do aviso a central operacional
+     * acende; no teto o cadastro e recusado (429
+     * CUSTOMER_REGISTRATION_BRANCH_LIMIT) ate a hora virar. Os tetos por IP
+     * (30/h) e por telefone (5/h) continuam iguais. Folgados de proposito: uma
+     * promocao no Instagram traz dezenas de cadastros legitimos numa hora.
+     */
+    CUSTOMER_REGISTRATION_BRANCH_ALERT_PER_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(10_000)
+      .default(30),
+    CUSTOMER_REGISTRATION_BRANCH_MAX_PER_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(10_000)
+      .default(120),
     CUSTOMER_OTP_SMS_PROVIDER: z
       .enum(['twilio-messaging', 'twilio-verify'])
       .default('twilio-messaging'),

@@ -1352,7 +1352,7 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     branchScoped: false,
     extraPredicate: '"passwordHash" IS NULL AND "recoveryEmail" IS NULL',
     rationale:
-      'Conta da rede com telefone e nome: persistente quando possui senha, ate eliminacao solicitada ou encerramento valido do tenant. O arquivo generico exclui contas com senha ou e-mail de recuperacao para nao copiar credenciais. Apenas legado OTP sem senha segue anonimizacao aos 730 dias sem login. A lapide preserva vinculos fiscais e razao de pontos; nunca ha DELETE da conta pelo relogio.',
+      'Conta da rede com telefone e nome. Desde o aviso de privacidade 2026-10-02 (onda R1), a conta COM senha tambem tem prazo: 730 dias sem pedido ligado a conta, sem login e sem sessao usada vira lapide pelo executor anonymizeInactivePasswordAccounts, no mesmo relogio diario; quem tem e-mail confirmado recebe um aviso 30 dias antes e so sai 30 dias depois dele (60 dias de carencia se o aviso nao sair). O legado OTP sem senha segue anonymizeInactiveAccounts aos 730 dias sem login. O arquivo generico exclui contas com senha ou e-mail de recuperacao para nao copiar credenciais. A lapide preserva vinculos fiscais e razao de pontos; nunca ha DELETE da conta pelo relogio.',
   },
   {
     key: 'store-customer-payment-profile',
@@ -1743,7 +1743,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       module: 'public-store/customer/store-customer-account.service.ts',
       symbol: 'anonymizeInactiveAccounts',
     },
-    note: 'Conta com senha persiste ate eliminacao solicitada ou encerramento valido do tenant; nao entra no arquivo generico de credenciais nem na anonimizacao por inatividade. Apenas legado sem senha segue o prazo de 730 dias. A anonimizacao preserva lapide e evidencia fiscal, revoga dispositivos e sessoes e apaga enderecos. O executor legado e anonymizeInactiveAccounts; encerramento usa tenant-lifecycle.service.ts.',
+    note: 'Aviso de privacidade 2026-10-02: conta e pontos sao apagados depois de 24 meses (730 dias) sem nenhum pedido ou acesso. Conta com senha: executor anonymizeInactivePasswordAccounts (mesmo modulo e mesmo relogio diario store-customer.anonymize), com aviso por e-mail 30 dias antes SO para e-mail confirmado (StoreCustomerInactivityNoticeService); retencao legal pessoal aberta na rede segura a lapide. Legado sem senha: anonymizeInactiveAccounts, 730 dias sem login. O titular tambem apaga pela loja (Excluir minha conta) e o encarregado pelo painel, pela mesma rotina. A anonimizacao preserva lapide e evidencia fiscal, revoga dispositivos e sessoes e apaga enderecos; nao entra no arquivo generico de credenciais. Encerramento usa tenant-lifecycle.service.ts.',
   },
   {
     model: 'StoreCustomerOtp',
@@ -1798,7 +1798,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'longitude',
     ],
     retentionKey: 'store-customer-address',
-    note: 'Art. 7 V. 180 dias de inatividade da CONTA (predicado sobre lastLoginAt) e da ultima edicao; some por cascata com a conta e na anonimizacao dela.',
+    note: 'Art. 7 V. Conta legada sem senha: 180 dias de inatividade da CONTA (predicado sobre lastLoginAt) e da ultima edicao. Conta com senha: os enderecos acompanham a conta e somem na anonimizacao dela (24 meses sem pedido nem acesso, ou a pedido) e por cascata.',
   },
   {
     model: 'StoreOrderReview',

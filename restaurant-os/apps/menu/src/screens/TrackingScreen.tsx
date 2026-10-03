@@ -24,7 +24,28 @@ export function TrackingScreen({ view, celebratePayment = false }: OrderScreenPr
 function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenProps & { celebratePayment?: boolean }) {
   const [approvalDismissed, setApprovalDismissed] = useState(false);
   const { store, tracked, step } = view;
-  const { notify, notificationsEnabled, setNotificationsEnabled } = useShopShell();
+  const { notify, notificationsEnabled, setNotificationsEnabled, account, goTo } = useShopShell();
+  /*
+   * "ADICIONE UM E-MAIL PARA RECUPERAR A SENHA" (X9, 02/10/2026). A conta por
+   * telefone e senha so se recupera sozinha com e-mail confirmado — e o
+   * cadastro nao pede e-mail, de proposito (o dono quer cadastro rapido). O
+   * convite vem DEPOIS do pedido, quando a comida ja esta garantida: nunca
+   * antes, nunca bloqueando, e uma vez so por conta neste aparelho ("Agora
+   * nao" vale para sempre). `paymentLabel` so existe na memoria de quem
+   * ACABOU de pedir — um link reaberto nao convida ninguem.
+   *
+   * SO COM O PEDIDO CONFIRMADO E NADA A PAGAR NA TELA (revisoes da R1+R2: UX
+   * M2 e pagamento m-D). Antes de o acompanhamento responder, o envio ainda
+   * trava a navegacao e "Adicionar e-mail" era um botao morto; com o QR do Pix
+   * por pagar ou o desafio do banco aberto, tocar no convite tirava a pessoa
+   * do pagamento — e o desafio abandonado vence e recusa o cartao. O "Agora
+   * nao" grava a escolha; o "Adicionar e-mail" so conta como atendido quando a
+   * conta de fato abre (`VerifiedAccountScreen`, `param: 'recuperar'`).
+   */
+  const nudgeKey = account ? `shop:recovery-email-nudge:v1:${account.customerContextRef}` : '';
+  const [nudgeDismissed, setNudgeDismissed] = useState(() => { try { return !nudgeKey || window.localStorage.getItem(nudgeKey) === '1'; } catch { return false; } });
+  const nudge = Boolean(tracked && account && view.paymentLabel && !view.awaitingPayment && !view.challengeContent && store.capabilities.customerPasswordLogin && !account.recoveryEmailMasked && !nudgeDismissed);
+  const dismissNudge = () => { setNudgeDismissed(true); try { window.localStorage.setItem(nudgeKey, '1'); } catch { /* vale nesta aba */ } };
   const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
   const observed = useRef<{ last: JourneyStep | null; seen: Set<string> }>({ last: null, seen: new Set() });
   const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
@@ -92,6 +113,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
         <i className="shop-order__switch" aria-hidden="true"><b /></i>
       </button>
     </section> : null}
+    {nudge && !failed ? <section className="shop-order__card shop-order__nudge" aria-labelledby="tracking-nudge-title"><Icon name="info" /><div><strong id="tracking-nudge-title">Proteja o acesso à sua conta</strong><p>Adicione um e-mail para recuperar a senha se um dia esquecer. É opcional.</p><div className="shop-order__nudge-actions"><button type="button" onClick={() => goTo({ step: 'account', param: 'recuperar' })}>Adicionar e-mail</button><button type="button" onClick={dismissNudge}>Agora não</button></div></div></section> : null}
     {items?.length ? <section className="shop-order__card shop-order__items"><h2>{to.tracking.items(items.reduce((sum, item) => sum + item.quantity, 0))}{view.totalCents !== null ? <span>{money(view.totalCents, store)}</span> : null}</h2><ul>{items.map((item, index) => <li key={`${index}:${item.name}`}><b>{item.quantity}×</b><span>{item.name}</span><strong>{money(item.unitCents * item.quantity, store)}</strong></li>)}</ul></section> : null}
     {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
     {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}

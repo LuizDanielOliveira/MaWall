@@ -71,3 +71,23 @@ test("both browser bundles resolve the injected CommonJS Money Core workspace", 
     );
   }
 });
+
+test("o build da loja le o Money Core pela FONTE ESM (tree-shaking), e so no build", () => {
+  // Integracao R1/R2 (02/10/2026): o `dist` do pacote e CommonJS (a API e o
+  // painel o leem assim) e CommonJS nao tem tree-shaking — a loja carregava o
+  // modulo inteiro (fusos, faixas de data da filial, escala por bps) para usar
+  // cinco funcoes. O alias aponta o MESMO codigo, em `export` ESM, para o
+  // Rolldown descartar o que ninguem importa (-1,3 KB Brotli medidos). O dev
+  // continua no `optimizeDeps.include` acima; o `prebuild` continua
+  // construindo o `dist` para os testes e o dev.
+  const resolveBlock = menuViteConfig.slice(
+    menuViteConfig.indexOf("resolve:"),
+    menuViteConfig.indexOf("envDir:"),
+  );
+  assert.ok(resolveBlock.includes("command === 'build'"), "o alias vale so no build");
+  assert.ok(resolveBlock.includes("money-core$/"), "o alias casa o especificador exato do pacote");
+  assert.ok(
+    resolveBlock.includes("../../packages/money-core/src/index.ts"),
+    "o build da loja precisa resolver o Money Core pela fonte ESM",
+  );
+});

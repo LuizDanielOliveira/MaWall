@@ -1,21 +1,27 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Pause, Play, Plus, Ticket } from "lucide-react";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import {
-  type CouponInput,
-  type CouponLifecycle,
-  type CouponSummary,
-  type CouponType,
+  BadgePercent,
+  Banknote,
+  ChevronDown,
+  Eye,
+  PartyPopper,
+  Plus,
+  Truck,
+  X,
+} from "lucide-react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type {
+  CouponInput,
+  CouponSummary,
+  CouponType,
 } from "../../lib/api";
 import {
-  COUPON_TYPES,
   couponBodyForType,
   couponExhausted,
   couponLedgerMismatch,
   couponLimitsToFirstPurchase,
   couponReachesSomeone,
-  couponStatusTone,
   couponValueField,
   couponWallState,
   normalizeCouponCode,
@@ -23,40 +29,63 @@ import {
 import {
   formatCurrency,
   formatDateTime,
+  formatTime,
   parseMoneyInput,
 } from "../../ui/formatters";
 import { storefrontAdminApi as admin } from "../../lib/storefront-admin-api";
-import { AdminCheck, AdminField, AdminStatus } from "./storefront-admin-editor";
 import {
   dateInput,
   dateOutput,
   useStorefrontCommand,
 } from "./storefront-admin-command";
+import { useCouponRefusals } from "./storefront-clients-data";
+import {
+  KConfirm,
+  KField,
+  KMeter,
+  KPager,
+  KSeg,
+  KTab,
+} from "./storefront/clients-kit";
+import { formatDayMonth, shortMoney } from "./storefront/clients-format";
+import { StorefrontEngineContext } from "./storefront/engine-context";
+import {
+  PanelHostContext,
+  usePanelChrome,
+  usePanelTab,
+} from "./storefront/panel-chrome";
+import { PanelNote, SwitchRow } from "./storefront/panel-kit";
+import { previewBus, usePreviewBus } from "./storefront/preview-bus";
+import {
+  COUPON_REFUSAL_REASONS,
+  couponOff,
+} from "./storefront/welcome/welcome-rules";
 
 /**
- * Promocoes da filial — a administracao que nunca nasceu.
+ * CUPONS DA FILIAL (K1, SPEC §3.1) — a lista, o editor em quatro abas e o uso.
  *
- * Cinco rotas de CRUD de cupom existiam, testadas, e NENHUMA tela do admin as
- * chamava. Este bloco e o chamador.
+ * As cinco rotas de cupom existiam, testadas, e nenhuma tela as chamava; este
+ * bloco e o chamador desde a primeira onda e continua sendo na casa nova: a
+ * gaveta "Cupons" (`storefront/panels/CuponsPanel.tsx`) so o embrulha.
  *
  * A PAREDE, E POR QUE ELA E DITA E NAO OBEDECIDA. `PUBLIC_COUPON` e capacidade
- * de release com `safeDefault: false`. Ate 14/09/2026 ela tambem estava em
- * `BETA_BLOCKED_CONDITIONAL_CAPABILITIES` sob `PUBLIC_LINK_NOT_REVALIDATED` e
- * nem com a env ligada o cupom valia em producao; essa trava de codigo caiu, e
- * hoje quem decide e a env, desligada ate o dono vira-la (decisao de
- * 24/09/2026, tarefa 22). O estado que a tela mostra vem do servidor
- * (`capabilities.coupon`, o valor efetivo), nunca de uma suposicao daqui. O
- * cadastro segue liberado de proposito — preparar promocao antes de a chave
- * virar e trabalho legitimo, e esconder a tela so faria o dono cadastrar por
- * outro caminho. O que nao pode acontecer e ele anunciar no Instagram um codigo
- * que a loja recusa em silencio. Por isso a tela nasce funcional E honesta:
- * quando a capacidade esta desligada, ela diz.
+ * de release: quando o servidor diz `capabilities.coupon: false`, a loja
+ * publica recusa todo cupom. O cadastro segue liberado de proposito (preparar
+ * a promocao antes de a chave virar e trabalho legitimo) e a tela DIZ a parede
+ * antes da lista — o dono nao pode anunciar no Instagram um codigo que a loja
+ * recusa em silencio.
  *
- * ONDE ESTE BLOCO MORA. No painel da Loja online, ao lado de horario e pausa,
- * porque e onde o SERVIDOR ja disse que cupom mora ("configuracao da loja
- * publica", `v1/storefront/coupons`, `branch.manage`). Sequer precisou de aba
- * nova: `settings.tabs` e derivado de `settingGroups` e ganhar uma entrada ali
- * exigiria um grupo que nao descreve campo de `BranchSettings` nenhum.
+ * O EDITOR E UM OBJETO COMPOSTO (SPEC §1.2 item 9): nada grava ao sair de um
+ * campo. O rodape da gaveta diz "Salvar cupom" (apagado e "Nada mudou ainda"
+ * sem mudanca) e "Descartar" com rascunho; fechar a gaveta, trocar de painel
+ * ou de area com rascunho pergunta antes, no proprio rodape. O celular ao lado
+ * ja mostra o cupom como vai ficar (`previewBus.couponDraft`).
+ *
+ * PAUSAR E ENCERRAR PEDEM CONFIRMACAO NO PROPRIO CUPOM. Encerrar = baixar o
+ * teto para o que JA foi resgatado, para o CAS de `redeemOnAccept` parar de
+ * casar no proximo aceite; o historico fica e o contador nao volta. So aparece
+ * com pelo menos um resgate: `maxRedemptions: 0` e "sem teto", o oposto do
+ * gesto — sem resgate nenhum a ferramenta certa e pausar.
  */
 
 type Draft = {
@@ -85,9 +114,9 @@ const EMPTY_DRAFT: Draft = {
   amountOff: "",
   minSubtotal: "",
   maxRedemptions: "",
-  // Vazio e nao "1": o campo mostra o default da coluna como placeholder e o
-  // aviso de "primeira compra" explica o que ele significa. Preencher com 1
-  // faria o dono achar que ele escolheu aquilo.
+  // Vazio e nao "1": o campo mostra o default da coluna como dica e o aviso
+  // de "primeira compra" explica o que ele significa. Preencher com 1 faria o
+  // dono achar que ele escolheu aquilo.
   maxRedemptionsPerPhone: "",
   appliesToPickup: true,
   appliesToDelivery: true,
@@ -99,6 +128,83 @@ const EMPTY_DRAFT: Draft = {
   startsAt: "",
   endsAt: "",
 };
+
+/** "Criar outro presente": ja nasce na vitrine e so no 1o pedido. */
+const WELCOME_DRAFT: Draft = {
+  ...EMPTY_DRAFT,
+  isPublic: true,
+  isWelcome: true,
+  firstOrderOnly: true,
+  maxRedemptionsPerPhone: "1",
+};
+
+type Editor = { id: string | null; original: Draft; draft: Draft };
+type FieldErrors = Partial<Record<keyof Draft, string>>;
+type Filter = "all" | "active" | "paused" | "scheduled" | "ended";
+
+const EDITOR_TABS = ["desconto", "quem", "vitrine", "quando"] as const;
+type EditorTab = (typeof EDITOR_TABS)[number];
+const LIST_TABS = ["lista", "uso"] as const;
+const PAGE = 4;
+const USE_PAGE = 5;
+
+/** Em que aba mora cada campo: um erro leva a pessoa ate a aba dele. */
+const FIELD_TAB: Record<keyof Draft, EditorTab> = {
+  code: "desconto",
+  type: "desconto",
+  percentOff: "desconto",
+  amountOff: "desconto",
+  minSubtotal: "desconto",
+  maxRedemptions: "quem",
+  maxRedemptionsPerPhone: "quem",
+  appliesToPickup: "quem",
+  appliesToDelivery: "quem",
+  firstOrderOnly: "quem",
+  isPublic: "vitrine",
+  isWelcome: "vitrine",
+  headline: "vitrine",
+  description: "vitrine",
+  startsAt: "quando",
+  endsAt: "quando",
+};
+
+function draftOf(item: CouponSummary): Draft {
+  return {
+    code: item.code,
+    type: item.type,
+    percentOff: item.percentOff === null ? "" : String(item.percentOff),
+    amountOff:
+      item.amountOffCents === null ? "" : formatCurrency(item.amountOffCents),
+    minSubtotal: item.minSubtotalCents
+      ? formatCurrency(item.minSubtotalCents)
+      : "",
+    maxRedemptions: String(item.usage.cap),
+    maxRedemptionsPerPhone: String(item.maxRedemptionsPerPhone),
+    appliesToPickup: item.appliesToPickup,
+    appliesToDelivery: item.appliesToDelivery,
+    isPublic: item.isPublic,
+    isWelcome: item.isWelcome,
+    firstOrderOnly: item.firstOrderOnly,
+    headline: item.headline ?? "",
+    description: item.description ?? "",
+    startsAt: dateInput(item.startsAt),
+    endsAt: dateInput(item.endsAt),
+  };
+}
+
+const sameDraft = (a: Draft, b: Draft) =>
+  (Object.keys(a) as (keyof Draft)[]).every((key) => a[key] === b[key]);
+
+/** O grupo do filtro: o mesmo juizo da pilula de cada cupom. */
+function filterOf(coupon: CouponSummary): Exclude<Filter, "all"> {
+  if (coupon.status === "PAUSED") return "paused";
+  if (coupon.status === "SCHEDULED") return "scheduled";
+  if (coupon.status === "EXPIRED" || couponExhausted(coupon)) return "ended";
+  return "active";
+}
+
+const nonNegativeInt = (value: string) =>
+  value.trim() === "" || /^\d+$/.test(value.trim());
 
 export function CouponsBlock({
   token,
@@ -112,724 +218,1184 @@ export function CouponsBlock({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<"ALL" | CouponLifecycle>("ALL");
-  const [page, setPage] = useState(1);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [error, setError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const command = useStorefrontCommand(token);
+  const { setTab } = usePanelTab();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [page, setPage] = useState(0);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [confirm, setConfirm] = useState<{
+    kind: "pause" | "end";
+    id: string;
+  } | null>(null);
+  // O cupom cujo gesto (pausar, reativar, encerrar) falhou: a frase do
+  // servidor aparece nele, e nao num aviso solto.
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; at: number } | null>(null);
+  const [usePage, setUsePage] = useState(0);
+  const [openUse, setOpenUse] = useState<string | null>(null);
+  const intent = usePreviewBus((state) => state.couponIntent);
+  // Fora da aba (o bloco montado sozinho) nao ha motor: a leitura do IP vira
+  // "nao conferido", que e o lado seguro da frase.
+  const engine = useContext(StorefrontEngineContext);
+  const ipTrusted = engine?.data.clientIpTrusted === true;
+  const host = useContext(PanelHostContext);
 
-  const queryKey = ["storefront-coupons", command.identity, status, page];
+  // A MESMA chave da leitura do motor (StorefrontPanel): a lista inteira da
+  // filial (ate 100) chega uma vez e serve ao quadro, ao presente e a esta
+  // gaveta. Filtro e pagina sao locais — a contagem de cada filtro precisa
+  // da lista toda.
   const list = useQuery({
-    queryKey,
+    queryKey: ["storefront-coupons", command.identity, "ALL"],
     queryFn: ({ signal }) =>
-      admin.coupons(token as string, { status, page, limit: 20 }, { signal }),
+      admin.coupons(
+        token as string,
+        { status: "ALL", limit: 100 },
+        { signal },
+      ),
     enabled: canManage && Boolean(token),
   });
-
   const wall = couponWallState(list.data);
+  const coupons = useMemo(() => list.data?.data ?? [], [list.data]);
+  const groups = useMemo(() => {
+    const out: Record<Filter, CouponSummary[]> = {
+      all: coupons,
+      active: [],
+      paused: [],
+      scheduled: [],
+      ended: [],
+    };
+    for (const coupon of coupons) out[filterOf(coupon)].push(coupon);
+    return out;
+  }, [coupons]);
+  const shown = groups[filter];
+  const pageItems = shown.slice(page * PAGE, page * PAGE + PAGE);
 
-  function done() {
-    setError(null);
-    setCreating(false);
-    setDraft(EMPTY_DRAFT);
-    setEditingId(null);
+  const dirty = editor ? !sameDraft(editor.draft, editor.original) : false;
+
+  function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["storefront-coupons"] });
     void queryClient.invalidateQueries({
       queryKey: ["storefront-v5-published"],
     });
   }
 
-  const create = {
-    isPending: command.busy,
-    mutate(body: CouponInput) {
-      void command
-        .run(
-          `coupon:${editingId ?? "new"}:${JSON.stringify(body)}`,
-          (token, options) =>
-            editingId
-              ? admin.updateCoupon(token, editingId, body, options)
-              : admin.createCoupon(token, body, options),
-        )
-        .then((value) => {
-          if (value) done();
-        });
-    },
-  };
-  const toggle = {
-    isPending: command.busy,
-    mutate({ id, active }: { id: string; active: boolean }) {
-      void command
-        .run(`coupon:active:${id}:${active}`, (token, options) =>
-          admin.setCouponActive(token, id, active, options),
-        )
-        .then((value) => {
-          if (value) done();
-        });
-    },
-  };
+  function openEditor(id: string | null, draft: Draft) {
+    command.setError(null);
+    setEditor({ id, original: draft, draft });
+    setErrors({});
+    setFormError(null);
+    setLeaving(false);
+    setConfirm(null);
+    setTab("desconto");
+  }
 
-  /**
-   * Editar o TETO sem abrir formulario: e o gesto de "esta promocao esta saindo
-   * cara" que o dono faz com pressa. Baixar o teto abaixo do ja resgatado e
-   * permitido de proposito no servidor — encerra a promocao sem apagar o
-   * historico.
-   */
-  const update = {
-    isPending: command.busy,
-    mutate({ id, body }: { id: string; body: Partial<CouponInput> }) {
-      void command
-        .run(`coupon:patch:${id}:${JSON.stringify(body)}`, (token, options) =>
-          admin.updateCoupon(token, id, body, options),
-        )
-        .then((value) => {
-          if (value) done();
-        });
-    },
-  };
+  function closeEditor() {
+    command.setError(null);
+    setEditor(null);
+    setErrors({});
+    setFormError(null);
+    setLeaving(false);
+    setTab("lista");
+  }
 
-  if (!canManage) return null;
-
-  const valueField = couponValueField(draft.type);
-
-  function submit() {
-    const code = normalizeCouponCode(draft.code);
-    if (!couponReachesSomeone(draft)) {
-      setError(t("settings.coupons.errors.NO_FULFILLMENT"));
+  // Pedido de outro painel ("Criar outro presente", "Editar" no ticket do
+  // presente): atendido assim que a lista existe, e limpo em seguida.
+  useEffect(() => {
+    if (!intent || !canManage) return;
+    if (intent.kind === "new") {
+      previewBus.set({ couponIntent: null });
+      setEditor({
+        id: null,
+        original: intent.welcome ? WELCOME_DRAFT : EMPTY_DRAFT,
+        draft: intent.welcome ? WELCOME_DRAFT : EMPTY_DRAFT,
+      });
+      setErrors({});
+      setFormError(null);
+      setTab("desconto");
       return;
     }
+    const target = coupons.find((coupon) => coupon.id === intent.id);
+    if (!target) return;
+    previewBus.set({ couponIntent: null });
+    const draft = draftOf(target);
+    setEditor({ id: target.id, original: draft, draft });
+    setErrors({});
+    setFormError(null);
+    setTab("desconto");
+  }, [intent, coupons, canManage, setTab]);
 
-    const body: CouponInput = {
-      code,
-      type: draft.type,
-      appliesToPickup: draft.appliesToPickup,
-      appliesToDelivery: draft.appliesToDelivery,
-      isPublic: draft.isPublic,
-      isWelcome: draft.isWelcome,
-      firstOrderOnly: draft.firstOrderOnly,
-      headline: draft.headline.trim() || null,
-      description: draft.description.trim() || null,
-      startsAt: dateOutput(draft.startsAt),
-      endsAt: dateOutput(draft.endsAt),
-    };
+  // O celular ao lado mostra o cupom do editor, como ele vai ficar.
+  const draft = editor?.draft ?? null;
+  const editingId = editor?.id ?? null;
+  useEffect(() => {
+    if (!draft) return;
+    const minimum = parseMoneyInput(draft.minSubtotal);
+    const amount = parseMoneyInput(draft.amountOff);
+    previewBus.set({
+      couponDraft: {
+        id: editingId,
+        active: true,
+        code: normalizeCouponCode(draft.code),
+        type: draft.type,
+        percentOff: Number(draft.percentOff) || null,
+        amountOffCents: amount.ok ? amount.cents : null,
+        minSubtotalCents: minimum.ok ? minimum.cents : 0,
+        isPublic: draft.isPublic,
+        isWelcome: draft.isWelcome,
+        firstOrderOnly: draft.firstOrderOnly,
+        headline: draft.headline.trim() || null,
+        description: draft.description.trim() || null,
+        appliesToPickup: draft.appliesToPickup,
+        appliesToDelivery: draft.appliesToDelivery,
+      },
+    });
+    return () => previewBus.set({ couponDraft: null });
+  }, [draft, editingId]);
+
+  function change(patch: Partial<Draft>) {
+    setEditor((current) =>
+      current ? { ...current, draft: { ...current.draft, ...patch } } : current,
+    );
+    setFormError(null);
+    setErrors((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(patch) as (keyof Draft)[]) delete next[key];
+      return next;
+    });
+  }
+
+  function validate(value: Draft): FieldErrors {
+    const found: FieldErrors = {};
+    const required = t("storefrontV5.panels.cupons.errors.required");
+    if (!normalizeCouponCode(value.code)) found.code = required;
+    const field = couponValueField(value.type);
+    if (field === "percentOff") {
+      const percent = Number(value.percentOff);
+      if (!/^\d+$/.test(value.percentOff.trim()) || percent < 1 || percent > 100)
+        found.percentOff = t("settings.coupons.errors.PERCENT_OUT_OF_RANGE");
+    }
+    if (field === "amountOffCents") {
+      const parsed = parseMoneyInput(value.amountOff);
+      if (!parsed.ok || parsed.cents <= 0)
+        found.amountOff = t("settings.coupons.errors.AMOUNT_REQUIRED");
+    }
+    if (value.minSubtotal.trim() && !parseMoneyInput(value.minSubtotal).ok)
+      found.minSubtotal = t("settings.coupons.errors.MIN_SUBTOTAL_OUT_OF_RANGE");
+    if (!nonNegativeInt(value.maxRedemptions))
+      found.maxRedemptions = t("storefrontV5.panels.cupons.errors.integer");
+    if (!nonNegativeInt(value.maxRedemptionsPerPhone))
+      found.maxRedemptionsPerPhone = t(
+        "storefrontV5.panels.cupons.errors.integer",
+      );
+    if (!couponReachesSomeone(value))
+      found.appliesToDelivery = t("settings.coupons.errors.NO_FULFILLMENT");
     if (
-      (draft.startsAt &&
-        draft.endsAt &&
-        new Date(draft.endsAt) <= new Date(draft.startsAt)) ||
-      (draft.isPublic &&
-        (!body.headline ||
-          !body.endsAt ||
-          !(Number(draft.maxRedemptions) > 0) ||
-          !(Number(draft.maxRedemptionsPerPhone) >= 1))) ||
-      (draft.isWelcome && (!draft.isPublic || !draft.firstOrderOnly))
-    ) {
-      setError(t("storefrontV5.admin.publicCouponRules"));
+      value.startsAt &&
+      value.endsAt &&
+      new Date(value.endsAt) <= new Date(value.startsAt)
+    )
+      found.endsAt = t("settings.coupons.errors.WINDOW_INVERTED");
+    if (value.isPublic) {
+      if (!value.headline.trim())
+        found.headline = t("storefrontV5.panels.cupons.errors.publicHeadline");
+      if (!value.endsAt)
+        found.endsAt = t("storefrontV5.panels.cupons.errors.publicEnd");
+      if (!(Number(value.maxRedemptions) > 0))
+        found.maxRedemptions = t("storefrontV5.panels.cupons.errors.publicCap");
+      if (!(Number(value.maxRedemptionsPerPhone) >= 1))
+        found.maxRedemptionsPerPhone = t(
+          "storefrontV5.panels.cupons.errors.publicPerPhone",
+        );
+    }
+    return found;
+  }
+
+  async function submit() {
+    if (!editor) return;
+    const value = editor.draft;
+    const found = validate(value);
+    if (Object.keys(found).length) {
+      setErrors(found);
+      setFormError(t("storefrontV5.panels.cupons.errors.fix"));
+      const first = (Object.keys(found) as (keyof Draft)[])[0];
+      setTab(FIELD_TAB[first]);
       return;
     }
-
-    if (valueField === "percentOff") {
-      body.percentOff = Number(draft.percentOff);
+    const body: CouponInput = {
+      code: normalizeCouponCode(value.code),
+      type: value.type,
+      appliesToPickup: value.appliesToPickup,
+      appliesToDelivery: value.appliesToDelivery,
+      isPublic: value.isPublic,
+      isWelcome: value.isWelcome,
+      firstOrderOnly: value.firstOrderOnly,
+      headline: value.headline.trim() || null,
+      description: value.description.trim() || null,
+      startsAt: dateOutput(value.startsAt),
+      endsAt: dateOutput(value.endsAt),
+    };
+    const field = couponValueField(value.type);
+    if (field === "percentOff") body.percentOff = Number(value.percentOff);
+    if (field === "amountOffCents") {
+      const parsed = parseMoneyInput(value.amountOff);
+      if (parsed.ok) body.amountOffCents = parsed.cents;
     }
-    if (valueField === "amountOffCents") {
-      const parsed = parseMoneyInput(draft.amountOff);
-      if (!parsed.ok) {
-        setError(t("settings.coupons.errors.AMOUNT_REQUIRED"));
-        return;
-      }
-      body.amountOffCents = parsed.cents;
-    }
-    if (draft.minSubtotal.trim()) {
-      const parsed = parseMoneyInput(draft.minSubtotal);
-      if (!parsed.ok) {
-        setError(t("settings.coupons.errors.MIN_SUBTOTAL_OUT_OF_RANGE"));
-        return;
-      }
-      body.minSubtotalCents = parsed.cents;
-    }
-    if (draft.maxRedemptions.trim()) {
-      body.maxRedemptions = Number(draft.maxRedemptions);
-    }
-    if (draft.maxRedemptionsPerPhone.trim()) {
-      body.maxRedemptionsPerPhone = Number(draft.maxRedemptionsPerPhone);
-    }
-
+    if (value.minSubtotal.trim()) {
+      const parsed = parseMoneyInput(value.minSubtotal);
+      if (parsed.ok) body.minSubtotalCents = parsed.cents;
+    } else body.minSubtotalCents = 0;
+    if (value.maxRedemptions.trim())
+      body.maxRedemptions = Number(value.maxRedemptions);
+    if (value.maxRedemptionsPerPhone.trim())
+      body.maxRedemptionsPerPhone = Number(value.maxRedemptionsPerPhone);
+    const id = editor.id;
     // `couponBodyForType` remove o valor do tipo ERRADO: sem isso, trocar o
-    // tipo no formulario deixaria o campo antigo no corpo e o servidor
-    // recusaria com VALUE_NOT_FOR_TYPE sobre um campo que a tela nao mostra.
-    create.mutate(couponBodyForType(body) as CouponInput);
+    // tipo deixaria o campo antigo no corpo e o servidor recusaria com
+    // VALUE_NOT_FOR_TYPE sobre um campo que a tela nao mostra.
+    const sent = couponBodyForType(body) as CouponInput;
+    const result = await command.run(
+      `coupon:${id ?? "new"}:${JSON.stringify(sent)}`,
+      (token, options) =>
+        id
+          ? admin.updateCoupon(token, id, sent, options)
+          : admin.createCoupon(token, sent, options),
+    );
+    if (!result) return;
+    setSaved({ id: result.id, at: Date.now() });
+    closeEditor();
+    refresh();
+  }
+
+  async function setActive(coupon: CouponSummary, active: boolean) {
+    setFailedId(null);
+    const result = await command.run(
+      `coupon:active:${coupon.id}:${active}`,
+      (token, options) =>
+        admin.setCouponActive(token, coupon.id, active, options),
+    );
+    setConfirm(null);
+    if (result) {
+      setSaved({ id: coupon.id, at: Date.now() });
+      refresh();
+    } else setFailedId(coupon.id);
+  }
+
+  async function endNow(coupon: CouponSummary) {
+    setFailedId(null);
+    const result = await command.run(
+      `coupon:end:${coupon.id}:${coupon.usage.redeemed}`,
+      (token, options) =>
+        admin.updateCoupon(
+          token,
+          coupon.id,
+          { maxRedemptions: coupon.usage.redeemed },
+          options,
+        ),
+    );
+    setConfirm(null);
+    if (result) {
+      setSaved({ id: coupon.id, at: Date.now() });
+      refresh();
+    } else setFailedId(coupon.id);
+  }
+
+  usePanelChrome(
+    editor
+      ? {
+          tabs: EDITOR_TABS,
+          heading: {
+            title:
+              normalizeCouponCode(editor.draft.code) ||
+              t("storefrontV5.panels.cupons.editor.newTitle"),
+            back: {
+              label: t("storefrontV5.panels.cupons.editor.back"),
+              onBack: () => (dirty ? setLeaving(true) : closeEditor()),
+            },
+          },
+          footer: {
+            mode: "draft",
+            label: t("storefrontV5.panels.cupons.editor.save"),
+            dirty,
+            saving: command.busy,
+            error: formError ?? command.error,
+            canSave: !command.blocked,
+            onSave: () => void submit(),
+            onDiscard: () => {
+              setEditor((current) =>
+                current ? { ...current, draft: current.original } : current,
+              );
+              setErrors({});
+              setFormError(null);
+              setLeaving(false);
+            },
+          },
+        }
+      : {
+          tabs: LIST_TABS,
+          footer: {
+            mode: "list",
+            hint: t("storefrontV5.panels.cupons.listHint"),
+          },
+        },
+  );
+
+  if (!canManage)
+    return (
+      <PanelNote tone="info">
+        {t("storefrontV5.panels.cupons.permission")}
+      </PanelNote>
+    );
+
+  const wallNote =
+    wall === "BLOCKED" ? (
+      <PanelNote tone="bad" role="status">
+        <p>
+          <strong>{t("settings.coupons.wall.blockedTitle")}</strong>
+          {t("settings.coupons.wall.blocked")}
+        </p>
+      </PanelNote>
+    ) : null;
+
+  if (editor) {
+    const value = editor.draft;
+    const valueField = couponValueField(value.type);
+    const code = normalizeCouponCode(value.code);
+    const publicRules = [
+      ["headline", Boolean(value.headline.trim())],
+      ["endsAt", Boolean(value.endsAt)],
+      ["cap", Number(value.maxRedemptions) > 0],
+      ["perPhone", Number(value.maxRedemptionsPerPhone) >= 1],
+    ] as const;
+    return (
+      <div className="sfk-editor" data-coupon-editor={editor.id ?? "new"}>
+        {leaving ? (
+          <KConfirm
+            title={t("storefrontV5.panels.cupons.editor.leaveTitle")}
+            confirmLabel={t("storefrontV5.panels.cupons.editor.leaveConfirm")}
+            keepLabel={t("storefrontV5.panels.cupons.editor.leaveKeep")}
+            onConfirm={closeEditor}
+            onKeep={() => setLeaving(false)}
+          />
+        ) : null}
+        <KTab tab="desconto">
+          <KField
+            field="code"
+            label={t("settings.coupons.field.code")}
+            value={value.code}
+            maxLength={64}
+            counter
+            mono
+            required
+            placeholder={t("settings.coupons.field.codePlaceholder")}
+            error={errors.code}
+            hint={
+              code
+                ? t("settings.coupons.field.codePreview", { code })
+                : t("storefrontV5.panels.cupons.editor.codeHint")
+            }
+            onChange={(code) => change({ code })}
+          />
+          <KSeg
+            label={t("settings.coupons.field.type")}
+            value={value.type}
+            onChange={(type) => change({ type })}
+            options={[
+              {
+                value: "PERCENT",
+                label: t("storefrontV5.panels.cupons.editor.typePERCENT"),
+                icon: <BadgePercent size={16} aria-hidden="true" />,
+              },
+              {
+                value: "FIXED",
+                label: t("storefrontV5.panels.cupons.editor.typeFIXED"),
+                icon: <Banknote size={16} aria-hidden="true" />,
+              },
+              {
+                value: "FREE_SHIPPING",
+                label: t("storefrontV5.panels.cupons.editor.typeFREE_SHIPPING"),
+                icon: <Truck size={16} aria-hidden="true" />,
+              },
+            ]}
+          />
+          <div className="sfk-row2">
+            {valueField === "percentOff" ? (
+              <KField
+                field="percentOff"
+                label={t("storefrontV5.panels.cupons.editor.discount")}
+                value={value.percentOff}
+                inputMode="numeric"
+                mono
+                suffix="%"
+                error={errors.percentOff}
+                onChange={(percentOff) => change({ percentOff })}
+              />
+            ) : valueField === "amountOffCents" ? (
+              <KField
+                field="amountOff"
+                label={t("storefrontV5.panels.cupons.editor.discount")}
+                value={value.amountOff}
+                inputMode="decimal"
+                placeholder={formatCurrency(0)}
+                mono
+                error={errors.amountOff}
+                onChange={(amountOff) => change({ amountOff })}
+              />
+            ) : (
+              <p className="sfk-f__hint sfk-center">
+                {t("storefrontV5.panels.cupons.editor.shippingHint")}
+              </p>
+            )}
+            <KField
+              field="minSubtotal"
+              label={t("settings.coupons.field.minSubtotal")}
+              value={value.minSubtotal}
+              inputMode="decimal"
+              mono
+              placeholder={t("settings.coupons.field.noFloor")}
+              hint={t("storefrontV5.panels.cupons.editor.minHint")}
+              error={errors.minSubtotal}
+              onChange={(minSubtotal) => change({ minSubtotal })}
+            />
+          </div>
+        </KTab>
+        <KTab tab="quem">
+          <SwitchRow
+            field="firstOrderOnly"
+            label={t("storefrontV5.panels.cupons.editor.firstOrderOnly")}
+            hint={t(
+              value.firstOrderOnly
+                ? "storefrontV5.panels.cupons.editor.firstOrderOn"
+                : "storefrontV5.panels.cupons.editor.firstOrderOff",
+            )}
+            checked={value.firstOrderOnly}
+            onChange={(firstOrderOnly) =>
+              change({
+                firstOrderOnly,
+                isWelcome: firstOrderOnly && value.isWelcome,
+              })
+            }
+          />
+          {value.firstOrderOnly ? (
+            <PanelNote tone="info" icon={<PartyPopper size={16} />}>
+              {
+                // A frase da "mesma internet" so aparece quando a API ve o IP
+                // de verdade do cliente (contrato c3): com o IP do proxy ela
+                // seria falsa, e e exatamente o erro que confundiu o dono.
+                t(
+                  ipTrusted
+                    ? "storefrontV5.admin.firstOrderWarning"
+                    : "storefrontV5.welcome.firstOrderWarningNoIp",
+                )
+              }
+            </PanelNote>
+          ) : null}
+          <div className="sfk-row2">
+            <KField
+              field="maxRedemptionsPerPhone"
+              label={t("settings.coupons.field.perPhone")}
+              value={value.maxRedemptionsPerPhone}
+              inputMode="numeric"
+              mono
+              placeholder="1"
+              suffix={t("storefrontV5.panels.cupons.editor.times")}
+              error={errors.maxRedemptionsPerPhone}
+              hint={
+                // O DEFAULT QUE SURPREENDE: sem tocar no campo, a promocao vale
+                // uma vez por telefone — "primeira compra com desconto".
+                couponLimitsToFirstPurchase({
+                  maxRedemptionsPerPhone: value.maxRedemptionsPerPhone.trim()
+                    ? Number(value.maxRedemptionsPerPhone)
+                    : 1,
+                }) && !value.firstOrderOnly
+                  ? t("settings.coupons.field.perPhoneWarning")
+                  : t("storefrontV5.panels.cupons.editor.perPhoneHint")
+              }
+              onChange={(maxRedemptionsPerPhone) =>
+                change({ maxRedemptionsPerPhone })
+              }
+            />
+            <KField
+              field="maxRedemptions"
+              label={t("settings.coupons.field.maxRedemptions")}
+              value={value.maxRedemptions}
+              inputMode="numeric"
+              mono
+              placeholder="0"
+              hint={t("storefrontV5.panels.cupons.editor.capHint")}
+              error={errors.maxRedemptions}
+              onChange={(maxRedemptions) => change({ maxRedemptions })}
+            />
+          </div>
+          <div className="sfk-row2">
+            <SwitchRow
+              field="appliesToPickup"
+              label={t("settings.coupons.field.pickup")}
+              checked={value.appliesToPickup}
+              onChange={(appliesToPickup) => change({ appliesToPickup })}
+            />
+            <SwitchRow
+              field="appliesToDelivery"
+              label={t("settings.coupons.field.delivery")}
+              checked={value.appliesToDelivery}
+              onChange={(appliesToDelivery) => change({ appliesToDelivery })}
+            />
+          </div>
+          {errors.appliesToDelivery ? (
+            <p className="sfk-f__err" role="alert">
+              {errors.appliesToDelivery}
+            </p>
+          ) : (
+            <p className="sfk-f__hint">
+              {t("storefrontV5.panels.cupons.editor.tableHint")}
+            </p>
+          )}
+        </KTab>
+        <KTab tab="vitrine">
+          <SwitchRow
+            field="isPublic"
+            label={t("storefrontV5.panels.cupons.editor.isPublic")}
+            hint={t(
+              value.isPublic
+                ? "storefrontV5.panels.cupons.editor.isPublicOn"
+                : "storefrontV5.panels.cupons.editor.isPublicOff",
+            )}
+            checked={value.isPublic}
+            onChange={(isPublic) =>
+              change({ isPublic, isWelcome: isPublic && value.isWelcome })
+            }
+          />
+          <SwitchRow
+            field="isWelcome"
+            label={t("storefrontV5.panels.cupons.editor.isWelcome")}
+            hint={t(
+              value.isWelcome
+                ? "storefrontV5.panels.cupons.editor.isWelcomeOn"
+                : "storefrontV5.panels.cupons.editor.isWelcomeOff",
+            )}
+            checked={value.isWelcome}
+            onChange={(isWelcome) =>
+              change({
+                isWelcome,
+                isPublic: isWelcome || value.isPublic,
+                firstOrderOnly: isWelcome || value.firstOrderOnly,
+                maxRedemptionsPerPhone:
+                  isWelcome && !value.maxRedemptionsPerPhone.trim()
+                    ? "1"
+                    : value.maxRedemptionsPerPhone,
+              })
+            }
+          />
+          <KField
+            field="headline"
+            label={t("storefrontV5.panels.cupons.editor.headline")}
+            value={value.headline}
+            maxLength={48}
+            counter
+            required={value.isPublic}
+            placeholder={t("storefrontV5.panels.cupons.editor.headlinePlaceholder")}
+            error={errors.headline}
+            onChange={(headline) => change({ headline })}
+          />
+          <KField
+            field="description"
+            label={t("storefrontV5.panels.cupons.editor.description")}
+            value={value.description}
+            maxLength={120}
+            counter
+            placeholder={t(
+              "storefrontV5.panels.cupons.editor.descriptionPlaceholder",
+            )}
+            onChange={(description) => change({ description })}
+          />
+          {value.isPublic ? (
+            <ul
+              className="sfk-reqs"
+              aria-label={t("storefrontV5.panels.cupons.editor.publicRules")}
+            >
+              {publicRules.map(([rule, ok]) => (
+                <li
+                  key={rule}
+                  className={`sfx-pill ${ok ? "sfx-pill--ok" : "sfx-pill--warn"}`}
+                >
+                  {t(`storefrontV5.panels.cupons.editor.rule.${rule}`)}
+                  <span className="sfk-sr">
+                    {t(
+                      ok
+                        ? "storefrontV5.panels.cupons.editor.ruleOk"
+                        : "storefrontV5.panels.cupons.editor.ruleMissing",
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </KTab>
+        <KTab tab="quando">
+          <div className="sfk-row2">
+            <KField
+              field="startsAt"
+              type="datetime-local"
+              label={t("storefrontV5.panels.cupons.editor.startsAt")}
+              value={value.startsAt}
+              onChange={(startsAt) => change({ startsAt })}
+            />
+            <KField
+              field="endsAt"
+              type="datetime-local"
+              label={t("storefrontV5.panels.cupons.editor.endsAt")}
+              value={value.endsAt}
+              required={value.isPublic}
+              error={errors.endsAt}
+              onChange={(endsAt) => change({ endsAt })}
+            />
+          </div>
+          <p className="sfk-f__hint">
+            {t("storefrontV5.panels.cupons.editor.whenHint")}
+          </p>
+        </KTab>
+        {host ? null : (
+          // Fora da gaveta (o bloco montado sozinho) nao ha rodape: os
+          // botoes ficam no proprio editor, com o mesmo erro e o mesmo rotulo.
+          <div className="sfk-inline-actions">
+            {formError ?? command.error ? (
+              <p className="sfk-f__err" role="alert">
+                {formError ?? command.error}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="sfx-btn sfx-btn--ghost"
+              disabled={command.busy}
+              onClick={closeEditor}
+            >
+              {t("storefrontV5.panels.cupons.editor.back")}
+            </button>
+            <button
+              type="button"
+              className="sfx-btn sfx-btn--primary"
+              disabled={!dirty || command.busy}
+              onClick={() => void submit()}
+            >
+              {t("storefrontV5.panels.cupons.editor.save")}
+            </button>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
-    <section
-      data-sfp-section="cupons"
-      className="sfp__block coupons"
-      aria-labelledby="coupons-title"
-    >
-      <header className="coupons__head">
-        <span className="sfp__label" id="coupons-title">
-          <Ticket size={15} aria-hidden="true" />
-          {t("settings.coupons.title")}
-        </span>
-        <p className="sfp__hint">{t("settings.coupons.hint")}</p>
-      </header>
-
-      {/* A PAREDE. Aparece ANTES da lista de proposito: quem abre esta tela para
-          criar a promocao de sexta precisa ler isto antes de digitar o codigo,
-          nao depois de divulga-lo. */}
-      {wall === "BLOCKED" && (
-        <p className="coupons__wall" role="status">
-          <AlertTriangle size={14} aria-hidden="true" />
-          <span>
-            <strong>{t("settings.coupons.wall.blockedTitle")}</strong>
-            {t("settings.coupons.wall.blocked")}
-          </span>
-        </p>
-      )}
-
-      {error && (
-        <p className="coupons__error" role="alert">
-          {error}
-        </p>
-      )}
-      <AdminStatus {...command} />
-
-      <div className="coupons__filters">
-        {(["ALL", "ACTIVE", "PAUSED", "SCHEDULED", "EXPIRED"] as const).map(
-          (value) => (
+    <>
+      <KTab tab="lista">
+        {wallNote}
+        <div className="sfk-listhead">
+          <div
+            className="sfk-fpills"
+            role="group"
+            aria-label={t("storefrontV5.panels.cupons.filterLabel")}
+          >
+            {(["all", "active", "paused", "scheduled", "ended"] as const).map(
+              (value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className="sfk-fpill"
+                  aria-pressed={filter === value}
+                  onClick={() => {
+                    setFilter(value);
+                    setPage(0);
+                  }}
+                >
+                  {t(`storefrontV5.panels.cupons.filter.${value}`)}
+                  <span>{groups[value].length}</span>
+                </button>
+              ),
+            )}
+          </div>
+          <button
+            type="button"
+            className="sfx-btn sfx-btn--primary"
+            disabled={command.busy}
+            onClick={() => openEditor(null, EMPTY_DRAFT)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {t("storefrontV5.panels.cupons.new")}
+          </button>
+        </div>
+        {list.isLoading ? (
+          <p className="sfx-phint" role="status">
+            {t("settings.coupons.loading")}
+          </p>
+        ) : list.isError ? (
+          <PanelNote tone="bad" role="alert">
+            <p>{t("storefrontV5.panels.cupons.loadFailed")}</p>
             <button
-              key={value}
               type="button"
-              className={status === value ? "is-active" : ""}
-              aria-pressed={status === value}
-              onClick={() => {
-                setStatus(value);
-                setPage(1);
-              }}
+              className="sfx-linkbtn"
+              onClick={() => void list.refetch()}
             >
-              {t(`settings.coupons.status.${value}`)}
+              {t("settings.coupons.reload")}
             </button>
-          ),
-        )}
-        <button
-          type="button"
-          className="cust-primary coupons__new"
-          disabled={command.busy}
-          onClick={() => {
-            setEditingId(null);
-            setDraft(EMPTY_DRAFT);
-            setCreating((open) => !open);
-          }}
-        >
-          <Plus size={14} aria-hidden="true" />
-          {t("settings.coupons.new")}
-        </button>
-      </div>
-
-      {creating && (
-        <div className="coupons__form">
-          <fieldset disabled={command.busy}>
-            <AdminCheck
-              field="isPublic"
-              checked={draft.isPublic}
-              onChange={(isPublic) =>
-                setDraft({
-                  ...draft,
-                  isPublic,
-                  isWelcome: isPublic && draft.isWelcome,
-                })
-              }
-            />
-            <AdminCheck
-              field="isWelcome"
-              checked={draft.isWelcome}
-              onChange={(isWelcome) =>
-                setDraft({
-                  ...draft,
-                  isWelcome,
-                  isPublic: isWelcome || draft.isPublic,
-                  firstOrderOnly: isWelcome || draft.firstOrderOnly,
-                })
-              }
-            />
-            <AdminCheck
-              field="firstOrderOnly"
-              checked={draft.firstOrderOnly}
-              onChange={(firstOrderOnly) =>
-                setDraft({
-                  ...draft,
-                  firstOrderOnly,
-                  isWelcome: firstOrderOnly && draft.isWelcome,
-                })
-              }
-            />
-            <p className="sfv__hint">
-              {t("storefrontV5.admin.publicCouponRules")}
-            </p>
-            {draft.firstOrderOnly ? (
-              <p className="sfv__hint">
-                {t("storefrontV5.admin.firstOrderWarning")}
-              </p>
-            ) : null}
-            <AdminField
-              field="headline"
-              value={draft.headline}
-              maxLength={48}
-              onChange={(headline) => setDraft({ ...draft, headline })}
-            />
-            <AdminField
-              field="description"
-              value={draft.description}
-              maxLength={120}
-              onChange={(description) => setDraft({ ...draft, description })}
-            />
-            <AdminField
-              field="startsAt"
-              type="datetime-local"
-              value={draft.startsAt}
-              onChange={(startsAt) => setDraft({ ...draft, startsAt })}
-            />
-            <AdminField
-              field="endsAt"
-              type="datetime-local"
-              value={draft.endsAt}
-              onChange={(endsAt) => setDraft({ ...draft, endsAt })}
-            />
-            <div className="sfv__coupon-preview">
-              <strong>
-                {draft.headline || normalizeCouponCode(draft.code)}
-              </strong>
-              <p>{draft.description}</p>
-              <code>{normalizeCouponCode(draft.code)}</code>
-            </div>
-            <label>
-              <span>{t("settings.coupons.field.code")}</span>
-              <input
-                value={draft.code}
-                maxLength={64}
-                onChange={(event) =>
-                  setDraft({ ...draft, code: event.target.value })
-                }
-                placeholder={t("settings.coupons.field.codePlaceholder")}
-              />
-              {/* A PREVIA da normalizacao. O cliente digita no celular e o
-                servidor guarda o codigo normalizado: sem ver "BEMVINDO10", o
-                dono divulga "Bem Vindo 10" e acha que sao a mesma coisa. */}
-              {draft.code.trim() !== "" && (
-                <small>
-                  {t("settings.coupons.field.codePreview", {
-                    code: normalizeCouponCode(draft.code),
-                  })}
-                </small>
+          </PanelNote>
+        ) : pageItems.length === 0 ? (
+          <div className="sfk-empty" role="status">
+            <b>
+              {t(
+                coupons.length
+                  ? "storefrontV5.panels.cupons.emptyFilter"
+                  : "storefrontV5.panels.cupons.empty",
               )}
-            </label>
-
-            <label>
-              <span>{t("settings.coupons.field.type")}</span>
-              <select
-                value={draft.type}
-                onChange={(event) =>
-                  setDraft({ ...draft, type: event.target.value as CouponType })
-                }
-              >
-                {COUPON_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(`settings.coupons.type.${type}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* SO o campo do tipo escolhido. Oferecer "percentual" para frete
-              gratis seria convidar a preencher o que sera recusado. */}
-            {valueField === "percentOff" && (
-              <label>
-                <span>{t("settings.coupons.field.percent")}</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={draft.percentOff}
-                  onChange={(event) =>
-                    setDraft({ ...draft, percentOff: event.target.value })
-                  }
-                />
-              </label>
+            </b>
+            {coupons.length ? null : (
+              <span>{t("storefrontV5.panels.cupons.emptyHint")}</span>
             )}
-            {valueField === "amountOffCents" && (
-              <label>
-                <span>{t("settings.coupons.field.amount")}</span>
-                <input
-                  inputMode="decimal"
-                  value={draft.amountOff}
-                  onChange={(event) =>
-                    setDraft({ ...draft, amountOff: event.target.value })
-                  }
-                />
-              </label>
-            )}
-
-            <label>
-              <span>{t("settings.coupons.field.minSubtotal")}</span>
-              <input
-                inputMode="decimal"
-                value={draft.minSubtotal}
-                onChange={(event) =>
-                  setDraft({ ...draft, minSubtotal: event.target.value })
-                }
-                placeholder={t("settings.coupons.field.noFloor")}
-              />
-            </label>
-
-            <label>
-              <span>{t("settings.coupons.field.maxRedemptions")}</span>
-              <input
-                type="number"
-                min={0}
-                value={draft.maxRedemptions}
-                onChange={(event) =>
-                  setDraft({ ...draft, maxRedemptions: event.target.value })
-                }
-                placeholder={t("settings.coupons.field.noCap")}
-              />
-            </label>
-
-            <label>
-              <span>{t("settings.coupons.field.perPhone")}</span>
-              <input
-                type="number"
-                min={0}
-                value={draft.maxRedemptionsPerPhone}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    maxRedemptionsPerPhone: event.target.value,
-                  })
-                }
-                placeholder="1"
-              />
-              {/* O DEFAULT QUE SURPREENDE. Sem este aviso, uma promocao permanente
-                cadastrada sem tocar no campo vale uma vez por telefone — que e
-                "primeira compra com desconto", e o dono so descobre pela
-                reclamacao de quem tentou usar de novo. */}
-              {couponLimitsToFirstPurchase({
-                maxRedemptionsPerPhone: draft.maxRedemptionsPerPhone.trim()
-                  ? Number(draft.maxRedemptionsPerPhone)
-                  : 1,
-              }) && (
-                <small>{t("settings.coupons.field.perPhoneWarning")}</small>
-              )}
-            </label>
-
-            <div className="coupons__toggles">
-              <label className="coupons__check">
-                <input
-                  type="checkbox"
-                  checked={draft.appliesToPickup}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      appliesToPickup: event.target.checked,
-                    })
-                  }
-                />
-                {t("settings.coupons.field.pickup")}
-              </label>
-              <label className="coupons__check">
-                <input
-                  type="checkbox"
-                  checked={draft.appliesToDelivery}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      appliesToDelivery: event.target.checked,
-                    })
-                  }
-                />
-                {t("settings.coupons.field.delivery")}
-              </label>
-            </div>
-
-            <div className="coupons__formActions">
-              <button
-                type="button"
-                className="cust-primary"
-                disabled={create.isPending || !couponReachesSomeone(draft)}
-                onClick={submit}
-              >
-                {t(editingId ? "settings.coupons.update" : "settings.coupons.save")}
-              </button>
-              <button
-                type="button"
-                className="cust-ghost"
-                onClick={() => {
-                  setCreating(false);
-                  setDraft(EMPTY_DRAFT);
-                  setError(null);
+          </div>
+        ) : (
+          <ul className="sfk-cpns">
+            {pageItems.map((coupon) => (
+              <CouponRow
+                key={coupon.id}
+                coupon={coupon}
+                busy={command.busy}
+                confirm={confirm?.id === coupon.id ? confirm.kind : null}
+                error={failedId === coupon.id ? command.error : null}
+                savedAt={saved?.id === coupon.id ? saved.at : null}
+                onEdit={() => openEditor(coupon.id, draftOf(coupon))}
+                onAsk={(kind) => {
+                  setFailedId(null);
+                  setConfirm({ kind, id: coupon.id });
                 }}
-              >
-                {t("settings.coupons.cancel")}
-              </button>
-            </div>
-          </fieldset>
-        </div>
-      )}
+                onKeep={() => setConfirm(null)}
+                onResume={() => void setActive(coupon, true)}
+                onPause={() => void setActive(coupon, false)}
+                onEnd={() => void endNow(coupon)}
+              />
+            ))}
+          </ul>
+        )}
+        {shown.length > PAGE ? (
+          <KPager
+            text={t("storefrontV5.panels.cupons.pager", {
+              from: page * PAGE + 1,
+              to: Math.min(shown.length, page * PAGE + PAGE),
+              total: shown.length,
+            })}
+            canPrev={page > 0}
+            canNext={(page + 1) * PAGE < shown.length}
+            onPrev={() => setPage((value) => value - 1)}
+            onNext={() => setPage((value) => value + 1)}
+            prevLabel={t("storefrontV5.panels.cupons.prev")}
+            nextLabel={t("storefrontV5.panels.cupons.next")}
+          />
+        ) : null}
+      </KTab>
+      <KTab tab="uso">
+        <p className="sfx-phint">{t("storefrontV5.panels.cupons.use.intro")}</p>
+        {coupons.length === 0 ? (
+          <div className="sfk-empty" role="status">
+            <b>{t("storefrontV5.panels.cupons.empty")}</b>
+          </div>
+        ) : (
+          <ul className="sfk-uses">
+            {coupons
+              .slice(usePage * USE_PAGE, usePage * USE_PAGE + USE_PAGE)
+              .map((coupon) => (
+                <CouponUseRow
+                  key={coupon.id}
+                  coupon={coupon}
+                  token={token}
+                  identity={command.identity}
+                  open={openUse === coupon.id}
+                  onToggle={() =>
+                    setOpenUse((current) =>
+                      current === coupon.id ? null : coupon.id,
+                    )
+                  }
+                />
+              ))}
+          </ul>
+        )}
+        {coupons.length > USE_PAGE ? (
+          <KPager
+            text={t("storefrontV5.panels.cupons.pager", {
+              from: usePage * USE_PAGE + 1,
+              to: Math.min(coupons.length, usePage * USE_PAGE + USE_PAGE),
+              total: coupons.length,
+            })}
+            canPrev={usePage > 0}
+            canNext={(usePage + 1) * USE_PAGE < coupons.length}
+            onPrev={() => setUsePage((value) => value - 1)}
+            onNext={() => setUsePage((value) => value + 1)}
+            prevLabel={t("storefrontV5.panels.cupons.prev")}
+            nextLabel={t("storefrontV5.panels.cupons.next")}
+          />
+        ) : null}
+      </KTab>
+    </>
+  );
+}
 
-      {list.isLoading ? (
-        <p role="status">{t("settings.coupons.loading")}</p>
-      ) : list.isError ? (
-        <button
-          type="button"
-          className="cust-ghost"
-          onClick={() => void list.refetch()}
-        >
-          {t("settings.coupons.reload")}
-        </button>
-      ) : (list.data?.data.length ?? 0) === 0 ? (
-        <p role="status">{t("settings.coupons.empty")}</p>
+/** O bloco do valor ("30% OFF", "R$ 15 OFF", caminhao "FRETE"). */
+function CouponOffBlock({ coupon }: { coupon: CouponSummary }) {
+  const { t } = useTranslation();
+  const off = couponOff(coupon);
+  return (
+    <span className="sfk-cpn__off" aria-hidden="true">
+      {off.kind === "percent" ? (
+        `${off.value}%`
+      ) : off.kind === "amount" ? (
+        shortMoney(off.cents)
       ) : (
-        <ul className="coupons__list">
-          {(list.data?.data ?? []).map((item) => (
-            <CouponRow
-              key={item.id}
-              coupon={item}
-              token={token}
-              identity={command.identity}
-              busy={toggle.isPending || update.isPending}
-              onEdit={() => {
-                setEditingId(item.id);
-                setCreating(true);
-                setError(null);
-                setDraft({
-                  code: item.code,
-                  type: item.type,
-                  percentOff: String(item.percentOff ?? ""),
-                  amountOff: formatCurrency(item.amountOffCents ?? 0),
-                  minSubtotal: formatCurrency(item.minSubtotalCents),
-                  maxRedemptions: String(item.usage.cap),
-                  maxRedemptionsPerPhone: String(item.maxRedemptionsPerPhone),
-                  appliesToPickup: item.appliesToPickup,
-                  appliesToDelivery: item.appliesToDelivery,
-                  isPublic: item.isPublic,
-                  isWelcome: item.isWelcome,
-                  firstOrderOnly: item.firstOrderOnly,
-                  headline: item.headline ?? "",
-                  description: item.description ?? "",
-                  startsAt: dateInput(item.startsAt),
-                  endsAt: dateInput(item.endsAt),
-                });
-              }}
-              onToggle={() =>
-                toggle.mutate({ id: item.id, active: !item.active })
-              }
-              /*
-               * Encerrar = baixar o teto para o que JA foi resgatado, para o
-               * CAS de `redeemOnAccept` parar de casar no proximo aceite. O
-               * historico fica e o `redeemedCount` nao volta.
-               *
-               * `redeemed` e nao um numero fixo: `maxRedemptions: 0` significa
-               * "SEM teto", que e o oposto do gesto. Por isso o botao so
-               * aparece com pelo menos um resgate — sem nenhum, a ferramenta
-               * certa e pausar, e o botao ao lado ja faz isso.
-               */
-              onEndNow={() =>
-                update.mutate({
-                  id: item.id,
-                  body: { maxRedemptions: item.usage.redeemed },
-                })
-              }
-            />
-          ))}
-        </ul>
+        <Truck size={20} aria-hidden="true" />
       )}
-      {(list.data?.total ?? 0) > 20 ? (
-        <div className="sfv__actions">
-          <button
-            type="button"
-            disabled={page <= 1 || list.isFetching}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            {t("storefrontV5.admin.previous")}
-          </button>
-          <span>
-            {page} / {Math.ceil((list.data?.total ?? 0) / 20)}
-          </span>
-          <button
-            type="button"
-            disabled={page * 20 >= (list.data?.total ?? 0) || list.isFetching}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            {t("storefrontV5.admin.next")}
-          </button>
-        </div>
-      ) : null}
-    </section>
+      <small>
+        {t(
+          off.kind === "shipping"
+            ? "storefrontV5.panels.cupons.offShipping"
+            : "storefrontV5.panels.cupons.off",
+        )}
+      </small>
+    </span>
   );
 }
 
 function CouponRow({
   coupon,
-  token,
   busy,
-  onToggle,
-  onEndNow,
+  confirm,
+  error,
+  savedAt,
   onEdit,
-  identity,
+  onAsk,
+  onKeep,
+  onResume,
+  onPause,
+  onEnd,
 }: {
   coupon: CouponSummary;
-  token: string | null;
   busy: boolean;
-  onToggle: () => void;
-  onEndNow: () => void;
+  confirm: "pause" | "end" | null;
+  error: string | null;
+  savedAt: number | null;
   onEdit: () => void;
-  identity: string;
+  onAsk: (kind: "pause" | "end") => void;
+  onKeep: () => void;
+  onResume: () => void;
+  onPause: () => void;
+  onEnd: () => void;
 }) {
   const { t } = useTranslation();
   const exhausted = couponExhausted(coupon);
-  const [open, setOpen] = useState(false);
+  const group = filterOf(coupon);
+  const tone =
+    group === "active"
+      ? "ok"
+      : group === "paused"
+        ? "warn"
+        : group === "scheduled"
+          ? "info"
+          : "off";
+  const status = exhausted
+    ? t("storefrontV5.panels.cupons.exhausted")
+    : t(`settings.coupons.status.${coupon.status}`);
+  const usage =
+    coupon.usage.cap > 0
+      ? t("storefrontV5.panels.cupons.usageCap", {
+          used: coupon.usage.redeemed,
+          cap: coupon.usage.cap,
+        })
+      : t("storefrontV5.panels.cupons.usageFree", {
+          count: coupon.usage.redeemed,
+        });
+  if (confirm === "end")
+    return (
+      <li>
+        <KConfirm
+          title={t("storefrontV5.panels.cupons.endTitle", { code: coupon.code })}
+          body={t("storefrontV5.panels.cupons.endBody", {
+            used: coupon.usage.redeemed,
+          })}
+          confirmLabel={t("settings.coupons.endNow")}
+          keepLabel={t("storefrontV5.panels.cupons.keep")}
+          busy={busy}
+          onConfirm={onEnd}
+          onKeep={onKeep}
+        />
+      </li>
+    );
+  if (confirm === "pause")
+    return (
+      <li>
+        <KConfirm
+          tone="warn"
+          title={t("storefrontV5.panels.cupons.pauseTitle", {
+            code: coupon.code,
+          })}
+          body={t(
+            coupon.isWelcome
+              ? "storefrontV5.panels.cupons.pauseWelcomeBody"
+              : "storefrontV5.panels.cupons.pauseBody",
+          )}
+          confirmLabel={t("settings.coupons.pause")}
+          keepLabel={t("storefrontV5.panels.cupons.keep")}
+          busy={busy}
+          onConfirm={onPause}
+          onKeep={onKeep}
+        />
+      </li>
+    );
+  return (
+    <li className={`sfk-cpn is-${tone}`} data-coupon={coupon.code}>
+      <CouponOffBlock coupon={coupon} />
+      <span className="sfk-cpn__t">
+        <span className="sfk-cpn__code">
+          <b>{coupon.code}</b>
+          {coupon.isWelcome ? (
+            <span className="sfx-pill sfk-pill--brand">
+              <PartyPopper size={13} aria-hidden="true" />
+              {t("storefrontV5.panels.cupons.welcomeBadge")}
+            </span>
+          ) : null}
+        </span>
+        <small>
+          {[
+            coupon.minSubtotalCents > 0
+              ? t("storefrontV5.panels.cupons.from", {
+                  value: formatCurrency(coupon.minSubtotalCents),
+                })
+              : t("storefrontV5.panels.cupons.noMinimum"),
+            usage,
+            t(
+              coupon.isPublic
+                ? "storefrontV5.panels.cupons.public"
+                : "storefrontV5.panels.cupons.codeOnly",
+            ),
+          ].join(" · ")}
+        </small>
+        {error ? (
+          <small className="sfk-err" role="alert">
+            {error}
+          </small>
+        ) : null}
+      </span>
+      <span className="sfk-cpn__r">
+        {savedAt ? (
+          <span className="sfx-st sfx-st--saved" role="status">
+            {t("storefrontV5.panels.cupons.savedAt", {
+              time: formatTime(new Date(savedAt)),
+            })}
+          </span>
+        ) : (
+          <span className={`sfx-pill sfx-pill--${tone}`}>{status}</span>
+        )}
+        <span className="sfk-cpn__acts">
+          <button
+            type="button"
+            className="sfx-btn sfx-btn--ghost"
+            disabled={busy}
+            onClick={onEdit}
+          >
+            {t("storefrontV5.panels.cupons.edit")}
+          </button>
+          {coupon.active ? (
+            <button
+              type="button"
+              className="sfx-btn sfx-btn--ghost"
+              disabled={busy}
+              onClick={() => onAsk("pause")}
+            >
+              {t("settings.coupons.pause")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="sfx-btn sfx-btn--ghost"
+              disabled={busy}
+              onClick={onResume}
+            >
+              {t("settings.coupons.resume")}
+            </button>
+          )}
+          {coupon.active && !exhausted && coupon.usage.redeemed > 0 ? (
+            <button
+              type="button"
+              className="sfx-btn sfx-btn--ghost sfx-btn--icon"
+              disabled={busy}
+              aria-label={t("storefrontV5.panels.cupons.endLabel", {
+                code: coupon.code,
+              })}
+              title={t("settings.coupons.endNowHint")}
+              onClick={() => onAsk("end")}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          ) : null}
+        </span>
+      </span>
+    </li>
+  );
+}
 
-  /**
-   * O consumo de UMA promocao: o contador, o LIVRO e o ultimo resgate.
-   *
-   * Sob demanda (`enabled: open`) e nao junto da lista: sao duas consultas por
-   * cupom no servidor, e abrir a tela de Configuracoes nao deveria custar isso
-   * por promocao cadastrada.
-   *
-   * Serve para uma pergunta que so esta resposta responde: `redeemedCount` (a
-   * coluna que o CAS incrementa) e `ledger` (as linhas de resgate) precisam
-   * bater. Em silencio, ninguem nunca compara os dois.
-   */
+/**
+ * O CONSUMO DE UMA PROMOCAO: contador, livro, ultimo uso e as recusas reais
+ * por motivo (contrato c4). Sob demanda — sao tres leituras por cupom no
+ * servidor, e abrir a aba Uso nao deveria custar isso por promocao cadastrada.
+ *
+ * `redeemedCount` (a coluna que o CAS incrementa) e `ledger` (as linhas de
+ * resgate) precisam bater; esta e a unica tela do produto onde os dois se
+ * encontram.
+ */
+function CouponUseRow({
+  coupon,
+  token,
+  identity,
+  open,
+  onToggle,
+}: {
+  coupon: CouponSummary;
+  token: string | null;
+  identity: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
   const detail = useQuery({
     queryKey: ["storefront-coupon", identity, coupon.id],
     queryFn: ({ signal }) =>
       admin.coupon(token as string, coupon.id, { signal }),
     enabled: open && Boolean(token),
   });
+  const refusals = useCouponRefusals(token, coupon.id, open);
   const mismatch = couponLedgerMismatch(detail.data);
-
+  const reasons = COUPON_REFUSAL_REASONS.filter(
+    (reason) => (refusals.data?.byReason?.[reason] ?? 0) > 0,
+  );
+  const panelId = `sfk-use-${coupon.id}`;
   return (
-    <li className={`coupons__row is-${couponStatusTone(coupon.status)}`}>
-      <span className="coupons__code">
-        <strong>{coupon.code}</strong>
-        <small>
-          {coupon.type === "PERCENT"
-            ? t("settings.coupons.valuePercent", { value: coupon.percentOff })
-            : coupon.type === "FIXED"
-              ? t("settings.coupons.valueFixed", {
-                  value: formatCurrency(coupon.amountOffCents ?? 0),
+    <li className="sfk-use">
+      <button
+        type="button"
+        className="sfk-use__head"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+      >
+        <span className="sfk-use__t">
+          <b>{coupon.code}</b>
+          <small>
+            {coupon.usage.cap > 0
+              ? t("storefrontV5.panels.cupons.usageCap", {
+                  used: coupon.usage.redeemed,
+                  cap: coupon.usage.cap,
                 })
-              : t("settings.coupons.type.FREE_SHIPPING")}
-          {coupon.minSubtotalCents > 0 &&
-            ` · ${t("settings.coupons.floor", {
-              value: formatCurrency(coupon.minSubtotalCents),
-            })}`}
-        </small>
-      </span>
-
-      <span className="coupons__state">
-        <em>{t(`settings.coupons.status.${coupon.status}`)}</em>
-        <small>
-          {t("settings.coupons.usage", {
-            redeemed: coupon.usage.redeemed,
-            cap:
-              coupon.usage.cap > 0
-                ? coupon.usage.cap
-                : t("settings.coupons.noCapShort"),
-          })}
-        </small>
-        {/* Esgotado por TETO nao e um estado do servidor — mas o cupom nao pega
-            mais, e "Ativo · 50/50" sem esta linha e uma tela que mente pela
-            omissao. */}
-        {exhausted && (
-          <small className="coupons__exhausted">
-            {t("settings.coupons.exhausted")}
-          </small>
-        )}
-      </span>
-
-      <span className="coupons__actions">
-        <button type="button" disabled={busy} onClick={onEdit}>
-          {t("storefrontV5.admin.edit")}
-        </button>
-        <button
-          type="button"
-          className="cust-ghost"
-          disabled={busy}
-          onClick={onToggle}
-        >
-          {coupon.active ? (
-            <>
-              <Pause size={13} aria-hidden="true" />
-              {t("settings.coupons.pause")}
-            </>
-          ) : (
-            <>
-              <Play size={13} aria-hidden="true" />
-              {t("settings.coupons.resume")}
-            </>
-          )}
-        </button>
-        {/* So com pelo menos UM resgate: `maxRedemptions: 0` e "sem teto", o
-            oposto do gesto. Sem resgate nenhum a ferramenta certa e pausar. */}
-        {coupon.active && !exhausted && coupon.usage.redeemed > 0 && (
-          <button
-            type="button"
-            className="cust-ghost"
-            disabled={busy}
-            title={t("settings.coupons.endNowHint")}
-            onClick={onEndNow}
-          >
-            {t("settings.coupons.endNow")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="cust-ghost"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {t(
-            open ? "settings.coupons.hideUsage" : "settings.coupons.showUsage",
-          )}
-        </button>
-      </span>
-
-      {open && (
-        <div className="coupons__detail">
-          {detail.isLoading ? (
-            <small role="status">{t("settings.coupons.loading")}</small>
-          ) : detail.isError ? (
-            <small role="alert">{t("settings.coupons.errors.unknown")}</small>
-          ) : detail.data ? (
-            <>
-              <small>
-                {t("settings.coupons.ledger", {
-                  count: detail.data.usage.ledger,
+              : t("storefrontV5.panels.cupons.usageFree", {
+                  count: coupon.usage.redeemed,
                 })}
-              </small>
-              <small>
-                {detail.data.usage.lastRedeemedAt
-                  ? t("settings.coupons.lastRedeemed", {
-                      date: formatDateTime(detail.data.usage.lastRedeemedAt),
-                    })
-                  : t("settings.coupons.neverRedeemed")}
-              </small>
-              {/* A divergencia que ninguem compara sozinho: `redeemedCount` e a
-                  coluna que o CAS incrementa, `ledger` conta as linhas de
-                  resgate. Se diferem, um dos dois esta errado — e esta e a
-                  unica tela do produto onde os dois numeros se encontram. */}
-              {mismatch && (
-                <small className="coupons__mismatch" role="alert">
-                  {t("settings.coupons.ledgerMismatch", {
-                    counter: detail.data.usage.redeemed,
-                    ledger: detail.data.usage.ledger,
+            {coupon.endsAt
+              ? ` · ${t("storefrontV5.panels.cupons.until", {
+                  date: formatDayMonth(coupon.endsAt),
+                })}`
+              : ""}
+          </small>
+        </span>
+        <KMeter
+          used={coupon.usage.redeemed}
+          cap={coupon.usage.cap}
+          label={t("storefrontV5.panels.cupons.meter", { code: coupon.code })}
+        />
+        <ChevronDown
+          size={18}
+          aria-hidden="true"
+          className={open ? "sfk-rot" : undefined}
+        />
+      </button>
+      {open ? (
+        <div className="sfk-use__body" id={panelId}>
+          {detail.isLoading ? (
+            <p className="sfx-phint" role="status">
+              {t("settings.coupons.loading")}
+            </p>
+          ) : detail.isError ? (
+            <p className="sfx-phint sfx-phint--bad" role="alert">
+              {t("settings.coupons.errors.unknown")}
+            </p>
+          ) : detail.data ? (
+            <ul className="sfk-kv">
+              <li>
+                <span>{t("storefrontV5.panels.cupons.use.ledger")}</span>
+                <b>
+                  {t("settings.coupons.ledger", {
+                    count: detail.data.usage.ledger,
                   })}
-                </small>
-              )}
-            </>
+                </b>
+              </li>
+              <li>
+                <span>{t("storefrontV5.panels.cupons.use.last")}</span>
+                <b>
+                  {detail.data.usage.lastRedeemedAt
+                    ? formatDateTime(detail.data.usage.lastRedeemedAt)
+                    : t("settings.coupons.neverRedeemed")}
+                </b>
+              </li>
+              <li>
+                <span>{t("storefrontV5.panels.cupons.use.check")}</span>
+                {mismatch ? (
+                  <b className="sfk-err" role="alert">
+                    {t("settings.coupons.ledgerMismatch", {
+                      counter: detail.data.usage.redeemed,
+                      ledger: detail.data.usage.ledger,
+                    })}
+                  </b>
+                ) : (
+                  <b className="sfk-ok">
+                    {t("storefrontV5.panels.cupons.use.matches")}
+                  </b>
+                )}
+              </li>
+            </ul>
           ) : null}
+          <div className="sfk-refusals">
+            <p className="sfk-refusals__h">
+              <Eye size={15} aria-hidden="true" />
+              {t("storefrontV5.panels.cupons.use.refusalsTitle", {
+                days: refusals.data?.days ?? 7,
+              })}
+            </p>
+            {refusals.isLoading ? (
+              <p className="sfx-phint" role="status">
+                {t("settings.coupons.loading")}
+              </p>
+            ) : refusals.isError ? (
+              <p className="sfx-phint">
+                {t("storefrontV5.panels.cupons.use.refusalsUnavailable")}
+              </p>
+            ) : refusals.data && refusals.data.total === 0 ? (
+              <p className="sfx-phint">
+                {t("storefrontV5.panels.cupons.use.refusalsNone")}
+              </p>
+            ) : refusals.data ? (
+              <ul className="sfk-kv">
+                {reasons.map((reason) => (
+                  <li key={reason}>
+                    <span>{t(`storefrontV5.welcome.refusal.${reason}`)}</span>
+                    <b>{refusals.data.byReason[reason]}</b>
+                  </li>
+                ))}
+                <li className="sfk-kv__total">
+                  <span>{t("storefrontV5.panels.cupons.use.refusalsTotal")}</span>
+                  <b>{refusals.data.total}</b>
+                </li>
+              </ul>
+            ) : null}
+            <p className="sfk-f__hint">
+              {t("storefrontV5.panels.cupons.use.refusalsNote")}
+            </p>
+          </div>
         </div>
-      )}
+      ) : null}
     </li>
   );
 }

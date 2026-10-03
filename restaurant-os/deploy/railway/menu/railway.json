@@ -4,7 +4,7 @@
     "builder": "RAILPACK",
     "watchPatterns": [
       "/restaurant-os/apps/menu/**",
-      "/restaurant-os/packages/**",
+      "/restaurant-os/packages/money-core/**",
       "/restaurant-os/patches/**",
       "/restaurant-os/.dockerignore",
       "/restaurant-os/package.json",

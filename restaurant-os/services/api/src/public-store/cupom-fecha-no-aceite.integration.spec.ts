@@ -74,6 +74,9 @@ describe('cupom no aceite real: debito, teto, cota e conta fechada', () => {
     for (const tenantId of tenantIds) {
       await tenantContext.runWithTenant(tenantId, async () => {
         const scope = { tenantId };
+        // F5 (onda R1): a cobranca paga migrou para a conta do pedido e a
+        // prende por RESTRICT — sai antes de pedido e conta.
+        await prisma.paymentCharge.deleteMany({ where: scope });
         await prisma.couponRedemption.deleteMany({ where: scope });
         await prisma.outboxEvent.deleteMany({ where: scope });
         await prisma.eventStoreEntry.deleteMany({ where: scope });
@@ -169,6 +172,104 @@ describe('cupom no aceite real: debito, teto, cota e conta fechada', () => {
         status: PublicOrderTicketStatus.PENDING_REVIEW,
         orderId: null,
       });
+      await expect(
+        prisma.coupon.findFirst({
+          where: { ...escopo, id: loja.couponId },
+          select: { redeemedCount: true },
+        }),
+      ).resolves.toEqual({ redeemedCount: 1 });
+    },
+  );
+
+  /*
+   * F5 (revisao de pagamento da onda R0; corrigido na onda R1, 02/10/2026):
+   * o teto global no ACEITE nunca recusa um pedido JA PAGO. Os dois clientes
+   * pagaram com o desconto que a tela mostrou (o debito e no aceite, nao no
+   * envio); recusar o segundo aceite deixava o pedido pago parado na fila ate
+   * vencer e ser estornado. Com dinheiro na conta, o desconto congelado e
+   * honrado e o contador passa do teto (o estouro em voo, registrado em log).
+   * O caso SEM pagamento continua recusado — e o teste logo acima.
+   */
+  ti(
+    'F5: pedido JA PAGO honra o desconto congelado mesmo com o teto global batido',
+    async () => {
+      const loja = await seed(prisma, { maxRedemptions: 1 });
+      tenantIds.add(loja.tenantId);
+      const primeiro = await seedTicketPago(prisma, loja, '11988887777');
+      const segundo = await seedTicketPago(prisma, loja, '11977776666');
+
+      const { inbox } = montarInbox(prisma, config);
+      await inbox.accept(operador(loja), primeiro.id);
+      await expect(
+        inbox.accept(operador(loja), segundo.id),
+      ).resolves.toMatchObject({ ticketId: segundo.id });
+
+      const escopo = { tenantId: loja.tenantId, branchId: loja.branchId };
+      expect(await prisma.order.count({ where: escopo })).toBe(2);
+      expect(await prisma.couponRedemption.count({ where: escopo })).toBe(2);
+      await expect(
+        prisma.coupon.findFirst({
+          where: { ...escopo, id: loja.couponId },
+          select: { redeemedCount: true },
+        }),
+      ).resolves.toEqual({ redeemedCount: 2 });
+      // O dinheiro foi para a conta do pedido (nada ficou preso no ticket).
+      expect(
+        await prisma.paymentCharge.count({
+          where: { ...escopo, publicOrderTicketId: { not: null } },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'F5 (corrida): dois aceites SIMULTANEOS do ultimo uso, os dois pagos — os dois viram pedido',
+    async () => {
+      const loja = await seed(prisma, { maxRedemptions: 1 });
+      tenantIds.add(loja.tenantId);
+      const a = await seedTicketPago(prisma, loja, '11988887777');
+      const b = await seedTicketPago(prisma, loja, '11977776666');
+
+      const { inbox } = montarInbox(prisma, config);
+      const results = await Promise.allSettled([
+        inbox.accept(operador(loja), a.id),
+        inbox.accept(operador(loja), b.id),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
+      const escopo = { tenantId: loja.tenantId, branchId: loja.branchId };
+      expect(await prisma.order.count({ where: escopo })).toBe(2);
+      await expect(
+        prisma.coupon.findFirst({
+          where: { ...escopo, id: loja.couponId },
+          select: { redeemedCount: true },
+        }),
+      ).resolves.toEqual({ redeemedCount: 2 });
+      await expect(
+        prisma.publicOrderTicket.count({
+          where: { ...escopo, status: PublicOrderTicketStatus.ACCEPTED },
+        }),
+      ).resolves.toBe(2);
+    },
+  );
+
+  ti(
+    'F5: com teto batido, o pedido NAO pago continua recusado mesmo ao lado de um pago',
+    async () => {
+      const loja = await seed(prisma, { maxRedemptions: 1 });
+      tenantIds.add(loja.tenantId);
+      const pago = await seedTicketPago(prisma, loja, '11988887777');
+      const naPorta = await seedTicket(prisma, loja, '11977776666');
+
+      const { inbox } = montarInbox(prisma, config);
+      await inbox.accept(operador(loja), pago.id);
+      await expect(
+        inbox.accept(operador(loja), naPorta.id),
+      ).rejects.toMatchObject({ status: 409 });
+      const escopo = { tenantId: loja.tenantId, branchId: loja.branchId };
+      expect(await prisma.order.count({ where: escopo })).toBe(1);
       await expect(
         prisma.coupon.findFirst({
           where: { ...escopo, id: loja.couponId },
@@ -711,6 +812,39 @@ async function seedTicket(
     select: { id: true },
   });
   return { id: ticket.id, customerPhone };
+}
+
+/**
+ * F5: o ticket de Pix online JA PAGO — liberado para a loja (o pagamento
+ * entrou) e com a cobranca PAID presa ao ticket, como o webhook a deixa. O
+ * valor e o total do ticket (comida menos o desconto congelado).
+ */
+async function seedTicketPago(
+  prisma: PrismaService,
+  loja: Loja,
+  customerPhone: string,
+) {
+  const ticket = await seedTicket(prisma, loja, customerPhone);
+  await prisma.publicOrderTicket.updateMany({
+    where: { tenantId: loja.tenantId, branchId: loja.branchId, id: ticket.id },
+    data: {
+      paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+      releasedToStoreAt: new Date(),
+    },
+  });
+  await prisma.paymentCharge.create({
+    data: {
+      tenantId: loja.tenantId,
+      branchId: loja.branchId,
+      publicOrderTicketId: ticket.id,
+      provider: 'mercadopago',
+      amountCents: 9_000,
+      status: 'PAID',
+      paidAt: new Date(),
+      createdBy: 'f5-proof',
+    },
+  });
+  return ticket;
 }
 
 function configService(databaseUrl: string): ConfigService {

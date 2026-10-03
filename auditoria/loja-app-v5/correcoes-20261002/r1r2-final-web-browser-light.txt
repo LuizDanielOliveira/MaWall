@@ -1,0 +1,172 @@
+﻿node.exe : file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-web-browser-quality.mjs:513
+No C:\Users\Luiz\AppData\Local\Temp\claude\C--Users-Luiz-Documents-GitHub-MaWall\3af1ba94-91c0-454b-8072-d8dffe519426\s
+cratchpad\r1r2-fix\browser-gates.ps1:9 caractere:3
++   & node @arguments *> "$r\$receipt.txt"
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (file:///C:/User...quality.mjs:513:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      throw new Error(
+            ^
+
+Error: WEB_BROWSER_QUALITY_FAILED
+- structural regression at compact:/app/delivery: stableVisibleTextLengthBand expected 1120, received 800; 
+visibleInteractiveCount expected 49, received 48; visibleSectionCount expected 7, received 6; visualAnchors[9].rect4.y 
+expected 320, received 256 (tolerance 24px); visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px); 
+visualAnchors[10] identity/style expected 
+{"tag":"section","id":null,"classes":["rd-list","ros-cascade"],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 
+28, 24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"section","id":null,"classes":["rd-options-section"],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)","borderRadius":"0px"}. Review screenshots 
+before running pnpm check:web:browser:update
+- structural regression at compact:/app/settings: stableVisibleTextLengthBand expected 1792, received 1824; 
+visibleInteractiveCount expected 53, received 54; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px); visualAnchors[42] identity/style expected {"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 
+248, 243)","color":"rgb(32, 28, 24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}, received 
+{"tag":"button","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgba(32, 28, 24, 
+0.75)","borderColor":"rgba(32, 28, 24, 0.75)","borderRadius":"10px"}; visualAnchors[43] identity/style expected 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}, received 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 248, 243)","color":"rgb(32, 28, 
+24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}; visualAnchors[44] identity/style expected 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}. Review screenshots before running pnpm 
+check:web:browser:update
+- structural regression at compact:/app/settings/subscription: stableVisibleTextLengthBand expected 1312, received 
+1344; visibleInteractiveCount expected 39, received 40; visualAnchors[6].rect4.height expected 848, received 896 
+(tolerance 24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at desktop:/app/delivery: stableVisibleTextLengthBand expected 1120, received 800; 
+visibleInteractiveCount expected 49, received 48; visibleSectionCount expected 7, received 6; 
+visualAnchors[7].rect4.width expected 288, received 276 (tolerance 8px); visualAnchors[9].rect4.y expected 320, 
+received 256 (tolerance 24px); visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px). Review 
+screenshots before running pnpm check:web:browser:update
+- structural regression at desktop:/app/settings: stableVisibleTextLengthBand expected 1792, received 1824; 
+visibleInteractiveCount expected 53, received 54; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px); visualAnchors[42] identity/style expected {"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 
+248, 243)","color":"rgb(32, 28, 24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}, received 
+{"tag":"button","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgba(32, 28, 24, 
+0.75)","borderColor":"rgba(32, 28, 24, 0.75)","borderRadius":"10px"}; visualAnchors[43] identity/style expected 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}, received 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 248, 243)","color":"rgb(32, 28, 
+24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}; visualAnchors[44] identity/style expected 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}. Review screenshots before running pnpm 
+check:web:browser:update
+- structural regression at desktop:/app/settings/subscription: stableVisibleTextLengthBand expected 1312, received 
+1344; visibleInteractiveCount expected 39, received 40; visualAnchors[6].rect4.height expected 848, received 896 
+(tolerance 24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at mobile:/app/settings: stableVisibleTextLengthBand expected 1440, received 1248; 
+visibleInteractiveCount expected 46, received 29; visualAnchors count expected 48, received 36. Review screenshots 
+before running pnpm check:web:browser:update
+- structural regression at mobile:/app/settings/subscription: stableVisibleTextLengthBand expected 960, received 800; 
+visibleInteractiveCount expected 32, received 15; visualAnchors count expected 48, received 32. Review screenshots 
+before running pnpm check:web:browser:update
+- structural regression at short:/app/alerts: visualAnchors[3].rect4.height expected 364, received 404 (tolerance 
+24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at short:/app/bar: visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px). 
+Review screenshots before running pnpm check:web:browser:update
+- structural regression at short:/app/delivery: stableVisibleTextLengthBand expected 1120, received 800; 
+visibleInteractiveCount expected 49, received 48; visibleSectionCount expected 7, received 6; 
+visualAnchors[3].rect4.height expected 364, received 404 (tolerance 24px); visualAnchors[9].rect4.y expected 320, 
+received 256 (tolerance 24px); visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px). Review 
+screenshots before running pnpm check:web:browser:update
+- structural regression at short:/app/floor: visualAnchors[3].rect4.height expected 364, received 404 (tolerance 
+24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at short:/app/kitchen: visualAnchors[3].rect4.height expected 364, received 404 (tolerance 
+24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at short:/app/overview: visualAnchors[3].rect4.height expected 364, received 404 (tolerance 
+24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at short:/app/settings: stableVisibleTextLengthBand expected 1792, received 1824; 
+visibleInteractiveCount expected 53, received 54; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px); visualAnchors[42] identity/style expected {"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 
+248, 243)","color":"rgb(32, 28, 24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}, received 
+{"tag":"button","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgba(32, 28, 24, 
+0.75)","borderColor":"rgba(32, 28, 24, 0.75)","borderRadius":"10px"}; visualAnchors[43] identity/style expected 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}, received 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 248, 243)","color":"rgb(32, 28, 
+24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}; visualAnchors[44] identity/style expected 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}. Review screenshots before running pnpm 
+check:web:browser:update
+- structural regression at short:/app/settings/subscription: stableVisibleTextLengthBand expected 1312, received 1344; 
+visibleInteractiveCount expected 39, received 40; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px). Review screenshots before running pnpm check:web:browser:update
+- structural regression at tablet-landscape:/app/delivery: stableVisibleTextLengthBand expected 1120, received 800; 
+visibleInteractiveCount expected 49, received 48; visibleSectionCount expected 7, received 6; visualAnchors[9].rect4.y 
+expected 316, received 252 (tolerance 24px); visualAnchors[9].rect4.width expected 284, received 296 (tolerance 8px); 
+visualAnchors[10] identity/style expected 
+{"tag":"section","id":null,"classes":["rd-list","ros-cascade"],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 
+28, 24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"section","id":null,"classes":["rd-options-section"],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)","borderRadius":"0px"}. Review screenshots 
+before running pnpm check:web:browser:update
+- structural regression at tablet-landscape:/app/settings: stableVisibleTextLengthBand expected 1760, received 1792; 
+visibleInteractiveCount expected 53, received 54; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px); visualAnchors[42] identity/style expected {"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 
+248, 243)","color":"rgb(32, 28, 24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}, received 
+{"tag":"button","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgba(32, 28, 24, 
+0.75)","borderColor":"rgba(32, 28, 24, 0.75)","borderRadius":"10px"}; visualAnchors[43] identity/style expected 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}, received 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 248, 243)","color":"rgb(32, 28, 
+24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}; visualAnchors[44] identity/style expected 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}. Review screenshots before running pnpm 
+check:web:browser:update
+- structural regression at tablet-landscape:/app/settings/subscription: visibleInteractiveCount expected 39, received 
+40; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 24px). Review screenshots before running pnpm 
+check:web:browser:update
+- structural regression at tablet-portrait:/app/delivery: stableVisibleTextLengthBand expected 1088, received 768; 
+visibleInteractiveCount expected 49, received 48; visibleSectionCount expected 7, received 6; visualAnchors[9].rect4.y 
+expected 312, received 248 (tolerance 24px); visualAnchors[9].rect4.width expected 284, received 296 (tolerance 8px); 
+visualAnchors[10] identity/style expected 
+{"tag":"section","id":null,"classes":["rd-list","ros-cascade"],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 
+28, 24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"section","id":null,"classes":["rd-options-section"],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24) rgb(32, 28, 24) rgba(40, 32, 24, 0.12)","borderRadius":"0px"}. Review screenshots 
+before running pnpm check:web:browser:update
+- structural regression at tablet-portrait:/app/settings: stableVisibleTextLengthBand expected 1728, received 1536; 
+visibleInteractiveCount expected 53, received 36; visualAnchors count expected 48, received 44. Review screenshots 
+before running pnpm check:web:browser:update
+- structural regression at tablet-portrait:/app/settings/subscription: stableVisibleTextLengthBand expected 1280, 
+received 1088; visibleInteractiveCount expected 39, received 22; visualAnchors count expected 48, received 40. Review 
+screenshots before running pnpm check:web:browser:update
+- structural regression at wide:/app/delivery: stableVisibleTextLengthBand expected 1120, received 800; 
+visibleInteractiveCount expected 49, received 48; visibleSectionCount expected 7, received 6; 
+visualAnchors[7].rect4.width expected 288, received 276 (tolerance 8px); visualAnchors[9].rect4.y expected 320, 
+received 256 (tolerance 24px); visualAnchors[9].rect4.width expected 372, received 384 (tolerance 8px). Review 
+screenshots before running pnpm check:web:browser:update
+- structural regression at wide:/app/settings: stableVisibleTextLengthBand expected 1792, received 1824; 
+visibleInteractiveCount expected 53, received 54; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px); visualAnchors[42] identity/style expected {"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 
+248, 243)","color":"rgb(32, 28, 24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}, received 
+{"tag":"button","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgba(32, 28, 24, 
+0.75)","borderColor":"rgba(32, 28, 24, 0.75)","borderRadius":"10px"}; visualAnchors[43] identity/style expected 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}, received 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgb(250, 248, 243)","color":"rgb(32, 28, 
+24)","borderColor":"rgba(40, 32, 24, 0.12)","borderRadius":"9px"}; visualAnchors[44] identity/style expected 
+{"tag":"input","id":null,"classes":[],"backgroundColor":"rgba(0, 0, 0, 0)","color":"rgb(32, 28, 
+24)","borderColor":"rgb(32, 28, 24)","borderRadius":"0px"}, received 
+{"tag":"button","id":null,"classes":["dloc-save"],"backgroundColor":"rgb(198, 56, 23)","color":"rgb(255, 255, 
+255)","borderColor":"rgb(255, 255, 255)","borderRadius":"9px"}. Review screenshots before running pnpm 
+check:web:browser:update
+- structural regression at wide:/app/settings/subscription: stableVisibleTextLengthBand expected 1312, received 1344; 
+visibleInteractiveCount expected 39, received 40; visualAnchors[6].rect4.height expected 848, received 896 (tolerance 
+24px). Review screenshots before running pnpm check:web:browser:update
+INTERACTION_DIAGNOSTICS:[]
+    at main (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-web-browser-quality.mjs:513:13)
+    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-web-browser-quality.mjs:10730:3
+
+Node.js v22.23.3
+exit=1 start=10/02/2026 22:17:03 end=10/02/2026 22:26:25

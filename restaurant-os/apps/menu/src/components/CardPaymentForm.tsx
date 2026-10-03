@@ -114,7 +114,29 @@ export function CardPaymentForm({
   const [providerBack, setProviderBack] = useState<boolean | null>(null);
   const [providerFocus, setProviderFocus] = useState<CardPreviewField | null>(null);
   const secureValidity = useRef<Partial<Record<SecureFieldKind, boolean>>>({});
-  const secureReady = () => ['cardNumber', 'expirationDate', 'securityCode'].every(kind => secureValidity.current[kind as SecureFieldKind] === true);
+  /*
+   * SAIDA DE SEGURANCA DO `validityChange` (achado m3, 02/10/2026). O
+   * "Confirmar" so acendia quando o SDK do provedor dizia "valido" nos tres
+   * campos. Se ele nao emitir o evento (versao nova do SDK, autofill do
+   * navegador colando os tres de uma vez), o botao ficava cinza para sempre,
+   * sem erro nenhum na tela. Agora: campo editado e SEM veredito nenhum do SDK
+   * por 1,5 s depois da ultima tecla conta como pronto — e quem julga e o
+   * `createCardToken` no "Pagar", que ja recusa cartao invalido com a frase
+   * dele. Veredito explicito do SDK ("invalido") continua mandando: o atalho
+   * so cobre o SILENCIO, nunca um "nao".
+   *
+   * SO ENQUANTO O SDK NUNCA FALOU (revisao de pagamento da R1+R2, m-B): se ele
+   * ja emitiu `validityChange` para QUALQUER campo, ele valida — e um campo sem
+   * veredito e um campo "ainda nao valido" (o numero pela metade), nao um campo
+   * pronto. Senao o aviso de campo incompleto sumia e o "Confirmar" acendia
+   * para um cartao que so falharia no "Pagar".
+   */
+  const secureEdited = useRef<Partial<Record<SecureFieldKind, boolean>>>({});
+  const validitySilent = useRef(false);
+  const sdkSpoke = useRef(false);
+  const [, setSilenceTick] = useState(0);
+  const fieldReady = (kind: SecureFieldKind) => secureValidity.current[kind] === true || secureValidity.current[kind] === undefined && !sdkSpoke.current && validitySilent.current && secureEdited.current[kind] === true;
+  const secureReady = () => (['cardNumber', 'expirationDate', 'securityCode'] as const).every(fieldReady);
   function validateSecure() { const ready = secureReady(); setSecureTouched(!ready); if (!ready) onCardPageChange?.(true); return ready; }
   useEffect(() => { onPreparedChange?.(confirmed); }, [confirmed, onPreparedChange]);
   const [phase, setPhase] = useState<Phase>('loading');
@@ -181,6 +203,8 @@ export function CardPaymentForm({
     let alive = true;
     setPhase('loading');
     secureValidity.current = {}; setSecureValid({}); setSecureTouched(false); setConfirmed(false); setProviderFocus(null); setProviderBack(null); setSecureVisited({});
+    secureEdited.current = {}; validitySilent.current = false; sdkSpoke.current = false;
+    let silence = 0;
     void loadCardSdk()
       .then((Sdk) => {
         if (!alive) return;
@@ -208,11 +232,19 @@ export function CardPaymentForm({
           (kind, state) => {
             if (!alive) return;
             if (state.valid !== undefined) {
+              sdkSpoke.current = true;
               secureValidity.current = { ...secureValidity.current, [kind]: state.valid };
               setSecureValid(secureValidity.current);
               if (!state.valid) setConfirmed(false);
             }
-            if (state.edited) setConfirmed(false);
+            if (state.edited) {
+              setConfirmed(false);
+              secureEdited.current = { ...secureEdited.current, [kind]: true };
+              // O silencio conta a partir da ULTIMA tecla, e a tela redesenha ja.
+              validitySilent.current = false; setSilenceTick(tick => tick + 1);
+              window.clearTimeout(silence);
+              silence = window.setTimeout(() => { if (alive) { validitySilent.current = true; setSilenceTick(tick => tick + 1); } }, 1_500);
+            }
             const projected: CardPreviewField = kind === 'cardNumber' ? 'number' : kind === 'expirationDate' ? 'expiry' : 'cvc';
             if (state.focused === true) { setProviderFocus(projected); setProviderBack(projected === 'cvc'); }
             if (state.focused === false) { setProviderFocus(current => current === projected ? null : current); setProviderBack(false); setSecureVisited(current => ({...current, [kind]: true})); }
@@ -238,6 +270,7 @@ export function CardPaymentForm({
       });
     return () => {
       alive = false;
+      window.clearTimeout(silence);
       secureRef.current?.destroy();
       secureRef.current = null;
       sdkRef.current = null;
@@ -646,7 +679,7 @@ export function CardPaymentForm({
           </span>
         </p>
       ) : null}
-      {(secureTouched && !secureReady() || Object.keys(secureVisited).some(kind => secureVisited[kind as SecureFieldKind] && secureValid[kind as SecureFieldKind] !== true)) ? <p className="shop-field__error" role="alert">{tc.errorSecureIncomplete}</p> : null}
+      {(secureTouched && !secureReady() || Object.keys(secureVisited).some(kind => secureVisited[kind as SecureFieldKind] && !fieldReady(kind as SecureFieldKind))) ? <p className="shop-field__error" role="alert">{tc.errorSecureIncomplete}</p> : null}
       {cardFooter}
       <p className="shop-cardpay__secure">
         <LockGlyph />

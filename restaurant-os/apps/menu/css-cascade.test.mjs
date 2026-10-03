@@ -97,6 +97,8 @@ const LAYER_OF = {
   "shop-loyalty-teaser.css": "screens",
   "shop-checkout-privacy.css": "screens",
   "shop-coupon-refusal.css": "screens",
+  // O aviso de privacidade 2026-10-02 (X12): um componente, sete folhas.
+  "shop-privacy-notice.css": "screens",
   "shop-accessibility.css": "a11y",
 };
 
@@ -204,7 +206,7 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
-    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "CheckoutPrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice" }[sheet];
+    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "PrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice", "shop-privacy-notice.css": "PrivacyNotice" }[sheet];
     if (componentOwner) {
       const source = readFileSync(join(SRC, 'components/' + componentOwner + '.tsx'), 'utf8');
       assert.ok(source.includes('../' + sheet), sheet + ' must be imported by its component');
@@ -300,6 +302,7 @@ const IMPORTANT_BUDGET = {
   "shop-loyalty-teaser.css": 0,
   "shop-checkout-privacy.css": 0,
   "shop-coupon-refusal.css": 0,
+  "shop-privacy-notice.css": 0,
   "shop-accessibility.css": 5,
 };
 

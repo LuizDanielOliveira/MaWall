@@ -1,4 +1,4 @@
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 /**
  * A busca do encarregado: UM telefone, exato. Sem prefixo, sem LIKE (S-11,
@@ -25,6 +25,23 @@ export class EraseStoreCustomerAccountDto {
   @MinLength(4)
   @MaxLength(32)
   confirmation!: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(280)
+  reason!: string;
+}
+
+/**
+ * "REDEFINIR ACESSO" (X9) com o mesmo cuidado da eliminacao (M2, revisao de
+ * seguranca da R1+R2): o atendente digita os 4 ULTIMOS DIGITOS do telefone da
+ * conta, que a pessoa confirma, e o MOTIVO, que vai para a trilha. No corpo,
+ * nunca na URL. O servico confere os digitos contra a conta.
+ */
+export class StaffResetAccessDto {
+  @IsString()
+  @Matches(/^\d{4}$/)
+  phoneLast4!: string;
 
   @IsString()
   @MinLength(3)

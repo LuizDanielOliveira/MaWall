@@ -129,6 +129,99 @@ describe('alerta de enxurrada no link publico', () => {
     expect(alerta.metadata?.activeUntilMs).toBeGreaterThan(Date.now());
   });
 
+  /*
+   * ONDA R1 (02/10/2026): duas causas novas na MESMA central — cadastros de
+   * conta em rajada na filial (D4) e a exigencia de conta suspensa porque a
+   * plataforma esta sem login (X8). As duas viajam com `activeUntilMs`, que e
+   * como a varredura as encerra sozinha.
+   */
+  it('D4: cadastros demais avisam (WARNING) e, no teto, a central sobe para CRITICAL', async () => {
+    const { signals, createOrUpdate } = build();
+    signals.customerRegistrationSurge(loja, {
+      registrations: 30,
+      limit: 120,
+      resetInMs: 20 * 60_000,
+      refused: false,
+    });
+    await drenar();
+    const aviso = createOrUpdate.mock.calls[0][0];
+    expect(aviso).toMatchObject({
+      type: 'PUBLIC_STOREFRONT_FLOOD',
+      severity: AlertSeverity.WARNING,
+      entityId: 'branch-a:account_registrations',
+      title: 'Muitos cadastros novos no link público',
+    });
+    expect(aviso.message).toContain('30 cadastros');
+    expect(aviso.message).toContain('120 por hora');
+    expect(aviso.metadata).toMatchObject({
+      cause: 'account_registrations',
+      registrationLimit: 120,
+      registrationRefused: false,
+    });
+    expect(aviso.metadata?.activeUntilMs).toBeGreaterThan(Date.now());
+
+    // Um minuto depois o teto ja recusa: a MESMA linha vira critica.
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    signals.customerRegistrationSurge(loja, {
+      registrations: 120,
+      limit: 120,
+      resetInMs: 19 * 60_000,
+      refused: true,
+    });
+    await drenar();
+    const recusa = createOrUpdate.mock.calls[1][0];
+    expect(recusa).toMatchObject({
+      severity: AlertSeverity.CRITICAL,
+      entityId: 'branch-a:account_registrations',
+      title: 'Cadastros bloqueados no link público',
+    });
+    expect(recusa.metadata).toMatchObject({ registrationRefused: true });
+    // M1 (revisao de seguranca da R1+R2): a venda nao para, e o dono le a
+    // alavanca que ele tem, em vez de so "avise o suporte".
+    expect(recusa.message).toContain('os pedidos continuam entrando');
+    expect(recusa.message).toContain('desligue "Exigir conta"');
+  });
+
+  it('M1: com o teto de cadastro fechado, a exigencia suspensa diz o motivo certo e a alavanca', async () => {
+    const { signals, createOrUpdate } = build();
+    signals.customerAccountRequirementSuspended(loja, 'REGISTRATION_CAPPED');
+    await drenar();
+    const alerta = createOrUpdate.mock.calls[0][0];
+    expect(alerta).toMatchObject({
+      severity: AlertSeverity.WARNING,
+      entityId: 'branch-a:account_login_unavailable',
+      title: 'Exigência de conta suspensa no link público',
+    });
+    expect(alerta.message).toContain('chegou ao teto desta hora');
+    expect(alerta.message).toContain('desligue "Exigir conta"');
+    expect(alerta.message).not.toContain('indisponível na plataforma');
+    expect(alerta.metadata).toMatchObject({
+      accountRequirementCause: 'REGISTRATION_CAPPED',
+    });
+  });
+
+  it('X8: exigencia de conta suspensa vira aviso com 15 min de validade, e a loja continua vendendo', async () => {
+    const { signals, createOrUpdate } = build();
+    const antes = Date.now();
+    signals.customerAccountRequirementSuspended(loja, 'LOGIN_UNAVAILABLE');
+    await drenar();
+    const alerta = createOrUpdate.mock.calls[0][0];
+    expect(alerta).toMatchObject({
+      type: 'PUBLIC_STOREFRONT_FLOOD',
+      severity: AlertSeverity.WARNING,
+      entityId: 'branch-a:account_login_unavailable',
+      title: 'Exigência de conta suspensa no link público',
+    });
+    expect(alerta.message).toContain('entrando sem');
+    expect(alerta.metadata).toMatchObject({
+      cause: 'account_login_unavailable',
+      accountRequirementCause: 'LOGIN_UNAVAILABLE',
+    });
+    const validade = alerta.metadata?.activeUntilMs as number;
+    expect(validade - antes).toBeGreaterThanOrEqual(15 * 60_000 - 1_000);
+    expect(validade - antes).toBeLessThanOrEqual(15 * 60_000 + 1_000);
+  });
+
   it('respeita o fuso da filial na hora de reabertura', async () => {
     const { signals, createOrUpdate } = build('America/Manaus');
     jest

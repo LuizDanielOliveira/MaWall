@@ -1,0 +1,722 @@
+{
+  "$comment": "Loja Design (Fishop) para o caso settings-storefront do gate de navegador do painel (SPEC §11). Base: payload publico real da Design + config do contrato R1 (storefront-admin-r1.fixture.json). Telefone, endereco, localizacao, chaves e identificadores trocados por valores ficticios; nenhuma imagem externa (so data:). Tres variantes: pronta, primeira vez e cupons desligados na plataforma. A conta em accounts e ficticia (nome e telefone inventados): so a busca da Privacidade (LGPD) a le, para o gate medir a pergunta de apagar aberta.",
+  "config": {
+    "enabled": true,
+    "slug": "design",
+    "retiredSlugs": [
+      "fishop-design"
+    ],
+    "logoUrl": "data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%208%208'%3E%3Crect%20width%3D'8'%20height%3D'8'%20rx%3D'4'%20fill%3D'khaki'%2F%3E%3C%2Fsvg%3E",
+    "coverUrl": "data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2016%209'%3E%3Crect%20width%3D'16'%20height%3D'9'%20fill%3D'sienna'%2F%3E%3C%2Fsvg%3E",
+    "description": "Peixaria & petiscaria — brasa, mar e gelada no ponto",
+    "contactPhone": "+5511987650000",
+    "autoAccept": false,
+    "acceptsDelivery": true,
+    "acceptsPickup": true,
+    "minOrderCents": 0,
+    "prepMinutesMin": 25,
+    "prepMinutesMax": 40,
+    "notice": "Retire na loja ou receba em casa.",
+    "theme": "light",
+    "onlinePixMode": "OFFERED",
+    "prepayAboveCents": 0,
+    "acceptsVoucher": true,
+    "acceptsOnlineCard": true,
+    "acceptsCashOnDelivery": true,
+    "acceptsCardOnDelivery": false,
+    "acceptsPixOnDelivery": false,
+    "paymentFirst": true,
+    "cardMaxInstallments": 1,
+    "cardMinInstallmentCents": 500,
+    "hourlyCap": 120,
+    "hourlyValueCapCents": 0,
+    "maxOrderCents": 100000,
+    "maxItems": 30,
+    "maxChangeCents": 10000,
+    "changeHourlyCapCents": 30000,
+    "quoteHourlyCap": 240,
+    "autoAcceptHourlyCap": 20,
+    "quoteQuota": {
+      "limit": 240,
+      "used": 12,
+      "remaining": 228,
+      "resetInSeconds": 1800
+    },
+    "funnel": {
+      "windowHours": 24,
+      "visits": 182,
+      "orders": 23,
+      "conversionPercent": 12.6
+    },
+    "networkName": "Fishop Peixaria",
+    "branchLabel": "Fishop",
+    "tagline": "O melhor peixe da cidade.",
+    "contactWhatsApp": true,
+    "homeVariant": "CAPA",
+    "productVariant": "PAGE",
+    "checkoutVariant": "STEPS",
+    "featuredCategoryId": null,
+    "showRating": true,
+    "ratingMinReviews": 10,
+    "rating": {
+      "average": 4.6,
+      "count": 5
+    },
+    "showDistance": false,
+    "showBranchSwitcher": true,
+    "newBadgeDays": 14,
+    "upsellProductIds": [],
+    "loyaltyTeaser": {
+      "enabled": true,
+      "eyebrow": "CLUBE DA CASA",
+      "title": "Seu pedido vale recompensas",
+      "description": "Peça o que você gosta e troque seus pontos por recompensas.",
+      "imageUrl": null,
+      "backgroundFrom": "#173F36",
+      "backgroundTo": "#0C2B25",
+      "textColor": "#FFFFFF",
+      "accentColor": "#F8CD81",
+      "buttonLabel": "Conhecer o Clube",
+      "destination": "ACCOUNT",
+      "showPoints": true,
+      "showRate": true
+    },
+    "acceptsTable": true,
+    "activeTableQrCount": 8,
+    "deliveryExtraMinutes": 15,
+    "scheduleEnabled": false,
+    "scheduleMinLeadMinutes": 30,
+    "scheduleMaxDays": 7,
+    "scheduleSlotMinutes": 30,
+    "scheduleSlotCapacity": 0,
+    "reviewsEnabled": true,
+    "reviewWindowDays": 7,
+    "customerLoginEnabled": true,
+    "requireCustomerAccountBeforePayment": true,
+    "customerSavedCardsEnabled": true,
+    "otpHourlyCap": 30,
+    "trackingShowsItems": true,
+    "trackingShowsCourier": false,
+    "trackingShowsMap": false,
+    "trackingMapMonthlyCap": 2000,
+    "acceptsDebitOnDelivery": true,
+    "freeDeliveryAboveCents": null,
+    "imageStorageActive": true,
+    "avgTicketCents30d": 4850,
+    "clientIpTrusted": true,
+    "coverFocal": {
+      "x": 50,
+      "y": 50
+    },
+    "requireAccountBlockedReason": null
+  },
+  "published": {
+    "name": "Design",
+    "slug": "design",
+    "logoUrl": "data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%208%208'%3E%3Crect%20width%3D'8'%20height%3D'8'%20rx%3D'4'%20fill%3D'khaki'%2F%3E%3C%2Fsvg%3E",
+    "currency": "BRL",
+    "locale": "pt-BR",
+    "coverUrl": "data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2016%209'%3E%3Crect%20width%3D'16'%20height%3D'9'%20fill%3D'sienna'%2F%3E%3C%2Fsvg%3E",
+    "coverFocal": {
+      "x": 50,
+      "y": 50
+    },
+    "description": "Peixaria & petiscaria — brasa, mar e gelada no ponto",
+    "addressLabel": "Rua da Qualidade, 100 - Centro",
+    "contactPhone": "+5511987650000",
+    "timezone": "America/Sao_Paulo",
+    "accentColor": "#4f52b8",
+    "theme": "light",
+    "prepMinutes": {
+      "min": 20,
+      "max": 40
+    },
+    "notice": "Retire na loja ou receba em casa.",
+    "minOrderCents": 0,
+    "maxChangeCents": 10000,
+    "pickupMaxChangeCents": 0,
+    "maxOrderCents": 10000000,
+    "maxItems": 30,
+    "fulfillment": {
+      "pickup": true,
+      "delivery": true,
+      "table": true
+    },
+    "capabilities": {
+      "coupon": true,
+      "addressMap": true,
+      "customerLogin": true,
+      "customerPasswordLogin": true,
+      "customerOtpLogin": false,
+      "reviews": true,
+      "loyalty": true,
+      "branches": false,
+      "couponsList": true,
+      "table": true
+    },
+    "captcha": {
+      "provider": "turnstile",
+      "siteKey": "quality-site-key"
+    },
+    "onlinePayment": {
+      "prepaymentRequired": false,
+      "unavailable": false,
+      "pix": "offered",
+      "requiredAboveCents": 100,
+      "card": {
+        "mode": "offered",
+        "provider": "mercadopago",
+        "publicKey": "APP_USR-quality-public-key",
+        "maxInstallments": 1,
+        "minInstallmentCents": 500,
+        "environment": "production"
+      }
+    },
+    "onDeliveryPayment": {
+      "cash": true,
+      "card": false,
+      "pix": false,
+      "voucher": true
+    },
+    "paymentFirst": true,
+    "tenantRef": "quality-tenant-ref",
+    "customerSessionTenantRefs": [
+      "quality-tenant-ref"
+    ],
+    "requireCustomerAccountBeforePayment": true,
+    "network": {
+      "name": "Fishop Peixaria"
+    },
+    "branchLabel": "Fishop",
+    "tagline": "O melhor peixe da cidade.",
+    "contactViaWhatsApp": true,
+    "variants": {
+      "home": "CAPA",
+      "product": "PAGE",
+      "checkout": "STEPS"
+    },
+    "banners": [
+      {
+        "id": "4aaadc42-3ddf-47e2-b91b-68c567a2bcbc",
+        "eyebrow": "CUPOM BEMVINDO10",
+        "title": "30% OFF no primeiro pedido",
+        "subtitle": "Use BEMVINDO10 em pedidos a partir de R$ 20",
+        "imageUrl": null,
+        "focalX": null,
+        "focalY": null,
+        "gradientKey": "sea",
+        "emoji": "🐟",
+        "targetKind": "COUPON",
+        "targetRef": "BEMVINDO10"
+      },
+      {
+        "id": "05f3cfdf-85b2-4155-b5ba-f2f347f43ce2",
+        "eyebrow": "SABOR DA CASA",
+        "title": "Traíra na brasa",
+        "subtitle": "Na grelha, com farofa de manteiga e vinagrete da casa",
+        "imageUrl": null,
+        "focalX": null,
+        "focalY": null,
+        "gradientKey": "ember",
+        "emoji": "🔥",
+        "targetKind": "PRODUCT",
+        "targetRef": "118da784-20ca-4df9-97b7-3d1ecff2c757"
+      },
+      {
+        "id": "ec0fcc41-fa8d-4e56-b71e-ca40cebf2949",
+        "eyebrow": "PEÇA E APROVEITE",
+        "title": "Petiscos para compartilhar",
+        "subtitle": "Iscas, mandioca e caldinho para completar a mesa",
+        "imageUrl": null,
+        "focalX": null,
+        "focalY": null,
+        "gradientKey": "fry",
+        "emoji": "🍤",
+        "targetKind": "CATEGORY",
+        "targetRef": "ba5dd21b-d8e4-45a4-a4c1-6f0f0895f926"
+      }
+    ],
+    "stories": [
+      {
+        "id": "25064b98-9469-4987-9fab-205ccab1ae6b",
+        "label": "Na brasa",
+        "imageUrl": null,
+        "gradientKey": "ember",
+        "emoji": "🔥",
+        "targetKind": "PRODUCT",
+        "targetRef": "118da784-20ca-4df9-97b7-3d1ecff2c757"
+      },
+      {
+        "id": "7c60dedf-e4c4-4c47-9611-4b82c5a5f964",
+        "label": "Petiscos",
+        "imageUrl": null,
+        "gradientKey": "fry",
+        "emoji": "🍤",
+        "targetKind": "PRODUCT",
+        "targetRef": "9786e909-ff80-4f34-9e00-41ae21f1a7ec"
+      },
+      {
+        "id": "c4b488e5-43fa-41fc-917c-fb2b3c5125b5",
+        "label": "Caldinho",
+        "imageUrl": null,
+        "gradientKey": "broth",
+        "emoji": "🥣",
+        "targetKind": "PRODUCT",
+        "targetRef": "ecec730d-51be-4813-a99f-a80e7cea3394"
+      },
+      {
+        "id": "09972fba-e603-4eb4-bcca-230b0aa5365f",
+        "label": "Mandioca",
+        "imageUrl": null,
+        "gradientKey": "mand",
+        "emoji": "🍟",
+        "targetKind": "PRODUCT",
+        "targetRef": "d8ebfa17-526b-4b73-bc0e-b88f556696e0"
+      },
+      {
+        "id": "461f7263-f130-4649-bb82-42189bd4fb25",
+        "label": "Doces",
+        "imageUrl": null,
+        "gradientKey": "flan",
+        "emoji": "🍮",
+        "targetKind": "PRODUCT",
+        "targetRef": "023247fc-b3b8-471f-ad19-24831f2fc74f"
+      },
+      {
+        "id": "fc8b1594-76d4-4afd-b59b-fee37c77d874",
+        "label": "Bebidas",
+        "imageUrl": null,
+        "gradientKey": "soda",
+        "emoji": "🥤",
+        "targetKind": "PRODUCT",
+        "targetRef": "72860d2d-303a-4d33-a6a9-76a9ff856633"
+      }
+    ],
+    "openingHours": [
+      {
+        "weekday": 0,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 1,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 2,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 3,
+        "opensAt": "01:00",
+        "closesAt": "23:58"
+      },
+      {
+        "weekday": 4,
+        "opensAt": "01:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 5,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 6,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      }
+    ],
+    "location": {
+      "latitude": -23.5614,
+      "longitude": -46.6559
+    },
+    "rating": {
+      "average": 4.6,
+      "count": 5
+    },
+    "loyalty": {
+      "name": "Clube",
+      "pointsPerReal": 1,
+      "levels": [
+        {
+          "name": "Maré",
+          "minPoints": 0
+        },
+        {
+          "name": "Onda",
+          "minPoints": 500
+        }
+      ]
+    },
+    "loyaltyTeaser": {
+      "enabled": true,
+      "eyebrow": "CLUBE DA CASA",
+      "title": "Seu pedido vale recompensas",
+      "description": "Peça o que você gosta e troque seus pontos por recompensas.",
+      "imageUrl": null,
+      "backgroundFrom": "#173F36",
+      "backgroundTo": "#0C2B25",
+      "textColor": "#FFFFFF",
+      "accentColor": "#F8CD81",
+      "buttonLabel": "Conhecer o Clube",
+      "destination": "ACCOUNT",
+      "showPoints": true,
+      "showRate": true
+    },
+    "schedule": {
+      "enabled": false,
+      "minLeadMinutes": 30,
+      "maxDays": 7,
+      "slotMinutes": 30
+    },
+    "delivery": {
+      "extraMinutes": 15,
+      "freeAboveCents": null
+    },
+    "upsellProductIds": [
+      "ecec730d-51be-4813-a99f-a80e7cea3394",
+      "d8ebfa17-526b-4b73-bc0e-b88f556696e0",
+      "023247fc-b3b8-471f-ad19-24831f2fc74f",
+      "72860d2d-303a-4d33-a6a9-76a9ff856633",
+      "7664df2b-d43c-4fe1-a94a-8e9526590f18",
+      "9786e909-ff80-4f34-9e00-41ae21f1a7ec"
+    ],
+    "newBadgeDays": 14,
+    "tracking": {
+      "showsItems": true,
+      "showsCourier": true,
+      "showsMap": false
+    },
+    "welcomeCoupon": {
+      "code": "BEMVINDO10",
+      "headline": "30% OFF no primeiro pedido",
+      "percentOff": 30,
+      "amountOffCents": null,
+      "minSubtotalCents": 2000,
+      "endsAt": "2026-11-01T02:59:00.000Z",
+      "firstOrderOnly": true
+    }
+  },
+  "hours": {
+    "timezone": "America/Sao_Paulo",
+    "windows": [
+      {
+        "weekday": 0,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 1,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 2,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 3,
+        "opensAt": "01:00",
+        "closesAt": "23:58"
+      },
+      {
+        "weekday": 4,
+        "opensAt": "01:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 5,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      },
+      {
+        "weekday": 6,
+        "opensAt": "11:00",
+        "closesAt": "23:00"
+      }
+    ],
+    "exceptions": [
+      {
+        "id": "quality-exception-1",
+        "date": "2026-10-12",
+        "closed": false,
+        "opensAt": "11:00",
+        "closesAt": "18:00",
+        "note": "Dia das Criancas"
+      }
+    ],
+    "pause": null
+  },
+  "coupons": {
+    "data": [
+      {
+        "id": "quality-coupon-welcome",
+        "code": "BEMVINDO10",
+        "isPublic": true,
+        "isWelcome": true,
+        "firstOrderOnly": true,
+        "headline": "30% OFF no primeiro pedido",
+        "description": null,
+        "type": "PERCENT",
+        "active": true,
+        "percentOff": 30,
+        "amountOffCents": null,
+        "minSubtotalCents": 2000,
+        "startsAt": null,
+        "endsAt": "2026-10-31T23:59:00.000Z",
+        "maxRedemptionsPerPhone": 1,
+        "appliesToPickup": true,
+        "appliesToDelivery": true,
+        "createdAt": "2026-09-25T00:00:00.000Z",
+        "updatedAt": "2026-09-25T00:00:00.000Z",
+        "status": "ACTIVE",
+        "usage": {
+          "redeemed": 37,
+          "cap": 200,
+          "remaining": 163
+        }
+      },
+      {
+        "id": "quality-coupon-frete",
+        "code": "FRETE0",
+        "isPublic": true,
+        "isWelcome": false,
+        "firstOrderOnly": false,
+        "headline": "Frete gratis acima de R$ 80",
+        "description": null,
+        "type": "FREE_SHIPPING",
+        "active": true,
+        "percentOff": null,
+        "amountOffCents": null,
+        "minSubtotalCents": 8000,
+        "startsAt": null,
+        "endsAt": null,
+        "maxRedemptionsPerPhone": 0,
+        "appliesToPickup": false,
+        "appliesToDelivery": true,
+        "createdAt": "2026-09-20T00:00:00.000Z",
+        "updatedAt": "2026-09-20T00:00:00.000Z",
+        "status": "ACTIVE",
+        "usage": {
+          "redeemed": 12,
+          "cap": 0,
+          "remaining": null
+        }
+      },
+      {
+        "id": "quality-coupon-pausado",
+        "code": "SEXTOU",
+        "isPublic": false,
+        "isWelcome": false,
+        "firstOrderOnly": false,
+        "headline": null,
+        "description": null,
+        "type": "FIXED",
+        "active": false,
+        "percentOff": null,
+        "amountOffCents": 1000,
+        "minSubtotalCents": 5000,
+        "startsAt": null,
+        "endsAt": null,
+        "maxRedemptionsPerPhone": 1,
+        "appliesToPickup": true,
+        "appliesToDelivery": true,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-28T00:00:00.000Z",
+        "status": "PAUSED",
+        "usage": {
+          "redeemed": 4,
+          "cap": 50,
+          "remaining": 46
+        }
+      }
+    ],
+    "total": 3,
+    "page": 1,
+    "limit": 100,
+    "capabilities": {
+      "coupon": true
+    }
+  },
+  "loyalty": {
+    "enabled": true,
+    "name": "Clube",
+    "pointsPerReal": 1,
+    "ratingBonusPoints": 20,
+    "maxPointsPerDay": 500,
+    "pointsExpireMonths": 12,
+    "levels": [
+      {
+        "name": "Mare",
+        "minPoints": 0
+      },
+      {
+        "name": "Onda",
+        "minPoints": 500
+      }
+    ],
+    "customerLoginResolved": true,
+    "rewards": []
+  },
+  "branch": {
+    "id": "quality-branch",
+    "name": "Design",
+    "timezone": "America/Sao_Paulo"
+  },
+  "banners": [
+    {
+      "id": "4aaadc42-3ddf-47e2-b91b-68c567a2bcbc",
+      "eyebrow": "CUPOM BEMVINDO10",
+      "title": "30% OFF no primeiro pedido",
+      "subtitle": "Use BEMVINDO10 em pedidos a partir de R$ 20",
+      "imageUrl": null,
+      "focalX": null,
+      "focalY": null,
+      "gradientKey": "sea",
+      "emoji": "🐟",
+      "targetKind": "COUPON",
+      "targetRef": "BEMVINDO10"
+    },
+    {
+      "id": "05f3cfdf-85b2-4155-b5ba-f2f347f43ce2",
+      "eyebrow": "SABOR DA CASA",
+      "title": "Traíra na brasa",
+      "subtitle": "Na grelha, com farofa de manteiga e vinagrete da casa",
+      "imageUrl": null,
+      "focalX": null,
+      "focalY": null,
+      "gradientKey": "ember",
+      "emoji": "🔥",
+      "targetKind": "PRODUCT",
+      "targetRef": "118da784-20ca-4df9-97b7-3d1ecff2c757"
+    },
+    {
+      "id": "ec0fcc41-fa8d-4e56-b71e-ca40cebf2949",
+      "eyebrow": "PEÇA E APROVEITE",
+      "title": "Petiscos para compartilhar",
+      "subtitle": "Iscas, mandioca e caldinho para completar a mesa",
+      "imageUrl": null,
+      "focalX": null,
+      "focalY": null,
+      "gradientKey": "fry",
+      "emoji": "🍤",
+      "targetKind": "CATEGORY",
+      "targetRef": "ba5dd21b-d8e4-45a4-a4c1-6f0f0895f926"
+    }
+  ],
+  "stories": [
+    {
+      "id": "25064b98-9469-4987-9fab-205ccab1ae6b",
+      "label": "Na brasa",
+      "imageUrl": null,
+      "gradientKey": "ember",
+      "emoji": "🔥",
+      "targetKind": "PRODUCT",
+      "targetRef": "118da784-20ca-4df9-97b7-3d1ecff2c757"
+    },
+    {
+      "id": "7c60dedf-e4c4-4c47-9611-4b82c5a5f964",
+      "label": "Petiscos",
+      "imageUrl": null,
+      "gradientKey": "fry",
+      "emoji": "🍤",
+      "targetKind": "PRODUCT",
+      "targetRef": "9786e909-ff80-4f34-9e00-41ae21f1a7ec"
+    },
+    {
+      "id": "c4b488e5-43fa-41fc-917c-fb2b3c5125b5",
+      "label": "Caldinho",
+      "imageUrl": null,
+      "gradientKey": "broth",
+      "emoji": "🥣",
+      "targetKind": "PRODUCT",
+      "targetRef": "ecec730d-51be-4813-a99f-a80e7cea3394"
+    },
+    {
+      "id": "09972fba-e603-4eb4-bcca-230b0aa5365f",
+      "label": "Mandioca",
+      "imageUrl": null,
+      "gradientKey": "mand",
+      "emoji": "🍟",
+      "targetKind": "PRODUCT",
+      "targetRef": "d8ebfa17-526b-4b73-bc0e-b88f556696e0"
+    },
+    {
+      "id": "461f7263-f130-4649-bb82-42189bd4fb25",
+      "label": "Doces",
+      "imageUrl": null,
+      "gradientKey": "flan",
+      "emoji": "🍮",
+      "targetKind": "PRODUCT",
+      "targetRef": "023247fc-b3b8-471f-ad19-24831f2fc74f"
+    },
+    {
+      "id": "fc8b1594-76d4-4afd-b59b-fee37c77d874",
+      "label": "Bebidas",
+      "imageUrl": null,
+      "gradientKey": "soda",
+      "emoji": "🥤",
+      "targetKind": "PRODUCT",
+      "targetRef": "72860d2d-303a-4d33-a6a9-76a9ff856633"
+    }
+  ],
+  "reviewsSummary": {
+    "average": 4.6,
+    "count": 5,
+    "tags": {
+      "SABOR": 4,
+      "RAPIDEZ": 2
+    },
+    "minReviews": 5,
+    "enabled": true,
+    "windowDays": 7
+  },
+  "reviews": {
+    "items": [],
+    "page": 1,
+    "limit": 20,
+    "total": 0
+  },
+  "tablesQr": {
+    "activeCount": 8,
+    "tables": []
+  },
+  "refusals": {
+    "since": "2026-09-26T00:00:00.000Z",
+    "days": 7,
+    "total": 23,
+    "byReason": {
+      "NOT_FIRST_ORDER": 11,
+      "PER_PHONE_CAP": 2,
+      "BELOW_MINIMUM": 7,
+      "EXPIRED": 0,
+      "NOT_STARTED": 0,
+      "INACTIVE": 0,
+      "GLOBAL_CAP": 0,
+      "WRONG_FULFILLMENT": 1,
+      "QUOTE_STALE": 2,
+      "ACCOUNT_MISMATCH": 0
+    }
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "id": "quality-account-1",
+        "phoneMasked": "(11) •••••-4821",
+        "name": "Cliente Ficticio",
+        "since": "2026-08-14T15:00:00.000Z",
+        "lastLoginAt": "2026-09-30T19:12:00.000Z",
+        "erased": false,
+        "marketingOptIn": true,
+        "marketingOptInUsable": false,
+        "phoneVerified": false,
+        "hasPassword": true,
+        "recoveryEmailVerified": false
+      }
+    ]
+  }
+}

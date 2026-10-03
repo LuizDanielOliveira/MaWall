@@ -205,7 +205,7 @@ export type CouponSelection =
   | { kind: 'none' }
   | { kind: 'pending'; code: string }
   | { kind: 'applied'; code: string }
-  | { kind: 'refused'; code: string; reason: CouponRefusalReason | null };
+  | { kind: 'refused'; code: string; reason: CouponRefusalReason | null; missingCents?: number };
 
 export function couponSelectionState(selected: string | null | undefined, quote: Quote | null | undefined): CouponSelection {
   const code = normalizeCouponCode(selected);
@@ -216,7 +216,41 @@ export function couponSelectionState(selected: string | null | undefined, quote:
   // Recusa so vale se a cotacao foi pedida COM este codigo. Uma cotacao sem
   // registro (outra porta) ou pedida com outro codigo nao fala por ele.
   if (askedCouponOf(quote) !== code) return { kind: 'pending', code };
-  return { kind: 'refused', code, reason: couponRefusalReason(quote) };
+  const reason = couponRefusalReason(quote);
+  const missingCents = reason === 'MIN_SUBTOTAL' ? couponMissingCents(quote) : reason ? null : publicFloorMissing(code, quote);
+  return missingCents ? { kind: 'refused', code, reason, missingCents } : { kind: 'refused', code, reason };
+}
+
+/**
+ * QUANTO FALTA PARA O PISO DO CUPOM (contrato c7, 02/10/2026 — UX m7 adiado
+ * pela onda R0). A recusa por `MIN_SUBTOTAL` dizia "Falta valor em itens" sem
+ * dizer QUANTO: a pessoa adivinhava o que acrescentar. A API passou a mandar o
+ * piso (`minSubtotalCents`) junto do motivo — so para a conta dona de um cupom
+ * publico, a mesma regra do motivo — e a conta e feita com o subtotal que a
+ * PROPRIA cotacao ecoou, nunca com a sacola da tela (que pode ter mudado).
+ * Sem o piso, ou com um piso que o subtotal ja cobre (cotacao velha), `null`:
+ * a frase volta a ser a de sempre.
+ */
+/*
+ * O PISO PUBLICO, para o VISITANTE (revisao de UX da R1, M6). O c7 so manda
+ * o piso para a conta dona — e o visitante, o publico principal do cupom de 1o
+ * pedido, via "Confira o codigo com a loja: ele pode ter vencido" para um
+ * cupom cuja lista publica acabou de dizer "Minimo R$ 50,00". O piso ja e
+ * publico (a lista de cupons e o cupom de boas-vindas o mostram a qualquer
+ * um), entao nao ha oraculo: guardamos os que a tela ja recebeu e, na recusa
+ * sem motivo, dizemos quanto falta com o subtotal que a PROPRIA cotacao ecoou.
+ */
+export const couponFloors = new Map<string, number>();
+function publicFloorMissing(code: string, quote: Quote): number | null {
+  const floor = couponFloors.get(code), subtotal = quote.totals?.subtotalCents;
+  return floor && typeof subtotal === 'number' && floor > subtotal ? floor - subtotal : null;
+}
+
+export function couponMissingCents(quote: Quote | null | undefined): number | null {
+  const floor = quote?.coupon?.minSubtotalCents;
+  const subtotal = quote?.totals?.subtotalCents;
+  if (typeof floor !== 'number' || typeof subtotal !== 'number' || floor <= subtotal) return null;
+  return floor - subtotal;
 }
 
 /**
@@ -225,18 +259,22 @@ export function couponSelectionState(selected: string | null | undefined, quote:
  * (nunca e estado guardado a parte): o codigo que a pessoa escolheu e, para a
  * conta dona do pedido, o motivo. `reason: null` e a frase generica de sempre.
  */
-export type CouponRefusal = { code: string; reason: CouponRefusalReason | null };
+export type CouponRefusal = { code: string; reason: CouponRefusalReason | null; missingCents?: number };
 
 /** A recusa do cupom escolhido, ou `null` quando ele nao esta recusado. */
 export function couponRefusalOf(selection: CouponSelection): CouponRefusal | null {
-  return selection.kind === 'refused' ? { code: selection.code, reason: selection.reason } : null;
+  if (selection.kind !== 'refused') return null;
+  return selection.missingCents ? { code: selection.code, reason: selection.reason, missingCents: selection.missingCents } : { code: selection.code, reason: selection.reason };
 }
 
-/** A frase do motivo; sem motivo, a generica de sempre (nenhum oraculo novo). */
-export function couponRefusalText(reason: CouponRefusalReason | null): string {
+/**
+ * A frase do motivo; sem motivo, a generica de sempre (nenhum oraculo novo).
+ * `missing` e o quanto falta para o piso, ja formatado em dinheiro da loja.
+ */
+export function couponRefusalText(reason: CouponRefusalReason | null, missing?: string | null): string {
   return reason === 'FIRST_ORDER_ONLY' ? ta.coupon.first
     : reason === 'PER_CUSTOMER_LIMIT' ? ta.coupon.limit
-      : reason === 'MIN_SUBTOTAL' ? ta.coupon.minimum : ta.coupon.generic;
+      : missing ? ta.coupon.minimumAmount(missing) : reason === 'MIN_SUBTOTAL' ? ta.coupon.minimum : ta.coupon.generic;
 }
 
 /** O motivo declarado nesta cotacao, so quando ela de fato NAO aplicou cupom. */

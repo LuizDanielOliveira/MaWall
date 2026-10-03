@@ -147,6 +147,10 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "StorefrontPanel-",
     "pt-BR.storefrontV5-",
     "en-US.storefrontV5-",
+    // A previa do celular da aba Loja publica e um chunk proprio (R2, SPEC
+    // §5): carrega depois da aba, e quem abre pelo telefone so a baixa quando
+    // pede "Ver como o cliente ve".
+    "StorefrontPreview-",
   ],
 });
 const partsOf = (section) => {

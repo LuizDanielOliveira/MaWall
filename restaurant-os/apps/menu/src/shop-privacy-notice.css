@@ -1,0 +1,50 @@
+/*
+ * O AVISO DE PRIVACIDADE (versao 2026-10-02) — um desenho so para as sete
+ * folhas que o mostram (conta, entrada, fechamento e mesa).
+ *
+ * Titulo curto em tinta cheia e corpo em tinta suave: a pessoa acha a
+ * pergunta pelo titulo ("Por quanto tempo") e le so o bloco que quer. O
+ * negrito do rotulo de cada item ("Pedido:", "Mercado Pago:") fica na tinta
+ * cheia pelo mesmo motivo. Folha propria, importada pelo componente: viaja no
+ * pedaco preguicoso do aviso e nao no CSS que toda Home baixa.
+ */
+@layer screens {
+  .shop-privacy {
+    display: grid;
+    gap: 1.125rem;
+    color: var(--store-text);
+  }
+  .shop-privacy section {
+    display: grid;
+    gap: .375rem;
+  }
+  .shop-privacy h3 {
+    margin: 0;
+    /* O titulo no tamanho do corpo (UX da R1, m5): menor que o texto, a
+       hierarquia se invertia no celular. */
+    font: 700 var(--store-text-body)/var(--store-lh-title) var(--store-font-display);
+    letter-spacing: var(--store-track-tight);
+    color: var(--store-text);
+  }
+  .shop-privacy p,
+  .shop-privacy ul {
+    margin: 0;
+    font-size: var(--store-text-support);
+    line-height: var(--store-lh-body);
+    color: var(--store-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .shop-privacy ul {
+    display: grid;
+    gap: .375rem;
+    padding-left: 1.125rem;
+  }
+  .shop-privacy strong {
+    color: var(--store-text);
+    font-weight: 700;
+  }
+  .shop-privacy__version {
+    padding-top: .75rem;
+    border-top: 1px solid var(--store-border);
+  }
+}

@@ -157,6 +157,14 @@ export type Store = {
   description?: string | null;
   coverUrl?: string | null;
   /**
+   * O PONTO FOCAL DA CAPA, em % da largura e da altura (contrato c3,
+   * 02/10/2026). A capa da Home e recortada (`object-fit: cover`) num retangulo
+   * que muda com a tela; sem ponto focal o recorte e sempre o centro, e o prato
+   * da foto do dono saia cortado ao meio no celular. O painel deixa arrastar o
+   * ponto sobre a foto; ausente = centro (50/50), o de sempre.
+   */
+  coverFocal?: { x: number; y: number } | null;
+  /**
    * O tema da loja — `light`, `dark` ou `auto`. Decisão da MARCA, não do
    * sistema operacional do cliente.
    *
@@ -908,6 +916,12 @@ export type QuotedCoupon = {
    * le so os tres motivos que esta tela sabe explicar.
    */
   reason?: CouponRefusalReason;
+  /**
+   * O PISO do cupom, junto da recusa `MIN_SUBTOTAL` (contrato c7, 02/10/2026):
+   * so para a conta dona de um cupom publico, como o motivo. Com ele a sacola
+   * diz QUANTO falta ("Faltam R$ 8,00 em itens"), em vez de so "falta valor".
+   */
+  minSubtotalCents?: number;
 };
 
 export type { CouponRefusalReason, CouponSubmitReason };

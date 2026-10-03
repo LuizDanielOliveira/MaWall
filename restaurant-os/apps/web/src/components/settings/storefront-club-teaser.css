@@ -1,4 +1,356 @@
-.sfc-editor form{display:grid;gap:1rem}.sfc-group{display:grid;gap:.7rem;min-width:0;padding:.9rem;margin:0;border:1px solid var(--border-subtle,#ffffff26);border-radius:12px}.sfc-group legend{padding:0 .4rem;font-size:.8rem;font-weight:700}.sfc-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.sfc-color{display:flex;align-items:center;gap:.5rem;font-size:.75rem}.sfc-color input[type=color]{width:40px;height:36px;padding:3px}.sfc-check label{display:flex;align-items:center;gap:.6rem}.sfc-check input[type=checkbox]{width:18px;height:18px;flex-shrink:0}.sfc-actions{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}
-.sfc-preview{position:relative;isolation:isolate;overflow:hidden;min-height:200px;max-width:370px;display:grid;gap:1rem;padding:1.25rem;border-radius:20px;background:linear-gradient(125deg,var(--sfc-from),var(--sfc-to));background-image:linear-gradient(125deg in srgb,var(--sfc-from),var(--sfc-to));color:var(--sfc-text)}.sfc-preview>div{position:relative;z-index:1;width:71%}.sfc-preview small{display:flex;align-items:center;gap:.35rem;font-size:.6rem;letter-spacing:.1em;font-weight:800}.sfc-preview strong{display:block;margin-top:.6rem;font-size:1.4rem;line-height:1.12}.sfc-preview p{font-size:.75rem;line-height:1.4;margin:.6rem 0 0}.sfc-preview img{position:absolute;right:-20px;top:12px;width:43%;height:auto;pointer-events:none;filter:drop-shadow(0 12px 15px #0005)}.sfc-preview__action{justify-self:start;z-index:1;display:flex;align-items:center;gap:.35rem;padding:.65rem .8rem;border-radius:99px;background:var(--sfc-accent);color:var(--sfc-button-text);font-size:.7rem;font-weight:800}
-@media(max-width:420px){.sfc-colors{grid-template-columns:1fr 1fr}.sfc-group{padding:.65rem}.sfc-preview{padding:1rem;min-height:190px}}
-.sfc-preview[data-custom-art=true]>div{width:66%}.sfc-preview[data-custom-art=true] img{width:28%;right:1rem;top:1.25rem;filter:none;border-radius:.75rem}
+/*
+ * O EDITOR DO BANNER DO CLUBE (Clube › Banner no cardapio, capturas 46-47).
+ *
+ * A previa do banner e ARTE DA LOJA: o gradiente vem das cores que o dono
+ * escolhe (`--sfc-*`, escritas no proprio elemento) e por isso esta folha
+ * mora fora de `storefront/` e da lista sem gradiente do design contract. O
+ * resto (grupos, cores, contraste) segue a casa: tokens `--ros-*`, rem, campo
+ * de 16 px e alvos de 44 px.
+ */
+.sfc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sfc-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  gap: 0.75rem;
+  /* 9 rem e 1 rem de respiro: a previa fica com a altura do desenho (46,
+     ~138-144 px). Com 9,5 rem ela empurrava o corpo do painel 1 px alem da
+     gaveta de 1440x900 e a barra de rolagem aparecia (bancada 46). */
+  min-height: 9rem;
+  padding: 1rem 1.25rem;
+  border-radius: 1.25rem;
+  background: linear-gradient(125deg, var(--sfc-from), var(--sfc-to));
+  color: var(--sfc-text);
+}
+.sfc-preview > div {
+  position: relative;
+  z-index: 1;
+  width: 72%;
+}
+.sfc-preview small {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.sfc-preview strong {
+  display: block;
+  margin-top: 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  line-height: 1.12;
+}
+.sfc-preview p {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.sfc-preview img {
+  position: absolute;
+  top: 0.75rem;
+  right: 1rem;
+  width: 26%;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 15px rgba(0, 0, 0, 0.3));
+}
+.sfc-preview[data-custom-art="true"] img {
+  border-radius: 0.75rem;
+  filter: none;
+}
+.sfc-preview__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+}
+.sfc-preview__rate {
+  display: inline-block;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.sfc-preview__action {
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.4375rem 0.875rem;
+  border-radius: 999px;
+  background: var(--sfc-accent);
+  color: var(--sfc-button-text);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.sfc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sfc-group[hidden] {
+  display: none;
+}
+.sfc-colors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+.sfc-color {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 52px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfc-color input[type="color"] {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0.125rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.625rem;
+  background: var(--ros-surface);
+  cursor: pointer;
+  font-size: 1rem;
+}
+.sfc-color input[type="color"]:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfc-color__t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfc-color__t label {
+  font-size: 0.84375rem;
+  font-weight: 700;
+}
+.sfc-color__t small {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfc-contrast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.sfc-contrast.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.sfc-contrast.is-bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+@media (max-width: 420px) {
+  .sfc-preview > div {
+    width: 66%;
+  }
+}
+
+/*
+ * Os grupos em duas colunas (M1 da revisao de fidelidade, 02/10): com os
+ * campos empilhados o corpo da gaveta rolava ~110 px (Mensagem), ~180 px (O
+ * que o cliente pode fazer) e ~290 px (Arte e cores) a 1280x800 — o SPEC §2
+ * pede 0. Chamada e titulo lado a lado, a descricao embaixo; os dois
+ * interruptores lado a lado; e, a partir de 768 px, o texto do botao ao lado
+ * do destino.
+ */
+.sfc-group--msg:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.sfc-group--msg > :last-child {
+  grid-column: 1 / -1;
+}
+.sfc-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .sfc-group--act:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.75rem;
+  }
+  .sfc-group--act > .sfc-pair {
+    grid-column: 1 / -1;
+  }
+}
+/* As quatro cores numa linha (desenho 47); no celular, duas por linha. */
+.sfc-colors {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.sfc-color {
+  gap: 0.375rem;
+  padding: 0.25rem 0.375rem;
+}
+@media (max-width: 767px) {
+  .sfc-colors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Faixa de densidade (SPEC §2, ate 860 px de altura): a previa do banner
+   fica com a altura do desenho 47 (~118 px, a descricao numa linha so), os
+   blocos mais juntos e o interruptor "Mostrar o banner" vira linha simples,
+   sem moldura, como no desenho. Nada some. */
+@media (max-height: 860px) {
+  .sfc-editor,
+  .sfc-group {
+    gap: 0.5rem;
+  }
+  .sfc-group--msg:not([hidden]),
+  .sfc-group--act:not([hidden]) {
+    gap: 0.5rem 0.75rem;
+  }
+  .sfc-preview {
+    min-height: 0;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+  .sfc-preview > div {
+    width: 78%;
+  }
+  .sfc-preview strong {
+    margin-top: 0.25rem;
+    font-size: 1.1875rem;
+  }
+  .sfc-preview p {
+    margin-top: 0.25rem;
+  }
+  .sfc-preview__row {
+    margin-top: 0.5rem;
+  }
+  .sfc-preview img {
+    top: 0.625rem;
+    width: 16%;
+  }
+  .sfc-editor > .sfx-switch,
+  .sfc-pair > .sfx-switch {
+    padding-block: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+  .sfc-contrast {
+    padding: 0.375rem 0.625rem;
+  }
+}
+
+/* Rotulos curtos dos grupos no celular (desenho 81: Mensagem · Arte · Acoes).
+   O rotulo escondido sai da arvore de acessibilidade (display: none), entao
+   o nome do botao e um so. */
+.sfc-seg-sm {
+  display: none;
+}
+@media (max-width: 767px) {
+  .sfc-seg-lg {
+    display: none;
+  }
+  .sfc-seg-sm {
+    display: inline;
+  }
+  /* Os dois interruptores tem frases longas: no celular, um embaixo do
+     outro, sem moldura. */
+  .sfc-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .sfc-pair > .sfx-switch {
+    padding-block: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+}
+@media (max-height: 860px) {
+  .sfc-preview {
+    padding: 0.625rem 1rem;
+  }
+  .sfc-preview strong {
+    font-size: 1.125rem;
+  }
+  .sfc-group--art .sfx-media--row {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+  .sfc-group--art .sfx-media__hint {
+    font-size: 0.78125rem;
+    line-height: 1.35;
+  }
+  .sfc-color {
+    min-height: 48px;
+    padding-block: 0.125rem;
+  }
+  .sfc-color__t label {
+    font-size: 0.78125rem;
+    line-height: 1.25;
+  }
+  .sfc-color__t small {
+    font-size: 0.6875rem;
+  }
+  .sfc-contrast {
+    padding: 0 0.25rem;
+    background: transparent;
+  }
+  .sfc-contrast.is-ok,
+  .sfc-contrast.is-bad {
+    background: transparent;
+  }
+}
+@media (max-width: 767px) and (max-height: 860px) {
+  .sfc-group--art .sfx-media--row {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+}
+/* As quatro cores numa linha tambem no celular: a amostra em cima, o nome e
+   o codigo embaixo (duas linhas de cartoes empurravam o contraste para fora
+   da folha). */
+@media (max-width: 767px) {
+  .sfc-colors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+  .sfc-color {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.25rem 0.125rem;
+    text-align: center;
+  }
+  .sfc-color__t {
+    align-items: center;
+  }
+}
+/* 700-799 px de altura: sem a dica (ver storefront-panels.css), a miniatura
+   fica da altura de "Arte do banner" + "Trocar arte". */
+@media (max-height: 799px) and (min-width: 768px) {
+  .sfc-group--art .sfx-media--row {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+  }
+}
