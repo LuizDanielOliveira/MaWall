@@ -36,6 +36,12 @@ export const to = {
     rate: 'Avaliar pedido', reviewed: 'Ver avaliação', deliveryCode: 'Código de entrega',
     deliveryCodeHint: 'Informe ao entregador quando receber seu pedido.',
     notices: 'Avisos do pedido', noticesHint: 'A cada mudança, com esta página aberta.',
+    // O CARTAO RECUSADO (onda R4): titulo e corpo em duas linhas a 360 px. O
+    // corpo so cita o Pix onde a filial o recebe (revisao de UX da R4, M2); a
+    // saida e "Pedir de novo" (`t.orders.again`), um pedido NOVO.
+    refusedTitle: 'Cartão recusado',
+    refusedBody: (pix: boolean) => `Nada foi cobrado. Peça de novo com ${pix ? 'Pix ou ' : ''}outro cartão.`,
+    refusedNote: 'Cartão recusado. Nada foi cobrado.',
   },
   rate: {
     title: 'Avaliar pedido', questionOne: 'Como estava', questionTwo: 'a comida?',

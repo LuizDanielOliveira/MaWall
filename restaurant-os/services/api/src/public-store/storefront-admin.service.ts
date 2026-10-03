@@ -568,7 +568,9 @@ export class StorefrontAdminService {
       acceptsTable: settings?.publicOrderAcceptsTable ?? false,
       activeTableQrCount,
       deliveryExtraMinutes: settings?.publicDeliveryExtraMinutes ?? 15,
-      scheduleEnabled: settings?.publicScheduleEnabled ?? true,
+      // `false` e o default do schema desde 03/10/2026 (R4, agendamento
+      // desligado por decisao do dono) — a mesma regra D20 dos outros.
+      scheduleEnabled: settings?.publicScheduleEnabled ?? false,
       scheduleMinLeadMinutes: settings?.publicScheduleMinLeadMinutes ?? 30,
       scheduleMaxDays: settings?.publicScheduleMaxDays ?? 7,
       scheduleSlotMinutes: settings?.publicScheduleSlotMinutes ?? 30,

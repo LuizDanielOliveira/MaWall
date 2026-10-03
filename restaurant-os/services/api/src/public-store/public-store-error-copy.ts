@@ -75,83 +75,91 @@ export type PublicFulfillmentKind = 'PICKUP' | 'DELIVERY' | 'TABLE';
 export type PublicPaymentMethodKind =
   'PIX_ONLINE' | 'CARD_ONLINE' | 'VOUCHER_ON_DELIVERY';
 
-/** "nada foi cobrado" vem na frase porque e a pergunta que o cliente tem. */
-const NADA_COBRADO = 'nada foi cobrado e sua sacola continua igual.';
-
+/*
+ * OS TITULOS — CURTOS, E SEM O "NADA FOI COBRADO" (onda R4, 03/10/2026).
+ *
+ * A loja mostra esta frase como TITULO em negrito e emenda a DICA dela na
+ * mesma linha (`<strong>titulo</strong> dica`, `state/checkout-failure.ts`,
+ * `serverTitle`). A dica ja diz a saida e "Nada foi cobrado" ("Escolha outra
+ * forma de receber. Nada foi cobrado.", "Remova o cupom e envie de novo. Nada
+ * foi cobrado.", "Nada foi cobrado. Ajuste e envie de novo."). Com as frases
+ * antigas o cliente lia as duas coisas DUAS vezes, em quatro linhas a 360 px —
+ * contra a regra do dono de 03/10 ("mensagem com no maximo 2 linhas").
+ *
+ * Por isso cada titulo diz SO o que aconteceu (e a acao, quando a dica da loja
+ * e generica demais para o caso: mesa, QR, mapa), com no maximo 50 caracteres,
+ * e titulo + dica cabem em ~80. `public-store-error-copy.spec.ts` le as dicas
+ * da loja e prende as duas metades: o teto e a garantia de dinheiro na dica.
+ */
 export const PUBLIC_FULFILLMENT_UNAVAILABLE_MESSAGE: Record<
   PublicFulfillmentKind,
   string
 > = {
-  PICKUP:
-    'A retirada não está disponível agora. Mude para entrega e envie de novo — ' +
-    NADA_COBRADO,
-  DELIVERY:
-    'A entrega não está disponível agora. Você ainda pode retirar no balcão: ' +
-    'mude para retirada e envie de novo — ' +
-    NADA_COBRADO,
-  TABLE:
-    'O pedido na mesa não está disponível nesta loja agora. Chame o garçom ' +
-    'para pedir — ' +
-    NADA_COBRADO,
+  PICKUP: 'Retirada indisponível agora.',
+  DELIVERY: 'Entrega indisponível agora.',
+  TABLE: 'Pedido na mesa indisponível.',
 };
 
-export const PUBLIC_TABLE_CLOSED_MESSAGE =
-  'A mesa ainda não foi aberta. Peça ao garçom para abrir a mesa e envie de ' +
-  'novo — ' +
-  NADA_COBRADO;
+/*
+ * AS DUAS DA MESA FALAM COMO A HOME (revisao de UX da R4): a loja ja diz "Não
+ * achamos esta mesa." e "Peça à equipe para abrir a mesa." (`strings-app.ts`,
+ * `table.missing` e `home.tableClosed`); o servidor dizia "Mesa não achada" e
+ * "garçom", e o cliente lia duas vozes para a mesma mesa. No pedido da mesa a
+ * loja mostra a frase SOZINHA (`App.tsx`, `setTableError(caught.message)`):
+ * por isso a acao fica no titulo.
+ */
+export const PUBLIC_TABLE_CLOSED_MESSAGE = 'Peça à equipe para abrir a mesa.';
 
 export const PUBLIC_TABLE_NOT_FOUND_MESSAGE =
-  'Não encontramos esta mesa. Leia o QR da mesa de novo — ' + NADA_COBRADO;
+  'Não achamos esta mesa: leia o QR.';
 
 /**
  * CUPOM NAO VALE NA MESA (revisao da onda 1c, M4). O desconto do link iria
  * para a conta COMPARTILHADA da mesa (`Bill.discountCents`), e o desconto
  * manual do garcom SUBSTITUI esse valor em vez de somar — o cliente pagaria
  * mais do que o total que confirmou. Ate existir desconto POR PEDIDO na conta
- * da mesa, a frase manda tirar o cupom e aponta a saida real (o garcom).
+ * da mesa, a recusa manda tirar o cupom (a dica da loja para `code` de cupom
+ * diz isso e que nada foi cobrado).
  */
-export const PUBLIC_TABLE_COUPON_MESSAGE =
-  'Cupom não vale para pedido na mesa. Remova o cupom e envie de novo, ou ' +
-  'fale com o garçom — ' +
-  NADA_COBRADO;
+export const PUBLIC_TABLE_COUPON_MESSAGE = 'Cupom não vale na mesa.';
 
 export const PUBLIC_PAYMENT_METHOD_UNAVAILABLE_MESSAGE: Record<
   PublicPaymentMethodKind,
   string
 > = {
-  PIX_ONLINE:
-    'O Pix online não está disponível agora. Escolha outra forma de pagamento ' +
-    'e envie de novo — ' +
-    NADA_COBRADO,
-  CARD_ONLINE:
-    'O cartão online não está disponível agora. Escolha outra forma de ' +
-    'pagamento e envie de novo — ' +
-    NADA_COBRADO,
-  VOUCHER_ON_DELIVERY:
-    'O vale-refeição não está disponível agora. Escolha outra forma de ' +
-    'pagamento e envie de novo — ' +
-    NADA_COBRADO,
+  PIX_ONLINE: 'Pix online indisponível agora.',
+  CARD_ONLINE: 'Cartão online indisponível agora.',
+  VOUCHER_ON_DELIVERY: 'Vale-refeição indisponível agora.',
 };
 
 export const PUBLIC_STORE_NOT_TAKING_ORDERS_MESSAGE =
-  'A loja não está recebendo pedidos agora. Nada foi enviado nem cobrado.';
+  'A loja não recebe pedidos agora.';
 
+// A dica que a loja emenda aqui ("Revise a sacola para continuar.") nao diz
+// nada sobre dinheiro — entao, so neste titulo, a garantia vem do servidor.
 export const PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE =
-  'Um item da sacola não está mais disponível. Revise a sacola e envie de novo — ' +
-  NADA_COBRADO;
+  'Um item da sacola acabou. Nada foi cobrado.';
 
 export const PUBLIC_ORDER_BELOW_MINIMUM_MESSAGE =
-  'O pedido ainda não atingiu o valor mínimo da loja. Acrescente algo e envie de novo.';
+  'O pedido não atingiu o mínimo da loja.';
 
 export const PUBLIC_ORDER_ABOVE_MAXIMUM_MESSAGE =
-  'O pedido passou do limite aceito por este link. Reduza a sacola e envie de novo.';
+  'O pedido passou do limite deste link.';
 
-export const PUBLIC_COUPON_UNAVAILABLE_MESSAGE =
-  'Cupons não estão disponíveis agora. Remova o cupom e envie de novo — ' +
-  NADA_COBRADO;
+export const PUBLIC_COUPON_UNAVAILABLE_MESSAGE = 'Cupons indisponíveis agora.';
 
 export const PUBLIC_ADDRESS_MAP_UNAVAILABLE_MESSAGE =
-  'O mapa de endereço não está disponível agora. Confirme o endereço pelo CEP e número.';
+  'Mapa indisponível: use CEP e número.';
+
+/*
+ * AS TRES DE BAIXO (chave de envio, captcha, tentativas) FICAM LONGAS, e de
+ * proposito (R4): a loja NUNCA mostra a frase delas — cada `code` tem titulo e
+ * dica proprios e curtos em `state/checkout-failure.ts`, escritos com o
+ * contexto que so a tela tem (ha pedido em andamento neste aparelho?). Aqui
+ * elas sao a versao completa da garantia de dinheiro para quem le o corpo
+ * cru (log, suporte, um cliente que nao conheca o codigo), e os specs prendem
+ * a ordem dessa garantia.
+ */
 
 /**
  * NUNCA um nome de cabeçalho HTTP na tela. Ate 02/09/2026 o cliente lia
@@ -168,8 +176,7 @@ export const PUBLIC_CHECKOUT_CAPTCHA_REQUIRED =
   'PUBLIC_CHECKOUT_CAPTCHA_REQUIRED';
 export const PUBLIC_CHECKOUT_CAPTCHA_REQUIRED_MESSAGE =
   'Precisamos confirmar que é você. Refaça a verificação de segurança e envie o ' +
-  'pedido de novo — ' +
-  NADA_COBRADO;
+  'pedido de novo — nada foi cobrado e sua sacola continua igual.';
 
 /**
  * Limite de tentativas de pagamento: a pergunta de quem tentou quatro vezes e

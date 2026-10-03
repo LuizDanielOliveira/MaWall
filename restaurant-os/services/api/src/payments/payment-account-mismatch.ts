@@ -17,18 +17,48 @@ export class PaymentAccountMismatchError extends IntegrationAdapterError {
   }
 }
 
-/** Only codes cross the boundary: provider descriptions may contain payer data. */
+/**
+ * Marcas no lugar do que NAO pode atravessar (revisao de pagamento da R3, N1).
+ * Nenhuma e codigo numerico do provedor, entao nenhuma esta na tabela fechada
+ * de `recusaComprovadaNaCriacao`: a presenca delas faz o classificador
+ * devolver `unknown`, e e exatamente esse o ponto.
+ */
+export const MERCADOPAGO_CAUSE_MALFORMED = 'malformed';
+export const MERCADOPAGO_CAUSES_TRUNCATED = 'truncated';
+const MERCADOPAGO_CAUSES_MAX = 8;
+
+/**
+ * Only codes cross the boundary: provider descriptions may contain payer data.
+ *
+ * NADA E DESCARTADO EM SILENCIO (03/10/2026, R4). Ate aqui um item sem `code`
+ * ou com codigo fora do formato sumia, e a 9a causa em diante tambem: um 400
+ * com `[{code: 4037}, {description: "x"}]` chegava ao classificador como se
+ * fosse so `4037` e virava recusa comprovada pela parte legivel. A regra do
+ * classificador e "qualquer causa desconhecida ou ilegivel => unknown", e ela
+ * so e verdade se a causa ilegivel CHEGA ate ele. Agora cada item ilegivel vira
+ * `malformed` e o corte em oito acrescenta `truncated` — as duas marcas sao
+ * texto nosso, entao o texto do provedor continua sem atravessar.
+ */
 export function mercadoPagoErrorCauses(body: unknown): readonly string[] {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return [];
   const cause = (body as Record<string, unknown>).cause;
   if (!Array.isArray(cause)) return [];
-  return cause.slice(0, 8).flatMap((item: unknown) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+  const causes = cause.slice(0, MERCADOPAGO_CAUSES_MAX).map((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return MERCADOPAGO_CAUSE_MALFORMED;
+    }
     const code = (item as Record<string, unknown>).code;
-    if (typeof code !== 'string' && typeof code !== 'number') return [];
+    if (typeof code !== 'string' && typeof code !== 'number') {
+      return MERCADOPAGO_CAUSE_MALFORMED;
+    }
     const value = String(code);
-    return /^[A-Za-z0-9_.-]{1,32}$/.test(value) ? [value] : [];
+    return /^[A-Za-z0-9_.-]{1,32}$/.test(value)
+      ? value
+      : MERCADOPAGO_CAUSE_MALFORMED;
   });
+  return cause.length > MERCADOPAGO_CAUSES_MAX
+    ? [...causes, MERCADOPAGO_CAUSES_TRUNCATED]
+    : causes;
 }
 
 /**

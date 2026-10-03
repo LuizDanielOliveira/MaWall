@@ -137,9 +137,21 @@ export type PromisedWindow = { from: string; to: string };
  * dinheiro. O ledger interno tem seis estados e mais um jornal de estorno —
  * nada disso atravessa: `SETTLED` é "pago" para quem pediu, e a diferença entre
  * pago e conciliado é problema do caixa, não de quem está com fome.
+ *
+ * `CARD_REFUSED` (onda R4, 03/10/2026) é a quinta, e só sai para quem pediu
+ * por ela (`emitCardRefused`, ver `readPublicTrackingPaymentView`): o cartão
+ * foi recusado — pelo emissor ou pelo provedor na criação — e nada foi
+ * cobrado. Antes ela caía em `EXPIRED`, e a tela de quem perdeu a resposta 402
+ * dizia "o prazo de pagamento terminou" sobre um cartão que ninguém deixou
+ * vencer (revisão de pagamento da R3, N4).
  */
 export type PublicPaymentStatus =
-  'PENDING' | 'PAID' | 'REFUND_PENDING' | 'EXPIRED' | 'REFUNDED';
+  | 'PENDING'
+  | 'PAID'
+  | 'REFUND_PENDING'
+  | 'EXPIRED'
+  | 'REFUNDED'
+  | 'CARD_REFUSED';
 
 /**
  * O corpo historico do `GET /t/:token`. Treze campos, nem um a mais — e desde
@@ -450,6 +462,16 @@ export type TrackingSnapshot = {
     qrText: string | null;
     qrImageUrl: string | null;
     expiresAt: Date | null;
+    /**
+     * A cobrança de CARTÃO terminou FAILED por recusa (do emissor ou do
+     * provedor na criação), lida do marcador por `cardRefusalReasonOf` no
+     * controller — o marcador em si não entra no retrato.
+     *
+     * OPCIONAL pelo mesmo motivo de `releasedToStoreAt`: os construtores de
+     * retrato anteriores a este campo não o carregam, e ausente significa "não
+     * sei", que publica o `EXPIRED` de sempre.
+     */
+    refusedByCard?: boolean;
   } | null;
   /** Journal sanitizado; nenhum recibo ou identificador do PSP atravessa. */
   refundIntent?: {
@@ -470,6 +492,13 @@ export const REJECT_REASON_MAX = 280;
  */
 export type ProjectPublicTrackingOptions = {
   emitV5Keys?: boolean;
+  /**
+   * O cliente declarou que o parser dele aceita `CARD_REFUSED` em
+   * `paymentStatus`. Sem isso a cobrança recusada continua `EXPIRED`: o enum é
+   * FECHADO na loja (`schemas:paymentStatus`), e um valor novo derruba a
+   * resposta inteira de quem está com a aba antiga aberta.
+   */
+  emitCardRefused?: boolean;
 };
 
 /**
@@ -543,6 +572,7 @@ export function projectPublicTracking(
     paymentStatus: publicPaymentStatus(
       snapshot.charge,
       snapshot.refundIntent ?? null,
+      options.emitCardRefused === true,
     ),
     /*
      * `=== null` e nao `!`: ausente (retrato antigo) significa RECEBIDO, e um
@@ -735,10 +765,15 @@ function arredonda4(value: number): number {
  *
  * `FAILED` cai no mesmo balde de vencido pela mesma régua: o que o cliente faz
  * é combinar o pagamento com a loja, não descobrir qual erro o provedor deu.
+ * A EXCEÇÃO (R4) é a recusa do cartão, para quem pediu o vocabulário novo
+ * (`emitCardRefused`): ali "vencido" é falso — o cartão foi recusado na hora e
+ * nada foi cobrado —, e `CARD_REFUSED` diz isso sem dizer POR QUE (o motivo
+ * fino fica no 402 e no marcador interno).
  */
 export function publicPaymentStatus(
   charge: TrackingSnapshot['charge'],
   refundIntent: TrackingSnapshot['refundIntent'] = null,
+  emitCardRefused = false,
 ): PublicPaymentStatus | null {
   if (!charge) return null;
   if (refundIntent) {
@@ -764,6 +799,13 @@ export function publicPaymentStatus(
       return 'PENDING';
     case PaymentChargeStatus.CANCELLED:
       return charge.paidAt ? 'REFUNDED' : 'EXPIRED';
+    case PaymentChargeStatus.FAILED:
+      // `paidAt` nulo de novo, como no CANCELLED: recusa com dinheiro
+      // registrado nao existe pelo CAS que grava o FAILED, e se um dia
+      // existir, "nada foi cobrado" nao pode ser a frase.
+      return emitCardRefused && charge.refusedByCard === true && !charge.paidAt
+        ? 'CARD_REFUSED'
+        : 'EXPIRED';
     default:
       return 'EXPIRED';
   }

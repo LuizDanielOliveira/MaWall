@@ -777,7 +777,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
     await expect(
       controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
-    ).rejects.toThrow('A retirada não está disponível agora');
+    ).rejects.toThrow('Retirada indisponível agora.');
     expect(runTransactional).toHaveBeenCalledTimes(1);
     expect(orders.create).not.toHaveBeenCalled();
   });
@@ -807,7 +807,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     [
       'delivery',
       { ...request(), fulfillment: 'DELIVERY' as const },
-      'A entrega não está disponível agora',
+      'Entrega indisponível agora.',
       // Quarta coluna desde 27/08/2026, pelo mesmo motivo mecanico do Pix e
       // do cartao: a parede de catalogo saiu (canario do dono, ver
       // release-capabilities.ts) e `NODE_ENV: 'production'` parou de derrubar
@@ -821,7 +821,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         ...request(),
         paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
       },
-      'O Pix online não está disponível agora',
+      'Pix online indisponível agora.',
       { PUBLIC_PIX_ONLINE: 'false' },
     ],
     [
@@ -830,7 +830,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         ...request(),
         paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
       },
-      'O vale-refeição não está disponível agora',
+      'Vale-refeição indisponível agora.',
       { PUBLIC_VOUCHER_ON_DELIVERY: 'false' },
     ],
     [
@@ -839,7 +839,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         ...request(),
         paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
       },
-      'O cartão online não está disponível agora',
+      'Cartão online indisponível agora.',
       { PUBLIC_CARD_ONLINE: 'false' },
     ],
   ])(
@@ -1533,8 +1533,9 @@ describe('cabecalho da loja v5', () => {
     ]) {
       expect(payload).toHaveProperty(chave);
     }
+    // Agendamento desligado por padrao desde 03/10/2026 (R4, decisao do dono).
     expect(payload.schedule).toEqual({
-      enabled: true,
+      enabled: false,
       minLeadMinutes: 30,
       maxDays: 7,
       slotMinutes: 30,

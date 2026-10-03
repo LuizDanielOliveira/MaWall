@@ -143,6 +143,27 @@ import test from "node:test";
  * perfil dublado na cobranca, e o `check-menu-payment-recovery` foi rodado
  * depois da mudanca (recibos da onda R1).
  *
+ * CARTAO RECUSADO NO ACOMPANHAMENTO, 03/10/2026 (onda R4, contrato k2;
+ * revisao FINAL de pagamento da R3, nota N4) — sob a mesma regra escrita do
+ * dono para as ondas de correcao ("Pix e cartao PRECISAM continuar
+ * funcionando; mudancas auxiliares sao permitidas com revisao"; repino com o
+ * motivo ao lado do pino). O defeito: o pedido cujo cartao foi RECUSADO (e
+ * nada cobrado) aparecia no acompanhamento como `EXPIRED` — "o prazo de
+ * pagamento terminou" sobre um cartao que ninguem deixou vencer. A API passa
+ * a dizer `CARD_REFUSED`, mas so para o parser que o declara
+ * (`paymentView=v2`, enviado por `api.trackOrder`, FORA dos blocos: `track`
+ * continua byte a byte igual e segue servindo `completePlacement`). So o pino
+ * `schemas:paymentStatus` muda (5f99b6c9... -> efbbbb4d...), e o diff e UMA
+ * palavra a mais na lista fechada:
+ *   - ["PENDING", "PAID", "REFUND_PENDING", "EXPIRED", "REFUNDED"],
+ *   + ["PENDING", "PAID", "REFUND_PENDING", "EXPIRED", "REFUNDED", "CARD_REFUSED"],
+ * E estritamente necessario: o enum e a UNIAO que o servidor emite
+ * (`payment-status-contract.test.ts` le o union da API), e um valor fora da
+ * lista derruba a resposta inteira. Nada de valor, PSP, tokenizacao, journal,
+ * idempotencia, recuperacao ou envio muda; o tipo `PaymentStatus` do bloco
+ * `api:payment-types` tambem nao (o acompanhamento usa `TrackedPaymentStatus`,
+ * declarado fora dele).
+ *
  * O que fica FORA dos blocos de proposito, e por isso pode mudar: o
  * inicializador de `openedAt` (S-10: boot-clock atravessa o F5 — a conta
  * `performance.now() - openedAt.current` DENTRO de `submit` nao muda), a
@@ -259,9 +280,13 @@ const FROZEN_BLOCKS = {
       "531969dff03223e134b97023cb0885eea8eddccfd4a7f7eaa8853c27a351b7fe",
   },
   "src/public-response-schemas.ts": {
-    // 13 linhas — o enum paymentStatus do acompanhamento
+    // 13 linhas — o enum paymentStatus do acompanhamento.
+    // 03/10/2026 (5f99b6c9... -> efbbbb4d...): `CARD_REFUSED` entra na lista
+    // fechada (R4, contrato k2) — a API so o emite para `paymentView=v2`.
+    // Diff de uma palavra; motivo e limites no cabecalho ("CARTAO RECUSADO NO
+    // ACOMPANHAMENTO").
     "schemas:paymentStatus":
-      "5f99b6c989915c159e9bbe723e92cbd4bf6af14924136902c40e30e9425352c5",
+      "efbbbb4d19274c0cb09f83f1238132e4d465311d90e65e399c9687f1f405cb4b",
     // 30 linhas — exactKeys(acao, ...) do paymentAction
     "schemas:acao-exactKeys":
       "00bd3d3f242a1899bc67e4585f6a0be41d2c11628db58fdb23f80859d221560e",

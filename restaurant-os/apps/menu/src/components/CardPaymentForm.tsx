@@ -70,6 +70,19 @@ export type CardFormHandle = {
    * checkout não precisa saber por quê: ele só não envia.
    */
   seal(): Promise<SealedCard | null>;
+  /**
+   * Desfaz o "Confirmar" sem apagar o que foi digitado (nota N1 da revisao
+   * final de pagamento da R4). "Corrigir dados" reabre a pagina do cartao
+   * depois de uma recusa por DADO; se o formulario seguisse "confirmado", o
+   * rodape voltaria a "Pagar com cartao" quando a pessoa saisse da pagina sem
+   * mexer em nada, e o toque repetiria a mesma recusa (um ticket recusado a
+   * mais no painel). Desfeito aqui, o "Confirmar" seguinte muda de verdade o
+   * estado e avisa o checkout de novo — so desligar o `cardPrepared` do pai
+   * deixaria o formulario "pronto" e o "Confirmar" sem efeito, um beco sem
+   * saida. Os tres formularios que montam este handle o implementam (novo,
+   * salvo e o da conta, que repassa ao montado).
+   */
+  reopen(): void;
 };
 
 type Phase = 'idle' | 'loading' | 'preparing' | 'approved';
@@ -80,7 +93,6 @@ export function CardPaymentForm({
   currency,
   locale,
   disabled = false,
-  experience = false,
   cardPage = false,
   onCardPageChange,
   onPreparedChange,
@@ -94,7 +106,11 @@ export function CardPaymentForm({
   currency: string;
   locale: string;
   disabled?: boolean;
-  experience?: boolean;
+  // O formulario e SEMPRE o da v5 (cartao 3D, parcelas em cartoes,
+  // "Confirmar"). Os tres lugares que o montam passavam `experience`, e o
+  // ramo sem ele (o formulario da v4) era codigo que nenhum cliente
+  // alcancava: saiu na R4 (com o prop) para pagar a saida da recusa no rodape
+  // sem subir o teto de bytes da loja.
   cardPage?: boolean;
   onCardPageChange?: (open: boolean) => void;
   onPreparedChange?: (ready: boolean) => void;
@@ -367,6 +383,8 @@ export function CardPaymentForm({
         setPhase('approved');
         return prepared.sealed;
       },
+      // Ver `CardFormHandle.reopen`: so o "Confirmar"; campos e foco ficam.
+      reopen() { setConfirmed(false); },
     }),
     [fields, chosen, onCardPageChange],
   );
@@ -375,13 +393,13 @@ export function CardPaymentForm({
   const locked = disabled || busy;
   const previewRoot = useRef<HTMLDivElement>(null);
   const [focusedField, setFocusedField] = useState<CardPreviewField | null>(null);
-  const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS, experience && !locked, setFocusedField);
+  const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS, !locked, setFocusedField);
   const errorOf = (field: CardHolderField) =>
     invalid?.field === field ? invalid.message : null;
 
   return (
-    <div ref={previewRoot} className={experience ? 'shop-cardpay shop-cardpay--v5' : 'shop-cardpay'} data-card-page={cardPage || undefined}>
-      {experience ? <>
+    <div ref={previewRoot} className="shop-cardpay shop-cardpay--v5" data-card-page={cardPage || undefined}>
+      <>
         {cardPage ? <header className="shop-cardpay__page-head">
           <button type="button" disabled={locked} aria-label={tc.preview.back}
             onClick={() => onCardPageChange?.(false)}>←</button>
@@ -398,12 +416,12 @@ export function CardPaymentForm({
         </div> : null}
         {!cardPage && onCardPageChange && !confirmed ? <button type="button" className="shop-cardpay__open" disabled={locked}
           onClick={() => onCardPageChange(true)}>Adicionar cartão</button> : null}
-      </> : null}
+      </>
       {cardPage ? cardChoices : null}
       {/* Keep the same provider-owned iframes mounted when returning to review. */}
-      <div className="shop-cardpay__editor" hidden={experience && Boolean(onCardPageChange) && !cardPage}>
-      {experience ? <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={providerFocus ? providerBack : focusedField === "holder" ? false : providerBack ?? focusedBack} focusedField={providerFocus ?? focusedField} completed={{ number: secureValid.cardNumber === true, expiry: secureValid.expirationDate === true, cvc: secureValid.securityCode === true }} /> : null}
-      {experience ? <div className="shop-cardpay__accepted"><span>{brand ? tc.brandDetected(BRAND_LABEL[brand] ?? brand) : tc.preview.generic}</span><BrandStrip active={brand} /></div> : null}
+      <div className="shop-cardpay__editor" hidden={Boolean(onCardPageChange) && !cardPage}>
+      <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={providerFocus ? providerBack : focusedField === "holder" ? false : providerBack ?? focusedBack} focusedField={providerFocus ?? focusedField} completed={{ number: secureValid.cardNumber === true, expiry: secureValid.expirationDate === true, cvc: secureValid.securityCode === true }} />
+      <div className="shop-cardpay__accepted"><span>{brand ? tc.brandDetected(BRAND_LABEL[brand] ?? brand) : tc.preview.generic}</span><BrandStrip active={brand} /></div>
 
 
       {/*
@@ -528,7 +546,7 @@ export function CardPaymentForm({
             {errorOf('taxId')}
           </span>
         ) : (
-          <span className={experience ? "shop-cardpay__sr" : "shop-field__hint"} id="card-taxid-hint">
+          <span className="shop-cardpay__sr" id="card-taxid-hint">
             {tc.taxIdHint}
           </span>
         )}
@@ -569,22 +587,23 @@ export function CardPaymentForm({
             {errorOf('email')}
           </span>
         ) : (
-          <span className={experience ? "shop-cardpay__sr" : "shop-field__hint"} id="card-email-hint">
+          <span className="shop-cardpay__sr" id="card-email-hint">
             {tc.emailHint}
           </span>
         )}
       </label>
 
-      {experience ? <details className="shop-cardpay__holder-help">
+      <details className="shop-cardpay__holder-help">
         <summary>{tc.holderHelp}</summary>
         <p>{tc.taxIdHint}</p><p>{tc.emailHint}</p>
-      </details> : null}
+      </details>
 
       {/* O parcelamento só existe onde a filial permitiu mais de uma parcela —
           um seletor com uma opção só é um campo que pede decisão sem oferecer
-          escolha. */}
+          escolha. As opções em cartões são a ÚNICA forma desde a v5 (o
+          `<select>` da v4 saiu na R4 com o resto do ramo `experience`). */}
       {plan.length > 1 ? (
-        experience ? <fieldset className="shop-cardpay__installments" disabled={locked}>
+        <fieldset className="shop-cardpay__installments" disabled={locked}>
           <legend className="shop-field__label">{tc.installmentsLabel}</legend>
           <div className="shop-cardpay__installment-options">
             {plan.map(option => <label key={option.count} className={chosen === option.count ? 'is-on' : undefined}>
@@ -597,35 +616,7 @@ export function CardPaymentForm({
             </label>)}
           </div>
           {policy.minInstallmentCents > 0 ? <p className="shop-field__hint">{tc.installmentsFloor(money(policy.minInstallmentCents, { currency, locale }))}</p> : null}
-        </fieldset> : <label className="shop-field">
-          <span className="shop-field__label">{tc.installmentsLabel}</span>
-          <select
-            value={chosen}
-            disabled={locked}
-            onChange={(event) => setInstallments(Number(event.target.value))}
-          >
-            {plan.map((option) => (
-              <option key={option.count} value={option.count}>
-                {option.count === 1
-                  ? tc.installmentsSingle(
-                      money(option.amountCents, { currency, locale }),
-                    )
-                  : tc.installmentsOption(
-                      option.count,
-                      money(option.amountCents, { currency, locale }),
-                      money(option.totalCents, { currency, locale }),
-                    )}
-              </option>
-            ))}
-          </select>
-          {policy.minInstallmentCents > 0 ? (
-            <span className="shop-field__hint">
-              {tc.installmentsFloor(
-                money(policy.minInstallmentCents, { currency, locale }),
-              )}
-            </span>
-          ) : null}
-        </label>
+        </fieldset>
       ) : null}
 
       {/* UMA linha de estado, e ela diz o que está acontecendo AGORA. Um
@@ -685,7 +676,7 @@ export function CardPaymentForm({
         <LockGlyph />
         {tc.secure}
       </p>
-      {experience ? <div className="shop-cardpay__confirmation">
+      <div className="shop-cardpay__confirmation">
         <button type="button" className="shop-cardpay__confirm" disabled={locked || !secureReady() || holderFieldError(fields, policy.publicKey) !== null} onClick={() => {
           const problem = holderFieldError(fields, policy.publicKey);
           setInvalid(problem);
@@ -694,7 +685,7 @@ export function CardPaymentForm({
           setConfirmed(true); onCardPageChange?.(false);
         }}>{tc.preview.confirm}<span>{tc.preview.confirmInstallment(chosen, money(plan.find(option => option.count === chosen)?.amountCents ?? totalCents, { currency, locale }))}</span></button>
         <p>{tc.preview.confirmHint}</p>
-      </div> : null}
+      </div>
       </div>
     </div>
   );

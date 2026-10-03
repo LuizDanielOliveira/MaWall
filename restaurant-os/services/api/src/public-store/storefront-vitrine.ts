@@ -337,7 +337,10 @@ export function loyaltyLevelsOf(raw: unknown): LoyaltyLevel[] {
 
 /**
  * A janela de agendamento como a loja a le. `slotMinutes` fora do vocabulario
- * (linha antiga, escrita a mao) cai em 30 — o default do schema.
+ * (linha antiga, escrita a mao) cai em 30 — o default do schema. `enabled`
+ * ausente cai em `false`, o default do schema desde 03/10/2026 (R4): o
+ * agendamento saiu da loja, e e esta funcao que o servidor consulta antes de
+ * aceitar `scheduledFor`.
  */
 export function publicScheduleOf(settings: {
   publicScheduleEnabled?: boolean | null;
@@ -352,7 +355,7 @@ export function publicScheduleOf(settings: {
 } {
   const slot = settings.publicScheduleSlotMinutes ?? 30;
   return {
-    enabled: settings.publicScheduleEnabled ?? true,
+    enabled: settings.publicScheduleEnabled ?? false,
     minLeadMinutes: settings.publicScheduleMinLeadMinutes ?? 30,
     maxDays: settings.publicScheduleMaxDays ?? 7,
     slotMinutes: (SCHEDULE_SLOT_MINUTES as readonly number[]).includes(slot)

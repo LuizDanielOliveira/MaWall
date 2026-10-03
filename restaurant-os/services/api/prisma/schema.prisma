@@ -1931,7 +1931,10 @@ model BranchSettings {
   /// AGENDAMENTO — as constantes que moravam no codigo
   /// (`SCHEDULE_MIN_LEAD_MIN`/`MAX_LEAD_DAYS`) viram politica da filial, com
   /// os MESMOS numeros de antes como default.
-  publicScheduleEnabled        Boolean @default(true)
+  /// DESLIGADO desde 03/10/2026 (decisao do dono de 02/10; migration
+  /// `20261003120000_loja_r4_agendamento_desligado`): a loja nao oferece mais
+  /// agendar, e com `false` o servidor recusa `scheduledFor` com 400.
+  publicScheduleEnabled        Boolean @default(false)
   publicScheduleMinLeadMinutes Int     @default(30)
   publicScheduleMaxDays        Int     @default(7)
   /// Tamanho da janela em minutos: 15, 30 ou 60.

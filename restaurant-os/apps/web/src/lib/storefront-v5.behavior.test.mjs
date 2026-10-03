@@ -59,8 +59,21 @@ test("both lazy catalogs have identical keys and every upload error has a readab
   const pt = loadComponent('i18n/locales/parts/pt-BR.storefrontV5.ts').default; const en = loadComponent('i18n/locales/parts/en-US.storefrontV5.ts').default;
   function keys(value, prefix = '') { return Object.entries(value).flatMap(([key, item]) => typeof item === 'object' ? keys(item, prefix + key + '.') : [prefix + key]).sort(); }
   assert.deepEqual(keys(pt), keys(en));
-  for (const field of ['reviewsEnabled', 'reviewWindowDays', 'customerLoginEnabled', 'requireCustomerAccountBeforePayment', 'customerSavedCardsEnabled', 'otpHourlyCap']) {
+  for (const field of ['reviewsEnabled', 'reviewWindowDays', 'customerLoginEnabled', 'requireCustomerAccountBeforePayment', 'customerSavedCardsEnabled']) {
     assert.ok(pt.storefrontV5.hints[field]); assert.ok(en.storefrontV5.hints[field]);
+  }
+  // O SMS e o agendamento sairam da loja e da aba na R3 (D-R3-1, D-R3-2); na R4
+  // sairam tambem os textos que so eles usavam: limite de codigos por hora,
+  // os cinco campos da agenda, a previa dos horarios e as opcoes de intervalo.
+  // Nenhuma tela os mostra, e nenhum pode voltar sem a tela voltar junto.
+  for (const catalog of [pt, en]) {
+    const v5 = catalog.storefrontV5;
+    for (const field of ['otpHourlyCap', 'scheduleEnabled', 'scheduleMinLeadMinutes', 'scheduleMaxDays', 'scheduleSlotMinutes', 'scheduleSlotCapacity']) {
+      assert.equal(v5.fields[field], undefined, `fields.${field}`); assert.equal(v5.hints[field], undefined, `hints.${field}`);
+    }
+    assert.equal(v5.slotPreview, undefined); assert.equal(v5.unlimited, undefined);
+    assert.equal(v5.sections.schedule, undefined); assert.equal(v5.sectionHints.schedule, undefined);
+    for (const minutes of ['15', '30', '60']) assert.equal(v5.options[minutes], undefined, `options.${minutes}`);
   }
   for (const code of ['type', 'size', 'image', 'configuration', 'permission', 'rate', 'upload', 'timeout', 'origin']) { assert.ok(pt.storefrontV5.media.errors[code]); assert.ok(en.storefrontV5.media.errors[code]); }
   // O paginador saiu junto com os textos dele.

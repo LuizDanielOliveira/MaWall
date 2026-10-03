@@ -2205,6 +2205,11 @@ export function App() {
     if(!token){setTableError(ta.table.proofRequired);return;}
     const parsed=tableIntent==='CASH_ON_DELIVERY'&&checkoutDraft.needsChange===true&&store?parseMoney(checkoutDraft.tendered,store,{minCents:0,maxCents:MAX_MONEY_INPUT_CENTS,allowNegative:false}):null;
     if(parsed&&!parsed.ok){setTableError(t.payment.changeInvalid);return;}
+    // A conta ainda restaurando (ou com problema) recusa o envio dentro do
+    // `submit` congelado, com uma frase de 80 caracteres que dava 3 linhas no
+    // aviso da mesa (regra do dono: no maximo 2). A MESMA condicao, conferida
+    // aqui antes, diz a saida em uma frase curta; nada e gravado nem enviado.
+    if(accountLoading||accountRestoreIssue){setTableError(ta.table.account);return;}
     setTransactionState('sending');
     try{await submit({name:tableContact.name.trim()||(account?'Cliente da loja':''),phone:brazilPhoneDigits(tableContact.phone),note:checkoutDraft.note.trim(),trap:'',scheduledFor:null,privacyNoticeVersion:null,privacyNoticePresentedVersion:tablePrivacy?PRIVACY_NOTICE_VERSION:undefined,payment:{intent:tableIntent,tenderedCents:parsed?.ok?parsed.cents:null,note:tableIntent==='CARD_ON_DELIVERY'?(checkoutDraft.terminalCardKind==='DEBIT'?ta.table.debit:ta.table.credit):'',card:null}},{token,contextRef:table.contextRef});}
     catch(caught){
@@ -2626,6 +2631,33 @@ export function App() {
   // segunda e a razao de tudo aqui poder ser nulo — ver `DoneScreen`.
   if (step === "done" && store && (placed || trackToken)) {
     const token = trackingToken;
+    // Onda 5: "fazer outro pedido" NAO apaga mais o tombstone. O pedido
+    // continua em andamento e vira faixa no cardapio; o que se limpa e so a
+    // memoria de sessao desta tela. Quem remove o tombstone e o tracking,
+    // quando o pedido termina. Enquanto nem o tracking confirmou o token, uma
+    // segunda UUID continua proibida — os botoes nem chegam aqui destravados.
+    const leaveOrder = () => {
+      if (submissionLockedRef.current) return false;
+      transactionRef.current = null;
+      setTransaction(null);
+      setTransactionState("idle");
+      setPlaced(null);
+      setTrackToken(null);
+      setActiveOrders(readConfirmedOrders(slug));
+      goTo("menu");
+      return true;
+    };
+    /*
+     * O CARTAO RECUSADO (onda R4): "Pedir de novo" e um pedido NOVO — chave,
+     * ticket e cobranca novos, pelo mesmo envio de sempre — com os itens deste
+     * (do historico do aparelho) na sacola. Nada do pedido recusado e
+     * reaproveitado: ele morreu sem cobranca. O Pix vem pre-escolhido SO
+     * quando a filial o recebe (revisao de UX da R4, M2: a saida "com Pix"
+     * prometia Pix a loja sem Pix e escondia o caminho do outro cartao); sem
+     * os itens guardados aqui, a tela oferece "Fazer outro pedido".
+     */
+    const refusedOrder = pastOrders.find((order) => order.token === token);
+    const pixOnline = (store.onlinePayment?.pix ?? "disabled") !== "disabled" && store.onlinePayment?.unavailable !== true;
     return token ? (
       <ShopShellProvider value={shell}><PublicErrorBoundary
         surface="public-done"
@@ -2696,22 +2728,13 @@ export function App() {
           // mexer no pedido — a faixa de pedido ativo continua apontando de
           // volta para ca.
           onViewMenu={() => goTo("menu")}
-          onNewOrder={() => {
-            // Enquanto nem o tracking confirmou o token, uma segunda UUID
-            // continua proibida — o botao nem chega aqui destravado.
-            if (submissionLockedRef.current) return;
-            // Onda 5: "fazer outro pedido" NAO apaga mais o tombstone. O
-            // pedido continua em andamento e vira faixa no cardapio; o que se
-            // limpa e so a memoria de sessao desta tela. Quem remove o
-            // tombstone e o tracking, quando o pedido termina.
-            transactionRef.current = null;
-            setTransaction(null);
-            setTransactionState("idle");
-            setPlaced(null);
-            setTrackToken(null);
-            setActiveOrders(readConfirmedOrders(slug));
-            goTo("menu");
-          }}
+          onNewOrder={leaveOrder}
+          pixOnline={pixOnline}
+          onReorder={refusedOrder ? () => {
+            if (!leaveOrder()) return;
+            if (pixOnline) setCheckoutDraft((draft) => ({ ...draft, intent: "PIX_ONLINE" }));
+            reorderPastOrder(refusedOrder);
+          } : null}
         />
         </Suspense>
       </PublicErrorBoundary></ShopShellProvider>

@@ -1,0 +1,29 @@
+[mobile-operations] decline-to-pix-320-light
+[mobile-operations] lost-response-replay-390-dark
+[mobile-operations] lost-response-reload-360-light
+[mobile-operations] lost-response-reload-360-light: reloading uncertain checkout
+[mobile-operations] lost-response-reload-360-light: waiting for automatic recovery
+[mobile-operations] slow-card-reduced-viewport-430-dark
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "id": "decline-to-pix-320-light",
+      "status": "PASS"
+    },
+    {
+      "id": "lost-response-replay-390-dark",
+      "status": "PASS"
+    },
+    {
+      "id": "lost-response-reload-360-light",
+      "status": "PASS"
+    },
+    {
+      "id": "slow-card-reduced-viewport-430-dark",
+      "status": "PASS"
+    }
+  ],
+  "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\loja-app-v5\\correcoes-20261002\\r4-final-menu-mobile-operations.json"
+}
+menu-mobile-operations exit=0 start=10/03/2026 14:34:31 end=10/03/2026 14:35:00

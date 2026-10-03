@@ -418,7 +418,7 @@ describe('teto agregado por filial na cotacao paga', () => {
     });
 
     await expect(call(world, lojaA)).rejects.toThrow(
-      'A entrega não está disponível agora',
+      'Entrega indisponível agora.',
     );
     expect(world.geocoding.resolve).not.toHaveBeenCalled();
 

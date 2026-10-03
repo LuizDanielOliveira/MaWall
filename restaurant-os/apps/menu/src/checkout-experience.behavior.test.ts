@@ -50,7 +50,7 @@ const account = { token: "checkout-session-fixture-proof", customerContextRef: "
 
 let gatedPreparations = 0;
 function GatedCardForm({ ref }: { ref: unknown }) {
-  React.useImperativeHandle(ref, () => ({ validateHolder: () => true, seal: async () => {
+  React.useImperativeHandle(ref, () => ({ validateHolder: () => true, reopen: () => {}, seal: async () => {
     gatedPreparations += 1; return sealed;
   } }));
   return React.createElement("div", { "data-secure-fixture": true });
@@ -428,10 +428,11 @@ test("definitive card refusal shows the server reason with Pix and another card,
     const [pix, other] = [...refusal.querySelectorAll("button")];
     // A saida diz o que FAZ: troca a forma; quem paga e o rodape (UX R3, m6).
     assert.match(pix.textContent ?? "", /Trocar para Pix/);
-    assert.match(other.textContent ?? "", /Usar outro cartão/);
+    // Sem motivo (API anterior): a segunda saida diz o que faz (UX R4, m2).
+    assert.match(other.textContent ?? "", /Digitar de novo/);
     assert.equal(document.activeElement, pix, "focus lands on the first way out");
-    // "Usar outro cartao": formulario remontado (campos limpos) e a pagina do
-    // cartao aberta; nada enviado.
+    // "Digitar de novo": formulario remontado (campos limpos) e a
+    // pagina do cartao aberta; nada enviado.
     const before = screen.element.querySelector("[data-secure-fixture]");
     await screen.render({ ...props, onCardPageChange: (open: boolean) => cardPages.push(open) });
     await click(screen.element.querySelector(".shop-co__cardrefusal button:last-child"));
@@ -473,8 +474,156 @@ test("without online Pix the first way out leads back to the payment choice inst
     await click(screen.element.querySelector('button[type="submit"]'));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     const actions = [...screen.element.querySelectorAll(".shop-co__cardrefusal button")].map(button => button.textContent);
-    assert.deepEqual(actions, ["Escolher outra forma de pagamento", "Usar outro cartão"]);
+    assert.deepEqual(actions, ["Escolher outra forma de pagamento", "Digitar de novo"]);
   } finally { await screen.unmount(); }
+});
+
+/*
+ * AS SAIDAS PELO MOTIVO FECHADO DO 402 (onda R4, contrato k1; UX m7 da R3).
+ * Na recusa por VALOR outro cartao recebe a mesma recusa: so a troca de forma
+ * fica. Num DADO recusado (cartao, CPF, e-mail, parcelas) a saida e corrigir o
+ * mesmo formulario. Na do emissor, outro cartao pode passar. Sem motivo (API
+ * anterior), as duas saidas de sempre. E a frase fora do teto de 50
+ * caracteres cede a reserva curta: a regra das duas linhas nao depende de
+ * quem escreveu a frase.
+ */
+test("the refusal reason picks the ways out: amount hides another card, data fixes the form, issuer keeps another card (R4)", async () => {
+  /*
+   * CORRECOES DA R4 (revisao de UX da R4, M1, m1 e m2): o RODAPE faz o mesmo
+   * que a saida do bloco — nunca mais "Pagar com cartao" com o corpo que
+   * acabou de ser recusado (valor e dados); o DADO volta no MESMO formulario
+   * (nada remonta); token, emissor e generico renascem o formulario, com o
+   * rotulo que diz o que acontece ("Digitar de novo"); e so o emissor
+   * (e o generico, e a API anterior) mantem "Pagar com cartao" no rodape.
+   */
+  const exitsFor = async (reason: string | null, message = AMOUNT_REFUSAL, via = ".shop-co__cardrefusal button:last-child") => {
+    const cardPages: boolean[] = [];
+    const sent: unknown[] = [];
+    const props = { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+      draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+      onSubmit: async (form: unknown) => { sent.push(form); const error = declined(message); error.cardRefusalReason = reason as never; throw error; } };
+    const screen = await mount(GatedCheckout, props);
+    try {
+      await click(screen.element.querySelector('button[type="submit"]'));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+      const refusal = screen.element.querySelector(".shop-co__cardrefusal")!;
+      const actions = [...refusal.querySelectorAll("button")].map(button => button.textContent);
+      const text = refusal.querySelector("p")?.textContent ?? "";
+      const footer = screen.element.querySelector(".shop-bar button")?.textContent ?? "";
+      const before = screen.element.querySelector("[data-secure-fixture]");
+      let remounted: boolean | null = null;
+      if (actions.length > 1) {
+        await screen.render({ ...props, onCardPageChange: (open: boolean) => cardPages.push(open) });
+        await click(screen.element.querySelector(via));
+        remounted = screen.element.querySelector("[data-secure-fixture]") !== before;
+      }
+      return { actions, text, footer, cardPages, remounted, sent: sent.length };
+    } finally { await screen.unmount(); }
+  };
+  const amount = await exitsFor("AMOUNT");
+  assert.deepEqual(amount.actions, ["Trocar para Pix"]);
+  assert.match(amount.footer, /^Trocar para Pix/, "the footer takes the same way out instead of paying again");
+  assert.doesNotMatch(amount.footer, /Pagar com cartão/);
+  for (const reason of ["CARD_DATA", "PAYER_DOCUMENT", "PAYER_EMAIL"]) {
+    const data = await exitsFor(reason, "Nada foi cobrado: confira os dados do cartão.");
+    assert.deepEqual(data.actions, ["Trocar para Pix", "Corrigir dados"], reason);
+    assert.match(data.footer, /^Corrigir dados/, reason);
+    assert.deepEqual(data.cardPages, [true], reason + ": the card page opens");
+    assert.equal(data.remounted, false, reason + ": the typed card stays (no remount)");
+  }
+  const installments = await exitsFor("INSTALLMENTS", "Nada foi cobrado: escolha outras parcelas.");
+  assert.deepEqual(installments.actions, ["Trocar para Pix", "Escolher parcelas"]);
+  assert.match(installments.footer, /^Escolher parcelas/);
+  assert.equal(installments.remounted, false);
+  // O rodape faz o mesmo que o bloco: tocar nele abre a mesma pagina.
+  const viaFooter = await exitsFor("PAYER_DOCUMENT", "Nada foi cobrado: o CPF não foi aceito.", ".shop-bar button");
+  assert.deepEqual(viaFooter.cardPages, [true]);
+  assert.equal(viaFooter.remounted, false);
+  assert.equal(viaFooter.sent, 1, "no way out sends anything");
+  const token = await exitsFor("CARD_TOKEN", "Nada foi cobrado: digite o cartão de novo.");
+  assert.deepEqual(token.actions, ["Trocar para Pix", "Digitar de novo"]);
+  assert.match(token.footer, /^Digitar de novo/);
+  assert.equal(token.remounted, true);
+  for (const reason of ["ISSUER_DECLINED", "GENERIC", null]) {
+    const issuer = await exitsFor(reason);
+    assert.deepEqual(issuer.actions, ["Trocar para Pix", "Digitar de novo"], String(reason));
+    assert.match(issuer.footer, /Pagar com cartão/, String(reason) + ": trying again from the footer is legitimate");
+    assert.equal(issuer.remounted, true, String(reason));
+  }
+  const long = await exitsFor("ISSUER_DECLINED", "Nada foi cobrado: uma frase longa demais para caber em duas linhas a 360 px.");
+  assert.match(long.text, /Não foi possível pagar com cartão\. Nada foi cobrado\. Tente outro cartão\./);
+});
+
+test("an amount refusal holds the footer only for THAT total, and Corrigir dados keeps the typed holder with focus on the refused field (R4)", async () => {
+  // O TOTAL MUDOU (a pessoa tirou um item): a recusa por valor era daquele
+  // total, e o rodape volta a pagar.
+  const props = { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+    draft: { ...createCheckoutDraft(), intent: "CARD_ONLINE" }, onDraftChange: noop,
+    onSubmit: async () => { const error = declined(AMOUNT_REFUSAL); error.cardRefusalReason = "AMOUNT"; throw error; } };
+  const screen = await mount(GatedCheckout, props);
+  try {
+    await click(screen.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.match(screen.element.querySelector(".shop-bar button")?.textContent ?? "", /^Trocar para Pix/);
+    await screen.render({ ...props, cart: { ...base.cart, subtotalCents: 2000, lines: [{ ...base.cart.lines[0], priceCents: 2000 }] } });
+    assert.match(screen.element.querySelector(".shop-bar button")?.textContent ?? "", /Pagar com cartão/);
+  } finally { await screen.unmount(); }
+
+  // O FORMULARIO DE VERDADE: o CPF recusado volta digitado, com o foco nele.
+  preparations = 0;
+  let sent = 0;
+  function Host(hostProps: Record<string, unknown>) {
+    const [page, setPage] = React.useState(false);
+    return React.createElement(CheckoutScreen, { ...hostProps, cardPage: page, onCardPageChange: setPage });
+  }
+  const real = await mount(Host, { ...base, store: { ...base.store, variants: { checkout: "SINGLE" } },
+    onSubmit: async () => { sent += 1; const error = declined("Nada foi cobrado: o CPF não foi aceito."); error.cardRefusalReason = "PAYER_DOCUMENT"; throw error; } });
+  try {
+    await click(real.element.querySelector('input[name="payment"][value="CARD_ONLINE"]'));
+    await act(async () => { await Promise.resolve(); });
+    await input(real.element.querySelector('input[autocomplete="cc-name"]'), "Cliente Titular");
+    await input(real.element.querySelector('.shop-cardpay input[inputmode="numeric"]'), "11144477735");
+    await input(real.element.querySelector('.shop-cardpay input[type="email"]'), "cliente@exemplo.com");
+    await click(real.element.querySelector(".shop-cardpay__confirm"));
+    await click(real.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.equal(sent, 1); assert.equal(preparations, 1);
+    assert.match(real.element.querySelector(".shop-bar button")?.textContent ?? "", /^Corrigir dados/);
+    await click(real.element.querySelector(".shop-co__cardrefusal button:last-child"));
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(() => resolve(null))); });
+    const taxId = real.element.querySelector('.shop-cardpay input[inputmode="numeric"]') as HTMLInputElement;
+    assert.equal((real.element.querySelector('input[autocomplete="cc-name"]') as HTMLInputElement).value, "Cliente Titular");
+    assert.equal(taxId.value.replace(/\D/g, ""), "11144477735");
+    assert.equal((real.element.querySelector('.shop-cardpay input[type="email"]') as HTMLInputElement).value, "cliente@exemplo.com");
+    assert.equal(document.activeElement, taxId, "focus lands on the refused CPF");
+    assert.equal(sent, 1, "correcting sends nothing");
+    assert.equal(preparations, 1, "and seals no token");
+
+    // VOLTAR SEM MEXER EM NADA (nota N1 da revisao final de pagamento da R4):
+    // o "Confirmar" foi desfeito junto, entao o rodape NAO volta a "Pagar com
+    // cartao" com o corpo que acabou de ser recusado — pede o cartao de novo.
+    await click(real.element.querySelector(".shop-cardpay__page-head button"));
+    assert.equal(Boolean(real.element.querySelector("[data-card-page]")), false, "back on the order page");
+    const footer = () => real.element.querySelector(".shop-bar button")?.textContent ?? "";
+    assert.match(footer(), /^Adicionar cartão/, "the footer asks for the card again");
+    assert.doesNotMatch(footer(), /Pagar com cartão/);
+    // Booleanos, e nao o no: um AssertionError com o elemento do DOM no `actual`
+    // estoura a memoria ao ser inspecionado, em vez de dizer o que falhou.
+    assert.equal(Boolean(real.element.querySelector(".shop-cardpay__confirmed")), false, "the form no longer says the card is ready");
+    assert.equal(Boolean(real.element.querySelector('button[type="submit"]')), false, "nothing left to submit the refused body");
+    assert.equal(sent, 1); assert.equal(preparations, 1);
+
+    // E NAO E BECO SEM SAIDA: o rodape abre a pagina com o que foi digitado,
+    // "Confirmar" acende "Pagar com cartao" de novo, e o toque sela um token
+    // NOVO dos mesmos campos (um envio a mais, uma preparacao a mais).
+    await click(real.element.querySelector(".shop-bar button"));
+    assert.equal((real.element.querySelector('input[autocomplete="cc-name"]') as HTMLInputElement).value, "Cliente Titular");
+    await click(real.element.querySelector(".shop-cardpay__confirm"));
+    assert.match(footer(), /Pagar com cartão/, "confirming again brings the pay verb back");
+    await click(real.element.querySelector('button[type="submit"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.equal(sent, 2); assert.equal(preparations, 2, "the next payment seals a fresh token");
+  } finally { await real.unmount(); }
 });
 
 test("opening the order note brings the field into view and focuses it; a note already open on return does not steal focus (X16)", async () => {

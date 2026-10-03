@@ -251,3 +251,153 @@ describe('explicit read-only tracking view', () => {
     expect(prisma.restaurantTable.findFirst).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * O VOCABULARIO DO `paymentStatus` (onda R4, 03/10/2026; N4 da revisao de
+ * pagamento da R3). Quem perdeu a resposta 402 do cartao recusado abria o
+ * acompanhamento e lia "o prazo de pagamento terminou", porque FAILED virava
+ * `EXPIRED`. Agora o FAILED de RECUSA DE CARTAO vira `CARD_REFUSED` — mas SO
+ * para o parser que pediu (`paymentView=v2`): o enum da loja e fechado, e a
+ * aba aberta antes do deploy derrubaria a resposta inteira com a palavra nova.
+ */
+describe('paymentView=v2: CARD_REFUSED so para quem pede', () => {
+  beforeEach(() => jest.useFakeTimers().setSystemTime(NOW));
+  afterEach(() => jest.useRealTimers());
+
+  function recusado(
+    charge: {
+      rail?: string;
+      status?: string;
+      settleError?: string | null;
+      paidAt?: Date | null;
+    } = {},
+  ) {
+    const h = harness();
+    h.prisma.publicOrderTicket.findFirst.mockResolvedValue({
+      id: 'ticket-card',
+      status: PublicOrderTicketStatus.REJECTED,
+      channel: OrderChannel.TAKEAWAY,
+      totalCents: 10,
+      createdAt: NOW,
+      reviewedAt: NOW,
+      rejectReason: 'Pagamento com cartão recusado. Nada foi cobrado.',
+      orderId: null,
+      paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
+      releasedToStoreAt: null,
+      scheduledFor: null,
+      itemsSnapshot: [],
+      tableId: null,
+    });
+    h.prisma.paymentCharge.findFirst.mockResolvedValue({
+      id: 'charge-card',
+      status: charge.status ?? 'FAILED',
+      paidAt: charge.paidAt ?? null,
+      qrText: null,
+      qrImageUrl: null,
+      expiresAt: null,
+      rail: charge.rail ?? 'CARD',
+      settleError:
+        charge.settleError === undefined
+          ? 'CARD_DECLINED:CREATION_AMOUNT:mp_cause_4037'
+          : charge.settleError,
+    });
+    h.prisma.refundIntent.findUnique.mockResolvedValue(null);
+    return h;
+  }
+
+  it('binds `paymentView` on the actual controller handler, after `view`', () => {
+    const args = Reflect.getMetadata(
+      ROUTE_ARGS_METADATA,
+      PublicStoreController,
+      'track',
+    ) as Record<string, { index: number; data?: string }>;
+    expect(Object.values(args)).toContainEqual(
+      expect.objectContaining({ index: 3, data: 'paymentView' }),
+    );
+  });
+
+  it('a recusa do cartao vira CARD_REFUSED, e o marcador nao atravessa', async () => {
+    const { controller, prisma } = recusado();
+    const corpo = await controller.track(STORE, 'tok', undefined, 'v2');
+    expect(corpo.journeyStep).toBe('RECUSADO');
+    expect(corpo.paymentStatus).toBe('CARD_REFUSED');
+    // Nada do que a pergunta precisou ler sai na resposta.
+    const texto = JSON.stringify(corpo);
+    for (const proibido of [
+      'settleError',
+      'refusedByCard',
+      'rail',
+      'CARD_DECLINED',
+      'mp_cause',
+      'charge-card',
+    ]) {
+      expect(texto).not.toContain(proibido);
+    }
+    // A consulta continua escopada pela loja, e o marcador so e lido.
+    expect(prisma.paymentCharge.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: STORE.tenantId,
+          branchId: STORE.branchId,
+          publicOrderTicketId: 'ticket-card',
+        },
+        select: expect.objectContaining({
+          rail: true,
+          settleError: true,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('a recusa do EMISSOR tambem, e combina com view=v5', async () => {
+    const { controller } = recusado({
+      settleError: 'CARD_DECLINED:ANTIFRAUD:cc_rejected_high_risk',
+    });
+    const corpo = await controller.track(STORE, 'tok', 'v5', 'v2');
+    expect(corpo.paymentStatus).toBe('CARD_REFUSED');
+    expect(JSON.stringify(corpo)).not.toContain('ANTIFRAUD');
+  });
+
+  it('sem o pedido, a mesma recusa continua EXPIRED (o corpo de sempre)', async () => {
+    const { controller } = recusado();
+    expect((await controller.track(STORE, 'tok')).paymentStatus).toBe(
+      'EXPIRED',
+    );
+    expect((await controller.track(STORE, 'tok', 'v5')).paymentStatus).toBe(
+      'EXPIRED',
+    );
+  });
+
+  it.each(['v3', 'V2', '', ['v2', 'v2'], null, {}, 2])(
+    'valor desconhecido %p nao e opt-in e NAO derruba o acompanhamento',
+    async (paymentView) => {
+      const { controller } = recusado();
+      const corpo = await controller.track(
+        STORE,
+        'tok',
+        undefined,
+        paymentView,
+      );
+      expect(corpo.paymentStatus).toBe('EXPIRED');
+    },
+  );
+
+  it.each([
+    ['Pix que falhou', { rail: 'PIX' }],
+    ['conta incompativel', { settleError: 'MP_ACCOUNT_MISMATCH_2034' }],
+    ['meio nao inferido', { settleError: 'MP_PAYMENT_METHOD_UNRESOLVED_2131' }],
+    ['FAILED sem marcador', { settleError: null }],
+  ])('%s nao e recusa de cartao: EXPIRED mesmo com o pedido', async (_l, c) => {
+    const { controller } = recusado(c);
+    expect(
+      (await controller.track(STORE, 'tok', undefined, 'v2')).paymentStatus,
+    ).toBe('EXPIRED');
+  });
+
+  it('cobranca viva com marcador antigo nao vira recusa: quem decide e o status', async () => {
+    const { controller } = recusado({ status: 'PENDING' });
+    expect(
+      (await controller.track(STORE, 'tok', undefined, 'v2')).paymentStatus,
+    ).toBe('PENDING');
+  });
+});

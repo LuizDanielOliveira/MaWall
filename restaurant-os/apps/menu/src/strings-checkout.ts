@@ -26,7 +26,16 @@ export const tx = {
      */
     cardRefused: "Não foi possível pagar com cartão.",
     cardRefusedFallback: "Nada foi cobrado. Tente outro cartão.",
-    payWithPix: "Trocar para Pix", otherCard: "Usar outro cartão", otherMethod: "Escolher outra forma de pagamento",
+    // "Digitar de novo" (revisao de UX da R4, m2): o formulario renasce
+    // e serve as seis frases do emissor — o mesmo cartao depois de liberar no
+    // banco ou outro cartao —, sem prometer "outro" a quem so precisa confirmar.
+    // Curto de proposito: mora ao lado de "Trocar para Pix" no bloco da
+    // recusa, e "Digitar cartao de novo" quebrava em 2 linhas a 390 px (gate).
+    payWithPix: "Trocar para Pix", otherCard: "Digitar de novo", otherMethod: "Escolher outra forma de pagamento",
+    // R4 (motivo fechado no 402): quando o que falhou foi um DADO do titular
+    // ou do cartao, a saida e corrigir — o formulario volta com o que foi
+    // digitado; nas parcelas, escolher outras (m1 da revisao de UX da R4).
+    fixCard: "Corrigir dados", fixInstallments: "Escolher parcelas",
     pickupReview: (branch: string) => `Retirada · ${branch}`,
     deliveryReview: "Entrega no endereço confirmado",
     addCard: "Adicionar cartão", editItem: (name: string) => `Editar ${name}`,

@@ -216,8 +216,24 @@ const FROZEN: ReadonlyArray<{
   {
     file: 'public-order.service.ts',
     block: 'cobrarCartaoSeNecessario',
-    // 229 linhas
-    sha256: 'fa68b1c35b38ff50b5812a8d6d66efda321ae2cf1d3308faf398914ba4be9d7b',
+    // 240 linhas
+    /*
+     * REPINADO NA ONDA R4 (03/10/2026): `fa68b1c3…` → `c51a7101…`. O DIFF
+     * INTEIRO do bloco: o corpo do 402 `PUBLIC_ORDER_CARD_DECLINED` ganhou UMA
+     * linha, `cardRefusalReason: resultado.cardRefusalReason` (o motivo
+     * fechado que `chargeReservedCard` passou a devolver no `declined`), e o
+     * comentario logo acima ganhou duas linhas dizendo por que. Nada mais: os
+     * quatro desfechos, a ordem, o aceite automatico, o desafio, o token, a
+     * chave e a recusa do ticket sao byte-identicos. O MOTIVO: a loja so tinha
+     * a frase para decidir a saida, e na recusa por VALOR "Usar outro cartao"
+     * nao resolve (revisao de UX da R3, m7, adiada para a R4 por morar neste
+     * bloco). Campo aditivo: a loja antiga le `code`/`message` e o ignora.
+     * Mesma regra escrita do dono ("Pix e cartao precisam continuar
+     * funcionando; repinar so com o diff revisado e o motivo ao lado do
+     * pino"). Prova: `cartao-online-no-link.spec.ts` (o corpo inteiro do 402,
+     * do emissor e da criacao). NAO dispensa a revisao de pagamento.
+     */
+    sha256: 'c51a71018ec9b12bd792df78d763715314d879088bcf0cfb32778dcd707d62b3',
     what: 'cobrarCartaoSeNecessario() — fase 2 do cartao, depois do commit',
   },
   {
@@ -392,10 +408,13 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * `recordCardCreationRefusal`; o `catch` de `chargeReservedCard` so a chama
  * DEPOIS dos dois caminhos tipados que ja existiam (2034/2131). O FAILED exige
  * dois fatos — 4xx nao retentavel do codigo da criacao com TODAS as causas na
- * tabela, e a busca pela referencia (`findChargeByReference`) devolvendo
- * nenhum pagamento — e a escrita e CAS sobre CARD/PENDING/sem id/sem
- * `paidAt`. Timeout, 5xx, 429, corpo ilegivel, causa ausente, desconhecida ou
- * mista continuam `unknown`, como antes. O desfecho novo e o `declined` que ja
+ * tabela (ENDURECIDO NO 3o REPINO, abaixo: so HTTP 400, nunca 404/408/409), e
+ * a busca pela referencia (`findChargeByReference`) devolvendo nenhum
+ * pagamento — e a escrita e CAS sobre CARD/PENDING/sem id/sem `paidAt`.
+ * Timeout, 5xx, 429, corpo ilegivel, causa ausente, desconhecida ou mista
+ * continuam `unknown`, como antes (e a causa ILEGIVEL ou alem da 8a so
+ * passou a chegar ao classificador no repino da R4, abaixo). O desfecho novo
+ * e o `declined` que ja
  * existia, entao o bloco congelado `cobrarCartaoSeNecessario` trata a recusa
  * pelo caminho do emissor sem mudar um byte (402 `PUBLIC_ORDER_CARD_DECLINED`
  * e `recusarPorCartaoNaoAutorizado`). Payload, valor e chave de idempotencia
@@ -415,7 +434,10 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * gate de navegador, que confere a frase inteira e mede as duas linhas.
  *
  * REPINADO NO CORRETOR DA R3 (03/10/2026): `bc11e70f…` → `fd4c53cf…`, 47
- * arquivos, DOIS alterados, pelas revisoes de pagamento (m1, m2) e de UX (B1)
+ * arquivos, DOIS alterados — o TERCEIRO repino da onda R3 (`95eee35b…` →
+ * `08d9ab49…` no P0, → `bc11e70f…` na integracao, → `fd4c53cf…` aqui; o
+ * "repinado uma vez" do relatorio do corretor contava so esta etapa) —, pelas
+ * revisoes de pagamento (m1, m2) e de UX (B1)
  * da propria R3 — ainda o mesmo P0, sob a mesma regra escrita do dono ("Pix e
  * cartao precisam continuar funcionando; repinar so com o diff revisado e o
  * motivo ao lado do pino"). O DIFF, contra `bc11e70f…`:
@@ -446,10 +468,48 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * os percursos `card-online-refused`/`card-online-declined` do gate de
  * navegador, com o dublê exigindo o 400. Este repino NAO dispensa a revisao
  * de pagamento antes do merge.
+ *
+ * REPINADO NA ONDA R4 (03/10/2026): `fd4c53cf…` → `900ef9cf…`, 47 → 47
+ * arquivos, DOIS alterados, sob a mesma regra escrita do dono ("Pix e cartao
+ * precisam continuar funcionando; repinar so com o diff revisado e o motivo
+ * ao lado do pino"). O DIFF, contra `fd4c53cf…` (gravado no momento do
+ * repino, como pediu a nota N3 da revisao de pagamento da R3):
+ *
+ *   1. `payment-charges.service.ts`: o `declined` de `chargeReservedCard`
+ *      ganhou `cardRefusalReason` (enum FECHADO `CardRefusalReason`: as sete
+ *      familias da tabela da criacao e `ISSUER_DECLINED` para o emissor, sem
+ *      abrir o balde), preenchido nos TRES lugares que ja devolviam
+ *      `declined` — recusa do emissor, recusa comprovada na criacao, e o
+ *      reenvio sobre linha FAILED (lido do marcador por `cardRefusalReasonOf`,
+ *      o leitor que mora ao lado de quem grava o marcador). E so dado a mais
+ *      no retorno: nenhuma escrita, nenhuma condicao, nenhuma chamada mudou.
+ *   2. `payment-account-mismatch.ts`, `mercadoPagoErrorCauses` (nota N1 da
+ *      mesma revisao): item ilegivel de `cause[]` deixou de SUMIR e vira
+ *      `malformed`; a 9a causa em diante acrescenta `truncated`. Nenhuma das
+ *      duas marcas esta na tabela fechada, entao "qualquer causa desconhecida
+ *      ou ilegivel => unknown" passou a ser literalmente verdade — antes, um
+ *      400 com `[{code: 4037}, {description: "x"}]` era classificado pela parte
+ *      legivel. So pode DEIXAR de gravar FAILED. No Pix o campo
+ *      (`providerCauses`, gravado em `mercadopago.client.ts`) nao tem leitor:
+ *      os unicos leitores sao o classificador do cartao e o log do desfecho
+ *      desconhecido do cartao (revisao de pagamento da R4, P6). As marcas sao
+ *      texto nosso.
+ *
+ * O QUE NAO MUDOU, conferido: payload, valor, chave de idempotencia
+ * (`charge.id`), a tabela de causas, o 400 exigido, o CAS, a busca pela
+ * referencia, o marcador gravado, as frases, `mercadopago-card.client.ts`,
+ * `mercadopago.client.ts` (Pix) e os outros 45 arquivos. O bloco congelado
+ * `cobrarCartaoSeNecessario` foi repinado junto, com o motivo ao lado do pino
+ * dele (uma linha no corpo do 402). Provas: `card-creation-refusal.spec.ts`
+ * (o motivo por familia, no reenvio e o leitor do marcador),
+ * `card-creation-refusal.adapter.spec.ts` (causa ilegivel e 9a causa pelo
+ * adaptador real, em `unknown`), `payment-account-mismatch.spec.ts` e
+ * `card-charge-lifecycle.spec.ts` (`ISSUER_DECLINED`). Este repino NAO
+ * dispensa a revisao de pagamento antes do merge.
  */
 const PAYMENTS_MANIFEST = {
   files: 47,
-  sha256: 'fd4c53cf5fdf0c8e3985736ea3b7a2526179a96b7ef54c9fbae49731b7d3a53a',
+  sha256: '900ef9cfbea42ede3da4391ea041f7dc1c0637994f09373aeceb33d56d802a98',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {

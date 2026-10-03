@@ -362,6 +362,13 @@ async function runCase({ scenario, previewUrl, browserHttpUrl }) {
       );
       await resize(scenario.height);
     }
+    // A PAGINA DO CARTAO (#402/#405) so devolve o fechamento depois do
+    // "Confirmar", como nos roteiros irmaos (`check-menu-payment-recovery`,
+    // percursos de cartao do gate principal). Sem este toque o roteiro morria
+    // em "elemento inexistente" no botao de enviar, que so existe no
+    // fechamento — o gate estava parado aqui desde aquela mudanca, antes da R4.
+    await session.tap(".shop-cardpay__confirm");
+    await session.waitFor(".shop-co__block input[type='tel']", 12000);
     const audit = async (label) => {
       const measured = await evaluate(cdp, pub03RuntimeAudit, {
         label,
@@ -558,6 +565,7 @@ function mobileLayout() {
       ".shop-co__grid",
       ".shop-bar",
       '.shop-bar button[type="submit"]',
+      ".shop-cardpay__confirm",
     ].map((selector) => {
       const e = document.querySelector(selector);
       const r = e?.getBoundingClientRect();
@@ -586,9 +594,25 @@ function mobileLayout() {
         document.documentElement.clientWidth,
     ),
     fieldReachable: reachable(field),
-    ctaReachable: reachable(
-      document.querySelector('.shop-bar button[type="submit"]'),
-    ),
+    ...(() => {
+      // O CTA de quem esta digitando. No fechamento e o enviar da BARRA FIXA,
+      // e ele tem de estar visivel e livre com o teclado aberto, sem rolar. Na
+      // pagina do cartao (`data-screen=card`, desde #402/#405) o "Confirmar"
+      // fica NO FIM DO FORMULARIO, sem barra fixa, por desenho: com 340 px de
+      // tela e o campo centrado ele mora abaixo da dobra. A pergunta que vale
+      // ali e se ele e ALCANCAVEL — rolando ate ele, o centro do botao recebe
+      // o toque (nada fixo por cima). `ctaNeededScroll` fica no relatorio.
+      const page = document.querySelector("[data-screen='card']");
+      const cta = page
+        ? document.querySelector(".shop-cardpay__confirm")
+        : document.querySelector('.shop-bar button[type="submit"]');
+      const visibleNow = reachable(cta);
+      if (!page || visibleNow) {
+        return { ctaReachable: visibleNow, ctaNeededScroll: false };
+      }
+      cta?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      return { ctaReachable: reachable(cta), ctaNeededScroll: true };
+    })(),
     geometry,
   };
 }
@@ -637,9 +661,13 @@ function operationalDouble(scenario) {
         save(ledger);
         return json(
           {
+            // O corpo de hoje da API (R3: frase do emissor com no maximo 46
+            // caracteres; R4: o motivo fechado ao lado). A frase longa de antes
+            // da R3 cairia na reserva curta da loja, e o dublê mediria um corpo
+            // que o servidor nao manda mais.
             code: "PUBLIC_ORDER_CARD_DECLINED",
-            message:
-              "O cartão foi recusado. Use outro cartão ou escolha outra forma de pagamento.",
+            message: "Nada foi cobrado: este cartão não passou.",
+            cardRefusalReason: "ISSUER_DECLINED",
           },
           402,
         );

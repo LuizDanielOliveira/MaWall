@@ -196,7 +196,16 @@ export default {
     error: "Not saved. Try again.",
     range: "Enter a whole number between {{min}} and {{max}}.",
     none: "None",
-    unlimited: "no limit per slot",
+    phoneLines: {
+      chip_one: "{{count}} line",
+      chip_other: "{{count}} lines",
+      fits_one: "On a phone: {{count}} line",
+      fits_other: "On a phone: {{count}} lines",
+      chipEdge: "{{count}} lines (at the limit)",
+      fitsEdge: "On a phone: {{count}} lines, at the limit. An iPhone may wrap to 3.",
+      over: "On a phone: {{count}} lines. The limit is 2.",
+      short: "{{count}} lines on a phone",
+    },
     productSearch: "Search products",
     catalogPermission:
       "Your access must allow viewing the menu to choose categories and products.",
@@ -206,8 +215,6 @@ export default {
       "Only a network manager can change this name shared by all branches.",
     accentHint: "The storefront uses the branch accent color.",
     accentLink: "Open Personalization",
-    slotPreview:
-      "Schedule: at least {{lead}} min ahead, up to {{days}} days, {{minutes}} min slots; {{capacity}}. Store opening hours must be configured.",
     disableFreeDelivery: "Disable automatic free delivery",
     freeDeliveryFailed:
       "Free delivery could not be saved. The previous value still applies.",
@@ -216,7 +223,6 @@ export default {
     sections: {
       identity: "Brand identity",
       vitrine: "Storefront",
-      schedule: "Schedule and fulfillment",
       tracking: "Tracking",
     },
     sectionHints: {
@@ -224,7 +230,6 @@ export default {
         "This is how customers recognize {{name}} and find your contact details.",
       vitrine:
         "Choose how your storefront, products and checkout are presented.",
-      schedule: "Set the fulfillment modes and times available to customers.",
       tracking: "Choose what customers see after placing their order.",
     },
     fields: {
@@ -250,11 +255,6 @@ export default {
       upsellProductIds: "Order add-on suggestions",
       acceptsTable: "Accept table orders",
       deliveryExtraMinutes: "Extra estimated delivery minutes",
-      scheduleEnabled: "Allow scheduled orders",
-      scheduleMinLeadMinutes: "Minimum lead time in minutes",
-      scheduleMaxDays: "Days available to schedule",
-      scheduleSlotMinutes: "Time slot interval in minutes",
-      scheduleSlotCapacity: "Maximum orders per slot",
       freeDeliveryAboveCents: "Free delivery above",
       trackingShowsItems: "Show items in tracking",
       trackingShowsCourier: "Show courier name",
@@ -266,7 +266,6 @@ export default {
       customerLoginEnabled: "Allow customer accounts",
       requireCustomerAccountBeforePayment: "Require an account before payment",
       customerSavedCardsEnabled: "Allow saved cards at this branch",
-      otpHourlyCap: "Hourly verification code limit",
     },
     hints: {
       reviewsEnabled: "Invite customers to review their order after delivery.",
@@ -277,8 +276,6 @@ export default {
         "Ask customers to sign in or create an account to finish an order. The menu remains open. Enable Allow customer accounts first.",
       customerSavedCardsEnabled:
         "Allows saving and using account cards when the service and payment provider are available. Customers need to verify an optional email to save cards. Turning this off blocks new saves and use; existing cards can still be removed.",
-      otpHourlyCap:
-        "From 1 to 500 sends per hour for this branch. Service security limits still apply.",
       networkName:
         "Up to 48 characters. Shown by branches of the same network.",
       branchLabel:
@@ -309,14 +306,6 @@ export default {
       acceptsTable:
         "There are {{count}} active QR codes. Enabling requires an active QR; availability also depends on service release. Table orders do not support scheduling, coupons or online payment.",
       deliveryExtraMinutes: "From 0 to 120 minutes beyond preparation time.",
-      scheduleEnabled:
-        "Scheduling follows opening hours and exceptions. Table orders cannot be scheduled.",
-      scheduleMinLeadMinutes:
-        "From 10 to 240 minutes before the selected time.",
-      scheduleMaxDays: "From 1 to 14 days.",
-      scheduleSlotMinutes: "Choose 15, 30 or 60 minute intervals.",
-      scheduleSlotCapacity:
-        "From 0 to 500. Zero does not limit orders per slot.",
       freeDeliveryAboveCents:
         "Empty keeps free delivery disabled. Entering zero grants free delivery to every qualifying delivery order. The button disables this automatic promotion.",
       trackingShowsItems: "Shows ordered products with order progress.",
@@ -329,9 +318,6 @@ export default {
         "Tells customers that the terminal accepts debit cards. It does not change charging, reservations or online payment rules.",
     },
     options: {
-      "15": "15 minutes",
-      "30": "30 minutes",
-      "60": "60 minutes",
       CAPA: "Cover",
       PROMO: "Promotions",
       PAGE: "Page",
@@ -462,7 +448,7 @@ export default {
       defaults: {
         eyebrow: "CLUBE DA CASA",
         title: "Seu pedido vale recompensas",
-        description: "Peça o que você gosta e troque seus pontos por recompensas.",
+        description: "Peça e troque seus pontos por recompensas.",
         buttonLabel: "Conhecer o Clube",
       },
     },

@@ -982,7 +982,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         // pontas.
         enumValue(
           tracked.paymentStatus,
-          ["PENDING", "PAID", "REFUND_PENDING", "EXPIRED", "REFUNDED"],
+          ["PENDING", "PAID", "REFUND_PENDING", "EXPIRED", "REFUNDED", "CARD_REFUSED"],
           "trackedOrder.paymentStatus",
         );
       }

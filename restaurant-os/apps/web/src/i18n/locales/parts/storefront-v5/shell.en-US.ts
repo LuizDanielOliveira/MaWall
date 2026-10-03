@@ -551,21 +551,21 @@ export default {
       couponsOff:
         "Coupons are off on the platform: no customer sees a coupon right now.",
       couponsOffWelcome:
-        "Coupons are off on the platform: no customer sees a coupon, not even the welcome gift {{code}}.",
+        "Coupons are off on the platform: no customer sees a coupon, not even {{code}}.",
       seeGift: "See the gift",
       seeCoupons: "See coupons",
       accountDownUnavailable:
-        "Account required, but customer login is down on the platform: orders come in without an account until it is back.",
+        "Account required, but login is down on the platform: orders come in without one until it is back.",
       accountDownDisabled:
-        "Account required, but customer login is turned off in this store: orders come in without an account.",
+        "Account required, but customer login is off: orders come in without an account.",
       accountDownCapped:
-        "Account required, but new-account sign-up hit this hour's limit: new customers order without an account until the hour turns.",
+        "Account required, but this hour's new accounts ran out: new customers order without one.",
       paymentBlocked:
-        "No order gets through right now: the store requires Pix before the order and Pix is off on the platform.",
+        "No order gets through: the store requires Pix first and Pix is off on the platform.",
       seePix: "See Pix",
       resolve: "Fix it",
       storage:
-        "Image upload is not turned on for this account. The current photos stay in the store.",
+        "Image upload is not turned on for this account. The current photos stay.",
       seePhotos: "See photos",
       unverified:
         "The published store did not answer the check: the state above was not verified.",

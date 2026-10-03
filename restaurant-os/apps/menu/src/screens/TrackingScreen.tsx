@@ -63,7 +63,11 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     }).catch(() => { if (live) setReviewReadFailed(true); });
     return () => { live = false; controller.abort(); };
   }, [view.slug, view.token, reviewCandidate, reviewedRating, reviewReadTick]);
-  const failed = step !== null && isBadEnding(step);
+  // O cartao recusado (R4) e um desfecho: a tela nao promete preparo nem prazo
+  // para um pedido que nao foi pago, ainda que o ticket nao tenha fechado. Quem
+  // decide e o `DoneScreen` (`view.refused`), o mesmo que escreve o titulo.
+  const refused = view.refused;
+  const failed = refused || step !== null && isBadEnding(step);
   const table = tracked?.serviceMode === 'TABLE';
   const title = orderServiceTitle(step, tracked, view.title, view.awaitingPayment);
   useEffect(() => {
@@ -81,7 +85,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     notify(title, view.body);
   }, [tracked?.journeyStep, title, view.body, notify]);
   const eta = step ? orderEta(step, view.fulfillment, tracked, view.scheduledAt, view.serverNowMs, store, view.awaitingPayment) : null;
-  const timeline = step ? orderTimeline(step, view.fulfillment, tracked, store, view.awaitingPayment) : null;
+  const timeline = step && !refused ? orderTimeline(step, view.fulfillment, tracked, store, view.awaitingPayment) : null;
   const map = orderMap(tracked, step, store);
   const items = store.tracking?.showsItems && Array.isArray(tracked?.items) ? tracked.items : null;
   const badge = !failed && view.paymentStatus === 'PAID' ? (view.onlineMethod === 'PIX' ? to.tracking.paidPix : view.onlineMethod === 'CARD' ? to.tracking.paidCard : to.tracking.paid) : null;
@@ -97,7 +101,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : to.common.sent} subtitle={store.name} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
-    {!step ? <section className="shop-order__ending" role="status"><h2>{view.trackError === 'gone' ? to.common.gone : to.common.loading}</h2><p>{view.body}</p></section> : failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason ? <p>{tracked.rejectReason}</p> : null}</section> : <section className="shop-order__eta" aria-label={eta?.kicker || title}>
+    {!step ? <section className="shop-order__ending" role="status"><h2>{view.trackError === 'gone' ? to.common.gone : to.common.loading}</h2><p>{view.body}</p></section> : failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason && !refused ? <p>{tracked.rejectReason}</p> : null}</section> : <section className="shop-order__eta" aria-label={eta?.kicker || title}>
       {eta?.kicker ? <p className="shop-order__eyebrow">{eta.kicker}</p> : null}
       {eta?.hero ? <div className={`shop-order__eta-value${eta.clock ? ' is-clock' : ''}`}>{eta.hero}{eta.small ? <small>{eta.small}</small> : null}</div> : null}
       <p className="shop-order__eta-hint">{title}</p>{eta?.hint ? <p className="shop-order__eta-hint">{eta.hint}</p> : null}
@@ -120,10 +124,13 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     {view.shareActions}
     </div>
     <footer ref={footerRef} className="shop-order__footer" inert={showingApproval} aria-hidden={showingApproval || undefined}>
-      {reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}
+      {/* O CARTAO RECUSADO tem UMA saida grande (revisao de UX da R4, M2): o
+          pedido de novo com os itens deste, quando o aparelho os guardou; senao
+          o pedido novo do zero, que antes era so o link pequeno de baixo. */}
+      {refused ? <button type="button" className="shop-order__cta" disabled={view.newOrderBlocked} onClick={view.onReorder ?? view.onNewOrder}><Icon name="bag" />{view.onReorder ? t.orders.again : to.common.newOrder}</button> : reviewAvailable ? <button type="button" className="shop-order__cta" onClick={view.onRate}><Icon name="star" />{eligibility?.review ? to.tracking.reviewed : to.tracking.rate}</button> : hasPublishedPhone(store) ? <StoreContact store={store} className="shop-order__cta is-ink" icon="chat" /> : <p>{to.common.contactUnavailable}</p>}
       {reviewCandidate && reviewReadFailed ? <><p role="status">{to.rate.unavailable}</p><button type="button" className="shop-order__cancel" disabled={!view.online} onClick={() => setReviewReadTick((value) => value + 1)}>{to.common.retry}</button></> : null}
       {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}
-      {failed || step === 'ENTREGUE' ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
+      {(failed || step === 'ENTREGUE') && !(refused && !view.onReorder) ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
       {view.newOrderBlocked ? <p className="shop-order__warning">{to.common.blocked}</p> : null}
     </footer>{showingApproval ? <PaymentApproved view={view} onContinue={dismissApproval} /> : <>{view.cancelDialog}<NotificationBanner /></>}
   </main>;

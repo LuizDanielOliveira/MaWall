@@ -1,7 +1,13 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { LoaderCircle, Megaphone, ShieldUser } from "lucide-react";
+import {
+  LoaderCircle,
+  Megaphone,
+  ShieldUser,
+  TriangleAlert,
+} from "lucide-react";
 import { useStorefrontEngine } from "../engine-context";
+import { PHONE_MAX_LINES, usePhoneLines } from "../phone-lines";
 import { useStorefrontShell } from "../shell-context";
 import { defenseOn } from "../signals";
 
@@ -12,6 +18,10 @@ import { defenseOn } from "../signals";
  * O aviso grava como todo campo simples da aba: rascunho ao digitar (a previa
  * ja mostra), gravacao ao sair do campo ou no Enter, e o estado ("Salvando…",
  * "Salvo", o erro) mora ao lado do rotulo — nunca num aviso flutuante.
+ *
+ * O aviso que passa de DUAS linhas no celular (regra do dono; R4, E12) ganha
+ * a pilula "N linhas no celular" ao lado do campo. So aparece quando passa:
+ * a faixa e uma linha so, e a contagem inteira mora no painel Aviso do dia.
  *
  * O Modo defensivo nao e estado gravado: e o conjunto conservador dos tetos.
  * O botao leva ao painel Protecao, onde aplicar e voltar (com o retrato dos
@@ -28,6 +38,9 @@ export function NoticeStrip() {
   const state = engine.states.notice;
   const defense = defenseOn(engine.data);
   const disabled = !engine.canManage || engine.transitionBlocked;
+  const fit = usePhoneLines(value, "notice");
+  const lines = fit?.lines ?? null;
+  const over = lines !== null && lines > PHONE_MAX_LINES;
   return (
     <div className="sfx-strip" data-tile="notice">
       <span className="sfx-tile__ic sfx-strip__ic" aria-hidden="true">
@@ -56,6 +69,7 @@ export function NoticeStrip() {
         disabled={disabled}
         placeholder={t("storefrontV5.home.notice.placeholder")}
         aria-invalid={state?.state === "error" || undefined}
+        aria-describedby={over ? `${inputId}-phone` : undefined}
         onChange={(event) => engine.onDraft({ notice: event.target.value })}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
@@ -64,6 +78,17 @@ export function NoticeStrip() {
           void engine.onCommit({ notice: value.trim() || null });
         }}
       />
+      {over ? (
+        <span
+          id={`${inputId}-phone`}
+          className="sfx-pill sfx-pill--warn sfx-strip__lines is-over"
+          data-phone-lines={lines}
+          data-phone-surface="notice"
+        >
+          <TriangleAlert size={13} aria-hidden="true" />
+          {t("storefrontV5.phoneLines.short", { count: lines })}
+        </span>
+      ) : null}
       <span className="sfx-strip__sep" aria-hidden="true" />
       {defense ? (
         <div className="sfx-strip__defense">

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import type { PaymentStatus } from '../api';
+import type { TrackedPaymentStatus } from '../api';
 import { Sheet } from './Sheet';
 import '../shop-bank-confirmation.css';
 
-export function bankConfirmationAvailable(status: PaymentStatus | null, failed: boolean) { return !failed && (status === null || status === 'PENDING'); }
+export function bankConfirmationAvailable(status: TrackedPaymentStatus | null, failed: boolean) { return !failed && (status === null || status === 'PENDING'); }
 
 /** A real provider challenge is the only caller. Buttons never approve or retry a charge. */
 export function BankConfirmation({ paymentStatus, failed, online, checking, onOpenBank, onRefresh }: {
-  paymentStatus: PaymentStatus | null; failed: boolean; online: boolean; checking: boolean; onOpenBank(): void; onRefresh(): Promise<void>;
+  paymentStatus: TrackedPaymentStatus | null; failed: boolean; online: boolean; checking: boolean; onOpenBank(): void; onRefresh(): Promise<void>;
 }) {
   const [open, setOpen] = useState(true); const [checked, setChecked] = useState(false); const [error, setError] = useState(false);
   if (!bankConfirmationAvailable(paymentStatus, failed)) return null;

@@ -423,7 +423,10 @@ export const VITRINE_OFF: VitrinePayload = {
   location: null,
   rating: null,
   loyalty: null,
-  schedule: { enabled: true, minLeadMinutes: 30, maxDays: 7, slotMinutes: 30 },
+  // `enabled: false` desde 03/10/2026 (R4): o agendamento saiu da loja por
+  // decisao do dono, e o padrao do schema virou `false` — "desligado" aqui
+  // tambem, como o resto desta vitrine.
+  schedule: { enabled: false, minLeadMinutes: 30, maxDays: 7, slotMinutes: 30 },
   delivery: { extraMinutes: 15, freeAboveCents: null },
   upsellProductIds: [],
   newBadgeDays: 14,

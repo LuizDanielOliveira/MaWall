@@ -1,0 +1,178 @@
+TAP version 13
+# Subtest: os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+ok 1 - os blocos congelados (App.tsx, api.ts, schemas, vite.config.ts, lazy-screens) tem exatamente o hash aprovado
+  ---
+  duration_ms: 4.4708
+  type: 'test'
+  ...
+# Subtest: os dez arquivos congelados do trilho tem exatamente o hash aprovado
+ok 2 - os dez arquivos congelados do trilho tem exatamente o hash aprovado
+  ---
+  duration_ms: 6.3101
+  type: 'test'
+  ...
+# Subtest: App.tsx importa cada simbolo congelado da origem congelada, e so dela
+ok 3 - App.tsx importa cada simbolo congelado da origem congelada, e so dela
+  ---
+  duration_ms: 15.7515
+  type: 'test'
+  ...
+# Subtest: os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+ok 4 - os marcadores existem uma vez cada, na ordem, e nao ha bloco marcado sem constante
+  ---
+  duration_ms: 5.8655
+  type: 'test'
+  ...
+# Subtest: nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+ok 5 - nenhum arquivo congelado contem \\r solto (a normalizacao so aceita \\r\\n)
+  ---
+  duration_ms: 3.2511
+  type: 'test'
+  ...
+# Subtest: a extracao por marcadores nao depende do fim de linha do clone
+ok 6 - a extracao por marcadores nao depende do fim de linha do clone
+  ---
+  duration_ms: 1.4399
+  type: 'test'
+  ...
+# Subtest: sheet modal isola fundo, contem foco e restaura o acionador
+ok 7 - sheet modal isola fundo, contem foco e restaura o acionador
+  ---
+  duration_ms: 2.0637
+  type: 'test'
+  ...
+# Subtest: escolhas importantes usam fieldset, legend e radios nativos
+ok 8 - escolhas importantes usam fieldset, legend e radios nativos
+  ---
+  duration_ms: 0.9855
+  type: 'test'
+  ...
+# Subtest: movimento reduzido governa CSS e chamadas JS
+ok 9 - movimento reduzido governa CSS e chamadas JS
+  ---
+  duration_ms: 3.8513
+  type: 'test'
+  ...
+# Subtest: alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes
+ok 10 - alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes
+  ---
+  duration_ms: 0.5757
+  type: 'test'
+  ...
+# Subtest: o piso de 16px dos campos alcanca radio e checkbox tambem
+ok 11 - o piso de 16px dos campos alcanca radio e checkbox tambem
+  ---
+  duration_ms: 0.576
+  type: 'test'
+  ...
+# Subtest: identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall
+ok 12 - identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall
+  ---
+  duration_ms: 2.2835
+  type: 'test'
+  ...
+# Subtest: como o pedido chega e escolhido ANTES do cardapio, nao no fechamento
+ok 13 - como o pedido chega e escolhido ANTES do cardapio, nao no fechamento
+  ---
+  duration_ms: 1.6529
+  type: 'test'
+  ...
+# Subtest: o historico do aparelho nao ocupa o lugar do cardapio
+ok 14 - o historico do aparelho nao ocupa o lugar do cardapio
+  ---
+  duration_ms: 1.8813
+  type: 'test'
+  ...
+# Subtest: rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido
+ok 15 - rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido
+  ---
+  duration_ms: 3.081
+  type: 'test'
+  ...
+# Subtest: endereco oferece sem numero e pino tem alternativa textual, setas e reset
+ok 16 - endereco oferece sem numero e pino tem alternativa textual, setas e reset
+  ---
+  duration_ms: 0.7403
+  type: 'test'
+  ...
+# Subtest: total visual e anunciado nasce da mesma string autoritativa
+ok 17 - total visual e anunciado nasce da mesma string autoritativa
+  ---
+  duration_ms: 0.9958
+  type: 'test'
+  ...
+# Subtest: tracking pausa oculto/offline, aplica backoff, nao regride e anuncia marcos reais
+ok 18 - tracking pausa oculto/offline, aplica backoff, nao regride e anuncia marcos reais
+  ---
+  duration_ms: 1.0667
+  type: 'test'
+  ...
+# Subtest: clipboard e compartilhamento nunca falham em silencio
+ok 19 - clipboard e compartilhamento nunca falham em silencio
+  ---
+  duration_ms: 0.8168
+  type: 'test'
+  ...
+# Subtest: midia remota tem dimensoes, decode e politica de referenciador
+ok 20 - midia remota tem dimensoes, decode e politica de referenciador
+  ---
+  duration_ms: 1.8028
+  type: 'test'
+  ...
+# Subtest: copy financeira nao promete estorno pendente nem pagamento na entrega
+ok 21 - copy financeira nao promete estorno pendente nem pagamento na entrega
+  ---
+  duration_ms: 1.0509
+  type: 'test'
+  ...
+# Subtest: gate real certifica matriz PUB-03 sem promover capacidades hard-off
+ok 22 - gate real certifica matriz PUB-03 sem promover capacidades hard-off
+  ---
+  duration_ms: 2.0579
+  type: 'test'
+  ...
+# Subtest: midia arbitraria nao recebe srcset fabricado sem contrato de variantes
+ok 23 - midia arbitraria nao recebe srcset fabricado sem contrato de variantes
+  ---
+  duration_ms: 2.14
+  type: 'test'
+  ...
+# Subtest: catraca registra somente os passos explicitamente aprovados
+ok 24 - catraca registra somente os passos explicitamente aprovados
+  ---
+  duration_ms: 2.4236
+  type: 'test'
+  ...
+# Subtest: gate mede a regra das duas linhas a 360 e 390 px, nos percursos e nos estados do dono
+ok 25 - gate mede a regra das duas linhas a 360 e 390 px, nos percursos e nos estados do dono
+  ---
+  duration_ms: 2.5838
+  type: 'test'
+  ...
+# Subtest: a frase da recusa no gate e copia literal da tabela da API, e o emissor mede a mais longa
+ok 26 - a frase da recusa no gate e copia literal da tabela da API, e o emissor mede a mais longa
+  ---
+  duration_ms: 3.7603
+  type: 'test'
+  ...
+# Subtest: o motivo do 402 e o CARD_REFUSED do acompanhamento sao o mesmo contrato nas duas pontas e no gate
+ok 27 - o motivo do 402 e o CARD_REFUSED do acompanhamento sao o mesmo contrato nas duas pontas e no gate
+  ---
+  duration_ms: 3.8158
+  type: 'test'
+  ...
+# Subtest: o texto padrao do Clube e o mesmo na API, na loja e no painel, e o gate o mede
+ok 28 - o texto padrao do Clube e o mesmo na API, na loja e no painel, e o gate o mede
+  ---
+  duration_ms: 2.0543
+  type: 'test'
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 152.674

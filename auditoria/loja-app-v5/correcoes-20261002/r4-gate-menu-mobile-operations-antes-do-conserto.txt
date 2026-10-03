@@ -1,0 +1,31 @@
+[mobile-operations] decline-to-pix-320-light
+[mobile-operations] lost-response-replay-390-dark
+[mobile-operations] lost-response-reload-360-light
+[mobile-operations] slow-card-reduced-viewport-430-dark
+{
+  "status": "FAIL",
+  "cases": [
+    {
+      "id": "decline-to-pix-320-light",
+      "status": "FAIL",
+      "error": "Error: MENU_TAP_FAILED:.shop-bar button[type='submit'][0]: elemento inexistente\n    at tapElement (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:8346:9)\n    at async Object.tap (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:4306:23)\n    at async runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:381:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23"
+    },
+    {
+      "id": "lost-response-replay-390-dark",
+      "status": "FAIL",
+      "error": "Error: MENU_TAP_FAILED:.shop-bar button[type='submit'][0]: elemento inexistente\n    at tapElement (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:8346:9)\n    at async Object.tap (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:4306:23)\n    at async runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:381:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23"
+    },
+    {
+      "id": "lost-response-reload-360-light",
+      "status": "FAIL",
+      "error": "Error: MENU_TAP_FAILED:.shop-bar button[type='submit'][0]: elemento inexistente\n    at tapElement (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:8346:9)\n    at async Object.tap (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:4306:23)\n    at async runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:381:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23"
+    },
+    {
+      "id": "slow-card-reduced-viewport-430-dark",
+      "status": "FAIL",
+      "error": "AssertionError [ERR_ASSERTION]: Checkout CTA obstructed in reduced viewport\n    at runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:359:7)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23"
+    }
+  ],
+  "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\loja-app-v5\\correcoes-20261002\\r4-gate-menu-mobile-operations.json"
+}
+menu-mobile-operations exit=1 start=10/03/2026 10:50:14 end=10/03/2026 10:50:39

@@ -637,6 +637,7 @@ const ONLINE_PAYMENT_JOURNEY_IDS = new Set([
   "card-online",
   "card-online-refused",
   "card-online-declined",
+  "card-online-refused-data",
 ]);
 
 /**
@@ -653,6 +654,7 @@ const ONLINE_PAYMENT_JOURNEY_IDS = new Set([
 const RATCHET_EXEMPT_JOURNEY_IDS = new Set([
   "card-online-refused",
   "card-online-declined",
+  "card-online-refused-data",
 ]);
 
 /**
@@ -667,6 +669,10 @@ const RATCHET_EXEMPT_JOURNEY_IDS = new Set([
  */
 const CARD_CREATION_REFUSAL_4037 = Object.freeze({
   providerStatus: 400,
+  // O motivo fechado do 402 (onda R4, contrato k1): a 4037 e da familia
+  // `AMOUNT`, em que outro cartao nao resolve — a loja esconde "Usar outro
+  // cartao" e o percurso exige que ele NAO apareca.
+  reason: "AMOUNT",
   causes: Object.freeze(["4037"]),
   messageByCause: Object.freeze({
     4037: "Nada foi cobrado: valor não aceito no cartão.",
@@ -687,9 +693,29 @@ const CARD_CREATION_REFUSAL_4037 = Object.freeze({
  */
 const CARD_ISSUER_DECLINE_LONGEST = Object.freeze({
   issuerDecline: true,
+  // A recusa do EMISSOR chega com `ISSUER_DECLINED` (R4): a saida "Usar
+  // outro cartao" continua, porque outro cartao pode passar.
+  reason: "ISSUER_DECLINED",
   causes: Object.freeze(["CARD_DATA"]),
   messageByCause: Object.freeze({
     CARD_DATA: "Nada foi cobrado: confira os dados do cartão.",
+  }),
+});
+/**
+ * A RECUSA POR UM DADO DO TITULAR (correcoes da R4; revisao de UX da R4, M1 e
+ * m1). O CPF recusado na criacao (400, causa 2067, familia `PAYER_DOCUMENT`):
+ * "Corrigir dados" e o rodape fazem o mesmo, o formulario volta com o que a
+ * pessoa digitou e o foco vai ao CPF. Nenhum percurso passava por esta saida
+ * (o integrador da R4 a deixou so no teste de comportamento). A frase e copia
+ * literal de `MENSAGEM_DE_RECUSA_NA_CRIACAO.PAYER_DOCUMENT`, presa a da API
+ * por contrato (`pub03-contract.test.mjs`).
+ */
+const CARD_CREATION_REFUSAL_PAYER_DOCUMENT = Object.freeze({
+  providerStatus: 400,
+  reason: "PAYER_DOCUMENT",
+  causes: Object.freeze(["2067"]),
+  messageByCause: Object.freeze({
+    2067: "Nada foi cobrado: o CPF não foi aceito.",
   }),
 });
 const includeConditionalOnlinePayment = process.argv.includes(
@@ -1694,6 +1720,31 @@ const MESSAGE_TABLE_TOKEN = "qualityTableToken0123456789abcdefABCDEF";
  * de fechada rodam a 360 claro e 390 escuro (o texto e o mesmo nos temas — a
  * largura e o que decide a linha).
  */
+/**
+ * O PEDIDO RECUSADO PELO CARTAO, como a API o devolve a quem manda
+ * `paymentView=v2` (o dublê decide pelo parametro): total e codigo de um
+ * pedido de verdade, e os itens no historico deste aparelho (a memoria do
+ * aparelho ligada), que e o que acende "Pedir de novo".
+ */
+const REFUSED_TRACKING = Object.freeze({
+  journeyStep: "RECUSADO",
+  rejectReason: "Pagamento com cartão recusado. Nada foi cobrado.",
+  cardRefused: true,
+  totalCents: 3_200,
+  displayCode: "A12",
+});
+const REFUSED_ORDER_HISTORY = `try { localStorage.setItem("shop:orders:v1", ${JSON.stringify(
+  JSON.stringify([
+    {
+      slug: SLUG,
+      token: "quality-tracking-token",
+      placedAt: Date.parse(CLOCK_EPOCH) - 60_000,
+      totalCents: 3_200,
+      lines: [{ productId: "prod-simples", name: "X-Salada", quantity: 1, note: null, modifiers: [] }],
+    },
+  ]),
+)}); } catch {}`;
+
 const MESSAGE_STATES = [
   {
     id: "fechada-hoje",
@@ -1884,6 +1935,65 @@ const MESSAGE_STATES = [
     after: ".shop-co__signin-card",
   },
   {
+    // O BANNER DA LOJA DESIGN (correcoes da R4; revisao de UX da R4, m5): a
+    // chamada, o titulo e o subtitulo que a aba usa no portao do painel (1, 2
+    // e 2 linhas no celular), medidos campo a campo pela regra das duas
+    // linhas. O banner leva a um produto, entao e um `<button>` — composto
+    // por desenho para as regras dos botoes, nunca para a das mensagens.
+    id: "vitrine-banner",
+    owner: true,
+    store: {
+      banners: [
+        {
+          id: "quality-banner",
+          eyebrow: "CUPOM BEMVINDO10",
+          title: "30% OFF no primeiro pedido",
+          subtitle: "Use BEMVINDO10 em pedidos a partir de R$ 20",
+          imageUrl: null,
+          gradientKey: "ember",
+          emoji: null,
+          targetKind: "PRODUCT",
+          targetRef: "prod-simples",
+        },
+      ],
+    },
+    ready: ".shop-banner__copy > strong",
+    expectIn: ".shop-banner__copy",
+    expect: /^CUPOM BEMVINDO10 ?30% OFF no primeiro pedido ?Use BEMVINDO10/,
+    expectMeasured: [
+      ".shop-banner__eyebrow",
+      ".shop-banner__copy > strong",
+      ".shop-banner__copy > span:not(.shop-banner__eyebrow):not(.shop-banner__offer)",
+    ],
+  },
+  {
+    // O CLUBE COM O TEXTO PADRAO (correcoes da R4; revisao de UX da R4, M3):
+    // o padrao antigo dava 3 linhas a 360 px e a aba mandava o dono encurtar
+    // um texto que ele nunca escreveu. O teaser mora depois da terceira
+    // secao do cardapio, por isso o estado monta quatro categorias.
+    id: "clube-padrao",
+    owner: true,
+    menu: () => ({
+      categories: [0, 1].flatMap((round) =>
+        MENU_FIXTURE.categories.map((category) => ({
+          ...category,
+          id: `${category.id}-${round}`,
+          name: `${category.name} ${round + 1}`,
+          items: category.items.map((item) => ({ ...item, id: `${item.id}-${round}` })),
+        })),
+      ),
+    }),
+    store: {
+      capabilities: { coupon: false, addressMap: false, loyalty: true },
+      loyalty: { name: "Clube da Casa", pointsPerReal: 1, levels: [{ name: "Bronze", minPoints: 0 }] },
+    },
+    ready: ".shop-club-teaser__description",
+    scrollToSelector: ".shop-club-teaser",
+    expectIn: ".shop-club-teaser__description",
+    expect: /^Peça e troque seus pontos por recompensas\.$/,
+    expectMeasured: [".shop-club-teaser__description"],
+  },
+  {
     // Produto SEM FOTO no cartao de lista (M2, os "bugs nas imagens" do
     // dono): o coracao cobria o disco das iniciais e a letra-fantasma vazava
     // da foto. A sonda `thumbs` mede os dois em todo cartao de lista visivel.
@@ -1892,6 +2002,56 @@ const MESSAGE_STATES = [
     ready: ".shop-card__hit",
     scrollToSelector: ".shop-card:not(.shop-card--story)",
     thumbs: true,
+  },
+  {
+    // O ACOMPANHAMENTO DO CARTAO RECUSADO (onda R4, contrato k2; revisao de
+    // pagamento da R3, N4): o pedido cuja resposta 402 se perdeu abria o
+    // acompanhamento com "A loja nao pode aceitar", o motivo do ticket e "O
+    // prazo de pagamento terminou" — tres frases, e duas falsas. Agora: o
+    // titulo "Cartao recusado", uma frase de corpo e a saida "Pedir de novo"
+    // (os itens estao no historico deste aparelho, semeado abaixo; a filial
+    // recebe Pix, entao a frase o oferece). O dublê so diz `CARD_REFUSED` a
+    // quem manda `paymentView=v2`: sem o parametro a tela cairia no texto
+    // velho, e o `expect`/`forbid` reprovam.
+    //
+    // CORRECOES DA R4 (revisao de UX da R4): o total e o codigo sao os de um
+    // pedido de verdade (m3: a captura que o dono olha mostrava "R$ 0,00" e
+    // "Pedido enviado"); o pedido morto nao oferece copiar, compartilhar,
+    // guardar o link nem cancelar (m4); e a saida e "Pedir de novo", que
+    // existe com e sem Pix (M2).
+    id: "acompanhamento-cartao-recusado",
+    owner: true,
+    route: "/p/quality-tracking-token",
+    store: {
+      onlinePayment: Object.freeze({ ...CARD_ONLINE_POLICY, pix: "offered" }),
+    },
+    tracking: REFUSED_TRACKING,
+    init: REFUSED_ORDER_HISTORY,
+    ready: "[data-screen='tracking'] .shop-order__ending",
+    after: "[data-screen='tracking'] .shop-order__footer .shop-order__cta",
+    expectIn: "[data-screen='tracking'] .shop-order__ending",
+    expect: /^Cartão recusado ?Nada foi cobrado\. Peça de novo com Pix ou outro cartão\.$/,
+    expectCta: /^Pedir de novo$/,
+    expectHeader: /Pedido A12/,
+    forbid: /prazo de pagamento terminou|A loja não pôde aceitar|R\$ 0,00|Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido/,
+  },
+  {
+    // A FILIAL SEM PIX ONLINE (revisao de UX da R4, M2): a frase prometia Pix
+    // a quem nao o recebe e a unica saida era o link pequeno "Fazer outro
+    // pedido". Agora a frase so fala do cartao e a saida grande e "Pedir de
+    // novo" — nada na tela diz Pix.
+    id: "acompanhamento-recusado-sem-pix",
+    owner: true,
+    route: "/p/quality-tracking-token",
+    store: { onlinePayment: CARD_ONLINE_POLICY },
+    tracking: REFUSED_TRACKING,
+    init: REFUSED_ORDER_HISTORY,
+    ready: "[data-screen='tracking'] .shop-order__ending",
+    after: "[data-screen='tracking'] .shop-order__footer .shop-order__cta",
+    expectIn: "[data-screen='tracking'] .shop-order__ending",
+    expect: /^Cartão recusado ?Nada foi cobrado\. Peça de novo com outro cartão\.$/,
+    expectCta: /^Pedir de novo$/,
+    forbid: /Pix|prazo de pagamento terminou|A loja não pôde aceitar|R\$ 0,00|Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido/,
   },
 ];
 
@@ -1974,12 +2134,16 @@ async function auditMessageState({
         epoch: CLOCK_EPOCH,
         slug: SLUG,
         seededCart: state.seededCart ?? null,
-        menu: state.extremeMenu ? EXTREME_MENU_FIXTURE : MENU_FIXTURE,
+        // `menu`: o estado que precisa de outro cardapio (o Clube mora depois
+        // da terceira secao) monta o dele; funcao porque o fixture nasce
+        // depois desta lista no arquivo.
+        menu: state.menu ? state.menu() : state.extremeMenu ? EXTREME_MENU_FIXTURE : MENU_FIXTURE,
         store: { ...STORE_FIXTURE, ...(state.store ?? {}) },
         storeClosed: Boolean(state.storeClosed),
         status: state.status ?? null,
         quote: QUOTE_FIXTURE,
         publicLink: false,
+        ...(state.tracking ? { tracking: state.tracking } : {}),
       }),
     });
     // Semente de armazenamento do estado (o cupom escolhido ha 6 h + 1 min),
@@ -1996,7 +2160,7 @@ async function auditMessageState({
       onlyDeviceProfile: !state.cardDouble,
     });
     await cdp.send("Page.navigate", {
-      url: `${previewUrl}/pedir/${SLUG}${state.hash ?? ""}`,
+      url: `${previewUrl}/pedir/${SLUG}${state.route ?? ""}${state.hash ?? ""}`,
     });
     await waitForCondition(
       cdp,
@@ -2147,10 +2311,61 @@ async function auditMessageState({
           : null,
       };
     });
-    if (state.expect && !state.expect.test(facts.notice ?? "")) {
+    // O texto que prova o estado: o aviso da home, ou o bloco que o estado
+    // nomeia em `expectIn` (o desfecho do acompanhamento, R4).
+    const stateText = state.expectIn
+      ? await evaluateWithArgument(
+          cdp,
+          ({ selector }) =>
+            document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+          { selector: state.expectIn },
+        )
+      : facts.notice;
+    if (state.expect && !state.expect.test(stateText ?? "")) {
       violations.push(
-        `${label}: o aviso nao e o do estado (${JSON.stringify(facts.notice)})`,
+        `${label}: o aviso nao e o do estado (${JSON.stringify(stateText)})`,
       );
+    }
+    // O QUE O ESTADO EXISTE PARA MEDIR FOI MEDIDO (correcoes da R4): uma
+    // sonda que nao achou o campo passaria com zero violacoes — foi assim que
+    // a regra do banner ficou anos sem medir nada.
+    for (const selector of state.expectMeasured ?? []) {
+      const head = await evaluate(
+        cdp,
+        (candidate) =>
+          document.querySelector(candidate)?.textContent?.replace(/\s+/g, " ").trim().slice(0, 24) ?? null,
+        selector,
+      );
+      const entry = head
+        ? probe.measured.find((item) => item.kind === "message" && item.element.includes(`"${head}`))
+        : null;
+      if (!entry) {
+        violations.push(`${label}: a regra das duas linhas nao mediu ${selector} (${JSON.stringify(head)})`);
+      }
+    }
+    // A SAIDA E O CABECALHO DO ESTADO (correcoes da R4): o botao grande do
+    // rodape diz o que faz ("Pedir de novo", com e sem Pix) e o cabecalho e o
+    // do pedido semeado — sem isso a captura do dono podia mostrar outra saida
+    // ou "Pedido enviado" e o estado seguir verde.
+    if (state.expectCta || state.expectHeader) {
+      const shown = await evaluate(cdp, () => ({
+        cta:
+          document
+            .querySelector("[data-screen='tracking'] .shop-order__footer .shop-order__cta")
+            ?.textContent?.replace(/\s+/g, " ")
+            .trim() ?? null,
+        header:
+          document
+            .querySelector("[data-screen='tracking'] .shop-order__heading")
+            ?.textContent?.replace(/\s+/g, " ")
+            .trim() ?? null,
+      }));
+      if (state.expectCta && !state.expectCta.test(shown.cta ?? "")) {
+        violations.push(`${label}: a saida do rodape e ${JSON.stringify(shown.cta)}`);
+      }
+      if (state.expectHeader && !state.expectHeader.test(shown.header ?? "")) {
+        violations.push(`${label}: o cabecalho e ${JSON.stringify(shown.header)}`);
+      }
     }
     if (
       state.panelMaxPx &&
@@ -3979,15 +4194,54 @@ const JOURNEYS = [
       const copy = this.cardCreationRefusal;
       const expected = copy.messageByCause[copy.causes[0]];
       const refusal = await session.textOf(".shop-co__cardrefusal");
+      // AS SAIDAS PELO MOTIVO (onda R4, contrato k1): na recusa por VALOR
+      // outro cartao recebe a mesma recusa, entao a segunda saida NAO pode
+      // aparecer; na do emissor ela e "Digitar de novo" (revisao de UX
+      // da R4, m2: serve as seis frases do emissor); num DADO recusado ela e
+      // "Corrigir dados" (o formulario volta com o que foi digitado). As
+      // pontas sao exigidas.
+      const second =
+        copy.reason === "AMOUNT"
+          ? null
+          : copy.reason === "ISSUER_DECLINED"
+            ? "Digitar de novo"
+            : "Corrigir dados";
       assert(
         typeof refusal === "string" &&
           refusal.includes("Não foi possível pagar com cartão.") &&
           refusal.includes(expected) &&
           refusal.includes("Trocar para Pix") &&
-          refusal.includes("Usar outro cartão"),
-        `MENU_CARD_REFUSAL_COPY: a recusa nao trouxe o titulo, o motivo e as duas saidas (${JSON.stringify(refusal)})`,
+          refusal.includes("Digitar de novo") === (second === "Digitar de novo") &&
+          refusal.includes("Corrigir dados") === (second === "Corrigir dados") &&
+          !refusal.includes("Usar outro cartão"),
+        `MENU_CARD_REFUSAL_COPY: a recusa nao trouxe o titulo, o motivo e as saidas do motivo ${copy.reason} (${JSON.stringify(refusal)})`,
       );
       session.attest("cardRefusal", refusal);
+      // O RODAPE NAO REPETE A RECUSA (revisao de UX da R4, M1): depois de uma
+      // recusa por VALOR ou por DADO o rodape fazia "Pagar com cartao" com o
+      // MESMO corpo e voltava com a MESMA recusa (tokens, criacoes e recusas
+      // 1 -> 2). Agora nenhum controle visivel diz "Pagar com cartao" e o
+      // rodape faz o mesmo que a saida do bloco; na recusa do EMISSOR tentar
+      // de novo pelo rodape continua legitimo ("libere a compra no banco").
+      const controls = await session.read(() =>
+        [...document.querySelectorAll("button, a[href]")]
+          .filter((node) => {
+            const rect = node.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && getComputedStyle(node).visibility !== "hidden";
+          })
+          .map((node) => node.textContent?.replace(/\s+/g, " ").trim() ?? ""),
+      );
+      const footerVerb = await session.textOf(".shop-bar button");
+      if (copy.reason !== "ISSUER_DECLINED") {
+        const footerExpected = copy.reason === "AMOUNT" ? "Trocar para Pix" : second;
+        assert(
+          !controls.some((text) => text.includes("Pagar com cartão")) &&
+            typeof footerVerb === "string" &&
+            footerVerb.includes(footerExpected),
+          `MENU_CARD_REFUSAL_FOOTER_LOOP: depois da recusa ${copy.reason} o rodape diz ${JSON.stringify(footerVerb)} e os controles visiveis sao ${JSON.stringify(controls.filter((text) => /cart/i.test(text)))}`,
+        );
+      }
+      session.attest("cardRefusalFooter", footerVerb);
       // NUNCA "verificando": nenhuma confirmacao nasceu, e o texto da loja
       // inteira nao promete conferir um pagamento que o provedor recusou.
       const shell = await session.textOf(".shop");
@@ -4008,6 +4262,46 @@ const JOURNEYS = [
       // roda a 390, e o bloco da recusa e mais estreito a 360.
       await session.probeMessagesAtWidth(360, "checkout (cartao recusado)");
 
+      if (second === "Corrigir dados") {
+        // CORRIGIR DADOS NAO APAGA O FORMULARIO (revisao de UX da R4, m1, e
+        // nota P3 do pagamento): a pagina do cartao volta com nome, CPF e
+        // e-mail como a pessoa digitou, e o foco no campo do motivo (o CPF,
+        // nesta recusa). So depois de "Confirmar" o rodape volta a "Pagar com
+        // cartao" — e a saida pelo Pix continua a um toque, sem nova criacao.
+        await session.tapByText(".shop-co__cardrefusal button", "Corrigir dados", {
+          label: "Corrigir dados depois da recusa",
+        });
+        await session.waitFor("[data-card-page] .shop-cardpay__confirm");
+        const kept = await session.read(() => {
+          const value = (selector) => document.querySelector(selector)?.value ?? null;
+          return {
+            holder: value(".shop-cardpay input[autocomplete='cc-name']"),
+            taxId: value(".shop-cardpay input[inputmode='numeric']"),
+            email: value(".shop-cardpay input[type='email']"),
+            focused: document.activeElement?.matches?.(".shop-cardpay input[inputmode='numeric']") ?? false,
+          };
+        });
+        assert(
+          kept.holder === "CLIENTE QUALIDADE" &&
+            (kept.taxId ?? "").replace(/\D/g, "") === "11144477735" &&
+            kept.email === "cliente@exemplo.com" &&
+            kept.focused,
+          `MENU_CARD_FIX_LOST_DATA: "Corrigir dados" nao trouxe o que foi digitado ou nao levou o foco ao CPF (${JSON.stringify(kept)})`,
+        );
+        session.attest("cardFixKept", kept);
+        await session.tap(".shop-cardpay__confirm", {
+          label: "Confirmar dados do cartao corrigidos",
+        });
+        await session.waitFor(".shop-co__block input[type='tel']");
+        const again = await session.textOf(".shop-bar button");
+        assert(
+          typeof again === "string" && again.includes("Pagar com cartão"),
+          `MENU_CARD_FIX_FOOTER: depois de conferir o cartao o rodape diz ${JSON.stringify(again)}`,
+        );
+        await session.tapByText(".shop-pay__card", "Pix", {
+          label: "Pagar com Pix depois de corrigir",
+        });
+      } else {
       // A SAIDA: Pix. O toque passa pelo teste de ponto do harness (a saida
       // esta alcancavel), o verbo do rodape vira "Pagar com Pix" e o pedido
       // refeito chega ao copia-e-cola — sem nova tentativa de cartao. A saida
@@ -4015,6 +4309,7 @@ const JOURNEYS = [
       await session.tapByText(".shop-co__cardrefusal button", "Trocar para Pix", {
         label: "Trocar para Pix depois da recusa",
       });
+      }
       await session.waitFor(".shop-pay__expand .shop-pay__note");
       const verb = await session.textOf(".shop-bar button[type='submit']");
       assert(
@@ -4542,6 +4837,15 @@ function createSession({ cdp, viewport, journey }) {
         },
         selector,
       );
+    },
+
+    /**
+     * Uma pergunta ao documento que nao cabe em `textOf`/`visible` (correcoes
+     * da R4: os controles visiveis depois da recusa, os campos que "Corrigir
+     * dados" tem de manter). So le: nenhum toque passa por aqui.
+     */
+    read(fn, argument) {
+      return evaluate(cdp, fn, argument);
     },
 
     /**
@@ -5685,11 +5989,33 @@ function messageLinesProbe({
     ".shop-orderbar__hint",
     ".shop-offline",
     ".shop-notification",
-    ".shop-banner__copy",
+    // O BANNER CAMPO A CAMPO (revisao de UX da R4, m5): a chamada, o titulo e
+    // o subtitulo, cada um com no maximo 2 linhas — a mesma unidade da linha
+    // "No celular" da aba (`PLACES` de `measure-storefront-phone-lines.mjs`).
+    // Antes o `.shop-banner__copy` inteiro contava como UMA mensagem: um
+    // banner com os tres campos (1+1+1) ja reprovava, e a regra nunca tinha
+    // medido nada porque nenhum fixture do gate tinha banner.
+    ".shop-banner__eyebrow",
+    ".shop-banner__copy > strong",
+    ".shop-banner__copy > span:not(.shop-banner__eyebrow):not(.shop-banner__offer)",
+    // A frase do Clube (o padrao e NOSSO; revisao de UX da R4, M3): o teaser
+    // diz o que o Clube faz em ate 2 linhas, como a aba avisa ao dono.
+    ".shop-club-teaser__description",
+    // O corpo do desfecho do acompanhamento (onda R4: o cartao recusado) e
+    // frase NOSSA, logo abaixo do titulo; o motivo do ticket, quando aparece,
+    // e o paragrafo seguinte e e texto livre da loja — fica de fora, como o
+    // aviso que o dono escreve (E12 da R3).
+    ".shop-order__ending > h2 + p",
   ].join(",");
   // Controles com varias linhas POR DESENHO. Cada entrada tem dono e motivo:
   //   .shop-card__hit   o cartao do produto (nome, descricao, preco);
   const COMPOSITE = [".shop-card__hit"].join(",");
+  // So para as regras dos BOTOES (2 e 3): o banner que leva a um produto ou
+  // categoria e um `<button>` com chamada, titulo e subtitulo POR DESENHO —
+  // varias linhas, como o cartao do produto. Os campos dele continuam medidos
+  // pela regra 1, cada um com no maximo 2 linhas (por isso ele nao entra em
+  // `COMPOSITE`, que tira a mensagem de dentro do controle da regra 1).
+  const COMPOSITE_BUTTON = [COMPOSITE, ".shop-banner"].join(",");
   // SEM EXCECAO PARA TEXTO DO SERVIDOR (integracao da R3, 03/10/2026). A recusa
   // do cartao (`.shop-co__cardrefusal`, P0 de 02/10/2026) era a unica: o motivo
   // vinha da tabela de causas da API com ~100 caracteres. A tabela
@@ -5914,7 +6240,7 @@ function messageLinesProbe({
   for (const button of document.querySelectorAll(
     "button, a.shop-btn, a.shop-action, [role='button']",
   )) {
-    if (!shown(button) || button.matches(COMPOSITE) || button.closest(COMPOSITE)) {
+    if (!shown(button) || button.matches(COMPOSITE_BUTTON) || button.closest(COMPOSITE_BUTTON)) {
       continue;
     }
     if (!(button.textContent ?? "").trim()) continue;
@@ -6819,6 +7145,7 @@ function deterministicEnvironment(config, rules) {
        * existe. Por isso o fixture completo e por percurso.
        */
       if (config.tracking) {
+        const { cardRefused, ...tracking } = config.tracking;
         return json({
           journeyStep: "PENDING_REVIEW",
           fulfillment: "PICKUP",
@@ -6827,7 +7154,19 @@ function deterministicEnvironment(config, rules) {
           placedAt: new Date().toISOString(),
           serverNow: new Date().toISOString(),
           rejectReason: null,
-          ...config.tracking,
+          ...tracking,
+          // O CARTAO RECUSADO (onda R4, contrato k2), como a API decide: so
+          // quem declara `paymentView=v2` le `CARD_REFUSED`; o pedido sem o
+          // parametro (loja antiga) segue lendo o `EXPIRED` de sempre. O
+          // estado da guarda reprova se a tela nao mandar o parametro.
+          ...(cardRefused
+            ? {
+                paymentStatus:
+                  url.searchParams.get("paymentView") === "v2"
+                    ? "CARD_REFUSED"
+                    : "EXPIRED",
+              }
+            : {}),
         });
       }
       return json({
@@ -6976,6 +7315,8 @@ function deterministicEnvironment(config, rules) {
               {
                 code: "PUBLIC_ORDER_CARD_DECLINED",
                 message: refusal.messageByCause[refusal.causes[0]],
+                // O enum fechado que a API manda ao lado da frase (R4, k1).
+                cardRefusalReason: refusal.reason,
               },
               402,
             );
@@ -7678,6 +8019,23 @@ JOURNEYS.push({
   cardCreationRefusal: CARD_ISSUER_DECLINE_LONGEST,
   notes:
     "A recusa mais comum com cartao real (sem limite, dados, banco) cai no mesmo bloco da recusa na criacao. As frases antigas do emissor davam 3 a 4 linhas a 360 px; este percurso mede a mais longa da tabela nova nas duas larguras, com a guarda das duas linhas, e sai pelo Pix com UM pedido.",
+});
+
+/**
+ * A RECUSA POR DADO (correcoes da R4): o MESMO roteiro de
+ * `card-online-refused`, com o CPF recusado. O ramo "Corrigir dados" do
+ * roteiro prova que o rodape nao repete a recusa, que o formulario volta com o
+ * que foi digitado e com o foco no CPF, e que a saida pelo Pix continua a um
+ * toque com UM pedido e nenhuma criacao de cartao a mais.
+ */
+JOURNEYS.push({
+  ...JOURNEYS.find((journey) => journey.id === "card-online-refused"),
+  id: "card-online-refused-data",
+  title:
+    "Cartao recusado por um DADO (o CPF): corrigir no proprio formulario e sair pelo Pix",
+  cardCreationRefusal: CARD_CREATION_REFUSAL_PAYER_DOCUMENT,
+  notes:
+    "Correcoes da R4 (revisao de UX, M1/m1; pagamento, P3). Depois da recusa por CPF o rodape dizia 'Pagar com cartao' e o toque repetia a mesma recusa; 'Corrigir dados' apagava o formulario inteiro. Mede: nenhum controle 'Pagar com cartao' depois da recusa, o rodape com 'Corrigir dados', o formulario com nome, CPF e e-mail mantidos e o foco no CPF, e a saida pelo Pix com UM pedido e UMA criacao de cartao.",
 });
 
 for (const journey of JOURNEYS) {

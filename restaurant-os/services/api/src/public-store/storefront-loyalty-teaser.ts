@@ -22,7 +22,12 @@ export const DEFAULT_LOYALTY_TEASER: Readonly<LoyaltyTeaser> = Object.freeze({
   enabled: true,
   eyebrow: 'CLUBE DA CASA',
   title: 'Seu pedido vale recompensas',
-  description: 'Peça o que você gosta e troque seus pontos por recompensas.',
+  // O PADRAO E NOSSO e cabe em 2 linhas no celular de 360 px (revisao de UX
+  // da R4, M3): o antigo ("Peça o que você gosta e troque...") dava 3, e a
+  // linha "No celular" da aba mandava o dono encurtar um texto que ele nunca
+  // escreveu. Os tres lugares andam juntos (loja `loyalty-teaser.ts` e os
+  // dicionarios do painel); medido com `measure-storefront-phone-lines.mjs`.
+  description: 'Peça e troque seus pontos por recompensas.',
   imageUrl: null,
   backgroundFrom: '#173F36',
   backgroundTo: '#0C2B25',

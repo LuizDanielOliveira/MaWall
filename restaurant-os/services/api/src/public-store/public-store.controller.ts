@@ -23,6 +23,8 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   OrderChannel,
+  PaymentChargeRail,
+  PaymentChargeStatus,
   PublicOrderPaymentIntent,
   PublicOrderOnlinePixMode,
   PublicOrderTicketStatus,
@@ -127,7 +129,11 @@ import {
   customerLoginAvailable,
 } from './store-account-requirement';
 import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
-import { readPublicTrackingView } from './public-tracking-view';
+import {
+  readPublicTrackingPaymentView,
+  readPublicTrackingView,
+} from './public-tracking-view';
+import { cardRefusalReasonOf } from '../payments/payment-charges.service';
 
 const PUBLIC_ORDER_IDEMPOTENCY = {
   create: {
@@ -1670,10 +1676,15 @@ export class PublicStoreController {
     @CurrentStore() store: ResolvedStore,
     @Param('trackingToken') trackingToken: string,
     @Query('view') requestedView?: unknown,
+    @Query('paymentView') requestedPaymentView?: unknown,
   ) {
     // String unica fechada; arrays de query repetida nao sao opt-in. Validar
     // antes de qualquer leitura impede confundir caller antigo com v5.
     const clientView = readPublicTrackingView(requestedView);
+    // `CARD_REFUSED` so para o parser que o declarou (R4); ver
+    // `readPublicTrackingPaymentView` — valor desconhecido nao e 400 de
+    // proposito, e cai no vocabulario de sempre.
+    const emitCardRefused = readPublicTrackingPaymentView(requestedPaymentView);
     // A loja entra na URL de acompanhamento de propósito. Sem ela a consulta
     // seria só pelo hash do token: correta (o hash é único global), porém sem
     // escopo de tenant — e este módulo não abre exceção para isso. Com o slug,
@@ -1805,7 +1816,7 @@ export class PublicStoreController {
     // de pagamento vazio para sempre: `PaymentCharge` é o único lugar onde o
     // "pago/confirmando/estornado" dele existe, e a tela de acompanhamento é a
     // única superfície que o cliente tem depois de enviar.
-    const charge =
+    const linhaDaCobranca =
       ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE ||
       ticket.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE
         ? await this.prisma.paymentCharge.findFirst({
@@ -1814,15 +1825,20 @@ export class PublicStoreController {
               branchId: store.branchId,
               publicOrderTicketId: ticket.id,
             },
-            // Só o que a tradução pública consome. `providerChargeId`, valor e
-            // `settleError` ficam do lado de dentro: o cliente precisa saber se
-            // pagou, não com que provedor a loja trabalha.
+            // Só o que a tradução pública consome. `providerChargeId` e valor
+            // ficam do lado de dentro: o cliente precisa saber se pagou, não
+            // com que provedor a loja trabalha.
             //
             // O QR ENTROU EM 01/09/2026, e ele é o que faz o F5 funcionar: o
             // copia-e-cola vivia só na resposta do POST, então quem fechava a
             // aba ou trocava de aparelho via "aguardando pagamento" sem nada
             // para pagar. A projeção só o publica sobre cobrança PENDING, no
             // prazo, de pedido ainda retido — ver `paymentAction`.
+            //
+            // `rail` e `settleError` ENTRARAM NA R4 (03/10/2026) só para
+            // responder UMA pergunta aqui dentro — "este FAILED é recusa de
+            // cartão?" — e saem do retrato logo abaixo como um booleano. O
+            // marcador nunca chega à projeção, e muito menos ao cliente.
             select: {
               id: true,
               status: true,
@@ -1830,10 +1846,26 @@ export class PublicStoreController {
               qrText: true,
               qrImageUrl: true,
               expiresAt: true,
+              rail: true,
+              settleError: true,
             },
             orderBy: { createdAt: 'desc' },
           })
         : null;
+    const charge = linhaDaCobranca
+      ? {
+          id: linhaDaCobranca.id,
+          status: linhaDaCobranca.status,
+          paidAt: linhaDaCobranca.paidAt,
+          qrText: linhaDaCobranca.qrText,
+          qrImageUrl: linhaDaCobranca.qrImageUrl,
+          expiresAt: linhaDaCobranca.expiresAt,
+          refusedByCard:
+            linhaDaCobranca.rail === PaymentChargeRail.CARD &&
+            linhaDaCobranca.status === PaymentChargeStatus.FAILED &&
+            cardRefusalReasonOf(linhaDaCobranca.settleError) !== null,
+        }
+      : null;
 
     const refundIntent = charge
       ? await this.prisma.refundIntent.findUnique({
@@ -1886,6 +1918,7 @@ export class PublicStoreController {
 
     return projectPublicTracking({ ...retrato, v5: extra.v5 }, now, {
       emitV5Keys: extra.emitV5Keys,
+      emitCardRefused,
     });
   }
 

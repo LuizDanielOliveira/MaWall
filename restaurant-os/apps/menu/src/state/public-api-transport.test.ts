@@ -282,3 +282,67 @@ test('a lista de cupons da conta leva o Bearer e nunca usa o cache da anonima', 
   assert.equal(personal.init.cache, 'no-store');
   assert.equal(anonymous.input, personal.input, 'mesma rota; o que muda e quem pergunta');
 });
+
+/*
+ * O 402 DO CARTAO CARREGA O MOTIVO FECHADO (onda R4, contrato k1) — e SO ele.
+ * Mesma regra do cupom: o transporte le `cardRefusalReason` apenas de
+ * `PUBLIC_ORDER_CARD_DECLINED` e apenas os oito valores conhecidos; um motivo
+ * novo (API a frente desta loja) vira `null`, e a tela faz o que sempre fez.
+ */
+test('o 402 PUBLIC_ORDER_CARD_DECLINED entrega o motivo conhecido e nada mais', async () => {
+  const originalFetch = globalThis.fetch;
+  let body: Record<string, unknown> = {};
+  globalThis.fetch = (async () => new Response(JSON.stringify(body), {
+    status: 402, headers: { 'content-type': 'application/json' },
+  })) as typeof fetch;
+  const send = async () => {
+    try { await api.placeOrderSnapshot('cantina', '{"clientRequestId":"927d0d79-664d-4af2-b730-21c716f7246e","items":[]}', '927d0d79-664d-4af2-b730-21c716f7246e'); }
+    catch (error) { return error as ShopError; }
+    throw new Error('o envio deveria ter sido recusado');
+  };
+  try {
+    for (const [reason, expected] of [
+      ['AMOUNT', 'AMOUNT'], ['PAYER_DOCUMENT', 'PAYER_DOCUMENT'], ['PAYER_EMAIL', 'PAYER_EMAIL'],
+      ['CARD_TOKEN', 'CARD_TOKEN'], ['CARD_DATA', 'CARD_DATA'], ['INSTALLMENTS', 'INSTALLMENTS'],
+      ['GENERIC', 'GENERIC'], ['ISSUER_DECLINED', 'ISSUER_DECLINED'], ['NOVO_MOTIVO', null], [42, null], [undefined, null],
+    ] as const) {
+      body = { code: 'PUBLIC_ORDER_CARD_DECLINED', message: 'Nada foi cobrado: valor não aceito no cartão.', ...(reason !== undefined ? { cardRefusalReason: reason } : {}) };
+      const failure = await send();
+      assert.equal(failure.code, 'PUBLIC_ORDER_CARD_DECLINED');
+      assert.equal(failure.userMessage, 'Nada foi cobrado: valor não aceito no cartão.');
+      assert.equal(failure.cardRefusalReason, expected);
+    }
+    // Outro codigo nao ganha motivo de cartao, mesmo que o corpo traga um.
+    body = { code: 'PUBLIC_ORDER_CARD_CHALLENGE_REQUIRED', message: 'Confirme no banco.', cardRefusalReason: 'AMOUNT' };
+    assert.equal((await send()).cardRefusalReason, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+/*
+ * O ACOMPANHAMENTO DA TELA PEDE O VOCABULARIO NOVO (R4, contrato k2), e o
+ * `track` congelado nao: a confirmacao do envio continua byte a byte igual, e
+ * o parser aceita `CARD_REFUSED` so porque a leitura nova o declarou.
+ */
+test('trackOrder declara paymentView=v2 e aceita CARD_REFUSED; track segue sem o parametro', async () => {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input) => {
+    urls.push(String(input));
+    return new Response(JSON.stringify({
+      journeyStep: 'RECUSADO', fulfillment: 'PICKUP', promisedWindow: null, totalCents: 2590,
+      placedAt: '2026-10-03T12:00:00.000Z', serverNow: '2026-10-03T12:01:00.000Z',
+      rejectReason: 'Pagamento com cartão recusado. Nada foi cobrado.', paymentStatus: 'CARD_REFUSED',
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const tracked = await api.trackOrder('cantina', 'token-do-acompanhamento');
+    assert.equal(tracked.paymentStatus, 'CARD_REFUSED');
+    await api.track('cantina', 'token-do-acompanhamento');
+    assert.match(urls[0], /\/t\/token-do-acompanhamento\?view=v5&paymentView=v2$/);
+    assert.match(urls[1], /\/t\/token-do-acompanhamento\?view=v5$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -1,0 +1,157 @@
+﻿Starting pix-online, reload=false
+Unknown outcome displayed: pix-online
+Passed pix-online, reload=false
+Starting pix-online, reload=true
+Unknown outcome displayed: pix-online
+Reload requested: pix-online
+Passed pix-online, reload=true
+Starting card-online, reload=true
+Unknown outcome displayed: card-online
+Reload requested: card-online
+Passed card-online, reload=true
+Starting card-online-refused, reload=true
+Unknown outcome displayed: card-online-refused
+Reload requested: card-online-refused
+Passed card-online-refused, reload=true
+{
+  "schema": "mawall-menu-payment-recovery/1",
+  "startedAt": "2026-10-03T20:49:28.616Z",
+  "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+  "sourceWorkingTree": true,
+  "proof": "Built menu, production SPA server and Chromium; backend and PSP are controlled doubles. Not a physical iPhone/Safari test.",
+  "realProviderWrites": 0,
+  "cases": [
+    {
+      "journey": "pix-online",
+      "reload": false,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "pix-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "card-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "tokenRequests": 1,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "card-online-refused",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "tokenRequests": 1,
+      "beforeUnloadConfirmed": true,
+      "cardRefusedTracking": {
+        "title": "Cartão recusado",
+        "body": "Nada foi cobrado. Peça de novo com Pix ou outro cartão.",
+        "footer": [
+          "Fazer outro pedido"
+        ],
+        "reorderOffered": false,
+        "messageSurfaces": [
+          {
+            "surface": "acompanhamento (cartao recusado) @390",
+            "viewport": 390,
+            "measured": 2,
+            "endingBodyLines": 2,
+            "violations": 0
+          },
+          {
+            "surface": "acompanhamento (cartao recusado) @360",
+            "viewport": 360,
+            "measured": 2,
+            "endingBodyLines": 2,
+            "violations": 0
+          }
+        ],
+        "refusal": {
+          "status": 402,
+          "code": "PUBLIC_ORDER_CARD_DECLINED",
+          "cardRefusalReason": "AMOUNT"
+        },
+        "providerCreationAttempts": 1,
+        "trackQueries": [
+          "?view=v5",
+          "?view=v5&paymentView=v2"
+        ]
+      },
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    }
+  ],
+  "htmlSha256": "d7e77dc7a3edf481139be144ec664ab97e535eeb99614dd79b0d0955b52c6879",
+  "browser": "Chrome/154.0.8037.95",
+  "status": "PASS",
+  "finishedAt": "2026-10-03T20:49:42.928Z"
+}
+menu-payment-recovery exit=0 start=10/03/2026 17:49:28 end=10/03/2026 17:49:42

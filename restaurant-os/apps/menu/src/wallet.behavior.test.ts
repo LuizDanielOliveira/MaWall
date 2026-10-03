@@ -150,3 +150,38 @@ test('only explicit pre-save 400 verdicts release a vault command; provider 503 
   for (const code of ['CUSTOMER_CARDS_UNAVAILABLE', 'IDEMPOTENCY_COMMAND_PENDING', 'http_503']) assert.equal(walletSaveRejection(new ShopError(503, '', null, 'unavailable', code)), null);
   assert.equal(walletSaveRejection(new Error('timeout')), null);
 });
+
+/*
+ * "CORRIGIR DADOS" DESFAZ O "CONFIRMAR" TAMBEM NO CARTAO SALVO E NA CONTA
+ * (nota N1 da revisao final de pagamento da R4). O checkout chama `reopen` na
+ * saida da recusa por dado: o formulario volta a "nao pronto" e o "Confirmar"
+ * seguinte muda estado de verdade (sem isso ele seria um toque sem efeito e o
+ * rodape ficaria preso em "Adicionar cartao"). Nada sela nem envia.
+ */
+test('reopen undoes the saved-card confirmation without tokenizing, and the account wrapper forwards it (N1 R4)', async () => {
+  const testbed = formHarness(); const ref = React.createRef(); const prepared: boolean[] = [];
+  const screen = await mount(testbed.SavedCardPaymentForm, { card, policy, ref, totalCents: 3000, currency: 'BRL', locale: 'pt-BR', cardPage: true, onCardPageChange: () => {}, onPreparedChange: (ready: boolean) => prepared.push(ready) });
+  try {
+    await act(async () => testbed.events.validityChange({ errorMessages: [] }));
+    await click(button(screen.element, 'Confirmar cartão'));
+    assert.equal(prepared.at(-1), true);
+    await act(async () => { ref.current.reopen(); });
+    assert.equal(prepared.at(-1), false, 'the checkout footer stops offering to pay');
+    await click(button(screen.element, 'Confirmar cartão'));
+    assert.equal(prepared.at(-1), true, 'confirming again is not a dead end');
+    assert.equal(testbed.calls.length, 0, 'reopening and confirming never tokenize');
+  } finally { await screen.unmount(); }
+
+  let reopened = 0;
+  const { AccountCardPaymentForm } = loadComponent(fileURLToPath(new URL('./components/AccountCardPaymentForm.tsx', import.meta.url)), {
+    '../api': { newClientRequestId },
+    '../api-wallet': { apiWallet: { list: async () => ({ available: true, cards: [] }), save: async () => ({ available: true, cards: [] }) }, walletSaveRejection },
+    './SavedCardPaymentForm': { SavedCardPaymentForm: () => null },
+    './CardPaymentForm': { CardPaymentForm: ({ ref }: any) => { React.useImperativeHandle(ref, () => ({ validateHolder: () => true, seal: async () => null, reopen: () => { reopened += 1; } })); return null; } },
+  });
+  const accountRef = React.createRef(); const account = await mount(AccountCardPaymentForm, { account: { token: 'account-A-proof' }, slug: 'design', policy, totalCents: 3000, currency: 'BRL', locale: 'pt-BR', cardPage: true, ref: accountRef });
+  try {
+    await act(async () => { accountRef.current.reopen(); });
+    assert.equal(reopened, 1, 'the mounted card form is the one reopened');
+  } finally { await account.unmount(); }
+});

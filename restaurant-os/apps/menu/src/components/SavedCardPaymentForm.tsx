@@ -50,6 +50,9 @@ export function SavedCardPaymentForm({ card, policy, totalCents, currency, local
       } catch { if (valid()) { setError('Confira o código de segurança no campo protegido e tente novamente.'); onCardPageChange?.(true); } return null; }
       finally { clearTimeout(timeout); if (valid()) { running.current = false; setBusy(false); } }
     },
+    // O mesmo "Corrigir dados" do cartao novo (`CardFormHandle.reopen`): o
+    // cartao salvo tambem volta a pedir "Confirmar cartao" antes de pagar.
+    reopen() { setConfirmed(false); },
   }), [card, chosen, onCardPageChange]);
   const locked = disabled || busy || loading;
   return <div className="shop-cardpay shop-cardpay--v5" data-card-page={cardPage || undefined}>

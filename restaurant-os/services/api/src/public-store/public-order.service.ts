@@ -1150,8 +1150,10 @@ export class PublicOrderService {
     }
 
     if (totalQuantity > settings.publicOrderMaxItems) {
+      // Titulo curto (R4, regra das duas linhas): a loja emenda a dica "Revise
+      // a sacola para continuar." — a acao ja vem dela.
       throw orderAboveMaximum(
-        `O pedido passou do limite de ${settings.publicOrderMaxItems} itens deste link. Reduza a sacola e envie de novo.`,
+        `Este link aceita até ${settings.publicOrderMaxItems} itens por pedido.`,
       );
     }
 
@@ -2824,12 +2826,15 @@ export class PublicOrderService {
        * `customerMessage` ja e uma constante nossa, escolhida por
        * `classifyDecline` — ela diz o que fazer agora e nunca nomeia a
        * verificacao que pegou o cartao. O `code` existe para a loja poder
-       * reagir sem depender da frase em portugues.
+       * reagir sem depender da frase em portugues, e `cardRefusalReason`
+       * (enum fechado, R4) para ela escolher a saida certa: na recusa por
+       * valor, outro cartao nao resolve. Campo novo e aditivo.
        */
       throw new HttpException(
         {
           code: 'PUBLIC_ORDER_CARD_DECLINED',
           message: resultado.customerMessage,
+          cardRefusalReason: resultado.cardRefusalReason,
         },
         HttpStatus.PAYMENT_REQUIRED,
       );

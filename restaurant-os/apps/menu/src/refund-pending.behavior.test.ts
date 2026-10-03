@@ -287,3 +287,15 @@ test("a faixa de pedido ativo sobrevive ao mesmo status", () => {
   assert.equal(degrau, "RECUSADO");
   assert.equal(settlesActiveOrder(degrau!), true);
 });
+
+test("cartão recusado (R4) não diz que o prazo terminou, em nenhuma forma de abrir o link", () => {
+  // Quem acabou de pagar (CARD) e quem reabriu o link sem saber a forma (null)
+  // leem a mesma frase curta; o "prazo terminou" do EXPIRED era falso aqui.
+  for (const onlineMethod of ["CARD", "PIX", null] as const) {
+    const note = paymentNoteFor(bloco({ onlineMethod, paymentStatus: "CARD_REFUSED", failed: true, hasCharge: false }));
+    assert.equal(note, "Cartão recusado. Nada foi cobrado.");
+    assert.doesNotMatch(note ?? "", /prazo/);
+  }
+  // O acompanhamento para no desfecho: nada a cobrar nem a devolver.
+  assert.equal(stopsTracking("RECUSADO", "CARD_REFUSED"), true);
+});

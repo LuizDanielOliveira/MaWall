@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Fulfillment, JourneyStep, PaymentStatus, Store, TrackedOrder } from '../api';
+import type { Fulfillment, JourneyStep, Store, TrackedOrder, TrackedPaymentStatus } from '../api';
 
 /** Presentation only. The existing DoneScreen owns every financial effect. */
 export type OrderViewModel = Readonly<{
@@ -13,7 +13,7 @@ export type OrderViewModel = Readonly<{
   displayCode: string | null;
   placedAt: string | null;
   scheduledAt: string | null;
-  paymentStatus: PaymentStatus | null;
+  paymentStatus: TrackedPaymentStatus | null;
   onlineMethod: 'PIX' | 'CARD' | null;
   awaitingPayment: boolean;
   secondsLeft: number | null;
@@ -39,6 +39,19 @@ export type OrderViewModel = Readonly<{
   refresh(): Promise<void>;
   onHome(): void;
   onNewOrder(): void;
+  /**
+   * O cartao recusou e o pedido morreu sem cobranca (R4, k2). Decidido UMA vez
+   * no `DoneScreen` (so na revisao ou num desfecho ruim): a tela de
+   * acompanhamento nao reinterpreta o `paymentStatus` por conta propria, para
+   * as duas nunca discordarem sobre o mesmo pedido.
+   */
+  refused: boolean;
+  /**
+   * Cartao recusado (R4): um pedido NOVO com os mesmos itens (e o Pix ja
+   * escolhido quando a filial o recebe). `null` quando os itens deste pedido
+   * nao estao neste aparelho — a saida vira "Fazer outro pedido".
+   */
+  onReorder: (() => void) | null;
   onOpenCancel(): void;
   onRate(): void;
   onBackFromRate(): void;

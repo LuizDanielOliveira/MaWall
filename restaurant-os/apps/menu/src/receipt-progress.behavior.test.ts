@@ -10,7 +10,8 @@ import type { OrderViewModel } from "./state/order-view.ts";
 let trackReply: Record<string, unknown> | null = null;
 const { DoneScreen } = loadComponent(
   fileURLToPath(new URL("./screens/DoneScreen.tsx", import.meta.url)),
-  { "../api": { api: { track: () => trackReply ? Promise.resolve(trackReply) : new Promise(() => {}) },
+  // A tela le o acompanhamento por `trackOrder` (onda R4: `paymentView=v2`).
+  { "../api": { api: { trackOrder: () => trackReply ? Promise.resolve(trackReply) : new Promise(() => {}) },
     ShopError: class ShopError extends Error {}, newClientRequestId: () => "test-receipt" } },
 );
 const noop = () => {};
@@ -181,3 +182,44 @@ for (const initialStep of ["RECUSADO", "EXPIRADO", "CANCELADO"]) {
     } finally { await screen.unmount(); }
   });
 }
+
+test("a refused card (CARD_REFUSED, R4) titles the ending by the card and drops the payment card that said the deadline ended", async () => {
+  const refusedReply = (journeyStep: string) => ({ journeyStep, fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null,
+    placedAt: new Date().toISOString(), serverNow: new Date().toISOString(),
+    rejectReason: journeyStep === "RECUSADO" ? "Pagamento com cartão recusado. Nada foi cobrado." : null, paymentStatus: "CARD_REFUSED" });
+  const projectionFor = async (props: Record<string, unknown>, journeyStep = "RECUSADO") => {
+    trackReply = refusedReply(journeyStep);
+    const projections: OrderViewModel[] = [];
+    const screen = await mount(DoneScreen, { ...base, onlineMethod: "CARD", ...props,
+      renderView: (view: OrderViewModel) => { projections.push(view); return null; } });
+    try {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+      return projections.at(-1)!;
+    } finally { await screen.unmount(); trackReply = null; }
+  };
+  let retries = 0;
+  const withPix = await projectionFor({ pixOnline: true, onReorder: () => { retries++; } });
+  assert.equal(withPix.paymentStatus, "CARD_REFUSED");
+  assert.equal(withPix.refused, true);
+  assert.equal(withPix.title, "Cartão recusado");
+  assert.equal(withPix.body, "Nada foi cobrado. Peça de novo com Pix ou outro cartão.");
+  assert.equal(withPix.paymentContent, null, "no third 'nothing was charged' and no 'the deadline ended'");
+  // Pedido morto (revisao de UX da R4, m4): nada de compartilhar, copiar,
+  // guardar o link nem cancelar.
+  assert.equal(withPix.shareActions, null);
+  assert.equal(withPix.canCancel, false);
+  withPix.onReorder?.();
+  assert.equal(retries, 1);
+  // Filial sem Pix online (M2): a frase nao promete Pix.
+  const withoutPix = await projectionFor({ onReorder: null });
+  assert.equal(withoutPix.body, "Nada foi cobrado. Peça de novo com outro cartão.");
+  assert.equal(withoutPix.onReorder, null);
+  // A CORRIDA (m4): o ticket ainda em revisao quando a cobranca ja recusou.
+  // O desfecho e o mesmo, e "Cancelar pedido" nao aparece ao lado do
+  // "Pedir de novo".
+  const racing = await projectionFor({ pixOnline: true, onReorder: noop }, "PENDING_REVIEW");
+  assert.equal(racing.refused, true);
+  assert.equal(racing.title, "Cartão recusado");
+  assert.equal(racing.canCancel, false);
+  assert.equal(racing.shareActions, null);
+});

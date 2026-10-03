@@ -637,7 +637,7 @@ describe('storefront publico', () => {
 
       await expect(
         place(a, { items: [{ productId: b.productId, quantity: 1 }] }),
-      ).rejects.toThrow('não está mais disponível');
+      ).rejects.toThrow('Um item da sacola acabou. Nada foi cobrado.');
 
       expect(
         await prisma.publicOrderTicket.count({
@@ -814,7 +814,7 @@ describe('storefront publico', () => {
       // `publicOrderAcceptsDelivery` nasce `false`. Aceitar mesmo assim seria
       // prometer ao cliente algo que a operação não faz.
       await expect(place(a, { fulfillment: 'DELIVERY' })).rejects.toThrow(
-        'A entrega não está disponível agora',
+        'Entrega indisponível agora.',
       );
     });
 
@@ -974,9 +974,7 @@ describe('storefront publico', () => {
           // 409 e não 400: a sacola do cliente está certa, quem não aceita
           // entrega é a loja.
           expect(httpStatus(recusa)).toBe(409);
-          expect(recusa.message).toContain(
-            'A entrega não está disponível agora',
-          );
+          expect(recusa.message).toContain('Entrega indisponível agora.');
         });
 
         ti(
@@ -1157,7 +1155,7 @@ describe('storefront publico', () => {
           // Ligar só a entrega criaria o estado inverso e igualmente preso: uma
           // loja que só entrega e não tem como voltar.
           await expect(place(a, { fulfillment: 'PICKUP' })).rejects.toThrow(
-            'A retirada não está disponível agora',
+            'Retirada indisponível agora.',
           );
         });
 

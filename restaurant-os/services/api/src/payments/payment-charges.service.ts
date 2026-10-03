@@ -557,6 +557,73 @@ export interface CardCreationRefusal {
 }
 
 /**
+ * O MOTIVO DA RECUSA QUE A LOJA PODE LER (onda R4, 03/10/2026) — um enum
+ * FECHADO no corpo do 402, ao lado da frase.
+ *
+ * POR QUE ELE EXISTE. A loja so tinha a frase em portugues para decidir a
+ * saida, e frase nao e contrato: na recusa por VALOR (o teste real do dono,
+ * R$ 0,10) "Usar outro cartao" nao resolve nada — outro cartao recebe a mesma
+ * recusa —, e a tela nao tinha como saber disso sem casar texto (revisao de UX
+ * da R3, m7). Com o motivo, ela ramifica pelo codigo, como ja faz com `code`.
+ *
+ * AS FAMILIAS DA TABELA DA CRIACAO, e mais uma: `ISSUER_DECLINED` e a recusa
+ * do EMISSOR (status `rejected`). Ela nao se abre em limite, antifraude ou
+ * dados de proposito — a mesma regra das frases do emissor: nao contar a
+ * ninguem qual verificacao pegou o cartao. Quem precisa do detalhe e quem
+ * opera, e ele continua no marcador de `settleError`.
+ *
+ * Aditivo: a loja antiga le `code` e `message` e ignora o campo.
+ */
+export type CardRefusalReason = CardCreationRefusalReason | 'ISSUER_DECLINED';
+
+export const CARD_REFUSAL_REASONS: readonly CardRefusalReason[] = Object.freeze(
+  [
+    'AMOUNT',
+    'PAYER_DOCUMENT',
+    'PAYER_EMAIL',
+    'CARD_TOKEN',
+    'CARD_DATA',
+    'INSTALLMENTS',
+    'GENERIC',
+    'ISSUER_DECLINED',
+  ],
+);
+
+const PREFIXO_DA_RECUSA_DO_CARTAO = 'CARD_DECLINED:';
+const PREFIXO_DA_RECUSA_NA_CRIACAO = 'CARD_DECLINED:CREATION_';
+
+/**
+ * O motivo, lido de volta do marcador que esta classe gravou em `settleError`
+ * — o marcador e o leitor dele moram no mesmo arquivo para nao divergirem.
+ *
+ * `null` = esta linha nao e recusa de cartao (sem marcador, ou com o marcador
+ * da conta incompativel, do meio nao inferido, de valor divergente...). Os
+ * dois escritores de `CARD_DECLINED:` sao `marcadorDeRecusa` (o emissor:
+ * `CARD_DECLINED:<balde>:...`) e `recusaComprovadaNaCriacao`
+ * (`CARD_DECLINED:CREATION_<familia>:...`). Uma familia de criacao que esta
+ * versao nao conhece cai em `GENERIC`, que e verdade para qualquer uma.
+ */
+export function cardRefusalReasonOf(
+  settleError: string | null | undefined,
+): CardRefusalReason | null {
+  if (typeof settleError !== 'string') return null;
+  if (settleError.startsWith(PREFIXO_DA_RECUSA_NA_CRIACAO)) {
+    const familia = settleError
+      .slice(PREFIXO_DA_RECUSA_NA_CRIACAO.length)
+      .split(':')[0];
+    return Object.prototype.hasOwnProperty.call(
+      MENSAGEM_DE_RECUSA_NA_CRIACAO,
+      familia,
+    )
+      ? (familia as CardCreationRefusalReason)
+      : 'GENERIC';
+  }
+  return settleError.startsWith(PREFIXO_DA_RECUSA_DO_CARTAO)
+    ? 'ISSUER_DECLINED'
+    : null;
+}
+
+/**
  * A excecao da criacao e uma recusa COMPROVADA? `null` = nao sabemos, e o
  * chamador segue no `unknown` de sempre.
  *
@@ -606,8 +673,9 @@ export function recusaComprovadaNaCriacao(
     reason,
     causes,
     // So digitos chegam aqui (a tabela so tem codigos numericos), e no maximo
-    // oito (`mercadoPagoErrorCauses` corta): o marcador nao carrega texto de
-    // fora nem cresce sem limite.
+    // oito: com mais, `mercadoPagoErrorCauses` acrescenta `truncated`, que nao
+    // esta na tabela, e a resposta inteira fica `unknown` antes desta linha. O
+    // marcador nao carrega texto de fora nem cresce sem limite.
     marker: `CARD_DECLINED:CREATION_${reason}:mp_cause_${causes.join('_')}`,
     customerMessage: MENSAGEM_DE_RECUSA_NA_CRIACAO[reason],
   };
@@ -2769,7 +2837,13 @@ export class PaymentChargesService {
     description?: string;
   }): Promise<
     | { outcome: 'paid'; chargeId: string }
-    | { outcome: 'declined'; chargeId: string; customerMessage: string }
+    | {
+        outcome: 'declined';
+        chargeId: string;
+        customerMessage: string;
+        /** O motivo fechado que vai no 402 (ver `CardRefusalReason`). */
+        cardRefusalReason: CardRefusalReason;
+      }
     | {
         /**
          * O EMISSOR QUER AUTENTICAR O PORTADOR antes de decidir.
@@ -2825,6 +2899,9 @@ export class PaymentChargesService {
         outcome: 'declined',
         chargeId: charge.id,
         customerMessage: CARD_DECLINED_FALLBACK_MESSAGE,
+        // O motivo da recusa que JA aconteceu, lido do marcador gravado
+        // naquela vez — sem rede, como o resto deste ramo.
+        cardRefusalReason: cardRefusalReasonOf(charge.settleError) ?? 'GENERIC',
       };
     }
     if (charge.status !== 'PENDING') {
@@ -3035,6 +3112,7 @@ export class PaymentChargesService {
         chargeId: charge.id,
         customerMessage:
           result.customerMessage ?? CARD_DECLINED_FALLBACK_MESSAGE,
+        cardRefusalReason: 'ISSUER_DECLINED',
       };
     }
 
@@ -3467,7 +3545,12 @@ export class PaymentChargesService {
     emissor: CardOnlineProvider,
     recusa: CardCreationRefusal,
   ): Promise<
-    | { outcome: 'declined'; chargeId: string; customerMessage: string }
+    | {
+        outcome: 'declined';
+        chargeId: string;
+        customerMessage: string;
+        cardRefusalReason: CardRefusalReason;
+      }
     | { outcome: 'paid'; chargeId: string }
     | { outcome: 'unknown'; chargeId: string }
   > {
@@ -3532,6 +3615,7 @@ export class PaymentChargesService {
         outcome: 'declined',
         chargeId: charge.id,
         customerMessage: recusa.customerMessage,
+        cardRefusalReason: recusa.reason,
       };
     }
     const current = await this.prisma.paymentCharge.findFirst({

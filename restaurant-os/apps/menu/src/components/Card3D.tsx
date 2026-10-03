@@ -3,8 +3,10 @@ import { tc } from "../card-strings";
 import type { CardPreviewField } from "../state/card-preview-focus";
 import { PaymentBrand } from './PaymentBrand';
 
+// `disabled` sem padrao: so vira atributo, onde `undefined` ja vale "nao", e
+// os dois formularios sempre o passam (bytes da nota N1 da R4).
 /** Decorative projection. This interface cannot receive card credentials. */
-export function Card3D({ holder, brand, installments, disabled = false, focusedBack = null, focusedField = null, completed, saved }: {
+export function Card3D({ holder, brand, installments, disabled, focusedBack = null, focusedField = null, completed, saved }: {
   holder: string; brand: string | null; installments: number; disabled?: boolean; focusedBack?: boolean | null; focusedField?: CardPreviewField | null;
   completed?: { number: boolean; expiry: boolean; cvc: boolean };
   saved?: { last4: string; expirationMonth: number; expirationYear: number };

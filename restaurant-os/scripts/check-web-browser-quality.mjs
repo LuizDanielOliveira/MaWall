@@ -661,6 +661,49 @@ async function withCaseDeadline(caseDefinition, work) {
  *
  * A passada so LE: nenhum clique grava (a fixture recusa PUT com 409).
  */
+/*
+ * O QUE A LOJA MEDE PARA OS TEXTOS DOS ESTADOS ABAIXO (R4, E12): linhas no
+ * celular de 360 px, na loja de verdade (`apps/menu/dist`), por
+ * `apps/web/scripts/measure-storefront-phone-lines.mjs` (secao `gate` da
+ * saida; 03/10/2026, sobre 93533cfd). A loja Design (fixture) traz textos
+ * de duas linhas no banner. A descricao PADRAO do Clube dava TRES e a aba
+ * mandava o dono encurtar um texto nosso (revisao de UX da R4, M3): o padrao
+ * caiu para duas, e o caminho do aviso continua coberto digitando o antigo
+ * (`clube-banner-passa`). Mudou a loja: o contrato
+ * `storefront-phone-lines.contract.test.mjs` reprova e manda medir de novo.
+ */
+const STOREFRONT_PHONE_TEXTS = Object.freeze({
+  noticeFits: "Hoje tem peixe frito com batata e refrigerante grátis para quem pedir",
+  noticeOver:
+    "Hoje tem peixe frito com batata e refrigerante grátis para quem pedir até as 20h no balcão da loja, aproveite a promoção da semana inteira com a família toda",
+  // O padrao ANTIGO do Clube, digitado: 3 linhas a 360 px (medido).
+  clubOver: "Peça o que você gosta e troque seus pontos por recompensas.",
+});
+const STOREFRONT_PHONE_LINES = Object.freeze({
+  // "Retire na loja ou receba em casa." (a loja Design)
+  notice: [{ surface: "notice", lines: 1 }],
+  noticeFits: [{ surface: "notice", lines: 2 }],
+  noticeOver: [{ surface: "notice", lines: 5 }],
+  // "CUPOM BEMVINDO10" / "30% OFF no primeiro pedido" /
+  // "Use BEMVINDO10 em pedidos a partir de R$ 20" (entrada Capa)
+  banner: [
+    { surface: "bannerEyebrow", lines: 1 },
+    { surface: "bannerTitle", lines: 2 },
+    { surface: "bannerSubtitle", lines: 2 },
+  ],
+  // "Na brasa"
+  story: [{ surface: "storyLabel", lines: 1 }],
+  // "CLUBE DA CASA" / "Seu pedido vale recompensas" / "Peça e troque seus
+  // pontos por recompensas." (o banner padrao, sem arte propria)
+  club: [
+    { surface: "clubEyebrow", lines: 1 },
+    { surface: "clubTitle", lines: 2 },
+    { surface: "clubDescription", lines: 2 },
+  ],
+  clubOver: [{ surface: "clubDescription", lines: 3 }],
+  // "Conhecer o Clube"
+  clubButton: [{ surface: "clubButton", lines: 1 }],
+});
 const STOREFRONT_GATE_STATES = Object.freeze([
   { variant: "ready", name: "inicio", action: "home" },
   /*
@@ -686,13 +729,33 @@ const STOREFRONT_GATE_STATES = Object.freeze([
   { variant: "ready", name: "presente", action: "panel", area: "clientes", panel: "boasvindas", tab: "presente" },
   { variant: "ready", name: "presente-testar", action: "panel", area: "clientes", panel: "boasvindas", tab: "testar" },
   { variant: "ready", name: "clube-programa", action: "panel", area: "clientes", panel: "clube", tab: "programa" },
-  { variant: "ready", name: "clube-banner", action: "panel", area: "clientes", panel: "clube", tab: "banner" },
+  { variant: "ready", name: "clube-banner", action: "panel", area: "clientes", panel: "clube", tab: "banner", phone: STOREFRONT_PHONE_LINES.club },
+  /*
+   * O aviso do Clube quando o DONO escreve um texto longo (correcoes da R4):
+   * o padrao agora cabe em 2 linhas, e sem este estado o caminho "passou de
+   * 2" do banner do Clube deixaria de ser medido. Digitado sem foco e
+   * devolvido depois da medida, como o aviso do dia.
+   */
+  { variant: "ready", name: "clube-banner-passa", action: "panel", area: "clientes", panel: "clube", tab: "banner", then: [{ wait: '[data-field="teaser.description"] input' }, { type: '[data-field="teaser.description"] input', value: STOREFRONT_PHONE_TEXTS.clubOver, focus: false, remember: true }, { wait: '[data-phone-surface="clubDescription"]' }], restore: ['[data-field="teaser.description"] input'], phone: STOREFRONT_PHONE_LINES.clubOver },
   { variant: "ready", name: "clube-banner-arte", action: "panel", area: "clientes", panel: "clube", tab: "banner", then: [{ click: ".sfc-editor > .sfk-f .sfk-seg [role=radio]", index: 1 }] },
-  { variant: "ready", name: "clube-banner-acoes", action: "panel", area: "clientes", panel: "clube", tab: "banner", then: [{ click: ".sfc-editor > .sfk-f .sfk-seg [role=radio]", index: 2 }] },
+  { variant: "ready", name: "clube-banner-acoes", action: "panel", area: "clientes", panel: "clube", tab: "banner", then: [{ click: ".sfc-editor > .sfk-f .sfk-seg [role=radio]", index: 2 }], phone: STOREFRONT_PHONE_LINES.clubButton },
   { variant: "ready", name: "recompensa-nova", action: "panel", area: "clientes", panel: "clube", tab: "recompensas", then: [{ wait: ".sfk-reward--add" }, { click: ".sfk-reward--add" }, { wait: "[data-part=\"reward-editor\"]" }] },
   { variant: "ready", name: "story-leva", action: "panel", area: "vitrine", panel: "stories", then: [{ wait: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { click: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { tab: "toque" }] },
   { variant: "ready", name: "sabado-editando", action: "panel", area: "pedidos", panel: "horarios", tab: "semana", then: [{ wait: ".sfx-tl__row" }, { click: ".sfx-tl__row", index: 5 }, { wait: ".sfx-tl__edit" }] },
   { variant: "ready", name: "pronta", action: "panel", area: "inicio", panel: "pronta" },
+  /*
+   * A LINHA "NO CELULAR" (R4, E12): o aviso do dia como esta na loja Design,
+   * um que cabe em duas linhas e um que passa — digitados SEM foco (sem blur
+   * nao ha gravacao) e devolvidos depois da medida —, o banner e o story que
+   * a loja Design publica, e a faixa do Inicio (so onde a faixa existe: o
+   * celular tem o Inicio proprio). Os numeros sao os da loja de verdade.
+   */
+  { variant: "ready", name: "aviso-celular", action: "panel", area: "aparencia", panel: "aviso", then: [{ wait: '[data-phone-surface="notice"]' }], phone: STOREFRONT_PHONE_LINES.notice },
+  { variant: "ready", name: "aviso-celular-cabe", action: "panel", area: "aparencia", panel: "aviso", then: [{ wait: '[data-field="notice"] textarea' }, { type: '[data-field="notice"] textarea', value: STOREFRONT_PHONE_TEXTS.noticeFits, focus: false, remember: true }], restore: ['[data-field="notice"] textarea'], phone: STOREFRONT_PHONE_LINES.noticeFits },
+  { variant: "ready", name: "aviso-celular-passa", action: "panel", area: "aparencia", panel: "aviso", then: [{ wait: '[data-field="notice"] textarea' }, { type: '[data-field="notice"] textarea', value: STOREFRONT_PHONE_TEXTS.noticeOver, focus: false, remember: true }], restore: ['[data-field="notice"] textarea'], phone: STOREFRONT_PHONE_LINES.noticeOver },
+  { variant: "ready", name: "banner-celular", action: "panel", area: "vitrine", panel: "banners", then: [{ wait: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { click: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { wait: '[data-phone-surface="bannerTitle"]' }], phone: STOREFRONT_PHONE_LINES.banner },
+  { variant: "ready", name: "story-celular", action: "panel", area: "vitrine", panel: "stories", then: [{ wait: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { click: ".sfx-li__acts > .sfx-btn:not(.sfx-btn--icon)" }, { wait: '[data-phone-surface="storyLabel"]' }], phone: STOREFRONT_PHONE_LINES.story },
+  { variant: "ready", name: "aviso-celular-inicio", action: "home", minWidth: 768, then: [{ wait: ".sfx-strip__input" }, { type: ".sfx-strip__input", value: STOREFRONT_PHONE_TEXTS.noticeOver, focus: false, remember: true }, { wait: '[data-phone-surface="notice"]' }], restore: [".sfx-strip__input"], phone: STOREFRONT_PHONE_LINES.noticeOver },
   { variant: "ready", name: "lgpd-apagar", action: "panel", area: "clientes", panel: "privacidade", then: [{ wait: "[data-field=\"exactPhone\"] input" }, { type: "[data-field=\"exactPhone\"] input", value: "11999994821" }, { click: ".sfk-searchrow button[type=submit]" }, { wait: ".sfk-account" }, { click: ".sfk-account .sfk-btn--dangertext" }, { wait: ".sfk-account.is-acting" }] },
   { variant: "first", name: "primeira-vez", action: "home" },
   { variant: "couponsoff", name: "cupons-desligados", action: "home" },
@@ -753,7 +816,8 @@ async function auditSettingsStorefront(cdp, viewport) {
         }
         await evaluate(cdp, installDeterministicVisualMode);
         for (const state of STOREFRONT_GATE_STATES.filter(
-          (entry) => entry.variant === variant,
+          (entry) =>
+            entry.variant === variant && size.width >= (entry.minWidth ?? 0),
         )) {
           const label = `settings-storefront ${size.name}/${state.name}`;
           const step = await evaluateWithArgument(
@@ -772,6 +836,12 @@ async function auditSettingsStorefront(cdp, viewport) {
             // paginador nao aparecer, a regra do eixo nao mediria nada e
             // passaria calada (verificacao de 03/10/2026).
             requirePager: state.action === "preview",
+            // A REGRA DAS DUAS LINHAS NO PAINEL (R4): os avisos que o dono le
+            // na aba cabem em duas linhas no celular de 390 px — a mesma regra
+            // que a loja cumpre para o cliente (`messageLinesProbe`).
+            messageLines: size.name === "mobile",
+            // A linha "No celular" (R4, E12) diz o numero que a LOJA mede.
+            phone: state.phone ?? [],
           });
           states.push({
             viewport: size.name,
@@ -779,6 +849,26 @@ async function auditSettingsStorefront(cdp, viewport) {
             ...bench.summary,
           });
           for (const issue of bench.issues) failures.push(`${label}: ${issue}`);
+          // Devolve o texto que o estado digitou (sem foco, sem gravar).
+          if (state.restore)
+            await evaluateWithArgument(cdp, browserStorefrontRestore, state.restore);
+        }
+        // A varredura dos avisos (R4): no celular de 390 px, toda area e todo
+        // painel da loja pronta, so com a regra das duas linhas.
+        if (variant === "ready" && size.name === "mobile") {
+          const response = await cdp.send("Runtime.evaluate", {
+            expression: `(${browserStorefrontMessageSweep.toString()})(${adminMessageLinesProbe.toString()}, ${browserStorefrontStep.toString()})`,
+            returnByValue: true,
+            awaitPromise: true,
+          });
+          if (response.exceptionDetails)
+            throw new Error(
+              `BROWSER_EVALUATION_FAILED: ${response.exceptionDetails.text ?? "unknown"}`,
+            );
+          const sweep = response.result.value;
+          states.push({ viewport: size.name, state: "varredura-avisos", ...sweep.summary });
+          for (const issue of sweep.issues)
+            failures.push(`settings-storefront ${size.name}/varredura-avisos: ${issue}`);
         }
         if (variant === "ready" && size === viewport && viewport.name === "desktop") {
           const clicks = await auditStorefrontRealClicks(cdp);
@@ -918,9 +1008,206 @@ async function browserStorefrontAreaCards(area) {
   return { ok: true, cards };
 }
 
+/*
+ * AVISO DO PAINEL EM NO MAXIMO DUAS LINHAS (R4, 03/10/2026) — a conta.
+ *
+ * A regra do dono ("mensagem com no maximo 2 linhas, botao sem aperto") e
+ * medida na loja pelo `messageLinesProbe` do portao da loja. A aba onde ele
+ * configura a loja falava com ele em notas de tres e quatro linhas no
+ * celular. Aqui a MESMA conta: aviso e alerta, estado, nota, erro de campo, a
+ * frase "No celular" e a pergunta de confirmacao; so a mensagem mais externa
+ * conta, e o texto dos controles de dentro (o "Tentar de novo" do erro, o
+ * "Ver cupons" do alerta) fica fora — botao e medido pelas regras de alvo.
+ * Caixas de linha do texto (Range.getClientRects agrupado por linha), nunca
+ * altura dividida por entrelinha. Roda dentro da pagina: `helpers` traz o
+ * `shown`, o `visuallyHidden` e o `label` de quem chama.
+ */
+function adminMessageLinesProbe(root, { shown, visuallyHidden, label }) {
+  const MESSAGE = [
+    "[role=alert]",
+    "[role=status]",
+    ".sfx-note",
+    ".sfx-field__error",
+    ".sfk-f__err",
+    ".sfk-err",
+    ".sfx-lines",
+    ".sfx-confirm__question",
+  ].join(",");
+  const CONTROL =
+    "button, a[href], [role=button], [role=link], [role=tab], [role=switch], [role=radio], input, select, textarea, summary, label";
+  const candidates = [...root.querySelectorAll(MESSAGE)].filter(
+    (element) =>
+      shown(element) &&
+      !visuallyHidden(element) &&
+      element.textContent.trim().length > 0,
+  );
+  const outermost = candidates.filter(
+    (element) =>
+      !candidates.some((other) => other !== element && other.contains(element)),
+  );
+  const overflow = [];
+  let measured = 0;
+  for (const element of outermost) {
+    const boxes = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent.trim()) continue;
+      const parent = node.parentElement;
+      if (!parent || visuallyHidden(parent)) continue;
+      const control = parent.closest(CONTROL);
+      if (control && control !== element && element.contains(control)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects())
+        if (box.width >= 1 && box.height >= 1)
+          boxes.push({ top: box.top, bottom: box.bottom });
+    }
+    if (!boxes.length) continue;
+    boxes.sort((a, b) => a.top + a.bottom - (b.top + b.bottom));
+    const lines = [];
+    for (const box of boxes) {
+      const center = (box.top + box.bottom) / 2;
+      const line = lines.find(
+        (candidate) => center > candidate.top && center < candidate.bottom,
+      );
+      if (line) {
+        line.top = Math.min(line.top, box.top);
+        line.bottom = Math.max(line.bottom, box.bottom);
+      } else lines.push({ ...box });
+    }
+    measured += 1;
+    if (lines.length > 2)
+      overflow.push(
+        `aviso em ${lines.length} linhas a ${innerWidth} px (no maximo 2): ${label(element)}`,
+      );
+  }
+  return { measured, overflow };
+}
+
+/*
+ * A VARREDURA DOS AVISOS NO CELULAR (R4). Os estados acima visitam vinte e
+ * poucos lugares da aba; a regra das duas linhas vale para TODOS. No celular
+ * de 390 px, a varredura abre cada area pelo Inicio, mede as notas da propria
+ * area e depois abre cada painel dela (na aba que ele abre), medindo so os
+ * avisos — as outras regras da bancada continuam valendo nos estados acima.
+ */
+async function browserStorefrontMessageSweep(messageLinesProbe, openState) {
+  const pause = (milliseconds) =>
+    new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
+  const waitFor = async (probe, timeoutMs = 5_000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      const value = probe();
+      if (value) return value;
+      await pause(50);
+    }
+    return null;
+  };
+  const shell = () => document.querySelector(".sfx-shell");
+  const outsideMeasure = (element) =>
+    Boolean(element.closest("[hidden], [inert], .sfx-preview"));
+  const shown = (element) => {
+    if (!(element instanceof Element) || outsideMeasure(element)) return false;
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    const style = getComputedStyle(element);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
+  const visuallyHidden = (element) => {
+    for (let node = element; node && node !== shell(); node = node.parentElement) {
+      if (node.classList.contains("sr-only")) return true;
+      if (getComputedStyle(node).clipPath === "inset(50%)") return true;
+    }
+    return false;
+  };
+  const label = (element) =>
+    String(
+      element.getAttribute("aria-label") ||
+        element.textContent ||
+        element.className ||
+        element.tagName,
+    )
+      .trim()
+      .replace(/\s+/g, " ")
+      .slice(0, 48);
+  const issues = [];
+  const seen = new Set();
+  let measured = 0;
+  let panels = 0;
+  // A varredura comeca do Inicio: o ultimo estado pode ter deixado um painel aberto.
+  const start = await openState({ variant: "ready", name: "varredura", action: "home" });
+  if (!start.ok) return { issues: [`varredura: ${start.reason}`], summary: {} };
+  const areas = [...document.querySelectorAll(".sfx-mtile[data-area]")].map(
+    (tile) => tile.dataset.area,
+  );
+  if (!areas.length)
+    return { issues: ["o Inicio do celular nao mostrou as areas"], summary: {} };
+  const record = (where, probe) => {
+    measured += probe.measured;
+    for (const item of probe.overflow) {
+      const key = `${where}|${item}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      issues.push(`${where}: ${item}`);
+    }
+  };
+  for (const area of areas) {
+    const home = await openState({ variant: "ready", name: "varredura", action: "home" });
+    if (!home.ok) {
+      issues.push(`varredura: ${home.reason}`);
+      continue;
+    }
+    document.querySelector(`.sfx-mtile[data-area="${area}"]`)?.click();
+    const cards = await waitFor(() => {
+      const found = [...document.querySelectorAll(".sfx-mcard[data-panel]")].filter(shown);
+      return found.length ? found : null;
+    });
+    if (!cards) {
+      issues.push(`varredura: a area ${area} nao mostrou os cartoes`);
+      continue;
+    }
+    await pause(250);
+    record(`area ${area}`, messageLinesProbe(shell(), { shown, visuallyHidden, label }));
+    for (const panel of cards.map((card) => card.dataset.panel)) {
+      const opened = await openState({ variant: "ready", name: "varredura", action: "panel", area, panel });
+      if (!opened.ok) {
+        issues.push(`varredura ${area}/${panel}: ${opened.reason}`);
+        continue;
+      }
+      panels += 1;
+      record(`${area}/${panel}`, messageLinesProbe(shell(), { shown, visuallyHidden, label }));
+    }
+  }
+  return {
+    issues,
+    summary: { areas: areas.length, panels, messages: measured, overflow: seen.size },
+  };
+}
+
+/** Devolve aos campos o valor que `remember` guardou, sem foco (nao grava). */
+function browserStorefrontRestore(selectors) {
+  for (const selector of selectors) {
+    for (const field of document.querySelectorAll(selector)) {
+      if (field.dataset.qualityOriginal === undefined) continue;
+      const prototype =
+        field instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, "value").set.call(
+        field,
+        field.dataset.qualityOriginal,
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      delete field.dataset.qualityOriginal;
+    }
+  }
+  return true;
+}
+
 async function evaluateStorefrontBench(cdp, options) {
   const response = await cdp.send("Runtime.evaluate", {
-    expression: `(${browserStorefrontBench.toString()})(${createBrowserColorTools.toString()}, ${JSON.stringify(options)})`,
+    expression: `(${browserStorefrontBench.toString()})(${createBrowserColorTools.toString()}, ${adminMessageLinesProbe.toString()}, ${JSON.stringify(options)})`,
     returnByValue: true,
     awaitPromise: true,
   });
@@ -956,6 +1243,46 @@ async function browserStorefrontStep(state) {
     !element.closest("[hidden], [inert]");
   const mobile = innerWidth < 768;
   const openDrawer = () => document.querySelector(".sfx-drawer:not([hidden])");
+  // Os passos depois de chegar ao estado (`then`). Num painel o escopo e a
+  // gaveta aberta; no Inicio, a aba inteira (a faixa do Aviso do dia, R4).
+  const runSteps = async (scopeOf) => {
+    for (const step of state.then ?? []) {
+      const scope = scopeOf();
+      if (!scope) return { ok: false, reason: "a gaveta fechou no meio dos passos" };
+      if (step.tab) {
+        const tab = document.getElementById(`sfx-tab-${state.panel}-${step.tab}`);
+        if (!shown(tab))
+          return { ok: false, reason: `a aba ${step.tab} nao apareceu` };
+        tab.click();
+        if (!(await waitFor(() => openDrawer()?.dataset.tab === step.tab)))
+          return { ok: false, reason: `a aba ${step.tab} nao ficou selecionada` };
+      } else if (step.wait) {
+        if (!(await waitFor(() => [...scope.querySelectorAll(step.wait)].find(shown))))
+          return { ok: false, reason: `${step.wait} nao apareceu` };
+      } else if (step.type) {
+        const field = [...scope.querySelectorAll(step.type)].find(shown);
+        if (!field) return { ok: false, reason: `o campo ${step.type} nao existe` };
+        // `focus: false` (R4, linha "No celular"): digita sem mexer no foco. Sem
+        // foco nao ha blur, e sem blur o campo simples da aba nao grava — a
+        // passada so le. `remember` guarda o valor de antes para o `restore`
+        // do estado, que o devolve depois da medida.
+        if (step.focus !== false) field.focus();
+        if (step.remember) field.dataset.qualityOriginal = field.value;
+        const prototype =
+          field instanceof HTMLTextAreaElement
+            ? HTMLTextAreaElement.prototype
+            : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(prototype, "value").set.call(field, step.value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (step.click) {
+        const target = [...scope.querySelectorAll(step.click)].filter(shown)[step.index ?? 0];
+        if (!target) return { ok: false, reason: `${step.click} nao existe` };
+        target.click();
+      }
+      await pause(250);
+    }
+    return null;
+  };
 
   if (openDrawer()) {
     document
@@ -996,9 +1323,11 @@ async function browserStorefrontStep(state) {
       ),
     );
     await pause(250);
-    return ready
-      ? { ok: true }
-      : { ok: false, reason: "o Inicio nao apareceu" };
+    if (!ready) return { ok: false, reason: "o Inicio nao apareceu" };
+    const failedHomeStep = await runSteps(() => document.querySelector(".sfx-shell"));
+    if (failedHomeStep) return failedHomeStep;
+    if (state.then?.length) await pause(350);
+    return { ok: true };
   }
 
   if (state.action === "preview") {
@@ -1113,32 +1442,8 @@ async function browserStorefrontStep(state) {
         reason: `a aba ${state.tab} nao ficou selecionada`,
       };
   }
-  for (const step of state.then ?? []) {
-    const scope = openDrawer();
-    if (!scope) return { ok: false, reason: "a gaveta fechou no meio dos passos" };
-    if (step.tab) {
-      const tab = document.getElementById(`sfx-tab-${state.panel}-${step.tab}`);
-      if (!shown(tab))
-        return { ok: false, reason: `a aba ${step.tab} nao apareceu` };
-      tab.click();
-      if (!(await waitFor(() => openDrawer()?.dataset.tab === step.tab)))
-        return { ok: false, reason: `a aba ${step.tab} nao ficou selecionada` };
-    } else if (step.wait) {
-      if (!(await waitFor(() => [...scope.querySelectorAll(step.wait)].find(shown))))
-        return { ok: false, reason: `${step.wait} nao apareceu` };
-    } else if (step.type) {
-      const field = [...scope.querySelectorAll(step.type)].find(shown);
-      if (!field) return { ok: false, reason: `o campo ${step.type} nao existe` };
-      field.focus();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, step.value);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    } else if (step.click) {
-      const target = [...scope.querySelectorAll(step.click)].filter(shown)[step.index ?? 0];
-      if (!target) return { ok: false, reason: `${step.click} nao existe` };
-      target.click();
-    }
-    await pause(250);
-  }
+  const failedStep = await runSteps(openDrawer);
+  if (failedStep) return failedStep;
   await pause(350);
   return { ok: true };
 }
@@ -1157,7 +1462,7 @@ async function browserStorefrontStep(state) {
  * Fica de fora o CELULAR DESENHADO da previa (.sfx-preview): ele e a loja em
  * escala, com as regras da loja, e nao um controle do painel.
  */
-async function browserStorefrontBench(colorToolsFactory, options) {
+async function browserStorefrontBench(colorToolsFactory, messageLinesProbe, options) {
   await document.fonts?.ready;
   await new Promise((resolvePromise) =>
     requestAnimationFrame(() => requestAnimationFrame(resolvePromise)),
@@ -1328,6 +1633,78 @@ async function browserStorefrontBench(colorToolsFactory, options) {
   } else if (options.requirePager) {
     issues.push("a previa nao mostrou o celular com o paginador embaixo");
   }
+
+  /*
+   * AVISO DO PAINEL EM NO MAXIMO DUAS LINHAS A 390 PX (R4, 03/10/2026).
+   *
+   * A regra do dono ("mensagem com no maximo 2 linhas, botao sem aperto") e
+   * medida na loja pelo `messageLinesProbe` do portao da loja. A aba onde ele
+   * configura a loja falava com ele em notas de cinco linhas no celular. Aqui
+   * a MESMA conta: aviso e alerta, estado, nota, erro de campo, a linha "No
+   * celular" e a pergunta de confirmacao; so a mensagem mais externa conta, e
+   * o texto dos controles de dentro (o "Tentar de novo" do erro) fica fora —
+   * botao e medido pelas regras de alvo. Caixas de linha do texto
+   * (Range.getClientRects agrupado por linha), nunca altura dividida por
+   * entrelinha.
+   */
+  const messageOverflow = [];
+  let messagesMeasured = 0;
+  if (options.messageLines) {
+    const probe = messageLinesProbe(shell, { shown, visuallyHidden, label });
+    messagesMeasured = probe.measured;
+    messageOverflow.push(...probe.overflow);
+    issues.push(...messageOverflow.slice(0, 12));
+  }
+
+  /*
+   * A LINHA "NO CELULAR" DIZ O QUE A LOJA MEDE (R4, E12). O numero de cada
+   * estado veio da loja de verdade (`apps/web/scripts/measure-storefront-
+   * phone-lines.mjs`): a aba tem de mostrar exatamente ele, e o aviso (cor e
+   * texto de "encurte") so quando passa de duas.
+   */
+  const phoneLines = [];
+  for (const expected of options.phone ?? []) {
+    const line = [
+      ...shell.querySelectorAll(`[data-phone-surface="${expected.surface}"]`),
+    ].find(shown);
+    if (!line) {
+      issues.push(`a linha No celular de ${expected.surface} nao apareceu`);
+      continue;
+    }
+    const lines = Number(line.dataset.phoneLines);
+    phoneLines.push(`${expected.surface}:${lines}`);
+    if (lines !== expected.lines)
+      issues.push(
+        `a linha No celular de ${expected.surface} diz ${lines} linha(s); a loja quebra em ${expected.lines}`,
+      );
+    if (line.classList.contains("is-over") !== expected.lines > 2)
+      issues.push(
+        `a linha No celular de ${expected.surface} ${expected.lines > 2 ? "nao avisa" : "avisa"} com ${expected.lines} linha(s)`,
+      );
+  }
+
+  /*
+   * NENHUMA LINHA DE AGENDAMENTO OU SMS (R3, D-R3-1 e D-R3-2; conferido na
+   * R4). A loja nao agenda nem entra por SMS; a aba nao pode voltar a mostrar
+   * o campo de um nem do outro. O cartao "Pedidos agendados: indisponivel"
+   * continua, de proposito: e ele que diz ao dono onde ficaram os antigos.
+   */
+  const retired = [
+    ...shell.querySelectorAll(
+      '[data-field^="schedule"], [data-field="publicScheduleEnabled"], [data-field="otpHourlyCap"], [data-panel="sms"], [data-card="sms"]',
+    ),
+  ].filter(shown);
+  for (const element of retired.slice(0, 4))
+    issues.push(`linha de agendamento ou SMS de volta na aba: ${label(element)}`);
+  const smsText = [...shell.querySelectorAll("*")].filter(
+    (element) =>
+      !element.children.length &&
+      /\bSMS\b/.test(element.textContent) &&
+      shown(element),
+  );
+  for (const element of smsText.slice(0, 4))
+    issues.push(`a aba voltou a falar de SMS: ${label(element)}`);
+
   const smallTargets = [];
   for (const element of shell.querySelectorAll(
     "button, a[href], input, select, textarea, summary, [role=tab], [role=switch], [role=radio]",
@@ -1425,6 +1802,10 @@ async function browserStorefrontBench(colorToolsFactory, options) {
       smallTargets: smallTargets.length,
       sinapseLauncher: launcherShown ? 1 : 0,
       pagerOffset,
+      messages: messagesMeasured,
+      messageOverflow: messageOverflow.length,
+      phoneLines,
+      retiredRows: retired.length + smsText.length,
       lowContrast: lowContrast.length,
     },
   };

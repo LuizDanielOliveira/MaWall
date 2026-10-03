@@ -33,7 +33,7 @@ function whatsappHref(store: Store, phone: string, expired: boolean): string | n
   const digits = (store.contactPhone ?? '').replace(/\D/g, '').replace(/^55(?=\d{11}$)/, '');
   if (!/^[1-9]\d9\d{8}$/.test(digits)) return null;
   const mine = deviceMobile(phone);
-  const text = `Olá! ${expired ? 'O link para criar a senha nova da minha conta' : 'Esqueci a senha da minha conta'} na loja online da ${store.name} ${expired ? 'expirou' : 'e não tenho e-mail cadastrado'}.${mine ? ` Meu celular é ${maskPhone(mine)}.` : ''} Pode me enviar ${expired ? 'outro' : 'um link para criar uma senha nova'}?`;
+  const text = tu.entry.whatsapp(expired, store.name, mine ? maskPhone(mine) : null);
   return `https://wa.me/55${digits}?text=${encodeURIComponent(text)}`;
 }
 
@@ -100,7 +100,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
    * pelo "Esqueci minha senha". O link truncado e reconhecido ja na chegada.
    */
   const deadLink = mode === 'reset-password' && (!action?.token || linkRefused);
-  const heading = pendingProfile ? 'Sua conta' : mode === 'register' ? 'Crie sua conta' : mode === 'forgot' ? 'Recupere sua senha' : deadLink ? 'Este link não vale mais' : mode === 'reset-password' ? 'Escolha uma nova senha' : mode === 'verify-email' ? 'Confirme seu e-mail' : 'Entre na sua conta';
+  const heading = pendingProfile ? tu.profile.guest : mode === 'register' ? tu.entry.register : mode === 'forgot' ? tu.entry.forgotTitle : deadLink ? tu.entry.deadTitle : mode === 'reset-password' ? tu.entry.resetTitle : mode === 'verify-email' ? tu.entry.verifyTitle : tu.entry.loginTitle;
   const loadProfile = async (pending: PendingProfile) => {
     const valid = () => alive.current && currentToken.current === pending.previousToken && currentSlug.current === pending.slug;
     if (!valid()) return;
@@ -114,18 +114,18 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
       // A pessoa JA esta conectada (revisao de UX da onda R0, m1): "use seu
       // telefone e sua senha para entrar" mandava entrar quem acabou de entrar.
       // Com cupom escolhido, o que ela teme e perde-lo — a frase diz que nao.
-      if (pending.registered) shell.toast('ok', shell.couponCode ? `Conta criada. Seu cupom ${shell.couponCode} continua no pedido.` : 'Conta criada. Você já está conectado.');
+      if (pending.registered) shell.toast('ok', shell.couponCode ? tu.entry.createdCoupon(shell.couponCode) : tu.entry.created);
       // Senha nova pelo link (X9): a pessoa nao precisa "entrar de novo" —
       // ela ja entrou, e os pontos e pedidos continuam na conta.
-      if (pending.reset) shell.toast('ok', 'Senha nova salva. Você já está conectado e seus pontos continuam na conta.');
+      if (pending.reset) shell.toast('ok', tu.entry.resetSaved);
       if (onAuthenticated) onAuthenticated(authenticated);
       else shell.goTo({ step: shell.accountRecovery ? 'checkout' : 'account' }, { replace: true });
     } catch (caught) {
       if (!valid()) return;
       if (caught instanceof ShopError && (caught.status === 401 || caught.status === 403)) {
-        changeMode('login'); setError('Seu acesso expirou. Entre novamente com seu telefone e sua senha.');
+        changeMode('login'); setError(tu.entry.expired);
       } else {
-        setError('Acesso confirmado, mas a conta não carregou. Tente de novo.');
+        setError(tu.entry.profileFailed);
       }
     }
   };
@@ -137,15 +137,15 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
   };
   /** A recusa local: a frase e, quando o problema e a senha, a marca no campo. */
   const validate = (): [string, boolean] | null => {
-    if (mode === 'verify-email') return action?.token ? null : ['Este link é inválido. Solicite outro na sua conta.', false];
-    if (!deviceMobile(phone)) return ['Informe seu celular com DDD e 11 dígitos.', false];
+    if (mode === 'verify-email') return action?.token ? null : [tu.entry.invalidLink, false];
+    if (!deviceMobile(phone)) return [tu.entry.phone, false];
     if (mode === 'forgot') return null;
     const passwordLength = Array.from(password).length;
-    if (passwordLength < 5 || passwordLength > 128) return ['Use uma senha com 5 a 128 caracteres.', true];
+    if (passwordLength < 5 || passwordLength > 128) return [tu.me.passwordLength, true];
     // X7: so senha NOVA passa pelo espelho da regra — quem entra com uma
     // senha antiga fraca precisa conseguir entrar para troca-la.
     if (mode !== 'login' && passwordTooCommon(password, phone)) return [PASSWORD_TOO_COMMON_MESSAGE, true];
-    if (mode === 'reset-password' && password !== confirmation) return ['As duas senhas precisam ser iguais.', false];
+    if (mode === 'reset-password' && password !== confirmation) return [tu.entry.mismatch, false];
     return null;
   };
   const run = async (captchaToken = '') => {
@@ -158,12 +158,12 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
     try {
       if (mode === 'forgot') {
         await apiCustomer.forgotPassword(store.slug, deviceMobile(phone)!, captchaToken);
-        if (valid()) setFeedback('Se houver e-mail confirmado, enviamos um link. Não chegou? Fale com a loja.');
+        if (valid()) setFeedback(tu.entry.forgotSent);
       } else if (mode === 'verify-email') {
         await apiCustomer.verifyEmail(store.slug, action!.token!);
         if (valid()) {
           onActionConsumed?.();
-          setEmailConfirmed(true); setFeedback('E-mail confirmado. Você já pode usá-lo para recuperar seu acesso.');
+          setEmailConfirmed(true); setFeedback(tu.entry.emailConfirmed);
           if (previousToken) { const profile = await apiCustomer.me(store.slug, previousToken).catch(() => null); if (valid() && profile && profile.customerContextRef === shell.account?.customerContextRef) shell.setAccount({ ...shell.account, ...profile, token: previousToken }); }
         }
       } else {
@@ -178,7 +178,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
         if (mode === 'reset-password') {
           await apiCustomer.resetPassword(store.slug, action!.token!, password);
           resetDone = true; onActionConsumed?.();
-          if (!captchaToken) { if (valid()) { const kept = phone; changeMode('login'); setPhone(kept); setFeedback('Senha atualizada. Entre com seu telefone e sua nova senha.'); } return; }
+          if (!captchaToken) { if (valid()) { const kept = phone; changeMode('login'); setPhone(kept); setFeedback(tu.entry.resetDone); } return; }
         }
         const session = mode === 'register'
           ? await apiCustomer.registerPassword(store.slug, { phone: deviceMobile(phone)!, password, privacyNoticePresentedVersion: PRIVACY_NOTICE_VERSION, marketingOptIn: marketing, captchaToken })
@@ -196,7 +196,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
         // conta, CAPTCHA, rede). O link morreu — mandar pedir outro seria
         // mentira. A pessoa entra com a senha nova pelo "Entrar" de sempre.
         const kept = phone; changeMode('login'); setPhone(kept);
-        setFeedback('Senha atualizada. Confira o telefone da conta e entre com a senha nova.');
+        setFeedback(tu.entry.resetCheckPhone);
         return;
       }
       const tooCommon = caught instanceof ShopError && isPasswordTooCommonCode(caught.code);
@@ -206,12 +206,12 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
       const unavailable = caught instanceof ShopError && (caught.status === 503 || caught.status === 404);
       setPasswordError(tooCommon);
       setError(tooCommon && caught instanceof ShopError ? caught.userMessage ?? PASSWORD_TOO_COMMON_MESSAGE
-        : unavailable ? allowVisitor ? 'Serviço indisponível. Você pode pedir como visitante.' : 'Serviço indisponível. Tente em instantes; a sacola continua guardada.'
-        : caught instanceof ShopError && caught.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
-        : mode === 'login' ? 'Telefone ou senha não conferem. Tente novamente ou recupere o acesso.'
-        : mode === 'register' ? 'Não deu para criar a conta. Confira os dados ou entre para recuperar o acesso.'
-        : mode === 'reset-password' ? 'Não foi possível salvar a senha agora. Tente de novo em instantes.'
-        : 'Não foi possível concluir. O link pode ter expirado; solicite outro.');
+        : unavailable ? allowVisitor ? tu.entry.unavailableVisitor : tu.entry.unavailable
+        : caught instanceof ShopError && caught.status === 429 ? tu.entry.tooMany
+        : mode === 'login' ? tu.entry.wrong
+        : mode === 'register' ? tu.entry.registerFailed
+        : mode === 'reset-password' ? tu.entry.resetFailed
+        : tu.entry.verifyFailed);
     } finally { running.current = false; if (alive.current) setBusy(false); }
   };
   const submit = (event: FormEvent) => {
@@ -219,7 +219,7 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
     if (pendingProfile) { void retryProfile(); return; }
     const invalid = validate(); if (invalid) { setError(invalid[0]); setPasswordError(invalid[1]); return; }
     if (mode === 'verify-email' || mode === 'reset-password' && !captchaReady) { void run(); return; }
-    if (!captchaReady) { setError('A verificação de acesso está indisponível. Tente novamente em instantes.'); return; }
+    if (!captchaReady) { setError(tu.entry.captchaUnavailable); return; }
     setError(null); setPasswordError(false); setCaptchaOpen(true);
   };
   const helpOpen = mode === 'forgot' || deadLink && action?.store === true;
@@ -231,28 +231,28 @@ export function PasswordLogin({ action, onActionConsumed, onAuthenticated, allow
         obrigava a pessoa a reabrir a conversa para achar o link de novo. */}
     <EntryHero store={store} heading={heading} titleRef={title} backLabel={tu.profile.back} backDisabled={busy} onBack={() => pendingProfile || mode === 'login' ? shell.back() : mode === 'reset-password' ? shell.goTo({ step: 'menu' }) : changeMode('login')} />
     <form className="shop-entry__form" onSubmit={submit}>
-      {pendingProfile ? <p role="status">Acesso confirmado. {busy ? 'Carregando os dados da sua conta…' : 'Carregue sua conta para continuar de onde parou.'}</p> : deadLink ? <p role="alert" className="shop-field__error" ref={message} tabIndex={-1}>{`O link dura 30 minutos e só pode ser usado uma vez. ${action?.store ? 'Peça um novo à loja.' : 'Peça outro em “Esqueci minha senha”.'}`}</p> : <>
-      <p>{mode === 'register' ? 'Seu histórico, endereços e pontos acompanham você nesta rede. Use o telefone e a senha para entrar em qualquer aparelho.' : mode === 'forgot' ? 'Confirmou um e-mail na sua conta? Informe o celular e enviamos para ele um link para criar uma senha nova.' : mode === 'verify-email' ? 'Confirme para usar este e-mail na recuperação da sua conta.' : mode === 'reset-password' ? 'Seus pontos, pedidos e endereços continuam na conta. Ao salvar, você entra neste aparelho e os outros aparelhos saem da conta.' : checkoutEntry ? shell.couponCode ? `Entre ou crie sua conta para concluir o pedido. Sua sacola e o cupom ${shell.couponCode} continuam aqui.` : 'Entre ou crie sua conta para concluir o pedido. Sua sacola continua aqui.' : 'Entre com seu telefone e sua senha.'}</p>
-      {mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? 'Celular da conta, com DDD' : 'Celular com DDD'}</span><input type="tel" autoComplete="tel-national" inputMode="tel" maxLength={22} required disabled={busy} value={maskPhone(phone)} onChange={event => setPhone(event.target.value)} /></label> : null}
-      {mode !== 'forgot' && mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? 'Nova senha' : 'Senha'}</span><input ref={passwordField} type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required disabled={busy} aria-invalid={passwordError || undefined} aria-describedby={passwordError ? 'entry-password-error' : undefined} value={password} onChange={event => setPassword(event.target.value)} /><small>{mode === 'login' ? 'Mínimo de 5 caracteres.' : 'Mínimo de 5 caracteres. Evite 12345 e o seu telefone.'}</small></label> : null}
+      {pendingProfile ? <p role="status">{tu.entry.confirmedLead}{busy ? tu.entry.loadingProfile : tu.entry.loadProfile}</p> : deadLink ? <p role="alert" className="shop-field__error" ref={message} tabIndex={-1}>{tu.entry.deadLink(action?.store === true)}</p> : <>
+      <p>{mode === 'register' ? tu.entry.introRegister : mode === 'forgot' ? tu.entry.introForgot : mode === 'verify-email' ? tu.entry.introVerify : mode === 'reset-password' ? tu.entry.introReset : checkoutEntry ? shell.couponCode ? tu.entry.introCheckoutCoupon(shell.couponCode) : tu.entry.introCheckout : tu.entry.introLogin}</p>
+      {mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? tu.entry.phoneReset : tu.entry.phoneLabel}</span><input type="tel" autoComplete="tel-national" inputMode="tel" maxLength={22} required disabled={busy} value={maskPhone(phone)} onChange={event => setPhone(event.target.value)} /></label> : null}
+      {mode !== 'forgot' && mode !== 'verify-email' ? <label className="shop-field"><span className="shop-field__label">{mode === 'reset-password' ? tu.entry.newPassword : tu.entry.password}</span><input ref={passwordField} type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required disabled={busy} aria-invalid={passwordError || undefined} aria-describedby={passwordError ? 'entry-password-error' : undefined} value={password} onChange={event => setPassword(event.target.value)} /><small>{mode === 'login' ? tu.entry.min : tu.entry.minNew}</small></label> : null}
       {passwordError ? <p id="entry-password-error" role="alert" className="shop-field__error">{error}</p> : null}
-      {mode === 'reset-password' ? <label className="shop-field"><span className="shop-field__label">Repita a senha</span><input type="password" autoComplete="new-password" required disabled={busy} value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label> : null}
-      {mode === 'register' ? <><p>Usamos seus dados para manter sua conta e atender seus pedidos, como explica “Seus dados e privacidade”, logo abaixo.</p><label className="shop-check"><input type="checkbox" checked={marketing} disabled={busy} onChange={event => setMarketing(event.target.checked)} /><span>Quero receber novidades e promoções desta loja. É opcional e dá para desmarcar quando quiser, em Conta → Privacidade.</span></label></> : null}
+      {mode === 'reset-password' ? <label className="shop-field"><span className="shop-field__label">{tu.entry.repeat}</span><input type="password" autoComplete="new-password" required disabled={busy} value={confirmation} onChange={event => setConfirmation(event.target.value)} /></label> : null}
+      {mode === 'register' ? <><p>{tu.entry.registerData}</p><label className="shop-check"><input type="checkbox" checked={marketing} disabled={busy} onChange={event => setMarketing(event.target.checked)} /><span>{tu.entry.registerNews}</span></label></> : null}
       </>}
       {general ? <p role="alert" className="shop-field__error" ref={message} tabIndex={-1}>{general}</p> : null}{feedback ? <p role="status" ref={general ? undefined : message} tabIndex={-1}>{feedback}</p> : null}
-      {deadLink ? action?.store ? null : <button type="button" className="shop-entry__submit" onClick={() => changeMode('forgot')}>Pedir outro link por e-mail</button> : !emailConfirmed ? <button type="submit" className="shop-entry__submit" disabled={busy || blocked}>{busy ? 'Aguarde…' : pendingProfile ? 'Carregar minha conta' : mode === 'login' ? 'Entrar' : mode === 'register' ? 'Criar minha conta' : mode === 'forgot' ? 'Enviar link para o e-mail' : mode === 'reset-password' ? 'Salvar nova senha' : 'Confirmar e-mail'}</button> : <button type="button" className="shop-entry__submit" onClick={() => shell.account ? shell.goTo({ step: 'account' }) : changeMode('login')}>Continuar</button>}
+      {deadLink ? action?.store ? null : <button type="button" className="shop-entry__submit" onClick={() => changeMode('forgot')}>{tu.entry.askEmailLink}</button> : !emailConfirmed ? <button type="submit" className="shop-entry__submit" disabled={busy || blocked}>{busy ? tu.entry.wait : pendingProfile ? tu.entry.loadAccount : mode === 'login' ? tu.entry.enter : mode === 'register' ? tu.entry.create : mode === 'forgot' ? tu.entry.sendEmailLink : mode === 'reset-password' ? tu.entry.saveNew : tu.entry.confirmEmail}</button> : <button type="button" className="shop-entry__submit" onClick={() => shell.account ? shell.goTo({ step: 'account' }) : changeMode('login')}>{tu.entry.continue}</button>}
       {helpOpen ? <section className="shop-entry__help" aria-labelledby="entry-help-title">
-        <strong id="entry-help-title">{deadLink ? 'Peça um link novo à loja' : 'Não tem e-mail na conta?'}</strong>
-        <p>{deadLink ? 'A loja confere e envia outro link; pontos, pedidos e endereços continuam na conta.' : 'A loja confere e envia o link; pontos, pedidos e endereços continuam na conta.'}</p>
+        <strong id="entry-help-title">{deadLink ? tu.entry.helpDead : tu.entry.helpTitle}</strong>
+        <p>{deadLink ? tu.entry.helpDeadBody : tu.entry.helpBody}</p>
         {/* "Ligar para a loja", e nao "Falar com a loja" (UX da R1, m3): ao lado
             do WhatsApp, os dois pareciam a mesma coisa. */}
-        <div className="shop-entry__help-actions">{whatsapp ? <a href={whatsapp} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" />Chamar no WhatsApp</a> : null}<StoreContact store={store} className="shop-entry__help-call" icon="phone" label="Ligar para a loja" /></div>
-        {!whatsapp && !(store.contactPhone ?? '').replace(/\D/g, '') ? <p>{store.addressLabel ? `Fale com a loja no balcão: ${store.addressLabel}.` : 'Procure o atendimento no balcão da loja.'}</p> : null}
+        <div className="shop-entry__help-actions">{whatsapp ? <a href={whatsapp} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" />{tu.entry.whatsappLabel}</a> : null}<StoreContact store={store} className="shop-entry__help-call" icon="phone" label={tu.options.call} /></div>
+        {!whatsapp && !(store.contactPhone ?? '').replace(/\D/g, '') ? <p>{store.addressLabel ? tu.entry.counter(store.addressLabel) : tu.entry.counterAny}</p> : null}
       </section> : null}
-      {mode === 'login' && !pendingProfile ? <><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('register')}>Criar uma conta</button><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('forgot')}>Esqueci minha senha</button></> : null}
-      {allowVisitor && !pendingProfile ? <button type="button" className="shop-entry__guest" disabled={busy || shell.paymentOpen} onClick={() => { shell.setAccount(null); shell.goTo({ step: 'menu' }); }}>Continuar como visitante</button> : null}<button type="button" className="shop-entry__privacy" onClick={() => setNoticeOpen(true)}>{tu.login.privacy}</button>
+      {mode === 'login' && !pendingProfile ? <><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('register')}>{tu.entry.registerLink}</button><button type="button" className="shop-entry__guest" disabled={busy} onClick={() => changeMode('forgot')}>{tu.entry.forgot}</button></> : null}
+      {allowVisitor && !pendingProfile ? <button type="button" className="shop-entry__guest" disabled={busy || shell.paymentOpen} onClick={() => { shell.setAccount(null); shell.goTo({ step: 'menu' }); }}>{tu.entry.visitor}</button> : null}<button type="button" className="shop-entry__privacy" onClick={() => setNoticeOpen(true)}>{tu.login.privacy}</button>
     </form>
-    {captchaOpen && store.captcha ? <Sheet title="Confirme para continuar" onClose={() => setCaptchaOpen(false)}><CaptchaDialog descriptor={store.captcha} action="customer-login" onProof={proof => void run(proof)} onCancel={() => setCaptchaOpen(false)} /></Sheet> : null}
+    {captchaOpen && store.captcha ? <Sheet title={tu.entry.captchaTitle} onClose={() => setCaptchaOpen(false)}><CaptchaDialog descriptor={store.captcha} action="customer-login" onProof={proof => void run(proof)} onCancel={() => setCaptchaOpen(false)} /></Sheet> : null}
     {noticeOpen ? <Sheet title={tu.login.privacy} onClose={() => setNoticeOpen(false)}>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
   </main>;
 }
