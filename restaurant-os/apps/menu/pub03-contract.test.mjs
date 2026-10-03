@@ -459,27 +459,44 @@ test("catraca registra somente os passos explicitamente aprovados", () => {
    * aberta — e todo percurso que paga o passo do troco paga tambem o do
    * aceite, porque os dois moram no mesmo checkout.
    */
+  /*
+   * APOSENTADO NA ONDA R4 (03/10/2026). O aviso de privacidade 2026-10-02
+   * (onda R1) tirou do fechamento o toque de aceite — o envio registra a
+   * APRESENTACAO do aviso, sem inventar consentimento —, e o passo saiu de
+   * todo percurso. A decisao de 03/09 fica no historico da baseline, com
+   * `retiredAt`, e este teste passa a exigir o contrario do que exigia:
+   * NENHUMA entrada carrega mais o toque (um aceite que voltasse sem decisao
+   * nova reprova aqui), e os quatro numeros abaixo cairam um passo — a melhora
+   * que a integracao da R3 registrou e nao gravou, gravada pelo procedimento
+   * documentado (`pnpm check:menu:browser:update`), so com numeros que desceram.
+   */
   const privacy = baseline.safetyDecisions?.find(
     (entry) => entry.id === "privacy-notice-consent-2026-09-03",
   );
   assert.equal(privacy?.metric, "steps");
   assert.equal(privacy?.delta, 1);
   assert.match(privacy?.rationale ?? "", /requisito explicito do checkout/);
-  for (const key of decision.entries) {
+  assert.equal(privacy?.retiredAt, "2026-10-03");
+  assert.match(privacy?.retiredReason ?? "", /aviso de privacidade 2026-10-02/);
+  // A unica pendencia e o ajuste do pino: ele so mede num artefato com o token
+  // do Mapbox, e a lista so pode encolher (a proxima rodada com o token tira
+  // as duas entradas daqui e o toque delas).
+  assert.deepEqual(privacy?.pendingRemeasure, [
+    "desktop:delivery-pin-adjust",
+    "mobile:delivery-pin-adjust",
+  ]);
+  assert.match(privacy?.pendingReason ?? "", /VITE_MAPBOX_PUBLIC_TOKEN/);
+  for (const [key, entry] of Object.entries(baseline.entries)) {
+    if (privacy.pendingRemeasure.includes(key)) continue;
     assert.ok(
-      privacy?.entries.includes(key),
-      `${key} conclui o checkout, entao tambem paga o passo do aceite`,
-    );
-    assert.ok(
-      baseline.entries[key].evidence.interactions.includes(
-        privacy.interaction,
-      ),
+      !entry.evidence.interactions.includes(privacy.interaction),
+      `${key} voltou a pagar o toque do aceite sem decisao nova`,
     );
   }
-  assert.equal(baseline.entries["desktop:modifier-item"].numbers.steps, 9);
-  assert.equal(baseline.entries["desktop:pickup-simple"].numbers.steps, 7);
-  assert.equal(baseline.entries["mobile:modifier-item"].numbers.steps, 10);
-  assert.equal(baseline.entries["mobile:pickup-simple"].numbers.steps, 8);
+  assert.equal(baseline.entries["desktop:modifier-item"].numbers.steps, 8);
+  assert.equal(baseline.entries["desktop:pickup-simple"].numbers.steps, 6);
+  assert.equal(baseline.entries["mobile:modifier-item"].numbers.steps, 9);
+  assert.equal(baseline.entries["mobile:pickup-simple"].numbers.steps, 7);
   for (const key of decision.entries) {
     assert.ok(
       baseline.entries[key].evidence.interactions.includes(
@@ -523,6 +540,14 @@ test("gate mede a regra das duas linhas a 360 e 390 px, nos percursos e nos esta
     'id: "fotos-reserva"',
     'id: "card-online-declined"',
     'probeMessagesAtWidth(360, "checkout (cartao recusado)")',
+    // Correcoes da R4: o banner campo a campo (m5), com um estado que de
+    // fato tem banner e o Clube padrao (M3), e a sonda que exige ter medido.
+    '".shop-banner__copy > strong"',
+    '".shop-club-teaser__description"',
+    "COMPOSITE_BUTTON",
+    'id: "vitrine-banner"',
+    'id: "clube-padrao"',
+    "a regra das duas linhas nao mediu",
   ]) {
     assert.ok(gate.includes(proof), `gate perdeu: ${proof}`);
   }
@@ -550,6 +575,11 @@ test("a frase da recusa no gate e copia literal da tabela da API, e o emissor me
   const gateAmount = gate.match(/CARD_CREATION_REFUSAL_4037[\s\S]*?\b4037: "([^"]+)"/)?.[1];
   assert.ok(serverAmount, "a tabela da criacao perdeu a frase AMOUNT");
   assert.equal(gateAmount, serverAmount, "a frase do percurso card-online-refused divergiu da API");
+  // O percurso do DADO (correcoes da R4): o CPF recusado, com a frase da API.
+  const serverDocument = charges.match(/MENSAGEM_DE_RECUSA_NA_CRIACAO[\s\S]*?\bPAYER_DOCUMENT: '([^']+)'/)?.[1];
+  const gateDocument = gate.match(/CARD_CREATION_REFUSAL_PAYER_DOCUMENT[\s\S]*?\b2067: "([^"]+)"/)?.[1];
+  assert.ok(serverDocument, "a tabela da criacao perdeu a frase PAYER_DOCUMENT");
+  assert.equal(gateDocument, serverDocument, "a frase do percurso card-online-refused-data divergiu da API");
 
   const table = card.match(/const CARD_DECLINE_MESSAGES[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? "";
   const issuer = [...table.matchAll(/:\s*'([^']+)'/g)].map((match) => match[1]);
@@ -562,4 +592,79 @@ test("a frase da recusa no gate e copia literal da tabela da API, e o emissor me
   const gateIssuer = gate.match(/CARD_ISSUER_DECLINE_LONGEST[\s\S]*?\bCARD_DATA: "([^"]+)"/)?.[1];
   assert.ok(gateIssuer && issuer.includes(gateIssuer), "a frase do percurso card-online-declined nao e da tabela do emissor");
   assert.equal(gateIssuer.length, longest, "card-online-declined precisa medir a frase MAIS LONGA do emissor");
+});
+
+/*
+ * O MOTIVO DA RECUSA E O CARTAO RECUSADO NO ACOMPANHAMENTO (onda R4, contratos
+ * k1 e k2). As duas pontas sao fontes separadas — a lista fechada de motivos
+ * mora na API (`CARD_REFUSAL_REASONS`) e o espelho na loja; o `CARD_REFUSED`
+ * so chega a quem pede com `paymentView=v2`. Nenhum typecheck cruza servicos,
+ * entao aqui elas ficam presas: um motivo novo de um lado sem o outro reprova,
+ * e o gate tem de exercitar os dois (a saida da recusa por valor e o estado do
+ * acompanhamento recusado, medido pela regra das duas linhas).
+ */
+test("o motivo do 402 e o CARD_REFUSED do acompanhamento sao o mesmo contrato nas duas pontas e no gate", () => {
+  const charges = read("../../services/api/src/payments/payment-charges.service.ts");
+  const api = read("./src/api.ts");
+  const gate = read("../../scripts/check-menu-browser-quality.mjs");
+  const quoted = (block) => [...(block ?? "").matchAll(/['"]([A-Z_]+)['"]/g)].map((match) => match[1]);
+  const server = quoted(charges.match(/export const CARD_REFUSAL_REASONS[^=]*=\s*Object\.freeze\(\s*\[([\s\S]*?)\]/)?.[1]);
+  const shop = quoted(api.match(/export const CARD_REFUSAL_REASONS[^=]*=\s*\[([\s\S]*?)\]/)?.[1]);
+  assert.ok(server.includes("AMOUNT") && server.includes("ISSUER_DECLINED"), `lista da API lida errado: ${server}`);
+  assert.deepEqual([...shop].sort(), [...server].sort(), "o espelho dos motivos da loja divergiu da API");
+
+  // A loja declara o vocabulario novo SO pela leitura nova; o `track`
+  // congelado (que serve a confirmacao do envio) segue sem o parametro.
+  assert.match(api, /trackOrder:[\s\S]{0,200}\?view=v5&paymentView=v2/);
+  assert.match(api, /track: \(slug[\s\S]{0,160}\?view=v5`/);
+  assert.match(read("./src/screens/DoneScreen.tsx"), /\.trackOrder\(slug, token/);
+
+  // O gate: a 4037 e AMOUNT (a saida "Usar outro cartao" some), o emissor e
+  // ISSUER_DECLINED (ela fica), o dublê manda o motivo no 402 e so diz
+  // CARD_REFUSED para paymentView=v2, e o estado do acompanhamento recusado
+  // roda na guarda das duas linhas.
+  for (const proof of [
+    'reason: "AMOUNT"',
+    'reason: "ISSUER_DECLINED"',
+    "cardRefusalReason: refusal.reason",
+    'refusal.includes("Digitar de novo") === (second === "Digitar de novo")',
+    'refusal.includes("Corrigir dados") === (second === "Corrigir dados")',
+    // Correcoes da R4 (UX M1/m1): o rodape nao repete a recusa por valor ou
+    // dado, e "Corrigir dados" mantem o que foi digitado, com o foco no campo.
+    "MENU_CARD_REFUSAL_FOOTER_LOOP",
+    'id: "card-online-refused-data"',
+    "MENU_CARD_FIX_LOST_DATA",
+    'reason: "PAYER_DOCUMENT"',
+    // Correcoes da R4 (UX M2, m3, m4): a filial sem Pix, o total e o codigo
+    // semeados e o pedido morto sem compartilhar, copiar ou cancelar.
+    'id: "acompanhamento-recusado-sem-pix"',
+    "expectCta: /^Pedir de novo$/",
+    "Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido",
+    'url.searchParams.get("paymentView") === "v2"',
+    'id: "acompanhamento-cartao-recusado"',
+    '".shop-order__ending > h2 + p"',
+    "forbid: /prazo de pagamento terminou|A loja não pôde aceitar|",
+  ]) {
+    assert.ok(gate.includes(proof), `gate perdeu: ${proof}`);
+  }
+});
+
+/*
+ * O TEXTO PADRAO DO CLUBE E O MESMO NAS TRES PONTAS (correcoes da R4; revisao
+ * de UX da R4, M3). O padrao e NOSSO e cabe em 2 linhas a 360 px: o antigo
+ * dava 3 e a linha "No celular" da aba mandava o dono encurtar um texto que
+ * ele nunca escreveu. API, loja e painel guardam copias; o estado
+ * `clube-padrao` do gate mede a da loja na regra das duas linhas.
+ */
+test("o texto padrao do Clube e o mesmo na API, na loja e no painel, e o gate o mede", () => {
+  const api = read("../../services/api/src/public-store/storefront-loyalty-teaser.ts");
+  const shop = read("./src/loyalty-teaser.ts");
+  const admin = read("../web/src/i18n/locales/parts/pt-BR.storefrontV5.ts");
+  const gate = read("../../scripts/check-menu-browser-quality.mjs");
+  const fromApi = api.match(/DEFAULT_LOYALTY_TEASER[\s\S]*?description: '([^']+)'/)?.[1];
+  const fromShop = shop.match(/DEFAULT_LOYALTY_TEASER[\s\S]*?description: '([^']+)'/)?.[1];
+  assert.ok(fromApi, "o padrao da API sumiu");
+  assert.equal(fromShop, fromApi, "o padrao da loja divergiu da API");
+  assert.ok(admin.includes(`description: "${fromApi}"`), "o padrao do painel divergiu da API");
+  assert.ok(gate.includes(fromApi.replace(/\./g, "\\.")), "o estado do gate nao mede o padrao atual");
 });

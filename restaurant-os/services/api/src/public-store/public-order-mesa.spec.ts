@@ -297,7 +297,9 @@ describe('pedido na mesa pelo QR — admissao (D5/S-06)', () => {
     const r = await recusa(service.create(STORE, pedido(), '203.0.113.7'));
     expect(r.status).toBe(409);
     expect(r.body.code).toBe(PUBLIC_TABLE_CLOSED);
-    expect(String(r.body.message)).toMatch(/garçom/);
+    // Quem abre a mesa e a EQUIPE, na mesma voz da home da loja
+    // (`home.tableClosed`, revisao de UX da R4): antes, "garcom".
+    expect(String(r.body.message)).toMatch(/Peça à equipe para abrir a mesa/);
     expect(criados).toHaveLength(0);
   });
 

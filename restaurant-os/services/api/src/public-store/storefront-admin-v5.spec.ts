@@ -498,7 +498,8 @@ describe('StorefrontAdminService.get — D20 e os defaults v5', () => {
       homeVariant: 'CAPA',
       productVariant: 'PAGE',
       checkoutVariant: 'SINGLE',
-      scheduleEnabled: true,
+      // Agendamento desligado por padrao desde 03/10/2026 (R4).
+      scheduleEnabled: false,
       scheduleMinLeadMinutes: 30,
       scheduleMaxDays: 7,
       scheduleSlotMinutes: 30,
@@ -534,6 +535,32 @@ describe('StorefrontAdminService.get — D20 e os defaults v5', () => {
     expect(service).toMatch(/publicOrderOnlinePixMode \?\? 'OFFERED'/);
     expect(service).toMatch(/publicOrderAcceptsOnlineCard \?\? true/);
     expect(service).toMatch(/publicOrderPaymentFirst \?\? true/);
+  });
+
+  it('o agendamento nasce desligado no schema, na aba e na loja (R4, 03/10/2026)', () => {
+    // A decisao do dono de 02/10 tirou o agendamento da loja; a migration
+    // `20261003120000_loja_r4_agendamento_desligado` troca o padrao e as
+    // filiais existentes. O fallback do codigo tem de bater com o schema (a
+    // regra D20 acima), senao uma filial sem linha voltaria a aceitar data.
+    const schema = read('../../prisma/schema.prisma');
+    expect(schema).toMatch(
+      /publicScheduleEnabled\s+Boolean\s+@default\(false\)/,
+    );
+    expect(read('./storefront-admin.service.ts')).toMatch(
+      /publicScheduleEnabled \?\? false/,
+    );
+    expect(read('./storefront-vitrine.ts')).toMatch(
+      /publicScheduleEnabled \?\? false/,
+    );
+    const migration = read(
+      '../../prisma/migrations/20261003120000_loja_r4_agendamento_desligado/migration.sql',
+    );
+    expect(migration).toMatch(
+      /ALTER TABLE "BranchSettings" ALTER COLUMN "publicScheduleEnabled" SET DEFAULT false;/,
+    );
+    expect(migration).toMatch(
+      /UPDATE "BranchSettings"\s+SET "publicScheduleEnabled" = false\s+WHERE "publicScheduleEnabled" = true;/,
+    );
   });
 });
 

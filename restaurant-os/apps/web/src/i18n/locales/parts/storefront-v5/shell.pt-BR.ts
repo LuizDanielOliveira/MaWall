@@ -550,25 +550,28 @@ export default {
     downloadQr: "Baixar QR",
     ring: "{{done}} de {{total}}",
     ringOf: "de {{total}}",
+    // Os alertas do heroi cabem em 2 linhas no celular (regra do dono;
+    // varredura do portao, R4): no celular o gesto ganha linha propria e a
+    // frase fica com a largura inteira do cartao.
     alerts: {
       couponsOff:
         "Cupons desligados na plataforma: nenhum cliente vê cupom agora.",
       couponsOffWelcome:
-        "Cupons desligados na plataforma: nenhum cliente vê cupom, nem o presente de boas-vindas {{code}}.",
+        "Cupons desligados na plataforma: nenhum cliente vê cupom, nem o {{code}}.",
       seeGift: "Ver o presente",
       seeCoupons: "Ver cupons",
       accountDownUnavailable:
-        "Conta exigida, mas o login de clientes está fora do ar na plataforma: os pedidos entram sem conta até ele voltar.",
+        "Conta exigida, mas o login caiu na plataforma: os pedidos entram sem conta até voltar.",
       accountDownDisabled:
-        "Conta exigida, mas o login de clientes está desligado nesta loja: os pedidos entram sem conta.",
+        "Conta exigida, mas o login de clientes está desligado: os pedidos entram sem conta.",
       accountDownCapped:
-        "Conta exigida, mas o cadastro de conta nova chegou ao teto desta hora: cliente novo pede sem conta até a hora virar.",
+        "Conta exigida, mas as contas novas desta hora acabaram: cliente novo pede sem conta.",
       paymentBlocked:
-        "Nenhum pedido entra agora: a loja exige Pix antes do pedido e o Pix está desligado na plataforma.",
+        "Nenhum pedido entra: a loja exige Pix antes e o Pix está desligado na plataforma.",
       seePix: "Ver o Pix",
       resolve: "Resolver",
       storage:
-        "O envio de imagens não está ligado nesta conta. As fotos atuais continuam na loja.",
+        "O envio de imagens não está ligado nesta conta. As fotos atuais continuam.",
       seePhotos: "Ver fotos",
       unverified:
         "A loja publicada não respondeu à conferência: o estado acima não foi conferido.",

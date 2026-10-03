@@ -675,6 +675,80 @@
 .sfx-field__hint b {
   color: var(--ros-text);
 }
+/* A LINHA "NO CELULAR" (R4, E12), nos textos que a loja mostra: o chip, na
+   linha do rotulo ao lado do contador, diz em quantas linhas o texto cabe no
+   celular a 360 px; passou de 2, ele fica ambar e a frase "Encurte para caber
+   em 2" aparece embaixo do campo — no proprio campo, sem toast e sem travar o
+   salvar. O chip nao cria linha nova: os editores de banner e do Clube nao
+   podem crescer (a gaveta nao rola). O grupo existe para o editor de
+   banner/story, cujo campo e um <label> inteiro: a frase fica fora dele
+   (dentro, viraria nome do campo). */
+.sfx-lines-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+}
+.sfx-lines-chip.is-over {
+  color: var(--ros-warning-strong);
+}
+.sfk-f__meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex: none;
+}
+/* Coluna estreita (a chamada e o titulo do banner do Clube lado a lado no
+   celular, ~170 px cada): rotulo, numero e contador nao cabem numa linha, e o
+   rotulo quebrava em duas. Ali o numero desce para baixo do campo — nos dois
+   campos da linha, que continuam alinhados. Passou de 2, a frase de aviso ja
+   diz o numero, e a copia de baixo some. */
+.sfk-f--phone {
+  container: sfk-phone / inline-size;
+}
+.sfx-lines-chip--below {
+  display: none;
+}
+@container sfk-phone (max-width: 15rem) {
+  .sfk-f__top .sfx-lines-chip {
+    display: none;
+  }
+  .sfx-lines-chip--below {
+    display: inline-flex;
+  }
+  .sfx-lines-chip--below.is-over {
+    display: none;
+  }
+}
+.sfx-fieldgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.sfx-lines {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.sfx-lines > svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.sfx-lines.is-over {
+  color: var(--ros-warning-strong);
+  font-weight: 650;
+}
 .sfx-pbody .sfx-field__error,
 .sfx-field__error.sfv__error,
 .sfx-field__error {

@@ -1,0 +1,1289 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_CHROMIUM_FIXTURES_ONLY",
+  "startedAt": "2026-10-03T13:50:14.713Z",
+  "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+  "notProven": [
+    "PHYSICAL_PHONE",
+    "NATIVE_IME",
+    "REAL_PSP",
+    "PRODUCTION_REPLAY",
+    "SAFARI_IOS"
+  ],
+  "conditions": {
+    "assetsNetwork": "CDP150ms/200000Bps in slow case",
+    "apiNetwork": "fixture850ms reads/1800ms commands in slow case",
+    "provider": "existing hermetic SDK and cross-origin fields",
+    "clock": "existing controlled Date",
+    "polling": "existing suppressed long intervals",
+    "timeouts": "native setTimeout restored"
+  },
+  "cases": [
+    {
+      "id": "decline-to-pix-320-light",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "theme": "light",
+      "status": "FAIL",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 12,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        }
+      ],
+      "error": "Error: MENU_TAP_FAILED:.shop-bar button[type='submit'][0]: elemento inexistente\n    at tapElement (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:8346:9)\n    at async Object.tap (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:4306:23)\n    at async runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:381:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23",
+      "network": [
+        {
+          "url": "http://127.0.0.1:62971/pedir/quality-storefront",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+          "state": "failed::inspector"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-ChdtD-UG.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/rolldown-runtime-BpQH8Ho1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-core-Bud_hSr1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-CRev6eb-.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/favicon.ico",
+          "state": "finished(response:404)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-DHgR8H8E.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/device-shared-BPGFvRlX.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderPanel-BxvjSGLw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-Df75saEf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-BKQ-eoC_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CCkRnjWE.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CUCAeERI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-footer-Bhg8YEWf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-BWes1AB_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CartScreen-kEuMUMDK.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-shared-qj1epq4D.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadopago.com/v2/security.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background/etid",
+          "state": "response:200"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background",
+          "state": "response:200"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-DUjKnt8h.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-secondary-text-fkuUXOXw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-ByBzQtnI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-6g4xuXTQ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/api-review-Cs9qHkbe.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderHeader-CmCo2vAZ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-COFD-Hwf.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PixScreen-CjzZJR3c.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-BoPJOVM8.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-CZgTTYmR.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://sdk.mercadopago.com/js/v2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://api.mercadopago.com/v1/payment_methods/search",
+          "state": "finished(response:200)"
+        }
+      ],
+      "diagnostic": {
+        "text": "\n    Pular para o conteúdoFinalizar pedidoCantina da EsquinaSacola2PagamentoVocê busca no restaurante. Sem taxa.PagamentoComo você vai pagarPague pelo sitePixCartão de créditoCrédito pelo site, em até 6x.←Seu cartãoCrédito · até 6x sem juros · Cantina da Esquina•••• •••• •••• ••••Nome no cartãoCLIENTE QUALIDADEValidade••/••CVV•••Código de segurança · nunca guardamos esse código.Confira os dados do seu cartãoBandeira reconhecida: MastercardVISAAMEXeloHipercardNúmero do cartãoVISAAMEXeloHipercardBandeira reconhecida: MastercardNome impresso no cartãoValidadeCVVOs números impressos no cartão, fora o número principal.CPF do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.E-mail do titular (opcional)O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Sobre os dados do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Parcelamento1xR$ 32,00À vista — R$ 32,002xR$ 16,002x de R$ 16,00 — total R$ 32,003xR$ 10,663x de R$ 10,66 — total R$ 32,004xR$ 8,004x de R$ 8,00 — total R$ 32,005xR$ 6,405x de R$ 6,40 — total R$ 32,006xR$ 5,336x de R$ 5,33 — total R$ 32,00Esta loja parcela em valores a partir de R$ 5,00 por parcela.Seus dados de cartão ficam protegidos pelo banco de pagamentos.Confirmar dados do cartão1x de R$ 32,00A cobrança acontece apenas ao confirmar o pedido.Pague na retiradaDinheiroSeus dados e resumoTelefone com DDDÉ por ele que a loja fala com você se precisar.NomeLembrar meus dados neste aparelhoOpcional — sem marcar, nada fica guardado.Confirmar meus dados1×Sanduiche SimplesR$ 32,00SubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Adicionar observação · opcionalObservação do pedidoTocar a campainhaRecado para a loja. Trocas de item são feitas em cada produto.Aviso de privacidadeDados usados para concluir o pedido.Seu pedidoAjuste o pedido aqui mesmo, se precisar.Sanduiche SimplesEditarRemover1R$ 32,00+ Adicionar mais itensSubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Pagamento sujeito à confirmação do seu banco.Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\n  \n\n",
+        "errors": [],
+        "ledger": null
+      }
+    },
+    {
+      "id": "lost-response-replay-390-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "status": "FAIL",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 12,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(23, 22, 26)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.08824078431372548
+          },
+          "failures": []
+        }
+      ],
+      "error": "Error: MENU_TAP_FAILED:.shop-bar button[type='submit'][0]: elemento inexistente\n    at tapElement (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:8346:9)\n    at async Object.tap (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:4306:23)\n    at async runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:381:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23",
+      "network": [
+        {
+          "url": "http://127.0.0.1:62971/pedir/quality-storefront",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+          "state": "failed::inspector"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-ChdtD-UG.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/rolldown-runtime-BpQH8Ho1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-core-Bud_hSr1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-CRev6eb-.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-DHgR8H8E.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/device-shared-BPGFvRlX.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderPanel-BxvjSGLw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-Df75saEf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-BKQ-eoC_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CCkRnjWE.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CUCAeERI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-footer-Bhg8YEWf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-BWes1AB_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CartScreen-kEuMUMDK.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-shared-qj1epq4D.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadopago.com/v2/security.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background/etid",
+          "state": "response:200"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background",
+          "state": "response:200"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-DUjKnt8h.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-secondary-text-fkuUXOXw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-ByBzQtnI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-6g4xuXTQ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/api-review-Cs9qHkbe.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderHeader-CmCo2vAZ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-COFD-Hwf.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PixScreen-CjzZJR3c.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-BoPJOVM8.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-CZgTTYmR.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://sdk.mercadopago.com/js/v2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://api.mercadopago.com/v1/payment_methods/search",
+          "state": "finished(response:200)"
+        }
+      ],
+      "diagnostic": {
+        "text": "\n    Pular para o conteúdoFinalizar pedidoCantina da EsquinaSacola2PagamentoVocê busca no restaurante. Sem taxa.PagamentoComo você vai pagarPague pelo sitePixCartão de créditoCrédito pelo site, em até 6x.←Seu cartãoCrédito · até 6x sem juros · Cantina da Esquina•••• •••• •••• ••••Nome no cartãoCLIENTE QUALIDADEValidade••/••CVV•••Código de segurança · nunca guardamos esse código.Confira os dados do seu cartãoBandeira reconhecida: MastercardVISAAMEXeloHipercardNúmero do cartãoVISAAMEXeloHipercardBandeira reconhecida: MastercardNome impresso no cartãoValidadeCVVOs números impressos no cartão, fora o número principal.CPF do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.E-mail do titular (opcional)O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Sobre os dados do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Parcelamento1xR$ 32,00À vista — R$ 32,002xR$ 16,002x de R$ 16,00 — total R$ 32,003xR$ 10,663x de R$ 10,66 — total R$ 32,004xR$ 8,004x de R$ 8,00 — total R$ 32,005xR$ 6,405x de R$ 6,40 — total R$ 32,006xR$ 5,336x de R$ 5,33 — total R$ 32,00Esta loja parcela em valores a partir de R$ 5,00 por parcela.Seus dados de cartão ficam protegidos pelo banco de pagamentos.Confirmar dados do cartão1x de R$ 32,00A cobrança acontece apenas ao confirmar o pedido.Pague na retiradaDinheiroSeus dados e resumoTelefone com DDDÉ por ele que a loja fala com você se precisar.NomeLembrar meus dados neste aparelhoOpcional — sem marcar, nada fica guardado.Confirmar meus dados1×Sanduiche SimplesR$ 32,00SubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Adicionar observação · opcionalObservação do pedidoTocar a campainhaRecado para a loja. Trocas de item são feitas em cada produto.Aviso de privacidadeDados usados para concluir o pedido.Seu pedidoAjuste o pedido aqui mesmo, se precisar.Sanduiche SimplesEditarRemover1R$ 32,00+ Adicionar mais itensSubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Pagamento sujeito à confirmação do seu banco.Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\n  \n\n",
+        "errors": [],
+        "ledger": null
+      }
+    },
+    {
+      "id": "lost-response-reload-360-light",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "theme": "light",
+      "status": "FAIL",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 12,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        }
+      ],
+      "error": "Error: MENU_TAP_FAILED:.shop-bar button[type='submit'][0]: elemento inexistente\n    at tapElement (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:8346:9)\n    at async Object.tap (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-browser-quality.mjs:4306:23)\n    at async runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:381:5)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23",
+      "network": [
+        {
+          "url": "http://127.0.0.1:62971/pedir/quality-storefront",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+          "state": "failed::inspector"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-ChdtD-UG.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/rolldown-runtime-BpQH8Ho1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-core-Bud_hSr1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-CRev6eb-.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-DHgR8H8E.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/device-shared-BPGFvRlX.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderPanel-BxvjSGLw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-Df75saEf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-BKQ-eoC_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CCkRnjWE.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CUCAeERI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-footer-Bhg8YEWf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-BWes1AB_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CartScreen-kEuMUMDK.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-shared-qj1epq4D.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadopago.com/v2/security.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background/etid",
+          "state": "response:200"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background",
+          "state": "response:200"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-DUjKnt8h.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-secondary-text-fkuUXOXw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-ByBzQtnI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-6g4xuXTQ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/api-review-Cs9qHkbe.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderHeader-CmCo2vAZ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-COFD-Hwf.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PixScreen-CjzZJR3c.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-BoPJOVM8.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-CZgTTYmR.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://sdk.mercadopago.com/js/v2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://api.mercadopago.com/v1/payment_methods/search",
+          "state": "finished(response:200)"
+        }
+      ],
+      "diagnostic": {
+        "text": "\n    Pular para o conteúdoFinalizar pedidoCantina da EsquinaSacola2PagamentoVocê busca no restaurante. Sem taxa.PagamentoComo você vai pagarPague pelo sitePixCartão de créditoCrédito pelo site, em até 6x.←Seu cartãoCrédito · até 6x sem juros · Cantina da Esquina•••• •••• •••• ••••Nome no cartãoCLIENTE QUALIDADEValidade••/••CVV•••Código de segurança · nunca guardamos esse código.Confira os dados do seu cartãoBandeira reconhecida: MastercardVISAAMEXeloHipercardNúmero do cartãoVISAAMEXeloHipercardBandeira reconhecida: MastercardNome impresso no cartãoValidadeCVVOs números impressos no cartão, fora o número principal.CPF do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.E-mail do titular (opcional)O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Sobre os dados do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Parcelamento1xR$ 32,00À vista — R$ 32,002xR$ 16,002x de R$ 16,00 — total R$ 32,003xR$ 10,663x de R$ 10,66 — total R$ 32,004xR$ 8,004x de R$ 8,00 — total R$ 32,005xR$ 6,405x de R$ 6,40 — total R$ 32,006xR$ 5,336x de R$ 5,33 — total R$ 32,00Esta loja parcela em valores a partir de R$ 5,00 por parcela.Seus dados de cartão ficam protegidos pelo banco de pagamentos.Confirmar dados do cartão1x de R$ 32,00A cobrança acontece apenas ao confirmar o pedido.Pague na retiradaDinheiroSeus dados e resumoTelefone com DDDÉ por ele que a loja fala com você se precisar.NomeLembrar meus dados neste aparelhoOpcional — sem marcar, nada fica guardado.Confirmar meus dados1×Sanduiche SimplesR$ 32,00SubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Adicionar observação · opcionalObservação do pedidoTocar a campainhaRecado para a loja. Trocas de item são feitas em cada produto.Aviso de privacidadeDados usados para concluir o pedido.Seu pedidoAjuste o pedido aqui mesmo, se precisar.Sanduiche SimplesEditarRemover1R$ 32,00+ Adicionar mais itensSubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Pagamento sujeito à confirmação do seu banco.Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\n  \n\n",
+        "errors": [],
+        "ledger": null
+      }
+    },
+    {
+      "id": "slow-card-reduced-viewport-430-dark",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "theme": "dark",
+      "status": "FAIL",
+      "surfaces": [],
+      "reducedViewport": {
+        "focusedElement": "INPUT",
+        "viewport": {
+          "width": 430,
+          "height": 340,
+          "visualHeight": 340
+        },
+        "horizontalOverflow": 0,
+        "fieldReachable": true,
+        "ctaReachable": false,
+        "geometry": {
+          ".shop": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co__head": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            },
+            "height": "auto",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co__grid": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "relative",
+            "overflow": "auto"
+          },
+          ".shop-bar": {},
+          ".shop-bar button[type=\"submit\"]": {}
+        }
+      },
+      "error": "AssertionError [ERR_ASSERTION]: Checkout CTA obstructed in reduced viewport\n    at runCase (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:359:7)\n    at async file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/check-menu-mobile-operations.mjs:155:23",
+      "network": [
+        {
+          "url": "http://127.0.0.1:62971/pedir/quality-storefront",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js",
+          "state": "failed::inspector"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-ChdtD-UG.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/rolldown-runtime-BpQH8Ho1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-core-Bud_hSr1.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/index-CRev6eb-.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-DHgR8H8E.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/device-shared-BPGFvRlX.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderPanel-BxvjSGLw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-Df75saEf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PrivacyNotice-BKQ-eoC_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CCkRnjWE.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CouponRefusalNotice-CUCAeERI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-footer-Bhg8YEWf.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CheckoutScreen-BWes1AB_.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CartScreen-kEuMUMDK.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/catalog-shared-qj1epq4D.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadopago.com/v2/security.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background/etid",
+          "state": "response:200"
+        },
+        {
+          "url": "https://www.mercadolibre.com/jms/lgz/background",
+          "state": "response:200"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-DUjKnt8h.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/store-secondary-text-fkuUXOXw.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/DoneScreen-ByBzQtnI.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-6g4xuXTQ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/api-review-Cs9qHkbe.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/OrderHeader-CmCo2vAZ.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/TrackingScreen-COFD-Hwf.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/PixScreen-CjzZJR3c.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-BoPJOVM8.js",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "http://127.0.0.1:62971/assets/CardPaymentForm-CZgTTYmR.css",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://sdk.mercadopago.com/js/v2",
+          "state": "finished(response:200)"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://secure-fields.mercadopago.com/secure-fields",
+          "state": "response:200"
+        },
+        {
+          "url": "https://api.mercadopago.com/v1/payment_methods/search",
+          "state": "finished(response:200)"
+        }
+      ],
+      "diagnostic": {
+        "text": "\n    Pular para o conteúdoFinalizar pedidoCantina da EsquinaSacola2PagamentoVocê busca no restaurante. Sem taxa.PagamentoComo você vai pagarPague pelo sitePixCartão de créditoCrédito pelo site, em até 6x.←Seu cartãoCrédito · até 6x sem juros · Cantina da Esquina•••• •••• •••• ••••Nome no cartãoCLIENTE QUALIDADEValidade••/••CVV•••Código de segurança · nunca guardamos esse código.Confira os dados do seu cartãoBandeira reconhecida: MastercardVISAAMEXeloHipercardNúmero do cartãoVISAAMEXeloHipercardBandeira reconhecida: MastercardNome impresso no cartãoValidadeCVVOs números impressos no cartão, fora o número principal.CPF do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.E-mail do titular (opcional)O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Sobre os dados do titularÉ o CPF de quem é dono do cartão, não o de quem vai receber.O e-mail de quem é dono do cartão — a mesma pessoa do CPF acima. Reduz a chance de recusa e o recibo vai para ele.Parcelamento1xR$ 32,00À vista — R$ 32,002xR$ 16,002x de R$ 16,00 — total R$ 32,003xR$ 10,663x de R$ 10,66 — total R$ 32,004xR$ 8,004x de R$ 8,00 — total R$ 32,005xR$ 6,405x de R$ 6,40 — total R$ 32,006xR$ 5,336x de R$ 5,33 — total R$ 32,00Esta loja parcela em valores a partir de R$ 5,00 por parcela.Seus dados de cartão ficam protegidos pelo banco de pagamentos.Confirmar dados do cartão1x de R$ 32,00A cobrança acontece apenas ao confirmar o pedido.Pague na retiradaDinheiroSeus dados e resumoTelefone com DDDÉ por ele que a loja fala com você se precisar.NomeLembrar meus dados neste aparelhoOpcional — sem marcar, nada fica guardado.Confirmar meus dados1×Sanduiche SimplesR$ 32,00SubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Adicionar observação · opcionalObservação do pedidoTocar a campainhaRecado para a loja. Trocas de item são feitas em cada produto.Aviso de privacidadeDados usados para concluir o pedido.Seu pedidoAjuste o pedido aqui mesmo, se precisar.Sanduiche SimplesEditarRemover1R$ 32,00+ Adicionar mais itensSubtotalR$ 32,00Sem taxa na retiradaR$ 0,00TotalR$ 32,00R$ 32,00Pagamento sujeito à confirmação do seu banco.Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\n  \n\n",
+        "errors": [],
+        "ledger": null
+      }
+    }
+  ],
+  "artifact": {
+    "version": {
+      "service": "restaurant-os-menu",
+      "commit": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "builtAt": "2026-10-03T13:21:19.709Z",
+      "configFingerprint": "sha256:6fea9be716ff3195"
+    },
+    "versionSha256": "0fbfa38cbbfaaa92567e27df9a2f122ea037a86462cc753c036644e20a8bf8fe",
+    "files": [
+      {
+        "path": "3ds.html",
+        "bytes": 3258,
+        "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+      },
+      {
+        "path": "3ds.js",
+        "bytes": 1153,
+        "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+      },
+      {
+        "path": "assets/AccountCardPaymentForm-DDXojCKR.js",
+        "bytes": 7057,
+        "sha256": "6244f131d6e74c22f86a6d8e52690fddbae3450ecf4f162b275f4c0f7ab3bc73"
+      },
+      {
+        "path": "assets/AccountScreen-CnGgYcky.js",
+        "bytes": 36510,
+        "sha256": "a86ffa466fc906bc4113d886d9d42da8770500466487b807c26a73d5b42a7516"
+      },
+      {
+        "path": "assets/AccountScreen-DNW1SSWU.css",
+        "bytes": 7472,
+        "sha256": "b2cefa5a582008a14c07811ac0ae33b2027263a902395e5e62ade525574f9cb5"
+      },
+      {
+        "path": "assets/AccountWallet-CBUjXD_6.js",
+        "bytes": 3795,
+        "sha256": "b05dff3835fe67d83736c6efa42547bd6ea7ba401b59a8ed92e67a9d85d9e26d"
+      },
+      {
+        "path": "assets/AddressStep-BxfL7bUc.js",
+        "bytes": 14531,
+        "sha256": "d4ebe177499e7ea70acf4f1b91a2ff3cb2dcbcb0517bb3519c42c260fcbf5c97"
+      },
+      {
+        "path": "assets/AddressStep-_JKZa2Zz.css",
+        "bytes": 967,
+        "sha256": "9e8b5e9f482f70becbfd567025668e861820b653446bcac47659e27404fd6954"
+      },
+      {
+        "path": "assets/BranchSwitcher-BdgXqr1q.js",
+        "bytes": 2817,
+        "sha256": "8747bd03478eb10da6558218069d7db2e0bea186d43c1bf9c92ece6fac30a8c9"
+      },
+      {
+        "path": "assets/BuilderScreen-ZcS0CE9-.js",
+        "bytes": 4653,
+        "sha256": "13fea84a256fe9445b807d857d455955600139ff50758215087831e4e1fe2093"
+      },
+      {
+        "path": "assets/CaptchaDialog-C3VAPfHS.js",
+        "bytes": 1385,
+        "sha256": "390146226c5428f10860ead1d39212cd7b212145630cd33256f1c9b7135d7543"
+      },
+      {
+        "path": "assets/CardPaymentForm-BoPJOVM8.js",
+        "bytes": 24845,
+        "sha256": "be3c41e8bacd1bd93d7c4656b7d9bb9ccf5c0f6394cb4d5aa1260c6526e36383"
+      },
+      {
+        "path": "assets/CardPaymentForm-CZgTTYmR.css",
+        "bytes": 3124,
+        "sha256": "b2d6ad2cda6403fd7b92cd939eaf6b29aa9e8d6dfe82b746d1417930544c1339"
+      },
+      {
+        "path": "assets/CartScreen-kEuMUMDK.js",
+        "bytes": 11458,
+        "sha256": "a037c83ef0b4967cad677ad5e8f40c7a8837a9377e99ac79f09177a90cd42e9f"
+      },
+      {
+        "path": "assets/CheckoutScreen-BWes1AB_.css",
+        "bytes": 17620,
+        "sha256": "280c1a67060958063e25f013398c8e05b87503f988e9f6c59c8bdb9be41c52b8"
+      },
+      {
+        "path": "assets/CheckoutScreen-DHgR8H8E.js",
+        "bytes": 37872,
+        "sha256": "39182e929d2dbfd8eb54a0be0eb8dbda7c9ddf6da69f7257ce103dc02c01ec42"
+      },
+      {
+        "path": "assets/CouponRefusalNotice-CCkRnjWE.js",
+        "bytes": 5118,
+        "sha256": "1345c536686dc47939c2788753edbbd4b4a23d7d311214f4755dd5c2a8a2024d"
+      },
+      {
+        "path": "assets/CouponRefusalNotice-CUCAeERI.css",
+        "bytes": 4110,
+        "sha256": "422bceac1c47289cd92832abf39af2f03bd65b9fab9506485723846e456ba305"
+      },
+      {
+        "path": "assets/CouponsScreen-DAnO1qJk.js",
+        "bytes": 6551,
+        "sha256": "531dab3efa00711852908a7cd100d3196a1dcda2057f69ffee3bb3fa225391fb"
+      },
+      {
+        "path": "assets/CouponsScreen-S1BLfpol.css",
+        "bytes": 6191,
+        "sha256": "9382dc6a80820dc3aed5bccfe749d35ff799a44ab36acc68c4b26a8c7736ced6"
+      },
+      {
+        "path": "assets/DoneScreen-ByBzQtnI.css",
+        "bytes": 1865,
+        "sha256": "da9413d52133206cfb489e08f10d268847f0da904a14da9e874f0730086c7058"
+      },
+      {
+        "path": "assets/DoneScreen-DUjKnt8h.js",
+        "bytes": 10677,
+        "sha256": "63e3158a250a301d87a6dc0153c47dd941cea8ba50eabb3e5008a787a4ad805e"
+      },
+      {
+        "path": "assets/LoginScreen-DOlCoHMM.js",
+        "bytes": 11737,
+        "sha256": "994d2306cbfa094e5acb8d26f241ba18adb0e21bb19548ea2c2aa393c9b030a2"
+      },
+      {
+        "path": "assets/OrderHeader-CmCo2vAZ.js",
+        "bytes": 3977,
+        "sha256": "223b661e1e16ce82c335f789da4058f93a2a35b6ec770c22ac3a239da2434cc1"
+      },
+      {
+        "path": "assets/OrderPanel-BxvjSGLw.js",
+        "bytes": 6368,
+        "sha256": "c4ed3200a27b2438daf7c06349d2bd6f76ab6ffb8d980988d955eb6f3515794b"
+      },
+      {
+        "path": "assets/OrdersScreen-BVGUNDcW.css",
+        "bytes": 4214,
+        "sha256": "25b045cc3a3049a3da0195f7efa44018c8867c80abe6dcfaaddfd0cd450c66b0"
+      },
+      {
+        "path": "assets/OrdersScreen-rKiJfdvO.js",
+        "bytes": 12527,
+        "sha256": "e3ea087187a138654f0d90dc8096681ad29d51050bf1a0b6f78f4ec70774249f"
+      },
+      {
+        "path": "assets/PixScreen-CjzZJR3c.js",
+        "bytes": 2188,
+        "sha256": "e7843f8dd1dbb41f334e88af5ba29f55a4494e204ca58e7ad0b9dcc78ab50a78"
+      },
+      {
+        "path": "assets/PrivacyNotice-BKQ-eoC_.css",
+        "bytes": 1428,
+        "sha256": "865d16b9865c243816505bb0b321555986a43c1d10d95d56dfda77d7ed38c70d"
+      },
+      {
+        "path": "assets/PrivacyNotice-Df75saEf.js",
+        "bytes": 3253,
+        "sha256": "69397f5c4ec24587ed3134566eeac9ba8bd651346168d39c41d57fc91f02da56"
+      },
+      {
+        "path": "assets/ProductScreen-DCq1hRBp.js",
+        "bytes": 9065,
+        "sha256": "3e1dfae0e4e19a2428a36fde98e757fae9f8813feba8ea97ca79d56e8e166f05"
+      },
+      {
+        "path": "assets/RateScreen-Cjvl-HPx.js",
+        "bytes": 6296,
+        "sha256": "82cede2c9ff83cdd1b2ff4f6b9f39bc20c0e9c072dfbbbd6df09eaa94c4cb7f5"
+      },
+      {
+        "path": "assets/StoreInfoDrawer-CJE_3bNm.js",
+        "bytes": 881,
+        "sha256": "6c22348ec27c73470398205ca300b983546e8ec1334fd4ac9d26d571e1101aaa"
+      },
+      {
+        "path": "assets/StoryViewer-3FkuHcU1.js",
+        "bytes": 5493,
+        "sha256": "8bccbc7740dd26ae696643ca5df1a61b3e02c5cebc578bdf468bf740368c0335"
+      },
+      {
+        "path": "assets/StoryViewer-_HJcnoiM.css",
+        "bytes": 6126,
+        "sha256": "86bac17dc4d5d73133cd415e6bc0177fe653bb6ccd5f54f826a2cbbdcdb5ed3a"
+      },
+      {
+        "path": "assets/TableCheckoutScreen-B67MoUGs.js",
+        "bytes": 9430,
+        "sha256": "34bb752e16bf303f523dc44971449de97c59d5e23afb67c3ea84a972c79477e8"
+      },
+      {
+        "path": "assets/TableCheckoutScreen-DEo8sMtw.css",
+        "bytes": 6058,
+        "sha256": "0120c355df9ee3faebeb16acd959f3c2ba65e0b38fc9e68d3c35028de4b49aa0"
+      },
+      {
+        "path": "assets/TrackingScreen-6g4xuXTQ.js",
+        "bytes": 10418,
+        "sha256": "324df4f622132fcb79cd0fc085fad2b5448d360538064094c3ef85797045dbb0"
+      },
+      {
+        "path": "assets/TrackingScreen-COFD-Hwf.css",
+        "bytes": 681,
+        "sha256": "c65799f8c733e6974cd702475d893a21593f4cbd640dfe24b9ebe8bf82b54569"
+      },
+      {
+        "path": "assets/WelcomeCouponPopup-C_f6S01f.js",
+        "bytes": 1958,
+        "sha256": "8b3f1c094be87054eaa543854404afec2a2f7f8f14eb60dfb93ea1e1844983dc"
+      },
+      {
+        "path": "assets/api-catalog-D8pKEHaA.js",
+        "bytes": 2561,
+        "sha256": "4e5ffe710a9a3c17411ee9ae8d5b03b35e56c834e3d89f005e54dd5cde20ffe9"
+      },
+      {
+        "path": "assets/api-order-context-DSQB6F2d.js",
+        "bytes": 2754,
+        "sha256": "23b249a4ceed30c3127aa0c86f2ed0cb78e1ee41fc33d514cdc4b8b2d03a49a0"
+      },
+      {
+        "path": "assets/api-review-Cs9qHkbe.js",
+        "bytes": 2799,
+        "sha256": "0e502e37e0b0dabc55a3609731ca9ba6f4efa6cac818011fa2804738f82919da"
+      },
+      {
+        "path": "assets/catalog-footer-Bhg8YEWf.js",
+        "bytes": 1028,
+        "sha256": "004eb012c420aeb3f2605dcd44b96e3469e01dd02bac486a87fd8e7967554312"
+      },
+      {
+        "path": "assets/catalog-shared-qj1epq4D.js",
+        "bytes": 4506,
+        "sha256": "5dff54a0bc8e4932e3ff997b6573ab84ad00f2a6668d32f5acde88a4359fa1a1"
+      },
+      {
+        "path": "assets/courier-CmVggj1r.js",
+        "bytes": 123795,
+        "sha256": "457956a590618cd434e0853743bc2ac77dfde610504f8445502760d5bea95024"
+      },
+      {
+        "path": "assets/courier-DSMIyXqY.css",
+        "bytes": 65667,
+        "sha256": "645a3cac6a973e28d8be55bad9d87027cd706f29f0c343f1c5a4344b82a5b162"
+      },
+      {
+        "path": "assets/device-shared-BPGFvRlX.js",
+        "bytes": 1694,
+        "sha256": "a601fe6f37c6688cdb7f10c86a1bcffdc9904827b22b5dd11412ef786f93834e"
+      },
+      {
+        "path": "assets/index-CRev6eb-.css",
+        "bytes": 221613,
+        "sha256": "4c46a346836f201051f9cbd6b71cc58628fd21d7616e74ddac88466893e291b8"
+      },
+      {
+        "path": "assets/index-ChdtD-UG.js",
+        "bytes": 337899,
+        "sha256": "df680e5cc06375f351f1d0082fc699821ce14aa94102f07ebb8ff974f3faf942"
+      },
+      {
+        "path": "assets/rolldown-runtime-BpQH8Ho1.js",
+        "bytes": 227,
+        "sha256": "f42a7e25f42fd00b0935f3a7b06f4429238b50b6798b53c273e30d7095f9e94e"
+      },
+      {
+        "path": "assets/shop-wallet-BZpIZjef.js",
+        "bytes": 2642,
+        "sha256": "d9f4f4b8de91b61db7e5f8204be1e1a73d64ee443f844983572ce339cb86af7d"
+      },
+      {
+        "path": "assets/shop-wallet-Fa6A65jy.css",
+        "bytes": 1174,
+        "sha256": "24b048bcabf6d9a7cc73bc24ead6ae57a7c85f82f4c8db8ffe7e5bf6c2ce98f9"
+      },
+      {
+        "path": "assets/store-core-Bud_hSr1.js",
+        "bytes": 91709,
+        "sha256": "7f6d23799f3c170e4745417add37f37e019bcf80fa2eadba3741142bf6fddfd0"
+      },
+      {
+        "path": "assets/store-secondary-text-fkuUXOXw.js",
+        "bytes": 17609,
+        "sha256": "bfc938852b4759a098017fad692bafe81a9e89ae18f93fb76910b131fa2abdb0"
+      },
+      {
+        "path": "assets/table-lifecycle-CJthiu_S.js",
+        "bytes": 1348,
+        "sha256": "c8b6947566e7a1db40c305b43310871b7e196035b5d765e8c1b95d131ae8fc9a"
+      },
+      {
+        "path": "courier.html",
+        "bytes": 2145,
+        "sha256": "0932b6a762bcceeb5f1f2d6393217a1a4c84f49deb69ef5d7fdb6f3c20947fd5"
+      },
+      {
+        "path": "index.html",
+        "bytes": 2702,
+        "sha256": "f8204b920d089ea525f105cdacb56abe01bbe52f0745d4dffcd09de9867580c3"
+      },
+      {
+        "path": "version.json",
+        "bytes": 185,
+        "sha256": "0fbfa38cbbfaaa92567e27df9a2f122ea037a86462cc753c036644e20a8bf8fe"
+      }
+    ]
+  },
+  "browser": "Chrome/154.0.8037.95",
+  "status": "FAIL",
+  "finishedAt": "2026-10-03T13:50:39.391Z"
+}

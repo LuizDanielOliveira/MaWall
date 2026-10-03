@@ -27,6 +27,7 @@ import { KField, KSeg } from "./storefront/clients-kit";
 import { contrastRatio } from "./storefront/clients-format";
 import { useChromeRelay, type ChromeReport } from "./storefront/footer-relay";
 import { SwitchRow } from "./storefront/panel-kit";
+import type { PhoneSurfaceId } from "./storefront/phone-lines";
 import "./storefront-club-teaser.css";
 
 /*
@@ -71,6 +72,21 @@ const COLOR_FIELDS = [
   "accentColor",
 ] as const;
 type Group = "msg" | "art" | "act";
+
+/*
+ * Onde cada texto do banner mora na loja, para a linha "No celular" (R4, E12).
+ * Com arte propria a coluna do texto encolhe (64% em vez de 66% do banner), e
+ * a medida segue a coluna que o cliente vai ver. O botao nao muda com a arte.
+ */
+function teaserSurface(
+  key: "eyebrow" | "title" | "description" | "buttonLabel",
+  customArt: boolean,
+): PhoneSurfaceId {
+  if (key === "buttonLabel") return "clubButton";
+  if (key === "eyebrow") return customArt ? "clubArtEyebrow" : "clubEyebrow";
+  if (key === "title") return customArt ? "clubArtTitle" : "clubTitle";
+  return customArt ? "clubArtDescription" : "clubDescription";
+}
 
 export function StorefrontClubTeaserEditor(
   props: StorefrontBlockProps & {
@@ -166,6 +182,7 @@ export function StorefrontClubTeaserEditor(
       counter
       required={key !== "description"}
       disabled={busy}
+      phone={teaserSurface(key, Boolean(design.imageUrl))}
       onChange={(value) =>
         change({ [key]: value || (key === "description" ? null : "") })
       }

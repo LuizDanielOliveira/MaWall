@@ -1,0 +1,11 @@
+k2 de ponta a ponta (check-menu-payment-recovery.mjs, caso card-online-refused, recarga=true)
+status: PASS
+tentativas: 2 | pedidos: 1 | cobrancas: 1 | mesma chave: true | replay sem token: true | tokens emitidos: 1
+402 perdido: {"status":402,"code":"PUBLIC_ORDER_CARD_DECLINED","cardRefusalReason":"AMOUNT"}
+criacoes no provedor (dublado): 1
+leituras do acompanhamento: ["?view=v5","?view=v5&paymentView=v2"]
+titulo: Cartão recusado
+corpo: Nada foi cobrado. Peça de novo com Pix ou outro cartão.
+rodape: ["Fazer outro pedido"]
+Pedir de novo com Pix oferecido: false (sem memoria do aparelho: o pedido nao entra no historico)
+duas linhas: [{"surface":"acompanhamento (cartao recusado) @390","viewport":390,"measured":3,"endingBodyLines":2,"violations":0},{"surface":"acompanhamento (cartao recusado) @360","viewport":360,"measured":3,"endingBodyLines":2,"violations":0}]

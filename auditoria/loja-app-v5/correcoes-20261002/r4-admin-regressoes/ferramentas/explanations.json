@@ -1,0 +1,67 @@
+{
+  "measuredAt": "03/10/2026, 08:39–08:50 (Chrome 154, Windows, a mesma máquina das provas da R3)",
+  "tree": "fix/loja-v5-r4 sobre 93533cfd, com as mudanças da R4 do painel",
+  "groups": {
+    "nav-sinapse": {
+      "title": "Configurações: a aba “Sinapse Chegada” entrou no menu",
+      "summary": "Dez linhas (Geral e Assinatura, em cinco tamanhos de tela) têm a mesma causa: um item novo no menu lateral de Configurações.",
+      "what": "O menu de Configurações ganhou a aba “Sinapse Chegada” (Entregas V3 8.3, PR #387, 28/09): uma entrada a mais (+48 px de menu, +1 botão, ~32 caracteres). As âncoras 42 a 44 só trocaram de posição na lista porque o botão novo entra antes delas.",
+      "reason": "É uma tela que já está no ar e só aparece para quem gerencia entregas (o usuário do teste tem essa permissão). Nada sumiu, nada se sobrepõe, e o portão não acusa nenhuma falha de qualidade nessas telas.",
+      "recommendation": "aceitar"
+    },
+    "nav-mobile": {
+      "title": "Configurações no celular e no tablet em pé: a lista de seções virou um seletor",
+      "summary": "Quatro linhas (Geral e Assinatura, a 390 e a 768 px): a lista de seções que vinha antes de qualquer conteúdo agora é um botão de troca.",
+      "what": "No celular e no tablet em pé, as 18 seções que empurravam o conteúdo para baixo (390 px no celular, ~200 px no tablet) viraram o seletor “Geral · Trocar seção” (30/09 e 01/10). O conteúdo sobe; saem da primeira vista ~17 botões e ~200 caracteres, todos a um toque no seletor.",
+      "reason": "Foi feito de propósito (“o diretório inteiro continua à mão sem ficar na frente de toda tarefa no celular”, no próprio componente). A captura mostra a tela inteira legível, sem corte.",
+      "recommendation": "aceitar"
+    },
+    "delivery-v3": {
+      "title": "Entregas: a gaveta da Central redesenhada nas Entregas V3",
+      "summary": "Seis linhas (a Central de Entregas em seis tamanhos): a gaveta da esquerda é a das Entregas V3, posterior à baseline.",
+      "what": "A gaveta de Entregas mudou nas Entregas V3 (28 e 29/09, PRs #387 a #396): saiu o seletor que ficava acima da lista, a lista sobe 64 px e abre nas abas Saídas / Na rua / Recolher com o total aguardando atribuição, e os entregadores ficam recolhidos embaixo. À vista: uma seção e um controle a menos, ~320 caracteres a menos.",
+      "reason": "É o desenho das Entregas V3, mesclado e no ar; a baseline é de 24/09, de antes dele. O portão não acusa corte nem sobreposição nessas telas. Vale só conferir na captura que o seletor de cima da lista saiu por querer.",
+      "recommendation": "aceitar"
+    },
+    "rail-short": {
+      "title": "Notebook baixo (1280×640): a faixa de ícones do trilho estica até o fim",
+      "summary": "Cinco linhas (Visão geral, Mapa do salão, Cozinha, Bar e Alertas a 1280×640): só a caixa invisível do trilho cresceu.",
+      "what": "A caixa que agrupa os ícones do trilho passou a esticar até o fim da faixa (364 → 404 px de altura). É o conserto das Entregas V3 inc. 7 (PR #392, 28/09): com pouca altura (zoom de 200%, celular deitado) os ícones desciam por cima do avatar da conta; agora o grupo rola dentro da faixa. Nenhum ícone mudou de lugar: as outras 37 âncoras de cada tela são idênticas.",
+      "reason": "Mudou só uma caixa sem cor nem borda, de propósito; o que o dono vê nessas telas é o mesmo. A tolerância de altura é 24 px e a mudança foi 40.",
+      "recommendation": "aceitar"
+    }
+  },
+  "notes": {
+    "short:/app/delivery": "Nesta tela também cresceu a caixa do trilho (364 → 404 px), a mesma mudança do grupo do notebook baixo.",
+    "desktop:/app/delivery": "No computador o cabeçalho das opções do mapa (âncora 7) ficou 12 px mais estreito, ainda dentro do desenho.",
+    "wide:/app/delivery": "Na tela larga o cabeçalho das opções do mapa (âncora 7) ficou 12 px mais estreito, ainda dentro do desenho.",
+    "tablet-landscape:/app/settings/subscription": "Neste tamanho a faixa de texto ficou dentro da tolerância; mudaram só o botão novo e a altura do menu."
+  },
+  "keys": {
+    "compact:/app/settings": "nav-sinapse",
+    "desktop:/app/settings": "nav-sinapse",
+    "short:/app/settings": "nav-sinapse",
+    "tablet-landscape:/app/settings": "nav-sinapse",
+    "wide:/app/settings": "nav-sinapse",
+    "compact:/app/settings/subscription": "nav-sinapse",
+    "desktop:/app/settings/subscription": "nav-sinapse",
+    "short:/app/settings/subscription": "nav-sinapse",
+    "tablet-landscape:/app/settings/subscription": "nav-sinapse",
+    "wide:/app/settings/subscription": "nav-sinapse",
+    "mobile:/app/settings": "nav-mobile",
+    "mobile:/app/settings/subscription": "nav-mobile",
+    "tablet-portrait:/app/settings": "nav-mobile",
+    "tablet-portrait:/app/settings/subscription": "nav-mobile",
+    "compact:/app/delivery": "delivery-v3",
+    "desktop:/app/delivery": "delivery-v3",
+    "short:/app/delivery": "delivery-v3",
+    "tablet-landscape:/app/delivery": "delivery-v3",
+    "tablet-portrait:/app/delivery": "delivery-v3",
+    "wide:/app/delivery": "delivery-v3",
+    "short:/app/alerts": "rail-short",
+    "short:/app/bar": "rail-short",
+    "short:/app/floor": "rail-short",
+    "short:/app/kitchen": "rail-short",
+    "short:/app/overview": "rail-short"
+  }
+}

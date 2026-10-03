@@ -15,6 +15,7 @@ import {
 import {
   CARD_DECLINED_CODE,
   ShopError,
+  type CardRefusalReason,
   type Fulfillment,
   type PaymentIntent,
   type Quote,
@@ -498,7 +499,9 @@ export function CheckoutScreen({
    * Mora fora de `error` porque tem acoes proprias e porque o motivo e do
    * SERVIDOR (o mesmo que escolhe a frase por causa), nunca do transporte.
    */
-  const [cardRefusal, setCardRefusal] = useState<string | null>(null);
+  // `cents`: o total da tentativa — a recusa por VALOR vale para ele, nao
+  // para o pedido que a pessoa mudar depois (revisao de UX da R4, M1).
+  const [cardRefusal, setCardRefusal] = useState<{ text: string; reason: CardRefusalReason | null; cents: number } | null>(null);
   const [cardRefusalFocus, setCardRefusalFocus] = useState(false);
   const cardRefusalRef = useRef<HTMLDivElement | null>(null);
   /** Trocar a chave remonta o formulario do cartao: campos seguros limpos. */
@@ -853,6 +856,59 @@ export function CheckoutScreen({
     setCardFormKey((key) => key + 1);
     onCardPageChange?.(true);
   }
+  /*
+   * AS SAIDAS PELO MOTIVO, NO BLOCO E NO RODAPE (revisao de UX da R4, M1, m1,
+   * m2 e nota P3 do pagamento).
+   *
+   * O rodape seguia "Pagar com cartao" depois de uma recusa por VALOR ou por
+   * DADO, e o toque selava outro token com o MESMO corpo e voltava com a
+   * MESMA recusa — um laco que gastava tentativa e deixava um ticket recusado
+   * por volta no painel da loja (medido: tokens, criacoes e recusas 1 -> 2).
+   * Agora, como no cupom recusado, o rodape faz o mesmo que a saida do bloco:
+   *   - VALOR, para este total: troca de forma (outro cartao recebe a mesma
+   *     recusa);
+   *   - DADO (CPF, e-mail, cartao, parcelas): abre a pagina do cartao COM o
+   *     que a pessoa digitou (nada remonta) e leva o foco ao campo do motivo.
+   *     A saida tambem desfaz o "Confirmar" (nota N1 da revisao final de
+   *     pagamento da R4): voltar pela seta SEM mexer em nada deixava o
+   *     formulario "pronto", o rodape voltava a "Pagar com cartao" e o toque
+   *     repetia a mesma recusa. Agora o rodape fica em "Adicionar cartao" ate
+   *     a pessoa conferir e tocar "Confirmar" de novo; o proximo envio sela
+   *     um token novo dos mesmos campos montados, como o cartao salvo e a
+   *     nova tentativa do emissor ja fazem. O e-mail do pagador mora
+   *     NESTE formulario (`payerEmail` do `seal`; o servidor so usa outro no
+   *     cartao salvo), por isso a saida alcanca o PAYER_EMAIL;
+   *   - token ausente: o formulario renasce (`retryWithAnotherCard`).
+   * Nenhuma saida envia nada: so o toque em "Pagar" sela e envia, como antes.
+   * Emissor e generico ficam como estavam: tentar de novo pelo rodape e
+   * legitimo ("libere a compra no banco"), e a saida do bloco diz o que faz
+   * ("Digitar de novo"), sem prometer outro cartao a quem so precisa
+   * confirmar no banco.
+   */
+  const refusedReason = cardRefusal?.reason;
+  const pixExit = intentsFor(online).includes("PIX_ONLINE");
+  const exitRefusal = pixExit ? payWithPixAfterRefusal : chooseAnotherMethodAfterRefusal;
+  const exitLabel = pixExit ? tx.checkout.payWithPix : tx.checkout.otherMethod;
+  const refusedAmount = refusedReason === "AMOUNT" && cardRefusal?.cents === totalCents;
+  // O campo do motivo, dentro da pagina do cartao ("" = abre sem foco: os
+  // dados do cartao moram nos campos do provedor; `:checked` e a parcela
+  // escolhida). `undefined` = o formulario renasce (token, emissor, generico).
+  const fixField = refusedReason ? ({ PAYER_DOCUMENT: "[inputmode=numeric]", PAYER_EMAIL: "[type=email]", INSTALLMENTS: ":checked", CARD_DATA: "" } as Partial<Record<CardRefusalReason, string>>)[refusedReason] : undefined;
+  const refusedData = fixField !== undefined || refusedReason === "CARD_TOKEN";
+  function correctCardData() {
+    setCardRefusal(null);
+    setError(null);
+    // Os dois lados do "pronto": o rodape (`cardPrepared`) e o "Confirmar" do
+    // formulario. So o primeiro deixaria o formulario confirmado, e o proximo
+    // "Confirmar" nao mudaria estado nenhum — o rodape ficaria preso em
+    // "Adicionar cartao" (ver `CardFormHandle.reopen`).
+    setCardPrepared(false);
+    cardRef.current?.reopen();
+    onCardPageChange?.(true);
+    if (fixField) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.shop-cardpay input${fixField}`)?.focus());
+  }
+  const fixRefusal = fixField === undefined ? retryWithAnotherCard : correctCardData;
+  const fixLabel = refusedReason === "INSTALLMENTS" ? tx.checkout.fixInstallments : fixField === undefined ? tx.checkout.otherCard : tx.checkout.fixCard;
   // O foco vai para a primeira saida quando ela PODE recebe-lo: depois do 402
   // o envio ainda esta fechando (`sending`), e `focus()` em botao desabilitado
   // nao faz nada — o leitor de tela ficaria no verbo que acabou de falhar.
@@ -1026,7 +1082,16 @@ export function CheckoutScreen({
         // nada foi cobrado) e a tela diz o motivo do servidor com as saidas.
         // Pelo `code`, nunca pela frase — o mesmo criterio de
         // `describeCheckoutFailure`, que segue dono dos outros desfechos.
-        setCardRefusal(caught.userMessage ?? tx.checkout.cardRefusedFallback);
+        // A frase curta do servidor diz o motivo (onda R4: no maximo 50
+        // caracteres, para titulo + frase caberem em duas linhas a 360 px);
+        // uma frase fora disso — API anterior ou texto novo sem teto — cede
+        // a reserva curta em vez de quebrar a regra das duas linhas.
+        const said = caught.userMessage;
+        setCardRefusal({
+          text: said && said.length <= 50 ? said : tx.checkout.cardRefusedFallback,
+          reason: caught.cardRefusalReason,
+          cents: totalCents,
+        });
         setCardRefusalFocus(true);
       } else if (caught instanceof ShopError) {
         const copy = describeCheckoutFailure(caught, {
@@ -1252,6 +1317,15 @@ export function CheckoutScreen({
           <p className="shop-note" role="status">
             {t.payment.noneAvailable}
           </p>
+        ) : refusedAmount || refusedData ? (
+          /*
+           * A RECUSA POR VALOR OU POR DADO ESTA ABERTA (revisao de UX da R4,
+           * M1): o rodape faz o mesmo que a saida do bloco, e nunca mais
+           * "Pagar com cartao" com o mesmo corpo que acabou de ser recusado.
+           */
+          <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={refusedAmount ? exitRefusal : fixRefusal}>
+            {refusedAmount ? exitLabel : fixLabel}
+          </button>
         ) : isCardOnline && !cardPrepared && !sending && onCardPageChange ? (
           <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={() => onCardPageChange(true)}>
             <span>{tx.checkout.addCard}</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong>
@@ -1784,7 +1858,6 @@ export function CheckoutScreen({
               currency={store.currency}
               locale={store.locale}
               disabled={locked}
-              experience
               // O card em erro só depois de uma DECISÃO de troco: pintar de
               // perigo enquanto a pergunta nem foi respondida seria gritar
               // por nada — a falta de resposta já bloqueia no submit.
@@ -1864,7 +1937,6 @@ export function CheckoutScreen({
                       currency={store.currency}
                       locale={store.locale}
                       disabled={locked}
-                      experience
                       cardPage={cardPage}
                       onCardPageChange={onCardPageChange}
                       onPreparedChange={setCardPrepared}
@@ -1877,7 +1949,6 @@ export function CheckoutScreen({
                       currency={store.currency}
                       locale={store.locale}
                       disabled={locked}
-                      experience
                       cardPage={cardPage}
                       onCardPageChange={onCardPageChange}
                       onPreparedChange={setCardPrepared}
@@ -2171,21 +2242,20 @@ export function CheckoutScreen({
           {cardRefusal ? (
             <div className="shop-error shop-co__cardrefusal" role="alert" ref={cardRefusalRef}>
               <p>
-                <strong>{tx.checkout.cardRefused}</strong> {cardRefusal}
+                <strong>{tx.checkout.cardRefused}</strong> {cardRefusal.text}
               </p>
               <div className="shop-co__cardrefusal-actions">
-                {intentsFor(online).includes("PIX_ONLINE") ? (
-                  <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={payWithPixAfterRefusal}>
-                    {tx.checkout.payWithPix}
-                  </button>
-                ) : (
-                  <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={chooseAnotherMethodAfterRefusal}>
-                    {tx.checkout.otherMethod}
+                <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={exitRefusal}>
+                  {exitLabel}
+                </button>
+                {/* Na recusa por VALOR outro cartao recebe a mesma recusa (UX
+                    m7 da R3): a saida some. As outras dizem o que fazem (ver
+                    `fixRefusal`, acima). */}
+                {refusedReason === "AMOUNT" ? null : (
+                  <button type="button" className="shop-btn shop-btn--ghost" disabled={locked} onClick={fixRefusal}>
+                    {fixLabel}
                   </button>
                 )}
-                <button type="button" className="shop-btn shop-btn--ghost" disabled={locked} onClick={retryWithAnotherCard}>
-                  {tx.checkout.otherCard}
-                </button>
               </div>
             </div>
           ) : null}

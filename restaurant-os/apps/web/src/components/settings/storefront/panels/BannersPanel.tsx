@@ -16,6 +16,7 @@ export function BannersPanel() {
         canManage={engine.canManage}
         canViewCatalog={engine.canViewCatalog}
         storageConfigured={engine.data.imageStorageActive}
+        homeVariant={engine.view.homeVariant}
         onPreview={engine.onCampaignPreview}
       />
     </div>

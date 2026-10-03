@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import { brotliCompressSync, constants } from "node:zlib";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import {
+  BUDGET_COMMIT_STAND_IN,
+  measureScripts,
+  normalizeForBudget,
+  stableRenames,
+} from "./bundle-budget.mjs";
 
 const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 
@@ -175,9 +190,49 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // media 247.876 e desvio ~73 B), a saida e refazer o commit (outro SHA) —
 // NUNCA subir esta linha. O ruido passa para a proxima PR ate a R3b
 // normalizar o commit e os hashes antes do Brotli.
+//
+// ONDA R4 (03/10/2026) — A MEDIDA FICOU DETERMINISTICA E O TETO VOLTOU PARA
+// BAIXO DE 238_333 + 8 * 1024. Duas coisas, nesta ordem:
+//
+//   1. A medida: `bundle-budget.mjs` troca, antes do Brotli, o commit gravado
+//      no bundle e o hash de cada nome de pedaco por substitutos estaveis do
+//      MESMO comprimento e da mesma entropia. Os 12 builds da R3 (12 SHAs,
+//      247.752 a 247.983 B crus) medem TODOS 247.878 B; a arvore final,
+//      construida com 4 SHAs (um deles o HEAD), mede sempre 246.246 B (crus de
+//      246.152 a 246.386). Acabou o "pior de N builds" e o "refazer o commit
+//      ate cair abaixo": a mesma arvore mede sempre o mesmo numero, e o teste
+//      "a medida do JS e deterministica" prende a troca.
+//   2. Os cortes (todos medidos pelo metodo novo, arvore inteira, Brotli 11),
+//      247.878 -> 246.246 B (-1.632):
+//        - React e o runtime do JSX em ESM so no build (`menu-react-direct`):
+//          ~3.300 chamadas `(0,X.jsx)(...)`/`(0,X.useState)(...)` viram
+//          chamadas diretas, as mesmas funcoes do pacote: -1.304;
+//        - quatro pedacos-ajudante juntados SEM puxar dependencias
+//          (`includeDependenciesRecursively: false`: cabecalho do pedido,
+//          catalogo da sacola, perfil/sessao do dispositivo): -467;
+//        - m20 (as frases das telas grandes da conta para `strings-account`,
+//          sem mudar uma letra): -199;
+//        - e o que a onda ACRESCENTA (motivo da recusa do cartao e as saidas
+//          dele, o acompanhamento do cartao recusado com "Pedir de novo com
+//          Pix", a leitura `trackOrder`, a frase curta da mesa): +338.
+//
+// O TETO E O MEDIDO: 246.246 B, 279 B abaixo de 238_333 + 8 * 1024 (246.525),
+// que e o teto aprovado pelo dono (D7, "reapertar") — "ou mais baixo, se o
+// medido for menor; nunca mais alto". Sem margem e sem ruido para absorver:
+// crescimento daqui em diante paga o proprio peso com corte, na mesma PR.
+// Recibo: auditoria/loja-app-v5/correcoes-20261002/r4-loja-js-budget.txt.
+//
+// NOTA N1 DA REVISAO FINAL DE PAGAMENTO (03/10/2026, ainda na R4): "Corrigir
+// dados" passou a desfazer o "Confirmar" do formulario (`reopen` nos tres
+// formularios do cartao e a chamada no checkout). Pago na mesma onda com
+// corte, nunca subindo esta linha: o prop `experience` do `PaymentSelector` (o
+// checkout sempre o passava) e o padrao `disabled = false` do `Card3D` (os dois
+// formularios sempre o passam). No build hermetico do gate: a arvore sem a N1
+// mede 246.220 B; com a N1 e os dois cortes, 246.246 B, exatamente o teto.
+// Recibo: auditoria/loja-app-v5/correcoes-20261002/r4-n1/.
 const LIMITS = {
   entryJs: 128 * 1024,
-  totalJs: 247_983,
+  totalJs: 246_246,
   css: 96 * 1024,
   fonts: 120 * 1024,
 };
@@ -217,13 +272,23 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
     `esperava exatamente um chunk de entrada "index-*.js", achei ${entryFiles.length}`,
   );
 
-  const entryJs = brotli(entryFiles[0]);
+  // A MEDIDA SEM O RUIDO DO SHA (R4): commit e hashes dos nomes trocados por
+  // substitutos estaveis do mesmo comprimento antes do Brotli — ver
+  // `bundle-budget.mjs`. A mesma arvore mede sempre o mesmo numero.
+  const { sizes } = measureScripts(DIST);
+  const sizeOf = (file) => {
+    const size = sizes.get(file);
+    assert.ok(size !== undefined, `${basename(file)} nao foi medido — o dist mudou de forma`);
+    return size;
+  };
+  assert.equal(sizes.size, scripts.length, "a medida estavel precisa cobrir todo .js do dist");
+  const entryJs = sizeOf(entryFiles[0]);
   const html = readFileSync(join(DIST, "index.html"), "utf8");
   const preloads = [...html.matchAll(/<link\s+rel="modulepreload"[^>]+href="\/assets\/([^"]+)"/g)]
     .map((match) => join(DIST, "assets", match[1]));
-  const startupJs = entryJs + preloads.reduce((sum, file) => sum + brotli(file), 0);
-  const totalJs = scripts.reduce((sum, file) => sum + brotli(file), 0);
-  context.diagnostic(`Brotli Q11: entrada ${entryJs} B; entrada + preloads ${startupJs} B; JS total ${totalJs} B`);
+  const startupJs = entryJs + preloads.reduce((sum, file) => sum + sizeOf(file), 0);
+  const totalJs = scripts.reduce((sum, file) => sum + sizeOf(file), 0);
+  context.diagnostic(`Brotli Q11 (commit e hashes normalizados): entrada ${entryJs} B; entrada + preloads ${startupJs} B; JS total ${totalJs} B`);
   const css = files
     .filter((file) => extname(file) === ".css")
     .reduce((sum, file) => sum + brotli(file), 0);
@@ -324,4 +389,107 @@ test("toda folha emitida tem quem a carregue", (context) => {
       `${name} nao e carregada por HTML nem por chunk — meio segundo de tela sem estilo`,
     );
   }
+});
+
+/*
+ * A MEDIDA E DA ARVORE, NAO DO SHA (onda R4, 03/10/2026).
+ *
+ * O teto so pode morder se a mesma arvore medir sempre o mesmo numero. Antes
+ * desta onda o commit gravado no bundle e os hashes dos nomes dos pedacos
+ * sorteavam ~230 B a cada SHA, e o teto tinha de ser o pior de 12 builds. Este
+ * teste prova a troca em dois `dist` de mentira que so diferem no commit e
+ * nos hashes: os textos normalizados sao IGUAIS byte a byte (logo o Brotli
+ * tambem), os comprimentos nao mudam (a troca nao encolhe nada) e os
+ * substitutos tem cara de texto aleatorio (trocar por zeros mediria menos do
+ * que o cliente baixa).
+ */
+test("a medida do JS e deterministica: commit e hashes dos nomes nao mudam o numero", () => {
+  const filler = Array.from({ length: 60 }, (_, index) => `const v${index}=\`pedaco ${index * 7919 % 977}\`;`).join("");
+  const fakeDist = (commit, hashes) => {
+    const dir = mkdtempSync(join(tmpdir(), "orcamento-loja-"));
+    mkdirSync(join(dir, "assets"));
+    writeFileSync(join(dir, "version.json"), JSON.stringify({
+      service: "restaurant-os-menu",
+      commit,
+      builtAt: new Date(Date.UTC(2026, 9, 3, 9, 36, 29, hashes.index.length)).toISOString(),
+    }));
+    writeFileSync(join(dir, "assets", `index-${hashes.index}.js`),
+      `${filler}const commit="${commit}";const telas=["assets/Tela-${hashes.tela}.js","assets/index-${hashes.css}.css"];` +
+      `export const abrir=()=>import("./Tela-${hashes.tela}.js");export{commit};`);
+    writeFileSync(join(dir, "assets", `Tela-${hashes.tela}.js`),
+      `import{commit as c}from"./index-${hashes.index}.js";${filler}export default c;`);
+    writeFileSync(join(dir, "assets", `index-${hashes.css}.css`), "body{color:red}");
+    writeFileSync(join(dir, "3ds.js"), `${filler}window.desafio=1;`);
+    return dir;
+  };
+  const a = fakeDist("8a4c73550719d319ceb4235e155c1971fdee95b0", { index: "BJG8TW8x", tela: "Demzgb3i", css: "CRev6eb-" });
+  const b = fakeDist("93533cfd735c9ca621f06b33fffb3361d52bb8f8", { index: "q_1Zx-9A", tela: "p0Lk2mNb", css: "ZZ-zz_00" });
+  try {
+    const ma = measureScripts(a);
+    const mb = measureScripts(b);
+    const porNome = (m) => new Map([...m.sizes].map(([file, size]) => [m.stableNameOf(file), size]));
+    assert.deepEqual([...porNome(ma)].sort(), [...porNome(mb)].sort(),
+      "a mesma arvore com outro commit e outros hashes mediu diferente");
+
+    // Os textos normalizados sao identicos, e do mesmo comprimento dos crus.
+    const texto = (dir, name, renames) => normalizeForBudget(readFileSync(join(dir, "assets", name), "utf8"), {
+      commit: JSON.parse(readFileSync(join(dir, "version.json"), "utf8")).commit,
+      renames,
+    });
+    const ra = stableRenames(readdirSync(join(a, "assets")));
+    const rb = stableRenames(readdirSync(join(b, "assets")));
+    const na = texto(a, "index-BJG8TW8x.js", ra);
+    const nb = texto(b, "index-q_1Zx-9A.js", rb);
+    assert.equal(na, nb);
+    assert.equal(na.length, readFileSync(join(a, "assets", "index-BJG8TW8x.js"), "utf8").length);
+    assert.ok(na.includes(BUDGET_COMMIT_STAND_IN), "o commit nao foi trocado pelo substituto");
+    assert.ok(!na.includes("8a4c7355"), "sobrou o commit real no texto medido");
+
+    // Substitutos com cara de aleatorio: hex de 40 com muitos digitos
+    // distintos e hashes de 8 caracteres base64url.
+    assert.match(BUDGET_COMMIT_STAND_IN, /^[0-9a-f]{40}$/);
+    assert.ok(new Set(BUDGET_COMMIT_STAND_IN).size >= 10, "substituto do commit compressivel demais");
+    for (const stable of ra.values()) {
+      const hash = /-([A-Za-z0-9_-]{8})\.[a-z0-9]+$/.exec(stable)?.[1];
+      assert.ok(hash && new Set(hash).size >= 5, `hash estavel compressivel demais: ${stable}`);
+    }
+  } finally {
+    rmSync(a, { recursive: true, force: true });
+    rmSync(b, { recursive: true, force: true });
+  }
+
+  // Dois arquivos com o mesmo nome-sem-hash reprovam em vez de virarem um so.
+  assert.throws(() => stableRenames(["Tela-AAAAAAAA.js", "Tela-BBBBBBBB.js"]), /mesmo nome sem hash/);
+});
+
+/*
+ * A ENTRADA SO IMPORTA O QUE A HOME PRECISA (onda R4, 03/10/2026).
+ *
+ * Os grupos de pedacos do `vite.config.ts` (`codeSplitting.groups`) movem
+ * modulos de pedaco, e o modo de falhar e mudo: com
+ * `includeDependenciesRecursively` no padrao, juntar dois ajudantes arrastou
+ * dependencias da propria Home para o grupo — a entrada passou a importar
+ * ESTATICAMENTE a carteira e o cabecalho do pedido, que viraram download de
+ * todo visitante, e o total ainda CAIU (o orcamento aplaudiria). Aqui a forma
+ * fica presa: a entrada importa so o `store-core` (pre-carregado) e o runtime
+ * do bundler, e o HTML pre-carrega exatamente esses dois.
+ */
+test("a entrada importa estaticamente so o store-core e o runtime", (context) => {
+  if (!existsSync(DIST)) {
+    assert.notEqual(process.env.MENU_ARTIFACT_REQUIRED, "1", "dist obrigatorio ausente");
+    context.skip("dist ausente; rode o perfil obrigatorio para validar o build");
+    return;
+  }
+  const assets = join(DIST, "assets");
+  const entry = readdirSync(assets).find((name) => name.startsWith("index-") && name.endsWith(".js"));
+  assert.ok(entry, "entrada ausente");
+  const stem = (name) => name.replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
+  const source = readFileSync(join(assets, entry), "utf8");
+  const statics = new Set(
+    [...source.matchAll(/(?:^|[;}\s])(?:import|export)\s*(?:\{[^}]*\}\s*from\s*)?"\.\/([^"]+\.js)"/g)].map((match) => stem(match[1])),
+  );
+  assert.deepEqual([...statics].sort(), ["rolldown-runtime", "store-core"]);
+  const html = readFileSync(join(DIST, "index.html"), "utf8");
+  const preloads = [...html.matchAll(/<link\s+rel="modulepreload"[^>]+href="\/assets\/([^"]+)"/g)].map((match) => stem(match[1]));
+  assert.deepEqual(preloads.sort(), ["rolldown-runtime", "store-core"]);
 });

@@ -794,6 +794,7 @@ export function CouponsBlock({
             value={value.headline}
             maxLength={48}
             counter
+            phone="couponHeadline"
             required={value.isPublic}
             placeholder={t("storefrontV5.panels.cupons.editor.headlinePlaceholder")}
             error={errors.headline}
@@ -805,6 +806,7 @@ export function CouponsBlock({
             value={value.description}
             maxLength={120}
             counter
+            phone="couponDescription"
             placeholder={t(
               "storefrontV5.panels.cupons.editor.descriptionPlaceholder",
             )}

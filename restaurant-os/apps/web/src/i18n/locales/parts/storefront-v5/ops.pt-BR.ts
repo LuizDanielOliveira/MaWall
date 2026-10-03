@@ -351,7 +351,8 @@ export default {
       s3: "Hoje tem promoção especial no cardápio.",
       s4: "Entrega grátis hoje no bairro.",
       clear: "Apagar aviso",
-      note: "Com a loja fechada ou pausada o aviso some e entra o de loja fechada. Sem aviso, aparece o de frete grátis (se houver).",
+      // Ate 2 linhas no celular (regra do dono; varredura do portao, R4).
+      note: "Fechada ou pausada, a loja mostra o aviso de fechada. Sem aviso, aparece o de frete grátis.",
     },
     campanhas: {
       count: "{{used}} de {{max}}",
@@ -647,7 +648,7 @@ export default {
       zeroYes: "Sim, só online",
       zeroNo: "Voltar",
       whereMoney:
-        "O Pix cai na conta Mercado Pago da filial (Pagamentos › Conta que recebe), não na gaveta do caixa.",
+        "O Pix cai na conta Mercado Pago da filial (Conta que recebe), não no caixa.",
     },
     cartao: {
       switch: "Aceitar cartão de crédito pelo site",
@@ -734,7 +735,7 @@ export default {
       renewIn_other: "Renovar em {{count}} dias",
       expired: "Autorização vencida",
       whereMoney:
-        "Pix e cartão pelo site caem nesta conta, não na gaveta do caixa. A conta é cuidada na aba Recebimento — aqui só mostramos o estado.",
+        "Pix e cartão pelo site caem aqui, não no caixa. A conta muda na aba Recebimento.",
     },
     endereco: {
       current: "Endereço atual",
@@ -763,7 +764,7 @@ export default {
         "Para quando chegam pedidos falsos ou o troco começa a sumir.",
       apply: "Aplicar modo defensivo",
       applyNote:
-        "Aplica de uma vez: 10 pedidos por hora, aceitar sozinho desligado, troco zero e troco por hora zero. Os outros freios ficam nas abas ao lado.",
+        "Aplica de uma vez: 10 pedidos por hora, aceite manual, troco zero e troco por hora zero.",
       maxOrderZero:
         "Zero não existe aqui: o mínimo é {{min}}. Com zero nenhuma sacola passaria — para parar de vender, tire a loja do ar.",
       groupHint: {
@@ -826,7 +827,7 @@ export default {
     },
     agendados: {
       unavailable:
-        "A loja não oferece pedido agendado: por decisão sua, o cliente pede para agora. Pedidos com horário marcado que já chegaram continuam na fila, em Agendados.",
+        "Por decisão sua, a loja não agenda pedidos. Os que já chegaram seguem na fila, em Agendados.",
     },
   },
   cards: {

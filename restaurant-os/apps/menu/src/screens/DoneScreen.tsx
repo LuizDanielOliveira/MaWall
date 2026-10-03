@@ -7,9 +7,9 @@ import {
   type JourneyStep,
   type CardChallenge,
   type OnlineCharge,
-  type PaymentStatus,
   type Store,
   type TrackedOrder,
+  type TrackedPaymentStatus,
 } from "../api";
 import { BankConfirmation } from "../components/BankConfirmation";
 import { Icon } from "../components/Icon";
@@ -127,7 +127,7 @@ const COPY: Record<JourneyStep, { title: string; body: string }> = {
  */
 export function stopsTracking(
   step: JourneyStep | null,
-  paymentStatus: PaymentStatus | null,
+  paymentStatus: TrackedPaymentStatus | null,
 ): boolean {
   // Desfecho ruim com dinheiro JA capturado: o servidor devolve pelo mesmo
   // trilho. Sao duas leituras do mesmo minuto — `PAID` antes de a intencao de
@@ -172,7 +172,7 @@ export function awaitingPaymentCopy(
  */
 export function paymentNoteFor(estado: {
   onlineMethod: "PIX" | "CARD" | null;
-  paymentStatus: PaymentStatus | null;
+  paymentStatus: TrackedPaymentStatus | null;
   /** Desfecho ruim (`isBadEnding`): o pedido nao vai ser preparado. */
   failed: boolean;
   /** O QR desta sessao esta em maos — ele nao sobrevive ao recarregamento. */
@@ -189,6 +189,10 @@ export function paymentNoteFor(estado: {
     codeExpired,
     awaitingOnlinePayment,
   } = estado;
+  // O CARTAO RECUSADO (R4) vem antes das duas arvores: vale para quem acabou
+  // de pagar e para quem reabriu o link sem saber a forma, e "o prazo
+  // terminou" (o `EXPIRED` de antes) era falso — nada venceu, nada foi cobrado.
+  if (paymentStatus === "CARD_REFUSED") return to.tracking.refusedNote;
   if (onlineMethod === "CARD") {
     if (paymentStatus === "PAID") return t.track.payCardApproved;
     // O estorno fala o TRILHO REAL. A frase unica dizia "pelo mesmo Pix" nos
@@ -245,6 +249,8 @@ export function DoneScreen({
   onTrackingConfirmed,
   onOrderSettled,
   onNewOrder,
+  onReorder = null,
+  pixOnline = false,
   onViewMenu,
   renderView,
   onRate,
@@ -313,6 +319,14 @@ export function DoneScreen({
    */
   onOrderSettled: (trackingToken: string) => void;
   onNewOrder: () => void;
+  /** Cartao recusado (R4): pedido novo com os mesmos itens (ver `OrderViewModel`). */
+  onReorder?: (() => void) | null;
+  /**
+   * A filial recebe Pix online? Decide a frase do cartao recusado: prometer
+   * Pix a quem nao o oferece era a mentira que a R3 tirou do fechamento
+   * (revisao de UX da R4, M2).
+   */
+  pixOnline?: boolean;
   /** O circulo de voltar do ck-head (Tela 03): so navega ao cardapio. */
   onViewMenu: () => void;
   /**
@@ -367,7 +381,7 @@ export function DoneScreen({
   const [copyError, setCopyError] = useState<"link" | "pix" | null>(null);
   const [journeyAnnouncement, setJourneyAnnouncement] = useState("");
   const [pixAnnouncement, setPixAnnouncement] = useState("");
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(
+  const [paymentStatus, setPaymentStatus] = useState<TrackedPaymentStatus | null>(
     awaitingOnlinePayment ? "PENDING" : null,
   );
   /**
@@ -446,7 +460,7 @@ export function DoneScreen({
       controller?.abort();
       controller = new AbortController();
       await api
-        .track(slug, token, { signal: controller.signal })
+        .trackOrder(slug, token, { signal: controller.signal })
         .then((result) => {
           if (cancelled) return;
           failures.current = 0;
@@ -679,11 +693,20 @@ export function DoneScreen({
    * falso ali. As duas condicoes concordam de proposito — uma resposta atrasada
    * nao pode fazer a tela voltar a pedir pagamento de um pedido em preparo.
    */
-  const copy =
-    awaitingPayment && step === 'PENDING_REVIEW'
+  const failed = isBadEnding(step);
+  /*
+   * O CARTAO RECUSADO DIZ ISSO NO TITULO (onda R4, contrato k2). O ticket
+   * morre recusado junto com a cobranca, e o titulo do desfecho ("A loja nao
+   * pode aceitar") culpava a loja por uma recusa do cartao. So no degrau de
+   * revisao ou num desfecho ruim: depois de um aceite a frase seria velha.
+   */
+  const refusedByCard =
+    paymentStatus === "CARD_REFUSED" && (failed || step === "PENDING_REVIEW");
+  const copy = refusedByCard
+    ? { title: to.tracking.refusedTitle, body: to.tracking.refusedBody(pixOnline) }
+    : awaitingPayment && step === 'PENDING_REVIEW'
       ? awaitingPaymentCopy(onlineMethod, Boolean(charge))
       : COPY[step];
-  const failed = isBadEnding(step);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
   /** A frase do bloco de pagamento; `null` = quem entra ali é o código. */
@@ -753,7 +776,9 @@ export function DoneScreen({
     if (!online || !refreshQuery.current) throw new ShopError(0, "network_failure");
     await refreshQuery.current();
   };
-  const paymentContent = (awaitingOnlinePayment || paymentStatus !== null ? (
+  // Com o cartao recusado o titulo e o corpo do desfecho ja dizem tudo; o
+  // cartao de pagamento repetiria "nada foi cobrado" uma terceira vez.
+  const paymentContent = (!refusedByCard && (awaitingOnlinePayment || paymentStatus !== null) ? (
           // O BLOCO DO PAGAMENTO AGRUPADO (B-09): titulo, instrucao, codigo,
           // botao, QR e relogio num cartao proprio — antes cada pedaco
           // flutuava solto na coluna e o codigo parecia prosa.
@@ -959,11 +984,15 @@ export function DoneScreen({
       paymentStatus, onlineMethod, awaitingPayment, secondsLeft, online, checking, trackError, updatedAt,
       serverNowMs, title: copy.title, body: copy.body, financialNote: paymentNote, paymentLabel,
       pixCode, paymentContent, challengeContent, cancelDialog,
-      shareActions: <div className="shop-done2__actions shop-order__share">{shareActions}
+      // O pedido recusado pelo cartao morreu (revisao de UX da R4, m4): nao ha
+      // o que acompanhar, compartilhar nem guardar, e cancelar um ticket que o
+      // servidor ja recusa so poria um segundo botao ao lado do "Pedir de novo"
+      // (a corrida em que o ticket ainda esta em revisao).
+      shareActions: refusedByCard ? null : <div className="shop-done2__actions shop-order__share">{shareActions}
         {copyError === "link" ? <p className="shop-field__error" role="alert">{t.track.copyFailed}</p> : null}
         <p className="shop-done2__save">{t.track.saveLink}</p>
       </div>,
-      canCancel: canCancel(step), newOrderBlocked, refresh, onHome: onViewMenu, onNewOrder,
+      canCancel: !refusedByCard && canCancel(step), refused: refusedByCard, newOrderBlocked, refresh, onHome: onViewMenu, onNewOrder, onReorder,
       onOpenCancel: () => { setCancelError(null); setCancelOpen(true); },
       onRate: onRate ?? onViewMenu, onBackFromRate: onBackFromRate ?? onViewMenu,
       onReviewed: () => { void refresh().catch(() => undefined); onReviewed?.(); },

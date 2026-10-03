@@ -728,6 +728,11 @@
 .sfx-strip__input[aria-invalid="true"] {
   border-color: var(--ros-danger);
 }
+/* "N linhas no celular" (R4, E12): so quando o aviso passa de duas linhas na
+   loja a 360 px; nao encolhe para o texto nao quebrar dentro da pilula. */
+.sfx-strip__lines {
+  flex: none;
+}
 .sfx-strip__sep {
   width: 1px;
   align-self: stretch;
@@ -1131,9 +1136,27 @@
 .sfx-mhero .sfx-link__pre {
   display: inline;
 }
+/* No celular o gesto do alerta ganha linha propria, embaixo da frase (R4):
+   ao lado dela ele espremia o texto numa coluna de ~170 px, e "Cupons
+   desligados na plataforma…" ia a quatro linhas — a regra do dono e duas. E a
+   mesma cura do aviso da mesa na loja (R3: o "Tentar novamente" ganhou linha
+   propria). O alvo continua com 44 px. */
 .sfx-alerts--compact .sfx-alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 0.625rem;
+  padding: 0.5rem 0.75rem 0;
   font-size: 0.78125rem;
   line-height: 1.3;
+}
+.sfx-alerts--compact .sfx-alert > svg {
+  margin-top: 0.0625rem;
+}
+.sfx-alerts--compact .sfx-linkbtn.sfx-alert__go {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0;
 }
 .sfx-mhero__noslug {
   flex: 1;

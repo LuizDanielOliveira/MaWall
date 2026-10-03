@@ -156,3 +156,46 @@ test('X9: depois do pedido, a conta sem e-mail ganha UM convite opcional para re
     assert.equal(window.localStorage.getItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`), '1');
   } finally { await screen.unmount(); window.localStorage.removeItem(`shop:recovery-email-nudge:v1:${owner.customerContextRef}`); }
 });
+
+/*
+ * O ACOMPANHAMENTO DO CARTAO RECUSADO (onda R4, contrato k2; revisao de
+ * pagamento da R3, N4). O desfecho fala do cartao e nao da loja, o motivo do
+ * ticket nao se repete e nada promete preparo. CORRECOES DA R4 (revisao de UX
+ * da R4, M2 e m4): a saida grande e "Pedir de novo" (um pedido NOVO com os
+ * itens deste) sempre que o App a oferece, com ou sem Pix; sem os itens no
+ * aparelho, a saida grande e "Fazer outro pedido" — nunca mais so o link
+ * pequeno; e o pedido morto nao oferece compartilhar, copiar nem cancelar.
+ * Quem decide que o pedido foi recusado e o `DoneScreen` (`view.refused`).
+ */
+test('cartao recusado: titulo do cartao, sem motivo repetido nem prazo, e o pedido de novo com ou sem os itens (R4)', async () => {
+  resetShell();
+  const { TrackingScreen } = loadComponent(fileURLToPath(new URL('./screens/TrackingScreen.tsx', import.meta.url)), { ...stubs, '../api-review': { reviewApi: { receivedEligibility: async () => ({ canReview: false, review: null }) } } });
+  let retries = 0;
+  const refused = (onReorder: (() => void) | null, body = 'Nada foi cobrado. Peça de novo com Pix ou outro cartão.') => {
+    const base = view('RECUSADO');
+    return { ...base, paymentStatus: 'CARD_REFUSED', refused: true, onlineMethod: 'CARD', title: 'Cartão recusado', body,
+      tracked: { ...base.tracked, rejectReason: 'Pagamento com cartão recusado. Nada foi cobrado.', paymentStatus: 'CARD_REFUSED' }, onReorder, shareActions: null };
+  };
+  const screen = await mount(TrackingScreen, { view: refused(() => { retries++; }) });
+  try {
+    const ending = screen.element.querySelector('.shop-order__ending');
+    assert.match(ending?.textContent ?? '', /^Cartão recusadoNada foi cobrado\. Peça de novo com Pix ou outro cartão\.$/);
+    assert.doesNotMatch(screen.element.textContent ?? '', /Pagamento com cartão recusado|prazo de pagamento|Avisos do pedido/);
+    const cta = screen.element.querySelector('.shop-order__footer .shop-order__cta');
+    assert.equal(cta?.textContent, 'Pedir de novo');
+    await click(cta);
+    assert.equal(retries, 1);
+    // Com os itens, o pedido novo do zero continua como segunda saida.
+    assert.ok([...screen.element.querySelectorAll('.shop-order__footer .shop-order__cancel')].some((button) => /Fazer outro pedido/.test(button.textContent ?? '')));
+    // Sem Pix na filial: a frase so fala do cartao e nada no rodape diz Pix.
+    await screen.render({ view: refused(() => { retries++; }, 'Nada foi cobrado. Peça de novo com outro cartão.') });
+    assert.doesNotMatch(screen.element.textContent ?? '', /Pix/);
+    assert.equal(screen.element.querySelector('.shop-order__footer .shop-order__cta')?.textContent, 'Pedir de novo');
+    // Sem os itens no aparelho: a saida GRANDE e "Fazer outro pedido", uma vez so.
+    await screen.render({ view: refused(null) });
+    const footer = screen.element.querySelector('.shop-order__footer');
+    assert.equal(footer?.querySelector('.shop-order__cta')?.textContent, 'Fazer outro pedido');
+    assert.equal([...(footer?.querySelectorAll('button') ?? [])].filter((button) => /Fazer outro pedido/.test(button.textContent ?? '')).length, 1);
+    assert.doesNotMatch(screen.element.textContent ?? '', /Cancelar pedido|Compartilhar|Copiar link/);
+  } finally { await screen.unmount(); }
+});

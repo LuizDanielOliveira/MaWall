@@ -9,6 +9,8 @@ import {
 import { ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
 import { PanelHostContext } from "./panel-chrome";
 import { PanelTab } from "./panel-kit";
+import { PhoneLinesChip, PhoneLinesNote } from "./PhoneLines";
+import { usePhoneLines, type PhoneSurfaceId } from "./phone-lines";
 
 /*
  * PECAS DOS PAINEIS DE CLIENTES E PROMOCOES (Agente C, R2).
@@ -49,6 +51,12 @@ type FieldBase = {
   className?: string;
   /** Estado de gravacao ao lado do rotulo (campo simples). */
   status?: ReactNode;
+  /**
+   * Texto que a LOJA mostra (titulo e descricao do cupom, textos do banner do
+   * Clube): a linha "No celular" mede, ao vivo, em quantas linhas ele cabe a
+   * 360 px (R4, E12). Avisa no proprio campo; nunca bloqueia salvar.
+   */
+  phone?: PhoneSurfaceId;
 };
 
 /** Campo de uma linha com rotulo em cima, unidade colada e erro no lugar. */
@@ -73,14 +81,22 @@ export function KField({
   field,
   className,
   status,
+  phone,
 }: FieldBase) {
   const id = useId();
-  const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+  const fit = usePhoneLines(value, phone);
+  const described = [
+    hint ? `${id}-hint` : null,
+    error ? `${id}-error` : null,
+    phone && fit !== null ? `${id}-phone` : null,
+  ]
     .filter(Boolean)
     .join(" ");
   return (
     <div
-      className={["sfk-f", className].filter(Boolean).join(" ")}
+      className={["sfk-f", phone ? "sfk-f--phone" : "", className]
+        .filter(Boolean)
+        .join(" ")}
       data-field={field}
     >
       <div className="sfk-f__top">
@@ -92,9 +108,14 @@ export function KField({
         {status ? (
           status
         ) : counter && maxLength ? (
-          <span className="sfk-f__count" aria-hidden="true">
-            {value.length}/{maxLength}
+          <span className="sfk-f__meta">
+            {phone ? <PhoneLinesChip fit={fit} surface={phone} /> : null}
+            <span className="sfk-f__count" aria-hidden="true">
+              {value.length}/{maxLength}
+            </span>
           </span>
+        ) : phone ? (
+          <PhoneLinesChip fit={fit} surface={phone} />
         ) : null}
       </div>
       <div
@@ -133,6 +154,7 @@ export function KField({
           </span>
         ) : null}
       </div>
+      {phone ? <PhoneLinesChip fit={fit} surface={phone} below /> : null}
       {error ? (
         <p className="sfk-f__err" id={`${id}-error`} role="alert">
           <TriangleAlert size={14} aria-hidden="true" />
@@ -142,6 +164,9 @@ export function KField({
         <p className="sfk-f__hint" id={`${id}-hint`}>
           {hint}
         </p>
+      ) : null}
+      {phone ? (
+        <PhoneLinesNote id={`${id}-phone`} fit={fit} surface={phone} />
       ) : null}
     </div>
   );

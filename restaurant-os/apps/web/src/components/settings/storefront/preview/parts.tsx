@@ -22,7 +22,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { formatCurrency } from "../clients-format";
-import { wallClock } from "../../../../lib/storefront-availability";
+import { relativeDay, storefrontWeekdayIndex, wallClock } from "../../../../lib/storefront-availability";
 import { initialsOf } from "../status-text";
 import type { CouponMath } from "./model";
 import { hot, usePreview } from "./preview-context";
@@ -210,7 +210,17 @@ export function NoticeBlock() {
   const data = usePreview();
   const { open, view } = data;
   if (open?.kind === "closed" || open?.kind === "paused") {
-    const paused = open.kind === "paused";
+    /*
+     * A MESMA REGRA DA LOJA (`HomeContent`, revisao de UX da R4, m6): com a
+     * proxima abertura conhecida — inclusive a volta da pausa — a manchete
+     * diz quando ("Fechado · abre hoje as 11:00", sem acento aqui so
+     * porque o comentario conta no portao de i18n); sem ela, "Fechado agora"
+     * ou "Pedidos pausados agora". O dia e o do calendario da FILIAL, e o dia
+     * da semana sai sem "-feira", como na loja.
+     */
+    const opens = open.nextOpenAt;
+    const paused = open.kind === "paused" && !opens;
+    const day = opens ? relativeDay(opens, data.now, data.timezone) : null;
     return (
       <div
         className="sfs-closed"
@@ -226,22 +236,28 @@ export function NoticeBlock() {
         </span>
         <div>
           <b>
-            {t(
-              paused
-                ? "storefrontV5.preview.store.pausedTitle"
-                : "storefrontV5.preview.store.closedTitle",
-            )}
+            {opens
+              ? t("storefrontV5.preview.store.closedOpens", {
+                  when:
+                    day === "today"
+                      ? t("storefrontV5.preview.store.closedToday")
+                      : day === "tomorrow"
+                        ? t("storefrontV5.preview.store.closedTomorrow")
+                        : t(`storefrontV5.preview.store.weekday.${storefrontWeekdayIndex(opens, data.timezone)}`),
+                  time: wallClock(opens, data.timezone),
+                })
+              : t(
+                  paused
+                    ? "storefrontV5.preview.store.pausedTitle"
+                    : "storefrontV5.preview.store.closedTitle",
+                )}
           </b>
           <small>
-            {paused
-              ? t("storefrontV5.preview.store.pausedBody", {
-                  time: wallClock(open.until, data.timezone),
-                })
-              : open.nextOpenAt
-                ? t("storefrontV5.preview.store.closedBody", {
-                    time: wallClock(open.nextOpenAt, data.timezone),
-                  })
-                : t("storefrontV5.preview.store.closedBodyUnknown")}
+            {t(
+              paused
+                ? "storefrontV5.preview.store.pausedBody"
+                : "storefrontV5.preview.store.closedBody",
+            )}
           </small>
         </div>
       </div>

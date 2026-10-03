@@ -325,7 +325,7 @@ export default {
         off: "The customer types the card on every order.",
       },
       marketing:
-        "The opt-in for news and promotions is stored, but it only authorizes sending after the phone is confirmed. Today the store does not confirm phones.",
+        "The promotions opt-in is stored: it only allows sending once the phone is confirmed, and today the store does not confirm.",
       noPhone:
         "The store has no published phone: whoever forgets the password and has no e-mail has no one to ask for a new link.",
       noPhoneAction: "Publish the phone in About and contact",

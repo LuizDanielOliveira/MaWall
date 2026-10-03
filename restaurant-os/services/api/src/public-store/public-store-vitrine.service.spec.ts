@@ -321,6 +321,8 @@ describe('PublicStoreVitrineService.build', () => {
     const vitrine = await service.build(STORE, null, RELEASE_ON, AGORA);
     expect(vitrine.variants).toEqual(VITRINE_OFF.variants);
     expect(vitrine.schedule).toEqual(VITRINE_OFF.schedule);
+    // O padrao do schema desde 03/10/2026 (R4): agendamento desligado.
+    expect(vitrine.schedule.enabled).toBe(false);
     expect(vitrine.tracking).toEqual(VITRINE_OFF.tracking);
     expect(vitrine.newBadgeDays).toBe(14);
     expect(vitrine.delivery.extraMinutes).toBe(15);

@@ -311,6 +311,43 @@ function dictionaryKeysPlugin(): Plugin {
   };
 }
 
+/**
+ * CHAMADAS DIRETAS AO REACT NO BUNDLE DA LOJA (onda R4, 03/10/2026).
+ *
+ * O React e o runtime do JSX sao CommonJS, e cada uso deles num modulo ESM
+ * sai como `(0,X.jsx)(...)`/`(0,X.useState)(...)` — ~3.300 chamadas na loja.
+ * Este plugin troca, SO para os fontes de `src/`, o `react` e o
+ * `react/jsx-runtime` por dois modulos ESM finos (`react-direct.mjs` e
+ * `react-jsx-runtime-direct.mjs`) que reexportam as MESMAS funcoes como
+ * `const`; o bundler passa a escrever a chamada direta. Medido: ~-1,2 KB
+ * Brotli no total da loja, sem mudar uma linha de comportamento (as funcoes
+ * sao as do pacote e nenhuma usa `this`). O `react-dom`, o proprio React e os
+ * modulos-ponte continuam lendo o pacote original; dev e testes nao passam por
+ * aqui (`apply: 'build'`). O portal do motoboy nao usa React: nada muda la.
+ */
+const REACT_DIRECT: Readonly<Record<string, string>> = {
+  react: fileURLToPath(new URL('./react-direct.mjs', import.meta.url)),
+  'react/jsx-runtime': fileURLToPath(
+    new URL('./react-jsx-runtime-direct.mjs', import.meta.url),
+  ),
+};
+const MENU_SOURCE_DIR = fileURLToPath(new URL('./src/', import.meta.url))
+  .replace(/\\/g, '/');
+
+function reactDirectCallsPlugin(): Plugin {
+  return {
+    name: 'menu-react-direct',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      const bridge = REACT_DIRECT[source];
+      if (!bridge || !importer) return null;
+      const from = importer.split('?')[0]!.replace(/\\/g, '/');
+      return from.startsWith(MENU_SOURCE_DIR) ? bridge : null;
+    },
+  };
+}
+
 function buildIdentityPlugin(
   service: string,
   stamp: ReturnType<typeof buildIdentityStamp>,
@@ -687,6 +724,7 @@ export function menuViteConfig(document: MenuDocument) {
       headHintsPlugin(env.VITE_API_URL ?? ''),
       publicScriptsPlugin(),
       dictionaryKeysPlugin(),
+      reactDirectCallsPlugin(),
       // No `vite dev`, `/pedir/e/<token>` cai no fallback de SPA e abre a
       // loja; em producao quem serve `courier.html` nessa rota e `serve.mjs`.
       // Este middleware faz o dev se comportar como a producao.
@@ -783,7 +821,41 @@ export function menuViteConfig(document: MenuDocument) {
         // (`table-lifecycle`) virou `import()` de verdade no App.
         ...(document === 'store' ? { output: { minify: true, codeSplitting: { groups: [
           { name: 'store-secondary-text', test: /[\\/]src[\\/]strings-(?:order|account)\.ts$/ },
-          { name: 'store-core', test: /[\\/]src[\\/](?:api(?:-customer)?|strings(?:-app)?|format|public-response-schemas)\.ts$|[\\/]state[\\/](?:customer-context|table-order|table-tab-proof|table-context|table-navigation|public-order-transaction|checkout-rules|checkout-failure|quote-session|coupon|coupon-reason|public-capabilities|turnstile|online-payment)\.ts$|[\\/]node_modules[\\/]react[\\/]/ },
+          { name: 'store-core', test: /[\\/]src[\\/](?:api(?:-customer)?|strings(?:-app)?|format|public-response-schemas)\.ts$|[\\/]state[\\/](?:customer-context|table-order|table-tab-proof|table-context|table-navigation|public-order-transaction|checkout-rules|checkout-failure|quote-session|coupon|coupon-reason|public-capabilities|turnstile|online-payment)\.ts$|[\\/]node_modules[\\/]react[\\/]|[\\/]menu[\\/]react-(?:jsx-runtime-)?direct\.mjs$/ },
+          /*
+           * PEDACOS-AJUDANTE JUNTOS (onda R4, 03/10/2026). O Rolldown extrai
+           * cada modulo que duas telas lazy dividem num pedaco proprio, e cada
+           * pedaco paga o mesmo pedagio: cabecalho Brotli sem historico, a
+           * linha de `import`/`export` entre pedacos e uma entrada a mais no
+           * `__vite__mapDeps` de quem o pre-carrega. Os tres grupos abaixo
+           * juntam ajudantes que as MESMAS telas carregam juntos (cabecalho e
+           * frescor do pedido: Pix, acompanhamento e avaliacao; dicionario e
+           * rascunho do catalogo: produto, montador, sacola e conta; perfil e
+           * sessao do dispositivo e a copia de texto). Medido: -467 B no total.
+           *
+           * `includeDependenciesRecursively: false` E A REGRA, nao detalhe:
+           * com o padrao (`true`) o grupo arrasta as DEPENDENCIAS dos modulos
+           * capturados — inclusive o que a entrada usa — e a Home passa a
+           * importar estaticamente o grupo (medido na R4: o `CardPaymentForm`
+           * sumia dentro de um grupo e a entrada pre-carregava a carteira).
+           * Assim so os modulos nomeados mudam de pedaco; nenhum deles roda
+           * codigo no carregamento, entao a ordem de execucao nao muda. O
+           * `performance-budget.test.mjs` continua exigindo cada TELA no seu
+           * pedaco proprio, e a entrada so importa `store-core` e o runtime.
+           */
+          { name: 'OrderHeader', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:components[\\/](?:OrderHeader|OrderFreshness)\.tsx|state[\\/]order-presentation\.ts)$/ },
+          { name: 'catalog-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:strings-catalog|state[\\/]catalog-draft)\.ts$/ },
+          { name: 'device-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/]state[\\/](?:device-profile|device-session|copy-text)\.ts$/ },
+          /*
+           * A MESA DEPOIS DO BOOT, num pedaco so (correcoes da R4, 03/10/2026):
+           * `api-order-context` (resolver a mesa, cotar e enviar o pedido dela)
+           * e `table-lifecycle` (recibo e nova tentativa) so carregam no
+           * caminho da mesa, sempre por `import()` do App, e o segundo importa
+           * o primeiro. Dois pedacos pagavam dois pedagios; juntos, um so. A
+           * entrada continua sem import estatico de nenhum dos dois (teste
+           * "a entrada importa estaticamente so o store-core e o runtime").
+           */
+          { name: 'table-lifecycle', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:api-order-context|state[\\/]table-lifecycle)\.ts$/ },
         ] } } } : {}),
         ...(document === 'courier'
           ? {

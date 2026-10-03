@@ -402,16 +402,27 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
       chargeReservedCard: jest.fn().mockResolvedValue({
         outcome: 'declined',
         chargeId: CHARGE_ID,
-        customerMessage:
-          'Nao foi possivel concluir o pagamento com este cartao.',
+        customerMessage: 'Nada foi cobrado: este cartão não passou.',
+        cardRefusalReason: 'ISSUER_DECLINED',
       }),
     };
     const inbox = inboxFake();
     const { service, receipt } = await receiptViaReplay(charges, inbox);
 
-    await expect(
-      service.cobrarCartaoSeNecessario(STORE, receipt, cardDto()),
-    ).rejects.toMatchObject({ status: HttpStatus.PAYMENT_REQUIRED });
+    const erro = await service
+      .cobrarCartaoSeNecessario(STORE, receipt, cardDto())
+      .catch((e: HttpException) => e);
+    expect(erro).toBeInstanceOf(HttpException);
+    expect((erro as HttpException).getStatus()).toBe(
+      HttpStatus.PAYMENT_REQUIRED,
+    );
+    // O corpo INTEIRO, e nada alem: o codigo que a loja ja conhece, a frase
+    // nossa e o motivo fechado (R4). Nenhum texto ou codigo do provedor.
+    expect((erro as HttpException).getResponse()).toEqual({
+      code: 'PUBLIC_ORDER_CARD_DECLINED',
+      message: 'Nada foi cobrado: este cartão não passou.',
+      cardRefusalReason: 'ISSUER_DECLINED',
+    });
 
     // Sem esta recusa a loja veria DOIS pedidos identicos: o recusado, que ela
     // nao consegue aceitar, e o que o cliente reenviou com outro cartao.
@@ -656,10 +667,18 @@ describe('cartao online no link — as tres saidas da fase 2', () => {
     expect((erro as HttpException).getStatus()).toBe(
       HttpStatus.PAYMENT_REQUIRED,
     );
-    expect((erro as HttpException).getResponse()).toMatchObject({
+    // O corpo inteiro do 402 (R4): a frase curta da familia e o motivo
+    // fechado, que a loja usa para nao oferecer "outro cartao" na recusa por
+    // valor. Nada alem disso atravessa.
+    expect((erro as HttpException).getResponse()).toEqual({
       code: 'PUBLIC_ORDER_CARD_DECLINED',
-      message: expect.stringMatching(/^Nada foi cobrado/) as unknown,
+      message: 'Nada foi cobrado: valor não aceito no cartão.',
+      cardRefusalReason: 'AMOUNT',
     });
+    expect(
+      ((erro as HttpException).getResponse() as { message: string }).message
+        .length,
+    ).toBeLessThanOrEqual(50);
     expect(inbox.recusarPorCartaoNaoAutorizado).toHaveBeenCalledWith(
       't1',
       'b1',

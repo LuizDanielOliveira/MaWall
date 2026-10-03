@@ -652,6 +652,14 @@ export type JourneyStep =
   | "CANCELADO";
 
 /**
+ * O ESTADO DO PAGAMENTO QUE O ACOMPANHAMENTO PODE DIZER: o `PaymentStatus` do
+ * trilho (congelado) e, desde a onda R4, `CARD_REFUSED` — o cartao foi
+ * recusado e nada foi cobrado. So chega a quem pede com `paymentView=v2`
+ * (`api.trackOrder`); antes ele caia em `EXPIRED`.
+ */
+export type TrackedPaymentStatus = PaymentStatus | "CARD_REFUSED";
+
+/**
  * O corpo do acompanhamento. NOVE campos, e a lista e fechada no servidor com
  * um teste de conjunto exato — nao ha endereco, entregador nem id de pedido
  * para ler aqui, e nao e esquecimento: o link circula em grupo de familia.
@@ -671,7 +679,7 @@ export type TrackedOrder = {
    * coisa que o acompanhamento conta sobre o pagamento: nada de id de cobranca,
    * nada do provedor, nada de valor pago separado do total.
    */
-  paymentStatus: PaymentStatus | null;
+  paymentStatus: TrackedPaymentStatus | null;
   /**
    * A LOJA AINDA NAO RECEBEU ESTE PEDIDO, porque ele ainda nao foi pago.
    *
@@ -1066,6 +1074,33 @@ export type CardChallenge = {
 };
 // [freeze:api:order-result:end]
 
+/**
+ * O MOTIVO DA RECUSA DO CARTAO (onda R4, contrato k1) — espelho do enum
+ * fechado `CardRefusalReason` de `services/api/src/payments/
+ * payment-charges.service.ts`: as familias da recusa na criacao e
+ * `ISSUER_DECLINED`, a recusa do emissor (que de proposito nao diz qual
+ * verificacao pegou o cartao). `pub03-contract.test.mjs` prende as duas listas.
+ */
+export type CardRefusalReason =
+  | "AMOUNT"
+  | "PAYER_DOCUMENT"
+  | "PAYER_EMAIL"
+  | "CARD_TOKEN"
+  | "CARD_DATA"
+  | "INSTALLMENTS"
+  | "GENERIC"
+  | "ISSUER_DECLINED";
+export const CARD_REFUSAL_REASONS: readonly CardRefusalReason[] = [
+  "AMOUNT",
+  "PAYER_DOCUMENT",
+  "PAYER_EMAIL",
+  "CARD_TOKEN",
+  "CARD_DATA",
+  "INSTALLMENTS",
+  "GENERIC",
+  "ISSUER_DECLINED",
+];
+
 export class ShopError extends Error {
   readonly status: number;
   readonly retryAfterSeconds: number | null;
@@ -1092,6 +1127,13 @@ export class ShopError extends Error {
    * cupom; o desfecho do envio continua decidido pelo `code`, como sempre.
    */
   couponReason: CouponSubmitReason | null = null;
+  /**
+   * O MOTIVO FECHADO DO 402 `PUBLIC_ORDER_CARD_DECLINED` (onda R4), quando o
+   * servidor o declara: decide a SAIDA ao lado da frase — na recusa por valor
+   * outro cartao nao resolve; num dado recusado a saida e corrigir os dados.
+   * API anterior nao manda: `null`, e a tela faz o que sempre fez.
+   */
+  cardRefusalReason: CardRefusalReason | null = null;
 
   constructor(
     status: number,
@@ -1315,6 +1357,13 @@ async function attempt<T>(
     // tres da conta ou QUOTE_STALE): o resto do corpo nao chega a tela.
     if (failure.code === "PUBLIC_COUPON_UNAVAILABLE" && body && typeof body === "object") {
       failure.couponReason = couponSubmitReasonOf((body as { couponReason?: unknown }).couponReason);
+    }
+    // O mesmo cuidado no 402 do cartao: so um motivo da lista fechada passa.
+    if (failure.code === CARD_DECLINED_CODE && body && typeof body === "object") {
+      const reason = (body as { cardRefusalReason?: unknown }).cardRefusalReason;
+      failure.cardRefusalReason = CARD_REFUSAL_REASONS.includes(reason as CardRefusalReason)
+        ? (reason as CardRefusalReason)
+        : null;
     }
     throw failure;
   }
@@ -1589,6 +1638,26 @@ export const api = {
       { ...READ, ...options, schema: trackedOrderResponseV1 },
     ),
   // [freeze:api:place-and-track:end]
+
+  /**
+   * O ACOMPANHAMENTO QUE ENTENDE O CARTAO RECUSADO (onda R4, contrato k2).
+   *
+   * A mesma rota, o mesmo schema e a mesma politica de leitura de `track`
+   * (congelado, e que continua servindo a confirmacao do envio em
+   * `completePlacement`), mais `paymentView=v2`: o parametro com que esta
+   * loja declara ao servidor que o parser dela aceita `CARD_REFUSED` em
+   * `paymentStatus`. Sem ele a API responde `EXPIRED` sobre o cartao
+   * recusado, e a tela dizia "o prazo de pagamento terminou" sobre um cartao
+   * que ninguem deixou vencer (revisao de pagamento da R3, N4). Uma API
+   * anterior ignora o parametro e segue no vocabulario de sempre, que este
+   * parser tambem aceita — nenhuma ordem de deploy quebra a outra ponta.
+   */
+  trackOrder: (slug: string, token: string, options?: { signal?: AbortSignal }) =>
+    request<TrackedOrder>(
+      `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}?view=v5&paymentView=v2`,
+      undefined,
+      { ...READ, ...options, schema: trackedOrderResponseV1 },
+    ),
 
   /**
    * Cancela o proprio pedido, enquanto a loja ainda nao aceitou.

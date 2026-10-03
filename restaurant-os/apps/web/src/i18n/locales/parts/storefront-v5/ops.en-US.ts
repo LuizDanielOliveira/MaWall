@@ -352,7 +352,7 @@ export default {
       s3: "Special deal on the menu today.",
       s4: "Free delivery in the neighborhood today.",
       clear: "Delete notice",
-      note: "With the store closed or paused, the notice gives way to the closed-store notice. With no notice, the free-delivery one shows (if any).",
+      note: "Closed or paused, the store shows the closed notice. With no notice, the free-delivery one shows.",
     },
     campanhas: {
       count: "{{used}} of {{max}}",
@@ -649,7 +649,7 @@ export default {
       zeroYes: "Yes, online only",
       zeroNo: "Back",
       whereMoney:
-        "Pix lands in the branch's Mercado Pago account (Payments › Receiving account), not in the cash drawer.",
+        "Pix lands in the branch's Mercado Pago account (Receiving account), not in the till.",
     },
     cartao: {
       switch: "Accept credit card on the site",
@@ -734,7 +734,7 @@ export default {
       renewIn_other: "Renew in {{count}} days",
       expired: "Authorization expired",
       whereMoney:
-        "Pix and card on the site land in this account, not in the cash drawer. The account is managed in the Receiving tab — here we only show its status.",
+        "Pix and card on the site land here, not in the till. Change the account in the Receiving tab.",
     },
     endereco: {
       current: "Current address",
@@ -762,7 +762,7 @@ export default {
       normalHint: "For when fake orders arrive or change starts to vanish.",
       apply: "Apply defensive mode",
       applyNote:
-        "Applies at once: 10 orders per hour, automatic acceptance off, zero change and zero change per hour. The other brakes are in the tabs beside.",
+        "Applies at once: 10 orders per hour, manual acceptance, zero change and zero change per hour.",
       maxOrderZero:
         "Zero does not exist here: the minimum is {{min}}. With zero no bag would go through — to stop selling, take the store offline.",
       groupHint: {
@@ -825,7 +825,7 @@ export default {
     },
     agendados: {
       unavailable:
-        "The store does not offer scheduled orders: by your decision, customers order for now. Orders with a set time that already arrived stay in the queue, under Scheduled.",
+        "By your decision, the store does not schedule orders. Those already in stay in the queue, under Scheduled.",
     },
   },
   cards: {

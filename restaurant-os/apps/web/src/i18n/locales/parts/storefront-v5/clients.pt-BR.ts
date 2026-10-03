@@ -333,7 +333,8 @@ export default {
         // telefone hoje, e a frase nao pode prometer um codigo que nao existe
         // (revisao de UX da R3, m9). O fato que importa continua: o aceite fica
         // guardado e nao autoriza envio enquanto o telefone nao for confirmado.
-        "O aceite de novidades e promoções fica guardado, mas só autoriza envio depois que o telefone for confirmado. Hoje a loja não confirma telefone.",
+        // Ate 2 linhas no celular (regra do dono; varredura do portao, R4).
+        "O aceite de promoções fica guardado: só autoriza envio com telefone confirmado, e hoje a loja não confirma.",
       // Sem telefone publicado, quem esquece a senha e não tem e-mail não tem
       // a quem pedir o link (revisão da loja, m3).
       noPhone:

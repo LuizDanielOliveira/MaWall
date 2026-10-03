@@ -256,8 +256,10 @@ describe('nota da loja (S-14) e clube', () => {
 
 describe('a janela de agendamento publicada', () => {
   it('cai nos defaults do schema e recusa slot fora do vocabulario', () => {
+    // `enabled` cai em `false`: o default do schema desde 03/10/2026 (R4,
+    // agendamento desligado por decisao do dono).
     expect(publicScheduleOf({})).toEqual({
-      enabled: true,
+      enabled: false,
       minLeadMinutes: 30,
       maxDays: 7,
       slotMinutes: 30,

@@ -307,6 +307,17 @@ export function wallClock(date: Date, timeZone: string): string {
 }
 
 /**
+ * O dia da semana (0 = domingo) no calendario da FILIAL. A previa escreve o
+ * nome como a loja ("sexta", sem "-feira": `closedOpens` em
+ * apps/menu/src/strings.ts), pelo dicionario — nada de `Intl` com idioma
+ * fixo no painel (contrato de regionalizacao).
+ */
+export function storefrontWeekdayIndex(date: Date, timeZone: string): number {
+  const local = partsIn(timeZone, date.getTime());
+  return new Date(Date.UTC(local.year, local.month - 1, local.day)).getUTCDay();
+}
+
+/**
  * Hoje, amanha ou outro dia — contado no calendario da FILIAL, nao no do
  * aparelho de quem abre o painel.
  */

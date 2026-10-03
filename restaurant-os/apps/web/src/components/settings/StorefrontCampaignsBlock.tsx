@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useId,
   useMemo,
   useState,
   type FormEvent,
@@ -48,6 +49,8 @@ import {
 import type { StorefrontCampaignPreview } from "./storefront/engine-context";
 import { STOREFRONT_GRADIENTS } from "../../lib/storefront-gradient-presets";
 import { campaignArt, campaignStatus } from "./storefront/cards/campaign-art";
+import { PhoneLinesChip, PhoneLinesNote } from "./storefront/PhoneLines";
+import { usePhoneLines, type PhoneSurfaceId } from "./storefront/phone-lines";
 import {
   PanelHostContext,
   panelTabId,
@@ -115,6 +118,7 @@ export function StorefrontCampaignsBlock({
   canViewCatalog,
   storageConfigured,
   story = false,
+  homeVariant,
   onPreview,
 }: {
   token: string | null;
@@ -122,6 +126,12 @@ export function StorefrontCampaignsBlock({
   canViewCatalog: boolean;
   storageConfigured: boolean;
   story?: boolean;
+  /**
+   * A entrada da loja: com "Promocoes" o banner e o grande (largura inteira),
+   * com "Capa" e o do carrossel (86%). Decide a largura em que a linha "No
+   * celular" mede os textos do banner; sem ela, mede no mais estreito.
+   */
+  homeVariant?: "CAPA" | "PROMO";
   onPreview?: (
     story: boolean,
     preview: StorefrontCampaignPreview | null,
@@ -133,6 +143,7 @@ export function StorefrontCampaignsBlock({
   const host = useContext(PanelHostContext);
   const hosted = host !== null;
   const noun = story ? "story" : "banner";
+  const promo = homeVariant === "PROMO";
   const kind = story ? "stories" : "banners",
     key = ["storefront-admin", command.identity, kind];
   const [editing, setEditing] = useState<string | null>(null);
@@ -648,6 +659,7 @@ export function StorefrontCampaignsBlock({
                   value={draft.label}
                   max={14}
                   required
+                  phone="storyLabel"
                   placeholder={t("storefrontV5.ops.campanhas.labelPlaceholder")}
                   onChange={(label) => change({ label })}
                 />
@@ -657,6 +669,7 @@ export function StorefrontCampaignsBlock({
                     label={t("storefrontV5.admin.eyebrow")}
                     value={draft.eyebrow ?? ""}
                     max={24}
+                    phone={promo ? "promoEyebrow" : "bannerEyebrow"}
                     placeholder={t(
                       "storefrontV5.ops.campanhas.eyebrowPlaceholder",
                     )}
@@ -667,6 +680,7 @@ export function StorefrontCampaignsBlock({
                     value={draft.title}
                     max={40}
                     required
+                    phone={promo ? "promoTitle" : "bannerTitle"}
                     placeholder={t(
                       "storefrontV5.ops.campanhas.titlePlaceholder",
                     )}
@@ -676,6 +690,7 @@ export function StorefrontCampaignsBlock({
                     label={t("storefrontV5.admin.subtitle")}
                     value={draft.subtitle ?? ""}
                     max={60}
+                    phone={promo ? "promoSubtitle" : "bannerSubtitle"}
                     placeholder={t(
                       "storefrontV5.ops.campanhas.subtitlePlaceholder",
                     )}
@@ -943,7 +958,14 @@ function EditorPart({
   );
 }
 
-/** Campo de texto do editor com o contador ao lado do rotulo. */
+/**
+ * Campo de texto do editor. `phone` liga a linha "No celular" (R4, E12): o
+ * texto que a loja mostra (rotulo do story, chamada, titulo e subtitulo do
+ * banner) medido a 360 px enquanto o dono digita. O numero mora na linha do
+ * rotulo (`aria-hidden`: dentro do <label> ele entraria no nome do campo); a
+ * frase fica FORA do <label>, e o campo aponta para ela por
+ * `aria-describedby`.
+ */
 function TextInput({
   label,
   value,
@@ -951,6 +973,7 @@ function TextInput({
   required,
   type = "text",
   placeholder,
+  phone,
   onChange,
 }: {
   label: string;
@@ -959,11 +982,21 @@ function TextInput({
   required?: boolean;
   type?: string;
   placeholder?: string;
+  phone?: PhoneSurfaceId;
   onChange: (value: string) => void;
 }) {
-  return (
+  const phoneId = useId();
+  const fit = usePhoneLines(value, phone);
+  const field = (
     <label className="sfx-field">
-      <span className="sfx-field__label">{label}</span>
+      {phone ? (
+        <span className="sfx-field__top">
+          <span className="sfx-field__label">{label}</span>
+          <PhoneLinesChip fit={fit} surface={phone} />
+        </span>
+      ) : (
+        <span className="sfx-field__label">{label}</span>
+      )}
       <span className="sfx-inp">
         <input
           type={type}
@@ -971,10 +1004,18 @@ function TextInput({
           maxLength={max}
           required={required}
           placeholder={placeholder}
+          aria-describedby={phone && fit !== null ? phoneId : undefined}
           onChange={(event) => onChange(event.target.value)}
         />
       </span>
     </label>
+  );
+  if (!phone) return field;
+  return (
+    <div className="sfx-fieldgroup">
+      {field}
+      <PhoneLinesNote id={phoneId} fit={fit} surface={phone} />
+    </div>
   );
 }
 

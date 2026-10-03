@@ -197,7 +197,24 @@ export default {
     error: "Não foi salvo. Tente novamente.",
     range: "Informe um inteiro entre {{min}} e {{max}}.",
     none: "Nenhuma",
-    unlimited: "sem limite por horário",
+    // A linha "No celular" dos textos que o dono escreve (R4, E12): quantas
+    // linhas o texto ocupa na loja a 360 px. O chip mora ao lado do contador
+    // de caracteres; passou de 2, a frase de aviso aparece embaixo do campo.
+    // Nunca bloqueia o salvar.
+    phoneLines: {
+      chip_one: "{{count}} linha",
+      chip_other: "{{count}} linhas",
+      fits_one: "No celular: {{count}} linha",
+      fits_other: "No celular: {{count}} linhas",
+      // "no limite" (R4, m7): 2 linhas e a ultima quase cheia; o iPhone do
+      // cliente pode quebrar uma palavra antes e dar 3.
+      chipEdge: "{{count}} linhas (no limite)",
+      fitsEdge: "No celular: {{count}} linhas, no limite. Um iPhone pode quebrar em 3.",
+      // Curta de proposito (correcoes da R4): diz o que "2" quer dizer sem
+      // virar duas linhas no editor do Clube, a gaveta mais apertada da aba.
+      over: "No celular: {{count}} linhas. O máximo é 2.",
+      short: "{{count}} linhas no celular",
+    },
     productSearch: "Buscar produtos",
     catalogPermission:
       "Para escolher categorias e produtos, seu acesso precisa permitir consultar o cardápio.",
@@ -207,8 +224,6 @@ export default {
       "Somente quem administra a rede pode alterar este nome, compartilhado entre as filiais.",
     accentHint: "A cor da loja acompanha a cor da filial.",
     accentLink: "Abrir Personalização",
-    slotPreview:
-      "Agenda: a partir de {{lead}} min, até {{days}} dias, intervalos de {{minutes}} min; {{capacity}}. A loja precisa ter horários de funcionamento cadastrados.",
     disableFreeDelivery: "Desativar frete grátis automático",
     freeDeliveryFailed:
       "Não foi possível salvar o frete grátis. O valor anterior continua valendo.",
@@ -217,15 +232,12 @@ export default {
     sections: {
       identity: "Identidade e marca",
       vitrine: "Vitrine",
-      schedule: "Agenda e modalidades",
       tracking: "Acompanhamento",
     },
     sectionHints: {
       identity: "Assim o cliente identifica {{name}} e encontra seu contato.",
       vitrine:
         "Escolha a apresentação da loja, dos produtos e da finalização do pedido.",
-      schedule:
-        "Defina as modalidades e os horários que o cliente pode escolher.",
       tracking: "Escolha o que o cliente vê depois de enviar o pedido.",
     },
     fields: {
@@ -251,11 +263,6 @@ export default {
       upsellProductIds: "Sugestões para completar o pedido",
       acceptsTable: "Aceitar pedidos na mesa",
       deliveryExtraMinutes: "Minutos adicionais estimados para entrega",
-      scheduleEnabled: "Permitir agendar o pedido",
-      scheduleMinLeadMinutes: "Antecedência mínima, em minutos",
-      scheduleMaxDays: "Dias disponíveis para agendar",
-      scheduleSlotMinutes: "Intervalo entre horários, em minutos",
-      scheduleSlotCapacity: "Máximo de pedidos por horário",
       freeDeliveryAboveCents: "Frete grátis a partir de",
       trackingShowsItems: "Mostrar itens no acompanhamento",
       trackingShowsCourier: "Mostrar nome do entregador",
@@ -267,7 +274,6 @@ export default {
       customerLoginEnabled: "Permitir conta do cliente",
       requireCustomerAccountBeforePayment: "Exigir conta antes do pagamento",
       customerSavedCardsEnabled: "Permitir cartões salvos nesta filial",
-      otpHourlyCap: "Limite de códigos por hora",
     },
     hints: {
       networkName: "Até 48 caracteres. Aparece nas filiais da mesma rede.",
@@ -298,13 +304,6 @@ export default {
       acceptsTable:
         "Há {{count}} QR ativo(s). Para ligar, é preciso um QR ativo; a disponibilidade da função também depende da liberação do serviço. Pedidos na mesa não permitem agendamento, cupom ou pagamento online.",
       deliveryExtraMinutes: "De 0 a 120 minutos, além do tempo de preparo.",
-      scheduleEnabled:
-        "A agenda segue o horário de funcionamento e as exceções. Pedidos na mesa ficam fora da agenda.",
-      scheduleMinLeadMinutes: "De 10 a 240 minutos antes do horário escolhido.",
-      scheduleMaxDays: "De 1 a 14 dias.",
-      scheduleSlotMinutes: "Escolha intervalos de 15, 30 ou 60 minutos.",
-      scheduleSlotCapacity:
-        "De 0 a 500. Zero não limita a quantidade por horário.",
       freeDeliveryAboveCents:
         "Vazio mantém o frete grátis desativado. Ao informar zero, toda entrega qualificada recebe frete grátis. O botão desativa a promoção automática.",
       trackingShowsItems: "Mostra os produtos do pedido junto do andamento.",
@@ -326,13 +325,8 @@ export default {
         "Peça ao cliente entrar ou criar uma conta para concluir o pedido. O cardápio continua aberto. Ative Permitir conta do cliente primeiro.",
       customerSavedCardsEnabled:
         "Permite salvar e usar cartões na conta quando o serviço e o processador estiverem disponíveis. O cliente precisa confirmar um e-mail opcional para salvar cartões. Desativar impede novos salvamentos e usos; cartões existentes continuam podendo ser removidos.",
-      otpHourlyCap:
-        "De 1 a 500 envios por hora na filial. Os limites de segurança do serviço também continuam valendo.",
     },
     options: {
-      "15": "15 minutos",
-      "30": "30 minutos",
-      "60": "60 minutos",
       CAPA: "Capa",
       PROMO: "Promoções",
       PAGE: "Página",
@@ -464,7 +458,7 @@ export default {
       defaults: {
         eyebrow: "CLUBE DA CASA",
         title: "Seu pedido vale recompensas",
-        description: "Peça o que você gosta e troque seus pontos por recompensas.",
+        description: "Peça e troque seus pontos por recompensas.",
         buttonLabel: "Conhecer o Clube",
       },
     },

@@ -1015,6 +1015,95 @@ describe('jornada publica do pedido', () => {
       );
     });
 
+    describe('o cartao recusado (R4, N4 da revisao de pagamento da R3)', () => {
+      const recusada = {
+        status: 'FAILED' as const,
+        paidAt: null,
+        qrText: null,
+        qrImageUrl: null,
+        expiresAt: null,
+        refusedByCard: true,
+      };
+
+      it('quem pediu o vocabulario novo le CARD_REFUSED, e nao "prazo terminou"', () => {
+        expect(publicPaymentStatus(recusada, null, true)).toBe('CARD_REFUSED');
+        const view = projectPublicTracking(
+          snapshot({
+            ticket: {
+              status: PublicOrderTicketStatus.REJECTED,
+              rejectReason: 'Pagamento com cartão recusado. Nada foi cobrado.',
+            },
+            order: null,
+            charge: recusada,
+          }),
+          SERVIDOR,
+          { emitCardRefused: true },
+        );
+        expect(view.journeyStep).toBe('RECUSADO');
+        expect(view.paymentStatus).toBe('CARD_REFUSED');
+        // O retrato nao ganha chave nenhuma: so a palavra muda.
+        expect(Object.keys(view)).toEqual(
+          Object.keys(
+            projectPublicTracking(
+              snapshot({ order: null, charge: recusada }),
+              SERVIDOR,
+            ),
+          ),
+        );
+        expect(chavesProfundas(view).has('refusedByCard')).toBe(false);
+      });
+
+      it('sem o pedido do parser, a mesma recusa continua EXPIRED (a aba antiga nao quebra)', () => {
+        // O enum da loja e FECHADO: um valor que ela nao conhece derruba a
+        // resposta inteira. Sem `emitCardRefused` a palavra e a de sempre.
+        expect(publicPaymentStatus(recusada)).toBe('EXPIRED');
+        expect(publicPaymentStatus(recusada, null, false)).toBe('EXPIRED');
+        expect(
+          projectPublicTracking(snapshot({ charge: recusada }), SERVIDOR)
+            .paymentStatus,
+        ).toBe('EXPIRED');
+      });
+
+      it('so a recusa de CARTAO vira CARD_REFUSED; o resto continua EXPIRED', () => {
+        // FAILED sem a marca (Pix, conta incompativel, meio nao inferido,
+        // retrato antigo sem o campo): nao e recusa do cartao.
+        expect(
+          publicPaymentStatus(
+            { ...recusada, refusedByCard: false },
+            null,
+            true,
+          ),
+        ).toBe('EXPIRED');
+        const retratoAntigo = {
+          status: 'FAILED' as const,
+          paidAt: null,
+          qrText: null,
+          qrImageUrl: null,
+          expiresAt: null,
+        };
+        expect(publicPaymentStatus(retratoAntigo, null, true)).toBe('EXPIRED');
+        // Marca em linha que NAO e FAILED nao muda nada: quem decide e o
+        // status da cobranca.
+        for (const status of ['PENDING', 'EXPIRED', 'CANCELLED'] as const) {
+          expect(
+            publicPaymentStatus({ ...recusada, status }, null, true),
+          ).not.toBe('CARD_REFUSED');
+        }
+        // Dinheiro registrado nunca vira "recusado, nada foi cobrado".
+        expect(
+          publicPaymentStatus({ ...recusada, paidAt: ACEITE }, null, true),
+        ).toBe('EXPIRED');
+        // E o journal de estorno continua decidindo antes de tudo.
+        expect(
+          publicPaymentStatus(
+            recusada,
+            { status: 'PENDING', outcome: null },
+            true,
+          ),
+        ).toBe('PENDING');
+      });
+    });
+
     const unpaidCharge: NonNullable<TrackingSnapshot['charge']> = {
       status: 'PENDING',
       paidAt: null,

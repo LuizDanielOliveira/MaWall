@@ -72,6 +72,17 @@ describe('recusa na criacao: do adaptador real ao classificador (R3, m3)', () =>
     [400, mp('4037'), 'CARD_DECLINED:CREATION_AMOUNT:mp_cause_4037'],
     [400, mp(2067), 'CARD_DECLINED:CREATION_PAYER_DOCUMENT:mp_cause_2067'],
     [400, mp(4000), 'CARD_DECLINED:CREATION_CARD_TOKEN:mp_cause_4000'],
+    // Oito causas legiveis ainda cabem (o corte e a partir da 9a).
+    [
+      400,
+      {
+        error: 'bad_request',
+        status: 400,
+        message: 'x',
+        cause: Array.from({ length: 8 }, () => ({ code: 4037 })),
+      },
+      `CARD_DECLINED:CREATION_AMOUNT:mp_cause_${Array.from({ length: 8 }, () => '4037').join('_')}`,
+    ],
   ])('HTTP %i com %j vira recusa comprovada', async (status, body, marker) => {
     await expect(desfecho(status, body)).resolves.toBe(marker);
   });
@@ -107,6 +118,49 @@ describe('recusa na criacao: do adaptador real ao classificador (R3, m3)', () =>
     // Credencial revogada: outra excecao, outro caminho.
     [401, mp(4037)],
     [403, mp(4037)],
+    // N1 da revisao de pagamento da R3 (fechado na R4): uma causa ILEGIVEL ao
+    // lado de uma da tabela nao vira prova pela parte legivel, e a 9a causa
+    // em diante nao some no corte — as duas deixam marca e a resposta inteira
+    // fica desconhecida.
+    [
+      400,
+      {
+        error: 'bad_request',
+        status: 400,
+        message: 'x',
+        cause: [{ code: 4037, description: 'd' }, { description: 'sem code' }],
+      },
+    ],
+    [
+      400,
+      {
+        error: 'bad_request',
+        status: 400,
+        message: 'x',
+        cause: [{ code: 4037 }, { code: 'codigo com espaco' }],
+      },
+    ],
+    [
+      400,
+      {
+        error: 'bad_request',
+        status: 400,
+        message: 'x',
+        cause: [{ code: 4037 }, null],
+      },
+    ],
+    [
+      400,
+      {
+        error: 'bad_request',
+        status: 400,
+        message: 'x',
+        cause: [
+          ...Array.from({ length: 8 }, () => ({ code: 4037 })),
+          { code: 1 },
+        ],
+      },
+    ],
   ])(
     'HTTP %i com %j continua desconhecido (nunca FAILED)',
     async (status, body) => {

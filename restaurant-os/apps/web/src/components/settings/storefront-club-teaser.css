@@ -227,6 +227,14 @@
   .sfc-group {
     gap: 0.5rem;
   }
+  /* Correcoes da R4: com o banner em RASCUNHO (o rodape ganha "Descartar" e
+     a frase de nao salvo) e a frase "No celular: 3 linhas" embaixo da
+     descricao, o corpo passava 4 px da gaveta a 1280x640 (estado
+     `clube-banner-passa` do portao). Os blocos do editor ficam 2 px mais
+     juntos; nada some e nada encolhe. */
+  .sfc-editor {
+    gap: 0.375rem;
+  }
   .sfc-group--msg:not([hidden]),
   .sfc-group--act:not([hidden]) {
     gap: 0.5rem 0.75rem;

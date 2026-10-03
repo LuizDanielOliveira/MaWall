@@ -49,7 +49,14 @@
       "metric": "steps",
       "delta": 1,
       "interaction": "tap: Aceitar o aviso de privacidade",
-      "rationale": "O aceite do aviso de privacidade e requisito explicito do checkout existente: o envio e recusado sem ele, entao o passo precisa aparecer na contagem. A decisao original 3feeb1eb9, de 03/09/2026, mediu beta e pagamento online e deixou explicitamente congelados os quatro percursos de entrega sem esse passo. Reconciliados em 14/09/2026 a partir da matriz completa do SHA dd3d8891f9f4714837009a7de1a9411b39e2e5a6: a comparacao das interacoes prova que somente o aceite de privacidade faltava nas quatro entradas. Esta atualizacao autorizada inclui somente esse passo e sua evidencia; todos os demais contadores e limites permanecem iguais."
+      "rationale": "O aceite do aviso de privacidade e requisito explicito do checkout existente: o envio e recusado sem ele, entao o passo precisa aparecer na contagem. A decisao original 3feeb1eb9, de 03/09/2026, mediu beta e pagamento online e deixou explicitamente congelados os quatro percursos de entrega sem esse passo. Reconciliados em 14/09/2026 a partir da matriz completa do SHA dd3d8891f9f4714837009a7de1a9411b39e2e5a6: a comparacao das interacoes prova que somente o aceite de privacidade faltava nas quatro entradas. Esta atualizacao autorizada inclui somente esse passo e sua evidencia; todos os demais contadores e limites permanecem iguais.",
+      "retiredAt": "2026-10-03",
+      "retiredReason": "O aviso de privacidade 2026-10-02 (onda R1) tirou do fechamento o toque de aceite: o envio registra a APRESENTACAO do aviso, sem inventar consentimento, e o passo saiu de todo percurso. Gravado na onda R4 pelo pnpm check:menu:browser:update (perfis beta, pagamento online, link publico e delivery-simple), so com melhoras: nenhum numero subiu, e os vitais do PUB-03 ficaram os gravados (medidos noutra maquina).",
+      "pendingRemeasure": [
+        "desktop:delivery-pin-adjust",
+        "mobile:delivery-pin-adjust"
+      ],
+      "pendingReason": "delivery-pin-adjust so mede com artefato construido com VITE_MAPBOX_PUBLIC_TOKEN (MENU_PIN_UNAVAILABLE no build hermetico local); a entrada fica como estava ate a proxima rodada com o token, que deve cair um passo e sair desta lista."
     },
     {
       "id": "courier-idempotency-key-2026-09-18",
@@ -107,6 +114,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -118,9 +126,9 @@
           "type: Nome impresso no cartao",
           "type: CPF do titular",
           "type: E-mail do pagador",
+          "tap: Confirmar dados do cartao",
           "type: Telefone com DDD",
           "type: Nome",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -143,18 +151,19 @@
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [
-          "CTA da sacola: bottom 1104px contra janela de 800px"
+          "CTA da sacola: bottom 1135px contra janela de 800px"
         ],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
-          "tap: Remover item (para testar o Desfazer)"
+          "tap: Remover item (remocao anunciada)"
         ]
       }
     },
     "desktop:coupon-applied": {
       "numbers": {
-        "steps": 10,
+        "steps": 9,
         "typedFields": 3,
         "quoteCalls": 2,
         "deadControls": 0,
@@ -171,6 +180,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -181,7 +191,6 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -205,6 +214,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -215,8 +225,8 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
-          "tap: Enviar pedido"
+          "tap: Enviar pedido",
+          "tap: Remover cupom e fazer o pedido"
         ]
       }
     },
@@ -265,8 +275,8 @@
       "numbers": {
         "steps": 11,
         "typedFields": 4,
-        "quoteCalls": 2,
-        "deadControls": 2,
+        "quoteCalls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -275,14 +285,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -290,11 +298,11 @@
           "tap: Entrega no endereco",
           "type: CEP",
           "type: Numero",
+          "tap: Conferi a rua e o numero (posicao aproximada)",
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -319,6 +327,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Continuar",
@@ -330,7 +339,7 @@
     },
     "desktop:modifier-item": {
       "numbers": {
-        "steps": 9,
+        "steps": 8,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -347,6 +356,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Abrir o produto com complemento",
@@ -356,14 +366,13 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:pickup-simple": {
       "numbers": {
-        "steps": 7,
+        "steps": 6,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -380,6 +389,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -387,14 +397,13 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:pix-online": {
       "numbers": {
-        "steps": 7,
+        "steps": 6,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -413,6 +422,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -420,14 +430,13 @@
           "tap: Pagar com Pix agora",
           "type: Telefone com DDD",
           "type: Nome",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:voucher-on-delivery": {
       "numbers": {
-        "steps": 12,
+        "steps": 11,
         "typedFields": 4,
         "quoteCalls": 2,
         "deadControls": 0,
@@ -444,6 +453,7 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -456,7 +466,6 @@
           "tap: Pagar com vale-refeicao na entrega",
           "type: Telefone com DDD",
           "type: Nome",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -466,7 +475,7 @@
         "steps": 14,
         "typedFields": 8,
         "quoteCalls": 0,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -477,13 +486,12 @@
         "secureFieldsMissing": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -496,9 +504,9 @@
           "type: Nome impresso no cartao",
           "type: CPF do titular",
           "type: E-mail do pagador",
+          "tap: Confirmar dados do cartao",
           "type: Telefone com DDD",
           "type: Nome",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -508,7 +516,7 @@
         "steps": 2,
         "typedFields": 0,
         "quoteCalls": 0,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -517,26 +525,25 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Ver pedido (barra do celular)",
-          "tap: Remover item (para testar o Desfazer)"
+          "tap: Remover item (remocao anunciada)"
         ]
       }
     },
     "mobile:coupon-applied": {
       "numbers": {
-        "steps": 11,
+        "steps": 10,
         "typedFields": 3,
         "quoteCalls": 2,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -545,13 +552,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -563,7 +569,6 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -573,7 +578,7 @@
         "steps": 11,
         "typedFields": 3,
         "quoteCalls": 2,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -582,13 +587,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -600,14 +604,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
-          "tap: Enviar pedido"
+          "tap: Enviar pedido",
+          "tap: Remover cupom e fazer o pedido"
         ]
       }
     },
     "mobile:courier-portal": {
       "numbers": {
-        "steps": 11,
+        "steps": 10,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -624,25 +628,25 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Cheguei (parada ativa)",
-          "tap: Entreguei (parada ativa)",
+          "tap: Concluir entrega (parada ativa)",
           "type: Codigo errado",
-          "tap: Conferir (codigo errado)",
+          "tap: Concluir entrega (codigo errado)",
           "type: Codigo certo",
-          "tap: Conferir (codigo certo)",
-          "tap: Entreguei (ultima parada)",
-          "tap: Voltei",
-          "tap: Aba Hoje",
+          "tap: Concluir entrega (codigo certo, um envio humano)",
+          "tap: Cheguei à loja",
+          "tap: Aba Corridas",
           "tap: Periodo: 7 dias",
-          "tap: Aba Posicao"
+          "tap: Aba Ajustes"
         ]
       }
     },
     "mobile:courier-portal-dark": {
       "numbers": {
-        "steps": 11,
+        "steps": 10,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -659,19 +663,19 @@
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Cheguei (parada ativa)",
-          "tap: Entreguei (parada ativa)",
+          "tap: Concluir entrega (parada ativa)",
           "type: Codigo errado",
-          "tap: Conferir (codigo errado)",
+          "tap: Concluir entrega (codigo errado)",
           "type: Codigo certo",
-          "tap: Conferir (codigo certo)",
-          "tap: Entreguei (ultima parada)",
-          "tap: Voltei",
-          "tap: Aba Hoje",
+          "tap: Concluir entrega (codigo certo, um envio humano)",
+          "tap: Cheguei à loja",
+          "tap: Aba Corridas",
           "tap: Periodo: 7 dias",
-          "tap: Aba Posicao"
+          "tap: Aba Ajustes"
         ]
       }
     },
@@ -722,8 +726,8 @@
       "numbers": {
         "steps": 12,
         "typedFields": 4,
-        "quoteCalls": 2,
-        "deadControls": 3,
+        "quoteCalls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -732,15 +736,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -749,11 +750,11 @@
           "tap: Entrega no endereco",
           "type: CEP",
           "type: Numero",
+          "tap: Conferi a rua e o numero (posicao aproximada)",
           "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -763,7 +764,7 @@
         "steps": 6,
         "typedFields": 0,
         "quoteCalls": 0,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -773,13 +774,12 @@
         "stepsToFixQuantity": 4
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Ver pedido (barra do celular)",
@@ -793,10 +793,10 @@
     },
     "mobile:modifier-item": {
       "numbers": {
-        "steps": 10,
+        "steps": 9,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -805,13 +805,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "configurador: <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Abrir o produto com complemento",
@@ -822,17 +821,16 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:pickup-simple": {
       "numbers": {
-        "steps": 8,
+        "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -841,13 +839,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -856,17 +853,16 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:pix-online": {
       "numbers": {
-        "steps": 8,
+        "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -877,13 +873,12 @@
         "secureFieldsMissing": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -892,17 +887,16 @@
           "tap: Pagar com Pix agora",
           "type: Telefone com DDD",
           "type: Nome",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:voucher-on-delivery": {
       "numbers": {
-        "steps": 13,
+        "steps": 12,
         "typedFields": 4,
         "quoteCalls": 2,
-        "deadControls": 1,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -911,13 +905,12 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
+        "unmeasurableContrast": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Adicionar item ao pedido (+ do card)",
@@ -931,7 +924,6 @@
           "tap: Pagar com vale-refeicao na entrega",
           "type: Telefone com DDD",
           "type: Nome",
-          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }

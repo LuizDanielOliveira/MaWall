@@ -1,0 +1,62 @@
+# Onda R4 (loja), 03/10/2026 - JS total da loja medido por apps/menu/bundle-budget.mjs (commit e hashes normalizados, Brotli 11, todo .js do dist)
+# 1. Os 12 builds da R3 (arvore 8a4c7355+R3, 12 SHAs; cru 247.752-247.983): normalizado
+dist-final-0: cru 247966 normalizado 247878 entrada(norm) 92594
+dist-final-1: cru 247752 normalizado 247878 entrada(norm) 92594
+dist-final-2: cru 247873 normalizado 247878 entrada(norm) 92594
+dist-final-3: cru 247893 normalizado 247878 entrada(norm) 92594
+dist-final-4: cru 247983 normalizado 247878 entrada(norm) 92594
+dist-final-5: cru 247935 normalizado 247878 entrada(norm) 92594
+dist-final-6: cru 247848 normalizado 247878 entrada(norm) 92594
+dist-final-7: cru 247946 normalizado 247878 entrada(norm) 92594
+dist-final-8: cru 247841 normalizado 247878 entrada(norm) 92594
+dist-final-9: cru 247778 normalizado 247878 entrada(norm) 92594
+dist-final-10: cru 247823 normalizado 247878 entrada(norm) 92594
+dist-final-11: cru 247879 normalizado 247878 entrada(norm) 92594
+# 2. Arvore R4 final (apps/menu), 4 builds: HEAD 93533cfd (d-exp8) e 3 SHAs aleatorios
+build HEAD: sha 93533cfd normalizado 246246 entrada(norm) 92240
+build 0: sha 6c351a04 cru 246358 normalizado 246246 entrada(norm) 92240
+build 1: sha dda50111 cru 246386 normalizado 246246 entrada(norm) 92240
+build 2: sha 409833e8 cru 246152 normalizado 246246 entrada(norm) 92240
+RESUMO n=3 cru 246152..246386 | normalizado 246246..246246
+# 3. Os cortes, medidos em sequencia (normalizado): 247878 base -> 246574 React/JSX direto (-1304) -> 246107 pedacos-ajudante juntos (-467) -> 246445 k1/k2 + frase da mesa (+338) -> 246376 m20 carteira (-69) -> 246246 m20 Clube, conta e entrada (-130)
+# 4. Pedaco a pedaco (arvore final):
+  index-Rsmw3WZm.js	92240
+  courier-Mw5vQEo1.js	34666
+  store-core-sENaOlHE.js	26233
+  CheckoutScreen-ti1k7DI7.js	10440
+  AccountScreen-M899Nu5j.js	9164
+  CardPaymentForm-ooMmXn9Y.js	7508
+  store-secondary-text-_RMfpvzm.js	5718
+  AddressStep-nbf_B2ia.js	4607
+  DoneScreen-QIMW7S1D.js	3897
+  CartScreen-H01Uvp_c.js	3742
+  LoginScreen-pJFy4PJJ.js	3711
+  OrdersScreen-IKykSnf6.js	3675
+  TrackingScreen-822Q9iyp.js	3406
+  ProductScreen-voFhrVSt.js	3248
+  TableCheckoutScreen-I95qcvGi.js	2962
+  AccountCardPaymentForm-ffXHr3ql.js	2572
+  CouponsScreen-2DYzAMDo.js	2218
+  RateScreen-g8KzHXWD.js	2088
+  OrderPanel-UPuWPQii.js	2013
+  StoryViewer-h5para5V.js	2000
+  catalog-shared-fERer-T2.js	1820
+  BuilderScreen-RGRC1HNH.js	1659
+  CouponRefusalNotice-r5ciJI6_.js	1608
+  OrderHeader-vcBHqkoj.js	1541
+  PrivacyNotice-PXaA7zYG.js	1444
+  AccountWallet-Lth1DmRl.js	1414
+  BranchSwitcher-Y406GSPV.js	1226
+  shop-wallet-EdoZGHIw.js	1134
+  api-order-context-kNvsIoBN.js	1030
+  api-catalog-Kf7YvKWF.js	1021
+  api-review-5WhnCGhN.js	949
+  PixScreen-3KAHSuX_.js	908
+  WelcomeCouponPopup-hoxE5Hua.js	858
+  device-shared-r8oJV000.js	819
+  CaptchaDialog-xSfubVdc.js	668
+  table-lifecycle-AgooQ0fy.js	559
+  3ds.js	520
+  catalog-footer-tIzI5Soc.js	478
+  StoreInfoDrawer-B413WI0M.js	330
+  rolldown-runtime-TeqPhxao.js	152

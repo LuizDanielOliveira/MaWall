@@ -1,0 +1,47 @@
+{
+  "status": "passed",
+  "browser": "Chrome/154.0.8037.95",
+  "surfaces": 17,
+  "compared": 1424,
+  "linesDistribution": {
+    "1": 649,
+    "2": 460,
+    "3": 213,
+    "4": 96,
+    "5": 6
+  },
+  "gate": {
+    "notice": {
+      "Retire na loja ou receba em casa.": 1,
+      "Hoje tem peixe frito com batata e refrigerante grátis para quem pedir": 2,
+      "Hoje tem peixe frito com batata e refrigerante grátis para quem pedir até as 20h no balcão da loja, aproveite a promoção da semana inteira com a família toda": 5
+    },
+    "bannerEyebrow": {
+      "CUPOM BEMVINDO10": 1
+    },
+    "bannerTitle": {
+      "30% OFF no primeiro pedido": 2
+    },
+    "bannerSubtitle": {
+      "Use BEMVINDO10 em pedidos a partir de R$ 20": 2
+    },
+    "storyLabel": {
+      "Na brasa": 1
+    },
+    "clubEyebrow": {
+      "CLUBE DA CASA": 1
+    },
+    "clubTitle": {
+      "Seu pedido vale recompensas": 2
+    },
+    "clubDescription": {
+      "Peça e troque seus pontos por recompensas.": 2,
+      "Peça o que você gosta e troque seus pontos por recompensas.": 3
+    },
+    "clubButton": {
+      "Conhecer o Clube": 1
+    }
+  },
+  "failures": []
+}
+phone-lines exit=0 start=10/03/2026 14:35:12 end=10/03/2026 14:35:18

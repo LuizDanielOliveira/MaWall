@@ -17,10 +17,18 @@
   .shop-club-teaser__description{margin:.5rem 0 0;font-size:var(--store-text-support);line-height:1.4}
   .shop-club-teaser__rate{display:inline-flex;align-items:center;margin-top:.75rem;padding:.25rem .625rem;border:1px solid currentColor;border-radius:999px;font-size:var(--store-text-label);font-weight:700;line-height:1.35}
   .shop-club-teaser__art{position:absolute;z-index:0;right:-1.25rem;top:1rem;width:40%;height:auto;aspect-ratio:1;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 15px #0005)}
-  .shop-club-teaser__footer{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding-top:.875rem;border-top:1px solid #ffffff33}
+  /*
+   * O BOTAO NUMA LINHA SO (correcoes da R4, achado pelo estado `clube-padrao`
+   * do gate): com `max-width:62%` o "Conhecer o Clube" quebrava em duas
+   * linhas a 360 px ao lado do convite. Agora o rodape quebra a LINHA, e nao
+   * o rotulo: sem espaco para os dois lado a lado, o botao desce inteiro e
+   * fica a direita. Um rotulo do dono mais largo que o cartao ainda quebra
+   * dentro dele, em vez de vazar.
+   */
+  .shop-club-teaser__footer{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding-top:.875rem;border-top:1px solid #ffffff33}
   .shop-club-teaser__balance,.shop-club-teaser__invitation{min-width:0;font-size:var(--store-text-label);line-height:1.3}
   .shop-club-teaser__balance strong{display:block;margin-top:.125rem;font-size:var(--store-text-body)}
-  .shop-club-teaser__footer button{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;min-height:2.75rem;max-width:62%;padding:.625rem .875rem;border:0;border-radius:999px;background:var(--club-accent);color:var(--club-button-text);font-size:var(--store-text-label);font-weight:800;line-height:1.2;text-align:center}
+  .shop-club-teaser__footer button{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;min-height:2.75rem;max-width:100%;margin-left:auto;padding:.625rem .875rem;border:0;border-radius:999px;background:var(--club-accent);color:var(--club-button-text);font-size:var(--store-text-label);font-weight:800;line-height:1.2;text-align:center}
   .shop-club-teaser__footer button .shop-icon{flex-shrink:0;width:1rem;height:1rem}
   .shop-club-teaser__footer button:focus-visible{outline:2px solid var(--club-text);outline-offset:3px}
   .shop-club-teaser[data-custom-art=true] .shop-club-teaser__copy{max-width:64%}

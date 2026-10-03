@@ -12,7 +12,7 @@ Entradas: o relatório do integrador (`r3-gate.md`) e as três revisões (`r3-re
 - Loja nos três perfis (beta, online e link público): **PASS, 0 falha**. CLS 0 nos **42** cenários do PUB-03. INP do X16: mediana **40 ms a 360** e **32 ms a 390**. A regra das duas linhas mediu **65 superfícies** de percurso (somando os três perfis) e **44 estados** em cada perfil, com **0 violação** — agora também a regra nova "aviso a ≥ 12 px da borda da tela".
 - Recusa do cartão: **dois** percursos (a 4037 da criação e a frase mais longa do **emissor**), celular e desktop, 1 token, saída por "Trocar para Pix" com 1 pedido; 0 violação a 390 **e a 360**.
 - Recuperação de pagamento **PASS** (Pix sem e com recarga, cartão com recarga: 1 pedido, 1 cobrança, mesma chave, `tokenRequests: 1`). Jornada de cupom **11/11**. Recuperação de deploy **4/4**. Portal do motoboy **PASS**. Painel `--route=/app/settings` **PASS** (7 tamanhos, 177 estados da aba, clique real em 29/29 cartões). Painel inteiro, claro e escuro: 0 falha de qualidade e as mesmas 25 regressões estruturais de antes, idênticas linha a linha (nenhuma nova). Monitor sintético **24/24**.
-- Pagamento: o manifesto `payments/**` foi repinado **uma vez**, com o diff e o motivo ao lado do pino; nenhum bloco `[freeze:…]` mudou. **Revisão de pagamento continua obrigatória antes do merge** (§6).
+- Pagamento: o manifesto `payments/**` foi repinado **uma vez nesta etapa do corretor** (em toda a R3 foram três: `95eee35b → 08d9ab49 → bc11e70f → fd4c53cf`; nota N2 da revisão final de pagamento, esclarecida na R4), com o diff e o motivo ao lado do pino; nenhum bloco `[freeze:…]` mudou. **Revisão de pagamento continua obrigatória antes do merge** (§6).
 
 ---
 

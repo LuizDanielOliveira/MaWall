@@ -21,6 +21,9 @@ export function AccountCardPaymentForm({ account, slug, ref, ...props }: Compone
   const card = wallet?.available ? wallet.cards.find(card => card.id === selected) : null;
   useImperativeHandle(ref, () => ({
     validateHolder: () => child.current?.validateHolder() ?? false,
+    // Repassa ao formulario montado (novo ou salvo): sem isto, quem tem conta
+    // ficaria no beco do "Confirmar" sem efeito depois de "Corrigir dados".
+    reopen: () => child.current?.reopen(),
     async seal() {
       if (running.current) return null;
       const captured = identity.current; const generation = revision.current; const form = child.current;

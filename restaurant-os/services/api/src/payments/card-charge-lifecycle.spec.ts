@@ -435,7 +435,15 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
       },
     });
     const resultado = await service.chargeReservedCard(CARTAO);
-    expect(resultado).toMatchObject({ outcome: 'declined' });
+    // O motivo que vai no 402 (R4) e o do EMISSOR, sem abrir o balde: a loja
+    // nao fica sabendo se foi limite, antifraude ou dado — so que o emissor
+    // recusou. O balde fino continua no marcador abaixo, para quem opera.
+    expect(resultado).toEqual({
+      outcome: 'declined',
+      chargeId: expect.any(String) as unknown,
+      customerMessage: 'O cartao nao tem limite disponivel para este valor.',
+      cardRefusalReason: 'ISSUER_DECLINED',
+    });
     expect(prisma.paymentCharge.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

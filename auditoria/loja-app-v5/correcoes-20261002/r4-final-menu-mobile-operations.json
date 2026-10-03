@@ -1,0 +1,1135 @@
+{
+  "schemaVersion": 1,
+  "scope": "LOCAL_CHROMIUM_FIXTURES_ONLY",
+  "startedAt": "2026-10-03T17:34:31.757Z",
+  "sourceSha": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+  "notProven": [
+    "PHYSICAL_PHONE",
+    "NATIVE_IME",
+    "REAL_PSP",
+    "PRODUCTION_REPLAY",
+    "SAFARI_IOS"
+  ],
+  "conditions": {
+    "assetsNetwork": "CDP150ms/200000Bps in slow case",
+    "apiNetwork": "fixture850ms reads/1800ms commands in slow case",
+    "provider": "existing hermetic SDK and cross-origin fields",
+    "clock": "existing controlled Date",
+    "polling": "existing suppressed long intervals",
+    "timeouts": "native setTimeout restored"
+  },
+  "cases": [
+    {
+      "id": "decline-to-pix-320-light",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "theme": "light",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 13,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        },
+        {
+          "label": "card-declined",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 15,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 320,
+              "scrollWidth": 320,
+              "left": 0,
+              "right": 320,
+              "width": 320,
+              "overflowX": "hidden",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 5,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        }
+      ],
+      "decline": {
+        "done": false,
+        "phone": "(11) 98765-4321",
+        "name": "Cliente Operacao",
+        "note": "Tocar a campainha",
+        "enabled": true,
+        "error": "Não foi possível pagar com cartão. Nada foi cobrado: este cartão não passou.Trocar para PixDigitar de novo"
+      },
+      "pixCodePresent": true,
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "309f5ea7f2a4ef1cf754c4351850338e06419d804afe6442877b3e50be9fdda2",
+            "snapshotSha256": "dd05aee2d7217b017a9b7655576cdfc9213ef40e31ca8acea31e5b7cf000177c"
+          },
+          {
+            "hasCard": false,
+            "paymentIntent": "PIX_ONLINE",
+            "keySha256": "67a7b7092cc22506180a8f0648e73f7c22e58596cfec604f6121512cd535eddc",
+            "snapshotSha256": "5a44a55e1a5233b66e9ddde3fab9cbe4f506ee9d4784f29473169ebd1d36c23f"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    },
+    {
+      "id": "lost-response-replay-390-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 13,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(23, 22, 26)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.08824078431372548
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 390,
+              "scrollWidth": 390,
+              "left": 0,
+              "right": 390,
+              "width": 390,
+              "overflowX": "hidden",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 1,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(23, 22, 26)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.08824078431372548
+          },
+          "failures": []
+        }
+      ],
+      "unknown": {
+        "submitDisabled": true,
+        "warning": "Envio sem confirmação. Pode ter chegado. Verifique antes de enviar outro.Verificar o pedido sem duplicar",
+        "cardSecretsPersisted": false
+      },
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "4d4a6912f930775f64315cce2aa80dff8fe9e8b019d77342ff296909833fa0d7",
+            "snapshotSha256": "c285dc82d14792bf8d181183b8801c4181697081e78b9a83dd9f122ec33a78a0"
+          },
+          {
+            "hasCard": false,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "4d4a6912f930775f64315cce2aa80dff8fe9e8b019d77342ff296909833fa0d7",
+            "snapshotSha256": "c285dc82d14792bf8d181183b8801c4181697081e78b9a83dd9f122ec33a78a0"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    },
+    {
+      "id": "lost-response-reload-360-light",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "theme": "light",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [
+            "<span.> \"Sanduiche Simples adicionado ao pedido. Total R$ 32,00.\" [-1, 410]"
+          ],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 13,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 360,
+              "scrollWidth": 360,
+              "left": 0,
+              "right": 360,
+              "width": 360,
+              "overflowX": "hidden",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 1,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": false,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(247, 243, 237)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.9545772549019608
+          },
+          "failures": []
+        }
+      ],
+      "unknown": {
+        "submitDisabled": true,
+        "warning": "Envio sem confirmação. Pode ter chegado. Verifique antes de enviar outro.Verificar o pedido sem duplicar",
+        "cardSecretsPersisted": false
+      },
+      "dialogs": [
+        {
+          "type": "beforeunload"
+        }
+      ],
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "fd227c1af54a0430d61ec54e9f9149c9c14574313edcc84f055b563db7d0761f",
+            "snapshotSha256": "223fa26a47ec0b73b12d0af541e01bf5e6a77718176da5414fb531cbc4c0b99b"
+          },
+          {
+            "hasCard": false,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "fd227c1af54a0430d61ec54e9f9149c9c14574313edcc84f055b563db7d0761f",
+            "snapshotSha256": "223fa26a47ec0b73b12d0af541e01bf5e6a77718176da5414fb531cbc4c0b99b"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    },
+    {
+      "id": "slow-card-reduced-viewport-430-dark",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "theme": "dark",
+      "status": "PASS",
+      "surfaces": [
+        {
+          "label": "checkout-ready",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 13,
+          "visibleTextareas": 1,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(23, 22, 26)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.08824078431372548
+          },
+          "failures": []
+        },
+        {
+          "label": "tracking",
+          "mainCount": 1,
+          "activeSurface": "document",
+          "horizontalOverflow": 0,
+          "overflowSources": [],
+          "overflowContext": {
+            "html": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "body": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            "#root": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "visible",
+              "paddingInline": "0px 0px"
+            },
+            ".shop": {
+              "clientWidth": 430,
+              "scrollWidth": 430,
+              "left": 0,
+              "right": 430,
+              "width": 430,
+              "overflowX": "hidden",
+              "paddingInline": "0px 0px"
+            }
+          },
+          "controls": 1,
+          "visibleTextareas": 0,
+          "unnamedControls": 0,
+          "undersizedTargets": [],
+          "coveredControls": [],
+          "smallFormControls": 0,
+          "smallSupportText": 0,
+          "theme": {
+            "dark": true,
+            "appliedTheme": "auto",
+            "bodyBackground": "rgb(23, 22, 26)",
+            "forcedColors": false,
+            "reducedMotion": true,
+            "rootFontPx": 16,
+            "android": false,
+            "backgroundBrightness": 0.08824078431372548
+          },
+          "failures": []
+        }
+      ],
+      "reducedViewport": {
+        "focusedElement": "INPUT",
+        "viewport": {
+          "width": 430,
+          "height": 340,
+          "visualHeight": 340
+        },
+        "horizontalOverflow": 0,
+        "fieldReachable": true,
+        "ctaReachable": true,
+        "ctaNeededScroll": true,
+        "geometry": {
+          ".shop": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co__head": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            },
+            "height": "auto",
+            "position": "static",
+            "overflow": "visible"
+          },
+          ".shop-co__grid": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 430,
+              "height": 340,
+              "top": 0,
+              "right": 430,
+              "bottom": 340,
+              "left": 0
+            },
+            "height": "340px",
+            "position": "relative",
+            "overflow": "auto"
+          },
+          ".shop-bar": {},
+          ".shop-bar button[type=\"submit\"]": {},
+          ".shop-cardpay__confirm": {
+            "rect": {
+              "x": 16,
+              "y": 522.5625,
+              "width": 398,
+              "height": 52,
+              "top": 522.5625,
+              "right": 414,
+              "bottom": 574.5625,
+              "left": 16
+            },
+            "height": "52px",
+            "position": "static",
+            "overflow": "visible"
+          }
+        }
+      },
+      "inFlight": {
+        "disabled": true,
+        "done": false
+      },
+      "transport": {
+        "requests": [
+          {
+            "hasCard": true,
+            "paymentIntent": "CARD_ONLINE",
+            "keySha256": "876fda44a6ffb2c551f501024abe2f111ae72e18b408fe7cdc13582adb9e0a17",
+            "snapshotSha256": "0ac85debf203de2ba97d3b5cb6cc1c97825ee8dc1ca25afb53b0f6030c567475"
+          }
+        ],
+        "createdOrders": 1
+      },
+      "runtimeErrors": [],
+      "providerRequests": 11
+    }
+  ],
+  "artifact": {
+    "version": {
+      "service": "restaurant-os-menu",
+      "commit": "93533cfd735c9ca621f06b33fffb3361d52bb8f8",
+      "builtAt": "2026-10-03T17:07:43.170Z",
+      "configFingerprint": "sha256:6fea9be716ff3195"
+    },
+    "versionSha256": "822493ed942777e24144d2824096130916122d04e3e6329c0ae68c32813e71b2",
+    "files": [
+      {
+        "path": "3ds.html",
+        "bytes": 3258,
+        "sha256": "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487"
+      },
+      {
+        "path": "3ds.js",
+        "bytes": 1153,
+        "sha256": "66932dac79239b6e70b4730b06d319e72a4334e003f2194c74d706740ef8c16d"
+      },
+      {
+        "path": "assets/AccountCardPaymentForm-CYa551NI.js",
+        "bytes": 7057,
+        "sha256": "e89ce574a0d14a5bef4a2c4323189053b48ad006d13715b2368e74064d0a9a45"
+      },
+      {
+        "path": "assets/AccountScreen-DNW1SSWU.css",
+        "bytes": 7472,
+        "sha256": "b2cefa5a582008a14c07811ac0ae33b2027263a902395e5e62ade525574f9cb5"
+      },
+      {
+        "path": "assets/AccountScreen-olbIoDgc.js",
+        "bytes": 36510,
+        "sha256": "ff7cda6648c97676eae6bda5be0491fbab5431ed035f2cc457d589e85e4d16cb"
+      },
+      {
+        "path": "assets/AccountWallet-CfIB8PJZ.js",
+        "bytes": 3781,
+        "sha256": "6faaed7f6365f657daa105985bbc8f360da43703e00a507353215834df111315"
+      },
+      {
+        "path": "assets/AddressStep-BTrEzyMr.js",
+        "bytes": 14531,
+        "sha256": "e41e3ba1406f96dca1eed0d4431be72e81f7c59966c7c98a0476179ebaf21cb6"
+      },
+      {
+        "path": "assets/AddressStep-_JKZa2Zz.css",
+        "bytes": 967,
+        "sha256": "9e8b5e9f482f70becbfd567025668e861820b653446bcac47659e27404fd6954"
+      },
+      {
+        "path": "assets/BranchSwitcher-BMfm9eJI.js",
+        "bytes": 2817,
+        "sha256": "85ddfcef9055e5469884add2c267e936d56c3c3058ffbbe7bf98e9e87a0fd107"
+      },
+      {
+        "path": "assets/BuilderScreen-DYlqoxmK.js",
+        "bytes": 4653,
+        "sha256": "97a0072a6cade659e16540cd9fae41106fedf3980242cd62bfd2e5e0acd8a88a"
+      },
+      {
+        "path": "assets/CaptchaDialog-iNH_yHRT.js",
+        "bytes": 1385,
+        "sha256": "f2a0770079e1df72855c16197952b6ab3a784e00b59bfb04a758806a1134b28c"
+      },
+      {
+        "path": "assets/CardPaymentForm-BpwimgWM.js",
+        "bytes": 24216,
+        "sha256": "97967fca078c0e8a35e91dd729409357d78266b9f2599e07cc7ff63e46f232a8"
+      },
+      {
+        "path": "assets/CardPaymentForm-CZgTTYmR.css",
+        "bytes": 3124,
+        "sha256": "b2d6ad2cda6403fd7b92cd939eaf6b29aa9e8d6dfe82b746d1417930544c1339"
+      },
+      {
+        "path": "assets/CartScreen-DT0hSYLm.js",
+        "bytes": 11458,
+        "sha256": "76315ec9964cf841a1c06c2eaca0691baf58d68f1316b9cd4f5eb34e9e65d91d"
+      },
+      {
+        "path": "assets/CheckoutScreen-BWes1AB_.css",
+        "bytes": 17620,
+        "sha256": "280c1a67060958063e25f013398c8e05b87503f988e9f6c59c8bdb9be41c52b8"
+      },
+      {
+        "path": "assets/CheckoutScreen-MrHwhBSl.js",
+        "bytes": 38246,
+        "sha256": "d9cc7a10007c0791bd477f28561b6759303bcf6754e08aa761ed4cf744ec7bd6"
+      },
+      {
+        "path": "assets/CouponRefusalNotice-CUCAeERI.css",
+        "bytes": 4110,
+        "sha256": "422bceac1c47289cd92832abf39af2f03bd65b9fab9506485723846e456ba305"
+      },
+      {
+        "path": "assets/CouponRefusalNotice-gs80qrdX.js",
+        "bytes": 5118,
+        "sha256": "61b88cb83ba8fe138447931e0e502eb50d9fadd87aae87352e9f1cf78aa9dc2f"
+      },
+      {
+        "path": "assets/CouponsScreen-BdM9RAZl.js",
+        "bytes": 6551,
+        "sha256": "8d7be174fb6a9ccd1a6271e649821fae73473724b80a64e58d7620fddf8b416e"
+      },
+      {
+        "path": "assets/CouponsScreen-S1BLfpol.css",
+        "bytes": 6191,
+        "sha256": "9382dc6a80820dc3aed5bccfe749d35ff799a44ab36acc68c4b26a8c7736ced6"
+      },
+      {
+        "path": "assets/DoneScreen-ByBzQtnI.css",
+        "bytes": 1865,
+        "sha256": "da9413d52133206cfb489e08f10d268847f0da904a14da9e874f0730086c7058"
+      },
+      {
+        "path": "assets/DoneScreen-_HB3DCJq.js",
+        "bytes": 10708,
+        "sha256": "5f4b396307d91c807b0e6f48720961bd7c48f9bdc9bfaa1714290a6c2ae5941e"
+      },
+      {
+        "path": "assets/LoginScreen-eXHdV14j.js",
+        "bytes": 11737,
+        "sha256": "a82055b757b3f57302fe4ae55e13e7a113cf3dbbe2944607a9ce6a19caa7cf99"
+      },
+      {
+        "path": "assets/OrderHeader-BZC3BTEo.js",
+        "bytes": 3977,
+        "sha256": "8fcbf790bb47d3b74811fdab0df914dff30beb1f945d6dc12923754e4037dac1"
+      },
+      {
+        "path": "assets/OrderPanel-B_66jG0p.js",
+        "bytes": 6368,
+        "sha256": "7bd5028ce2b932e659d34b6d2af79ac1a081c3a00af17ec85827bbd16a20eb18"
+      },
+      {
+        "path": "assets/OrdersScreen-BD6vnc7v.js",
+        "bytes": 12527,
+        "sha256": "3ed5411a30235e1420d8b9d5e940b204d976293acd217032314b83351322b565"
+      },
+      {
+        "path": "assets/OrdersScreen-BVGUNDcW.css",
+        "bytes": 4214,
+        "sha256": "25b045cc3a3049a3da0195f7efa44018c8867c80abe6dcfaaddfd0cd450c66b0"
+      },
+      {
+        "path": "assets/PixScreen-BJwxQNeI.js",
+        "bytes": 2188,
+        "sha256": "515e16eb983d93548482c091ab83d558aa3dc46762a15811b3b967b02baa43fc"
+      },
+      {
+        "path": "assets/PrivacyNotice-BKQ-eoC_.css",
+        "bytes": 1428,
+        "sha256": "865d16b9865c243816505bb0b321555986a43c1d10d95d56dfda77d7ed38c70d"
+      },
+      {
+        "path": "assets/PrivacyNotice-DW-gsgIC.js",
+        "bytes": 3253,
+        "sha256": "06decca137c5d74fb92e7a0f11b0760e7edc0fe0c0dd107eeff7b5601978042f"
+      },
+      {
+        "path": "assets/ProductScreen-BTVDM70-.js",
+        "bytes": 9065,
+        "sha256": "53dcaf6606ec5ba5e39709fdd0b48f68f8c69254e927b56848e05436d84cc471"
+      },
+      {
+        "path": "assets/RateScreen-MTv1TCzl.js",
+        "bytes": 6296,
+        "sha256": "6274704aa229a53e230fbdf5b3716d8b6b1fead214569c510813f668bf2b23d8"
+      },
+      {
+        "path": "assets/StoreInfoDrawer-C2yYShSc.js",
+        "bytes": 881,
+        "sha256": "2804a781c0c5756d9cd526083aa8a156ba0be23e6d0656436432a959a7222208"
+      },
+      {
+        "path": "assets/StoryViewer-DEtSNaGa.js",
+        "bytes": 5493,
+        "sha256": "9cb343c85ca20e856a28e8d15fef8bdf35d6fe569a6711de8618267f4cda3618"
+      },
+      {
+        "path": "assets/StoryViewer-_HJcnoiM.css",
+        "bytes": 6126,
+        "sha256": "86bac17dc4d5d73133cd415e6bc0177fe653bb6ccd5f54f826a2cbbdcdb5ed3a"
+      },
+      {
+        "path": "assets/TableCheckoutScreen-CxdOVgS7.js",
+        "bytes": 9430,
+        "sha256": "5c5dadc94deab9939c8818143808cdc884c2214716c715fe13b9a7e674f46a15"
+      },
+      {
+        "path": "assets/TableCheckoutScreen-DEo8sMtw.css",
+        "bytes": 6058,
+        "sha256": "0120c355df9ee3faebeb16acd959f3c2ba65e0b38fc9e68d3c35028de4b49aa0"
+      },
+      {
+        "path": "assets/TrackingScreen-COFD-Hwf.css",
+        "bytes": 681,
+        "sha256": "c65799f8c733e6974cd702475d893a21593f4cbd640dfe24b9ebe8bf82b54569"
+      },
+      {
+        "path": "assets/TrackingScreen-DNCDf4vR.js",
+        "bytes": 10422,
+        "sha256": "534ae435eb6d61fac3bb64815ba4e0d22073259be2d90c0c8e7ce9989b47b1c8"
+      },
+      {
+        "path": "assets/WelcomeCouponPopup-Dk_48slZ.js",
+        "bytes": 1958,
+        "sha256": "faafab39030285c4c1a0fa475774401b93f0aae5d53caf67618736a74c289bbe"
+      },
+      {
+        "path": "assets/api-catalog-DXYVq9ON.js",
+        "bytes": 2561,
+        "sha256": "3da01271d256539dd71de6b0d29b6e3ab96ce6a97390435e29f36c0e90647abb"
+      },
+      {
+        "path": "assets/api-review-DXxJ-3mL.js",
+        "bytes": 2799,
+        "sha256": "d94328c686502d7bb01b09a173b6c12e1791653e40662132acda5237e4d76925"
+      },
+      {
+        "path": "assets/catalog-footer-L8YbdCEE.js",
+        "bytes": 1028,
+        "sha256": "131db612934bdb574e1e0aff764b5a7956df57a1c3da8cbe3ca60e946ab6e864"
+      },
+      {
+        "path": "assets/catalog-shared-qj1epq4D.js",
+        "bytes": 4506,
+        "sha256": "5dff54a0bc8e4932e3ff997b6573ab84ad00f2a6668d32f5acde88a4359fa1a1"
+      },
+      {
+        "path": "assets/courier-CmVggj1r.js",
+        "bytes": 123795,
+        "sha256": "457956a590618cd434e0853743bc2ac77dfde610504f8445502760d5bea95024"
+      },
+      {
+        "path": "assets/courier-DSMIyXqY.css",
+        "bytes": 65667,
+        "sha256": "645a3cac6a973e28d8be55bad9d87027cd706f29f0c343f1c5a4344b82a5b162"
+      },
+      {
+        "path": "assets/device-shared-BhymQNv1.js",
+        "bytes": 1694,
+        "sha256": "19b343ad4bb73bdc26c77d73e84868221073258b0061f35c01929a6ccaccdd15"
+      },
+      {
+        "path": "assets/index-DSfeitFR.css",
+        "bytes": 221646,
+        "sha256": "b14a1b94576424d4248be1827f5fba501e280f86e85a3fcc2e90ea23d2c1e8f4"
+      },
+      {
+        "path": "assets/index-Eypn8SdF.js",
+        "bytes": 337969,
+        "sha256": "9d316d04007c1368f35b04c66f19d0fc445980287e02ebc682499d64547a8430"
+      },
+      {
+        "path": "assets/rolldown-runtime-BpQH8Ho1.js",
+        "bytes": 227,
+        "sha256": "f42a7e25f42fd00b0935f3a7b06f4429238b50b6798b53c273e30d7095f9e94e"
+      },
+      {
+        "path": "assets/shop-wallet-BTLNabN0.js",
+        "bytes": 2642,
+        "sha256": "fe09c4b30d36dc8138b9295343f5ee17fca4f897839dbd235d7a5a15e7265f29"
+      },
+      {
+        "path": "assets/shop-wallet-Fa6A65jy.css",
+        "bytes": 1174,
+        "sha256": "24b048bcabf6d9a7cc73bc24ead6ae57a7c85f82f4c8db8ffe7e5bf6c2ce98f9"
+      },
+      {
+        "path": "assets/store-core-DitiPL6p.js",
+        "bytes": 91709,
+        "sha256": "fc64c231068354f129d978cfa577028ba7f2b167d9c80c3ad94e9fe88c7a58ea"
+      },
+      {
+        "path": "assets/store-secondary-text-ByP-dFHM.js",
+        "bytes": 17596,
+        "sha256": "20bf1259718aa0641621c7bcac63d36b4f049c6419a305c2d9e77f61473dfb67"
+      },
+      {
+        "path": "assets/table-lifecycle-CXZtZFSx.js",
+        "bytes": 3911,
+        "sha256": "c29e8c70d41c78fd5afd8837d9c21def44700abb1074e2b554e504779bd0fe4d"
+      },
+      {
+        "path": "courier.html",
+        "bytes": 2145,
+        "sha256": "041eb4bec42e573d01fe06113c8ae1c94fc92287e3a6cbfd8534b49128bab24c"
+      },
+      {
+        "path": "index.html",
+        "bytes": 2702,
+        "sha256": "1f87c7b1c5bfe4369527a0cff495dd05a43b213667f2f110faabb9fd5c23f2d1"
+      },
+      {
+        "path": "version.json",
+        "bytes": 185,
+        "sha256": "822493ed942777e24144d2824096130916122d04e3e6329c0ae68c32813e71b2"
+      }
+    ]
+  },
+  "browser": "Chrome/154.0.8037.95",
+  "status": "PASS",
+  "finishedAt": "2026-10-03T17:35:00.347Z"
+}

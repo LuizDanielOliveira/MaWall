@@ -1,0 +1,790 @@
+TAP version 13
+# Subtest: tracking opts into the v5 representation using the existing read transport and accepts legacy rollback
+ok 1 - tracking opts into the v5 representation using the existing read transport and accepts legacy rollback
+  ---
+  duration_ms: 50.0555
+  type: 'test'
+  ...
+# Subtest: v5 tracking keeps the closed runtime projection and does not retry an invalid body
+ok 2 - v5 tracking keeps the closed runtime projection and does not retry an invalid body
+  ---
+  duration_ms: 2.1986
+  type: 'test'
+  ...
+# Subtest: bank challenge exists only while pending and queries never approve a payment
+ok 3 - bank challenge exists only while pending and queries never approve a payment
+  ---
+  duration_ms: 174.7446
+  type: 'test'
+  ...
+# Subtest: approved animation advances once, supports pause for reading and clears its timer
+ok 4 - approved animation advances once, supports pause for reading and clears its timer
+  ---
+  duration_ms: 152.0205
+  type: 'test'
+  ...
+# Subtest: approval keyboard stays in the overlay and Escape only opens tracking
+ok 5 - approval keyboard stays in the overlay and Escape only opens tracking
+  ---
+  duration_ms: 34.1778
+  type: 'test'
+  ...
+# Subtest: recusa do pedido remove o status de preparação ao liberar o formulário
+ok 6 - recusa do pedido remove o status de preparação ao liberar o formulário
+  ---
+  duration_ms: 1053.9239
+  type: 'test'
+  ...
+# Subtest: token preparado apresenta espera neutra, sem anunciar aprovação financeira
+ok 7 - token preparado apresenta espera neutra, sem anunciar aprovação financeira
+  ---
+  duration_ms: 364.3283
+  type: 'test'
+  ...
+# Subtest: card choices follow the header and precede the 3D form without remounting secure fields
+ok 8 - card choices follow the header and precede the 3D form without remounting secure fields
+  ---
+  duration_ms: 257.7603
+  type: 'test'
+  ...
+# Subtest: new card requires all provider fields; status projection and CVV focus never tokenize
+ok 9 - new card requires all provider fields; status projection and CVV focus never tokenize
+  ---
+  duration_ms: 227.388
+  type: 'test'
+  ...
+# Subtest: m3: SDK em silencio (sem validityChange) libera o Confirmar 1,5 s depois da ultima edicao; um "invalido" explicito continua mandando
+ok 10 - m3: SDK em silencio (sem validityChange) libera o Confirmar 1,5 s depois da ultima edicao; um "invalido" explicito continua mandando
+  ---
+  duration_ms: 3610.2758
+  type: 'test'
+  ...
+# Subtest: m-B (pagamento R1+R2): o SDK que JA emitiu validityChange nao ganha o atalho do silencio nos outros campos
+ok 11 - m-B (pagamento R1+R2): o SDK que JA emitiu validityChange nao ganha o atalho do silencio nos outros campos
+  ---
+  duration_ms: 1866.9204
+  type: 'test'
+  ...
+# Subtest: a silent direct secure-iframe focus switch updates the preview without entering either frame
+ok 12 - a silent direct secure-iframe focus switch updates the preview without entering either frame
+  ---
+  duration_ms: 642.7436
+  type: 'test'
+  ...
+# Subtest: secure-frame watching stops outside the field, while hidden, when disabled and on unmount
+ok 13 - secure-frame watching stops outside the field, while hidden, when disabled and on unmount
+  ---
+  duration_ms: 414.8414
+  type: 'test'
+  ...
+# Subtest: teto zero explica valor exato e impede selecionar troco; a política positiva permite
+ok 14 - teto zero explica valor exato e impede selecionar troco; a política positiva permite
+  ---
+  duration_ms: 198.9252
+  type: 'test'
+  ...
+# Subtest: conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+ok 15 - conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento
+  ---
+  duration_ms: 308.23
+  type: 'test'
+  ...
+# Subtest: conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+ok 16 - conta já pronta usa o contato autenticado mesmo com outro cliente lembrado no aparelho
+  ---
+  duration_ms: 125.4859
+  type: 'test'
+  ...
+# Subtest: restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+ok 17 - restaurar a conta atualiza o contato montado e renovar a prova preserva o nome opcional editado
+  ---
+  duration_ms: 197.7739
+  type: 'test'
+  ...
+# Subtest: o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+ok 18 - o resumo lateral descreve Pix e cartão sem dizer que serão pagos na retirada
+  ---
+  duration_ms: 125.634
+  type: 'test'
+  ...
+# Subtest: voltar do endereço preserva forma, troco e observação em memória (sem agendamento desde a onda R3)
+ok 19 - voltar do endereço preserva forma, troco e observação em memória (sem agendamento desde a onda R3)
+  ---
+  duration_ms: 296.9637
+  type: 'test'
+  ...
+# Subtest: entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido, na forma que a filial publicou
+ok 20 - entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar o pedido, na forma que a filial publicou
+  ---
+  duration_ms: 204.1028
+  type: 'test'
+  ...
+# Subtest: voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+ok 21 - voltar do endereço exige nova escolha de troco se modalidade ou política mudou
+  ---
+  duration_ms: 502.7009
+  type: 'test'
+  ...
+# Subtest: rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+ok 22 - rede lenta no preparo do cartão bloqueia alterações e libera após falha sem criar pedido
+  ---
+  duration_ms: 130.7369
+  type: 'test'
+  ...
+# Subtest: STEPS never submits early and records presentation of the notice without inventing consent
+ok 23 - STEPS never submits early and records presentation of the notice without inventing consent
+  ---
+  duration_ms: 343.6285
+  type: 'test'
+  ...
+# Subtest: the store no longer schedules: no when block, no when row in review, and the order is always for now (onda R3)
+ok 24 - the store no longer schedules: no when block, no when row in review, and the order is always for now (onda R3)
+  ---
+  duration_ms: 189.1278
+  type: 'test'
+  ...
+# Subtest: required account on a SINGLE store keeps one page: the verb leads to sign-in and nothing prepares or submits (m36)
+ok 25 - required account on a SINGLE store keeps one page: the verb leads to sign-in and nothing prepares or submits (m36)
+  ---
+  duration_ms: 78.567
+  type: 'test'
+  ...
+# Subtest: choosing the card without the required account stays on the page instead of jumping to sign-in (m36)
+ok 26 - choosing the card without the required account stays on the page instead of jumping to sign-in (m36)
+  ---
+  duration_ms: 93.6517
+  type: 'test'
+  ...
+# Subtest: required account on a STEPS store gates step changes and synthetic submits before any card preparation or order command
+ok 27 - required account on a STEPS store gates step changes and synthetic submits before any card preparation or order command
+  ---
+  duration_ms: 109.3581
+  type: 'test'
+  ...
+# Subtest: restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+ok 28 - restoring the account locks both UI and synthetic submit before mounting or preparing PSP fields
+  ---
+  duration_ms: 125.1624
+  type: 'test'
+  ...
+# Subtest: a phone/password account without a profile name can order without borrowing a device name or inventing consent
+ok 29 - a phone/password account without a profile name can order without borrowing a device name or inventing consent
+  ---
+  duration_ms: 95.1956
+  type: 'test'
+  ...
+# Subtest: card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+ok 30 - card presentation/steps retain holder and SDK containers; visual confirmation never tokenizes
+  ---
+  duration_ms: 491.3574
+  type: 'test'
+  ...
+# Subtest: delivery step cannot proceed with a saved address until a fresh quote is confirmed
+ok 31 - delivery step cannot proceed with a saved address until a fresh quote is confirmed
+  ---
+  duration_ms: 90.95
+  type: 'test'
+  ...
+# Subtest: a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+ok 32 - a closed branch with scheduling disabled cannot advance or send via a synthetic submit
+  ---
+  duration_ms: 57.8394
+  type: 'test'
+  ...
+# Subtest: unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+ok 33 - unknown outcome keeps the existing recovery action reachable and contains keyboard focus
+  ---
+  duration_ms: 101.0692
+  type: 'test'
+  ...
+# Subtest: processing presentation uses bank copy and card art only for card; amount is caller-derived
+ok 34 - processing presentation uses bank copy and card art only for card; amount is caller-derived
+  ---
+  duration_ms: 28.2924
+  type: 'test'
+  ...
+# Subtest: physical terminal choice reaches the order note and does not leak to online Pix
+ok 35 - physical terminal choice reaches the order note and does not leak to online Pix
+  ---
+  duration_ms: 268.8433
+  type: 'test'
+  ...
+# Subtest: STEPS cannot skip holder validation while the lazy card form has no mounted handle
+ok 36 - STEPS cannot skip holder validation while the lazy card form has no mounted handle
+  ---
+  duration_ms: 78.8783
+  type: 'test'
+  ...
+# Subtest: SINGLE guest adds the card then pays; review shares profile, item lines and totals
+ok 37 - SINGLE guest adds the card then pays; review shares profile, item lines and totals
+  ---
+  duration_ms: 204.6103
+  type: 'test'
+  ...
+# Subtest: native Continuar click cannot reuse the node to submit review or retain an old scroll position
+ok 38 - native Continuar click cannot reuse the node to submit review or retain an old scroll position
+  ---
+  duration_ms: 141.1393
+  type: 'test'
+  ...
+# Subtest: definitive card refusal shows the server reason with Pix and another card, never 'verificando' (P0)
+ok 39 - definitive card refusal shows the server reason with Pix and another card, never 'verificando' (P0)
+  ---
+  duration_ms: 142.6829
+  type: 'test'
+  ...
+# Subtest: after a definitive refusal, Trocar para Pix switches the form and the next tap orders with Pix (P0)
+ok 40 - after a definitive refusal, Trocar para Pix switches the form and the next tap orders with Pix (P0)
+  ---
+  duration_ms: 140.3571
+  type: 'test'
+  ...
+# Subtest: without online Pix the first way out leads back to the payment choice instead of promising Pix (P0)
+ok 41 - without online Pix the first way out leads back to the payment choice instead of promising Pix (P0)
+  ---
+  duration_ms: 80.3309
+  type: 'test'
+  ...
+# Subtest: the refusal reason picks the ways out: amount hides another card, data fixes the form, issuer keeps another card (R4)
+ok 42 - the refusal reason picks the ways out: amount hides another card, data fixes the form, issuer keeps another card (R4)
+  ---
+  duration_ms: 1483.1587
+  type: 'test'
+  ...
+# Subtest: an amount refusal holds the footer only for THAT total, and Corrigir dados keeps the typed holder with focus on the refused field (R4)
+ok 43 - an amount refusal holds the footer only for THAT total, and Corrigir dados keeps the typed holder with focus on the refused field (R4)
+  ---
+  duration_ms: 584.1563
+  type: 'test'
+  ...
+# Subtest: opening the order note brings the field into view and focuses it; a note already open on return does not steal focus (X16)
+ok 44 - opening the order note brings the field into view and focuses it; a note already open on return does not steal focus (X16)
+  ---
+  duration_ms: 126.5333
+  type: 'test'
+  ...
+# Subtest: the direct-send refusal is explained once with the server reason, and a remount does not repeat it (P0)
+ok 45 - the direct-send refusal is explained once with the server reason, and a remount does not repeat it (P0)
+  ---
+  duration_ms: 205.9045
+  type: 'test'
+  ...
+# Subtest: erro inesperado ao preparar cartão libera checkout sem enviar pedido
+ok 46 - erro inesperado ao preparar cartão libera checkout sem enviar pedido
+  ---
+  duration_ms: 255.7598
+  type: 'test'
+  ...
+# Subtest: tracking exposes the real local notification preference without claiming external delivery
+ok 47 - tracking exposes the real local notification preference without claiming external delivery
+  ---
+  duration_ms: 878.0193
+  type: 'test'
+  ...
+# Subtest: notification timeout pauses while focused and disappears under sheets or payment
+ok 48 - notification timeout pauses while focused and disappears under sheets or payment
+  ---
+  duration_ms: 65.5781
+  type: 'test'
+  ...
+# Subtest: reopening a received review shows its actual stars without submitting again or inventing points
+ok 49 - reopening a received review shows its actual stars without submitting again or inventing points
+  ---
+  duration_ms: 220.987
+  type: 'test'
+  ...
+# Subtest: review failure keeps the same rating, payload and idempotency key on explicit retry
+ok 50 - review failure keeps the same rating, payload and idempotency key on explicit retry
+  ---
+  duration_ms: 191.8236
+  type: 'test'
+  ...
+# Subtest: reopening a completed review restores only its actual credited bonus
+ok 51 - reopening a completed review restores only its actual credited bonus
+  ---
+  duration_ms: 104.3525
+  type: 'test'
+  ...
+# Subtest: X9: depois do pedido, a conta sem e-mail ganha UM convite opcional para recuperar a senha — dispensavel e nunca de novo
+ok 52 - X9: depois do pedido, a conta sem e-mail ganha UM convite opcional para recuperar a senha — dispensavel e nunca de novo
+  ---
+  duration_ms: 344.2027
+  type: 'test'
+  ...
+# Subtest: cartao recusado: titulo do cartao, sem motivo repetido nem prazo, e o pedido de novo com ou sem os itens (R4)
+ok 53 - cartao recusado: titulo do cartao, sem motivo repetido nem prazo, e o pedido de novo com ou sem os itens (R4)
+  ---
+  duration_ms: 188.4828
+  type: 'test'
+  ...
+# Subtest: payment details follow the selected native radio without changing the offered methods
+ok 54 - payment details follow the selected native radio without changing the offered methods
+  ---
+  duration_ms: 167.6445
+  type: 'test'
+  ...
+# Subtest: installment information remains available before choosing online card
+ok 55 - installment information remains available before choosing online card
+  ---
+  duration_ms: 64.338
+  type: 'test'
+  ...
+# Subtest: mandatory prepayment and a locked checkout retain their noninteractive restrictions
+ok 56 - mandatory prepayment and a locked checkout retain their noninteractive restrictions
+  ---
+  duration_ms: 81.7431
+  type: 'test'
+  ...
+# Subtest: CONTRATO: a vitrine aceita todo estado de pagamento que o servidor emite
+ok 57 - CONTRATO: a vitrine aceita todo estado de pagamento que o servidor emite
+  ---
+  duration_ms: 6.0505
+  type: 'test'
+  ...
+# Subtest: CONTRATO: a vitrine nao aceita estado que o servidor nao emite
+ok 58 - CONTRATO: a vitrine nao aceita estado que o servidor nao emite
+  ---
+  duration_ms: 3.8754
+  type: 'test'
+  ...
+# Subtest: CONTRATO: os estados devolvidos por publicPaymentStatus cabem no union
+ok 59 - CONTRATO: os estados devolvidos por publicPaymentStatus cabem no union
+  ---
+  duration_ms: 1.9665
+  type: 'test'
+  ...
+# Subtest: the presentation receives only the placement payment label and loses it with placement memory
+ok 60 - the presentation receives only the placement payment label and loses it with placement memory
+  ---
+  duration_ms: 76.5401
+  type: 'test'
+  ...
+# Subtest: the bank challenge opens its root document from the final tracking URL with a fresh one-use registry
+ok 61 - the bank challenge opens its root document from the final tracking URL with a fresh one-use registry
+  ---
+  duration_ms: 92.6246
+  type: 'test'
+  ...
+# Subtest: receipt pending approval distinguishes receipt from acceptance (PICKUP)
+ok 62 - receipt pending approval distinguishes receipt from acceptance (PICKUP)
+  ---
+  duration_ms: 80.6403
+  type: 'test'
+  ...
+# Subtest: receipt pending approval distinguishes receipt from acceptance (DELIVERY)
+ok 63 - receipt pending approval distinguishes receipt from acceptance (DELIVERY)
+  ---
+  duration_ms: 28.0966
+  type: 'test'
+  ...
+# Subtest: receipt pending approval distinguishes receipt from acceptance (null)
+ok 64 - receipt pending approval distinguishes receipt from acceptance (null)
+  ---
+  duration_ms: 32.3408
+  type: 'test'
+  ...
+# Subtest: pending online payment keeps approval in the future
+ok 65 - pending online payment keeps approval in the future
+  ---
+  duration_ms: 30.8275
+  type: 'test'
+  ...
+# Subtest: scheduling does not imply restaurant acceptance
+ok 66 - scheduling does not imply restaurant acceptance
+  ---
+  duration_ms: 30.2606
+  type: 'test'
+  ...
+# Subtest: server acceptance is the first state that claims confirmed approval
+ok 67 - server acceptance is the first state that claims confirmed approval
+  ---
+  duration_ms: 31.5538
+  type: 'test'
+  ...
+# Subtest: a terminal refusal never shows progress toward approval (RECUSADO)
+ok 68 - a terminal refusal never shows progress toward approval (RECUSADO)
+  ---
+  duration_ms: 18.0542
+  type: 'test'
+  ...
+# Subtest: a terminal refusal never shows progress toward approval (EXPIRADO)
+ok 69 - a terminal refusal never shows progress toward approval (EXPIRADO)
+  ---
+  duration_ms: 26.8665
+  type: 'test'
+  ...
+# Subtest: a terminal refusal never shows progress toward approval (CANCELADO)
+ok 70 - a terminal refusal never shows progress toward approval (CANCELADO)
+  ---
+  duration_ms: 16.1933
+  type: 'test'
+  ...
+# Subtest: a refused card (CARD_REFUSED, R4) titles the ending by the card and drops the payment card that said the deadline ended
+ok 71 - a refused card (CARD_REFUSED, R4) titles the ending by the card and drops the payment card that said the deadline ended
+  ---
+  duration_ms: 140.5004
+  type: 'test'
+  ...
+# Subtest: Pix sem QR acompanha o pedido salvo sem prometer preparo nem código inexistente
+ok 72 - Pix sem QR acompanha o pedido salvo sem prometer preparo nem código inexistente
+  ---
+  duration_ms: 2.0446
+  type: 'test'
+  ...
+# Subtest: cartão encerrado deixa de afirmar confirmação bancária em andamento
+ok 73 - cartão encerrado deixa de afirmar confirmação bancária em andamento
+  ---
+  duration_ms: 0.5248
+  type: 'test'
+  ...
+# Subtest: cancelamento sem pagamento confirmado continua verificando sem prometer estorno
+ok 74 - cancelamento sem pagamento confirmado continua verificando sem prometer estorno
+  ---
+  duration_ms: 0.5219
+  type: 'test'
+  ...
+# Subtest: pagamento tardio mantém acompanhamento até confirmação da devolução
+ok 75 - pagamento tardio mantém acompanhamento até confirmação da devolução
+  ---
+  duration_ms: 0.3534
+  type: 'test'
+  ...
+# Subtest: o acompanhamento NAO para enquanto o estorno esta em andamento
+ok 76 - o acompanhamento NAO para enquanto o estorno esta em andamento
+  ---
+  duration_ms: 0.2183
+  type: 'test'
+  ...
+# Subtest: o resto da regra de parada continua como era
+ok 77 - o resto da regra de parada continua como era
+  ---
+  duration_ms: 0.2408
+  type: 'test'
+  ...
+# Subtest: o estorno em andamento tem frase propria, e nao a de estorno concluido
+ok 78 - o estorno em andamento tem frase propria, e nao a de estorno concluido
+  ---
+  duration_ms: 0.5263
+  type: 'test'
+  ...
+# Subtest: o estorno CONCLUIDO fala o trilho real, e nao sempre o Pix
+ok 79 - o estorno CONCLUIDO fala o trilho real, e nao sempre o Pix
+  ---
+  duration_ms: 0.3736
+  type: 'test'
+  ...
+# Subtest: as outras frases do bloco de pagamento continuam onde estavam
+ok 80 - as outras frases do bloco de pagamento continuam onde estavam
+  ---
+  duration_ms: 0.6314
+  type: 'test'
+  ...
+# Subtest: a faixa de pedido ativo sobrevive ao mesmo status
+ok 81 - a faixa de pedido ativo sobrevive ao mesmo status
+  ---
+  duration_ms: 1.593
+  type: 'test'
+  ...
+# Subtest: cartão recusado (R4) não diz que o prazo terminou, em nenhuma forma de abrir o link
+ok 82 - cartão recusado (R4) não diz que o prazo terminou, em nenhuma forma de abrir o link
+  ---
+  duration_ms: 0.2119
+  type: 'test'
+  ...
+# Subtest: sem agendamento o corpo continua sendo o de sempre, byte a byte
+ok 83 - sem agendamento o corpo continua sendo o de sempre, byte a byte
+  ---
+  duration_ms: 35.3529
+  type: 'test'
+  ...
+# Subtest: com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta
+ok 84 - com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta
+  ---
+  duration_ms: 3.7437
+  type: 'test'
+  ...
+# Subtest: horario impossivel nao atravessa o envio por Enter
+ok 85 - horario impossivel nao atravessa o envio por Enter
+  ---
+  duration_ms: 1.7571
+  type: 'test'
+  ...
+# Subtest: o tombstone guarda o para-quando — e so ele, sem o QR
+ok 86 - o tombstone guarda o para-quando — e so ele, sem o QR
+  ---
+  duration_ms: 3.1035
+  type: 'test'
+  ...
+# Subtest: o tombstone gravado ANTES desta frente continua valendo
+ok 87 - o tombstone gravado ANTES desta frente continua valendo
+  ---
+  duration_ms: 0.5444
+  type: 'test'
+  ...
+# Subtest: agendamento corrompido no aparelho nao vira frase — o tombstone e podado
+ok 88 - agendamento corrompido no aparelho nao vira frase — o tombstone e podado
+  ---
+  duration_ms: 0.3427
+  type: 'test'
+  ...
+# Subtest: CONTRATO: a loja nao pergunta mais quando, e o comando congelado continua carregando o campo
+ok 89 - CONTRATO: a loja nao pergunta mais quando, e o comando congelado continua carregando o campo
+  ---
+  duration_ms: 3.3919
+  type: 'test'
+  ...
+# Subtest: CONTRATO: com a loja fechada a tela nao vende — nem "agendar"
+ok 90 - CONTRATO: com a loja fechada a tela nao vende — nem "agendar"
+  ---
+  duration_ms: 7.054
+  type: 'test'
+  ...
+# Subtest: CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
+ok 91 - CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
+  ---
+  duration_ms: 2.1718
+  type: 'test'
+  ...
+# Subtest: rejeição da conta de pagamento não culpa o cartão nem o endereço
+ok 92 - rejeição da conta de pagamento não culpa o cartão nem o endereço
+  ---
+  duration_ms: 4.2169
+  type: 'test'
+  ...
+# Subtest: cartão não processado oferece outra forma sem inventar recusa do banco ou problema no endereço
+ok 93 - cartão não processado oferece outra forma sem inventar recusa do banco ou problema no endereço
+  ---
+  duration_ms: 0.834
+  type: 'test'
+  ...
+# Subtest: coupon 422 directs the customer to the coupon even during delivery
+ok 94 - coupon 422 directs the customer to the coupon even during delivery
+  ---
+  duration_ms: 0.5763
+  type: 'test'
+  ...
+# Subtest: string de transporte nunca vira titulo: sem veredito, a tela nao fala
+ok 95 - string de transporte nunca vira titulo: sem veredito, a tela nao fala
+  ---
+  duration_ms: 0.6169
+  type: 'test'
+  ...
+# Subtest: titulo nunca e uma palavra de transporte nem nome de cabecalho, mesmo com status 4xx
+ok 96 - titulo nunca e uma palavra de transporte nem nome de cabecalho, mesmo com status 4xx
+  ---
+  duration_ms: 0.6293
+  type: 'test'
+  ...
+# Subtest: 409 ramifica pelo code: so loja fechada recebe a dica de loja fechada
+ok 97 - 409 ramifica pelo code: so loja fechada recebe a dica de loja fechada
+  ---
+  duration_ms: 0.4757
+  type: 'test'
+  ...
+# Subtest: 400 ramifica pelo code: captcha nao manda revisar a sacola
+ok 98 - 400 ramifica pelo code: captcha nao manda revisar a sacola
+  ---
+  duration_ms: 0.2615
+  type: 'test'
+  ...
+# Subtest: limite de tentativas diz se ha cobranca em aberto e quanto esperar
+ok 99 - limite de tentativas diz se ha cobranca em aberto e quanto esperar
+  ---
+  duration_ms: 0.4099
+  type: 'test'
+  ...
+# Subtest: 503 com code e veredito (loja lotada), 503 vazio nao e
+ok 100 - 503 com code e veredito (loja lotada), 503 vazio nao e
+  ---
+  duration_ms: 0.6311
+  type: 'test'
+  ...
+# Subtest: cartao, cotacao velha, agenda e recusa opaca continuam com as frases certas
+ok 101 - cartao, cotacao velha, agenda e recusa opaca continuam com as frases certas
+  ---
+  duration_ms: 0.8237
+  type: 'test'
+  ...
+# Subtest: contrato de fonte: nenhuma tela renderiza `caught.message` como titulo
+ok 102 - contrato de fonte: nenhuma tela renderiza `caught.message` como titulo
+  ---
+  duration_ms: 3.5818
+  type: 'test'
+  ...
+# Subtest: avaliacao aberta vence tudo: a tela de avaliar
+ok 103 - avaliacao aberta vence tudo: a tela de avaliar
+  ---
+  duration_ms: 1.5404
+  type: 'test'
+  ...
+# Subtest: codigo pagavel em maos SEMPRE abre o Pix
+ok 104 - codigo pagavel em maos SEMPRE abre o Pix
+  ---
+  duration_ms: 0.3356
+  type: 'test'
+  ...
+# Subtest: Pix esperando pagamento sem codigo nesta aba tambem abre a tela do Pix (com a frase no lugar do codigo)
+ok 105 - Pix esperando pagamento sem codigo nesta aba tambem abre a tela do Pix (com a frase no lugar do codigo)
+  ---
+  duration_ms: 0.2107
+  type: 'test'
+  ...
+# Subtest: cartao, em qualquer estado, vai ao acompanhamento (nunca tem codigo)
+ok 106 - cartao, em qualquer estado, vai ao acompanhamento (nunca tem codigo)
+  ---
+  duration_ms: 0.3745
+  type: 'test'
+  ...
+# Subtest: Pix pago, vencido ou estornado vai ao acompanhamento
+ok 107 - Pix pago, vencido ou estornado vai ao acompanhamento
+  ---
+  duration_ms: 0.263
+  type: 'test'
+  ...
+# Subtest: pedido sem pagamento online vai ao acompanhamento
+ok 108 - pedido sem pagamento online vai ao acompanhamento
+  ---
+  duration_ms: 0.244
+  type: 'test'
+  ...
+# Subtest: GET não força preflight e POST envia snapshot/UUID sem reserializar
+ok 109 - GET não força preflight e POST envia snapshot/UUID sem reserializar
+  ---
+  duration_ms: 74.0975
+  type: 'test'
+  ...
+# Subtest: cancel e um POST token-scoped, com chave idempotente e sem corpo
+ok 110 - cancel e um POST token-scoped, com chave idempotente e sem corpo
+  ---
+  duration_ms: 3.5085
+  type: 'test'
+  ...
+# Subtest: o codigo do CORPO distingue os dois 402 do cartao
+ok 111 - o codigo do CORPO distingue os dois 402 do cartao
+  ---
+  duration_ms: 5.2255
+  type: 'test'
+  ...
+# Subtest: corpo sem codigo — ou com codigo torto — cai no http_<status>
+ok 112 - corpo sem codigo — ou com codigo torto — cai no http_<status>
+  ---
+  duration_ms: 5.5172
+  type: 'test'
+  ...
+# Subtest: sem frase no corpo, o ShopError nao tem userMessage — o transporte fica so no log
+ok 113 - sem frase no corpo, o ShopError nao tem userMessage — o transporte fica so no log
+  ---
+  duration_ms: 3.1579
+  type: 'test'
+  ...
+# Subtest: o 422 PUBLIC_COUPON_UNAVAILABLE entrega o motivo conhecido e nada mais
+ok 114 - o 422 PUBLIC_COUPON_UNAVAILABLE entrega o motivo conhecido e nada mais
+  ---
+  duration_ms: 5.4831
+  type: 'test'
+  ...
+# Subtest: a lista de cupons da conta leva o Bearer e nunca usa o cache da anonima
+ok 115 - a lista de cupons da conta leva o Bearer e nunca usa o cache da anonima
+  ---
+  duration_ms: 24.4316
+  type: 'test'
+  ...
+# Subtest: o 402 PUBLIC_ORDER_CARD_DECLINED entrega o motivo conhecido e nada mais
+ok 116 - o 402 PUBLIC_ORDER_CARD_DECLINED entrega o motivo conhecido e nada mais
+  ---
+  duration_ms: 5.5355
+  type: 'test'
+  ...
+# Subtest: trackOrder declara paymentView=v2 e aceita CARD_REFUSED; track segue sem o parametro
+ok 117 - trackOrder declara paymentView=v2 e aceita CARD_REFUSED; track segue sem o parametro
+  ---
+  duration_ms: 2.5653
+  type: 'test'
+  ...
+# Subtest: table checkout displays a compact informative notice and keeps the account phone read only
+ok 118 - table checkout displays a compact informative notice and keeps the account phone read only
+  ---
+  duration_ms: 287.4419
+  type: 'test'
+  ...
+# Subtest: an unavailable table cannot be submitted while the notice remains informative
+ok 119 - an unavailable table cannot be submitted while the notice remains informative
+  ---
+  duration_ms: 57.311
+  type: 'test'
+  ...
+# Subtest: wallet parser preserves provider display fields, including cards that remain removable while new use is disabled
+ok 120 - wallet parser preserves provider display fields, including cards that remain removable while new use is disabled
+  ---
+  duration_ms: 2.6439
+  type: 'test'
+  ...
+# Subtest: wallet commands send verified Bearer and the same explicit command key; never raw card fields
+ok 121 - wallet commands send verified Bearer and the same explicit command key; never raw card fields
+  ---
+  duration_ms: 26.3185
+  type: 'test'
+  ...
+# Subtest: saved-card confirmation requires provider validity and does not tokenize; each submission obtains a fresh CVV token
+ok 122 - saved-card confirmation requires provider validity and does not tokenize; each submission obtains a fresh CVV token
+  ---
+  duration_ms: 694.6982
+  type: 'test'
+  ...
+# Subtest: a deferred SDK for merchant A cannot mount after the policy changes to merchant B
+ok 123 - a deferred SDK for merchant A cannot mount after the policy changes to merchant B
+  ---
+  duration_ms: 235.6362
+  type: 'test'
+  ...
+# Subtest: a token response after card or merchant replacement is discarded
+ok 124 - a token response after card or merchant replacement is discarded
+  ---
+  duration_ms: 186.019
+  type: 'test'
+  ...
+# Subtest: saving the filled card is opt-in, preserves fields, and never reuses its token for payment
+ok 125 - saving the filled card is opt-in, preserves fields, and never reuses its token for payment
+  ---
+  duration_ms: 63.7163
+  type: 'test'
+  ...
+# Subtest: unknown vault response stops payment and retries exactly the same save before a fresh charge token
+ok 126 - unknown vault response stops payment and retries exactly the same save before a fresh charge token
+  ---
+  duration_ms: 83.361
+  type: 'test'
+  ...
+# Subtest: an account switch during vault save cannot issue a charge token or overwrite the new wallet
+ok 127 - an account switch during vault save cannot issue a charge token or overwrite the new wallet
+  ---
+  duration_ms: 81.3162
+  type: 'test'
+  ...
+# Subtest: a definitive pre-save rejection unlocks editing and clears consent without charging
+ok 128 - a definitive pre-save rejection unlocks editing and clears consent without charging
+  ---
+  duration_ms: 49.6364
+  type: 'test'
+  ...
+# Subtest: only explicit pre-save 400 verdicts release a vault command; provider 503 stays uncertain
+ok 129 - only explicit pre-save 400 verdicts release a vault command; provider 503 stays uncertain
+  ---
+  duration_ms: 1.0802
+  type: 'test'
+  ...
+# Subtest: reopen undoes the saved-card confirmation without tokenizing, and the account wrapper forwards it (N1 R4)
+ok 130 - reopen undoes the saved-card confirmation without tokenizing, and the account wrapper forwards it (N1 R4)
+  ---
+  duration_ms: 136.7152
+  type: 'test'
+  ...
+1..130
+# tests 130
+# suites 0
+# pass 130
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11174.0284

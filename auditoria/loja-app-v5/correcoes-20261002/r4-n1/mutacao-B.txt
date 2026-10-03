@@ -1,0 +1,32 @@
+TAP version 13
+# Subtest: an amount refusal holds the footer only for THAT total, and Corrigir dados keeps the typed holder with focus on the refused field (R4)
+not ok 1 - an amount refusal holds the footer only for THAT total, and Corrigir dados keeps the typed holder with focus on the refused field (R4)
+  ---
+  duration_ms: 577.1473
+  type: 'test'
+  location: 'C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\menu\\src\\checkout-experience.behavior.test.ts:557:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the form no longer says the card is ready
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/apps/menu/src/checkout-experience.behavior.test.ts:612:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3009.193

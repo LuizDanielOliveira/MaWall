@@ -2,6 +2,8 @@ import type { PaymentCharge } from '@prisma/client';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { PaymentAccountMismatchError } from './payment-account-mismatch';
 import {
+  CARD_REFUSAL_REASONS,
+  cardRefusalReasonOf,
   PaymentChargesService,
   recusaComprovadaNaCriacao,
 } from './payment-charges.service';
@@ -142,6 +144,9 @@ describe('recusa do provedor na criacao do pagamento de cartao (P0 02/10)', () =
       outcome: 'declined',
       chargeId: 'ch-card',
       customerMessage: expect.stringMatching(/^Nada foi cobrado/) as unknown,
+      // O motivo fechado que vai no 402 (R4): a loja ramifica por ele, e na
+      // recusa por VALOR outro cartao nao resolve.
+      cardRefusalReason: 'AMOUNT',
     });
     // A frase diz o que aconteceu e cabe, com o titulo da loja, em duas linhas
     // a 360 px (regra do dono de 03/10/2026). A saida (Pix, outro cartao) sao
@@ -196,7 +201,10 @@ describe('recusa do provedor na criacao do pagamento de cartao (P0 02/10)', () =
     async (causes, reason, frase) => {
       const { charge, send } = harness({ createError: erroDoProvedor(causes) });
       const resultado = await send();
-      expect(resultado).toMatchObject({ outcome: 'declined' });
+      expect(resultado).toMatchObject({
+        outcome: 'declined',
+        cardRefusalReason: reason,
+      });
       const mensagem = (resultado as { customerMessage: string })
         .customerMessage;
       expect(mensagem).toMatch(frase);
@@ -358,8 +366,84 @@ describe('recusa do provedor na criacao do pagamento de cartao (P0 02/10)', () =
     const { provider, send } = harness();
     await send();
     provider.createCardCharge.mockClear();
-    await expect(send()).resolves.toMatchObject({ outcome: 'declined' });
+    // O motivo sobrevive ao reenvio: ele e lido do marcador gravado na 1a vez
+    // (`cardRefusalReasonOf`), sem perguntar nada ao provedor.
+    await expect(send()).resolves.toEqual({
+      outcome: 'declined',
+      chargeId: 'ch-card',
+      customerMessage: 'Nada foi cobrado: este cartão não passou.',
+      cardRefusalReason: 'AMOUNT',
+    });
     expect(provider.createCardCharge).not.toHaveBeenCalled();
+  });
+
+  it('toda frase que um `declined` pode levar cabe no limite de 50 caracteres', async () => {
+    // A frase do 402 aparece no bloco da recusa da loja depois do titulo, e o
+    // conjunto tem de caber em duas linhas a 360 px (regra do dono de
+    // 03/10/2026). A reserva do reenvio entra aqui tambem.
+    const { send } = harness();
+    await send();
+    const reenvio = (await send()) as { customerMessage: string };
+    expect(reenvio.customerMessage.length).toBeLessThanOrEqual(50);
+  });
+});
+
+describe('cardRefusalReasonOf — o motivo lido do marcador (R4)', () => {
+  it('o enum e FECHADO: as familias da criacao e mais a recusa do emissor', () => {
+    expect([...CARD_REFUSAL_REASONS].sort()).toEqual(
+      [
+        'AMOUNT',
+        'CARD_DATA',
+        'CARD_TOKEN',
+        'GENERIC',
+        'INSTALLMENTS',
+        'ISSUER_DECLINED',
+        'PAYER_DOCUMENT',
+        'PAYER_EMAIL',
+      ].sort(),
+    );
+    expect(Object.isFrozen(CARD_REFUSAL_REASONS)).toBe(true);
+  });
+
+  it.each([
+    // Os marcadores que `recusaComprovadaNaCriacao` grava.
+    ['CARD_DECLINED:CREATION_AMOUNT:mp_cause_4037', 'AMOUNT'],
+    ['CARD_DECLINED:CREATION_PAYER_DOCUMENT:mp_cause_2067', 'PAYER_DOCUMENT'],
+    ['CARD_DECLINED:CREATION_PAYER_EMAIL:mp_cause_4050', 'PAYER_EMAIL'],
+    ['CARD_DECLINED:CREATION_CARD_TOKEN:mp_cause_4000', 'CARD_TOKEN'],
+    ['CARD_DECLINED:CREATION_CARD_DATA:mp_cause_3029_3030', 'CARD_DATA'],
+    ['CARD_DECLINED:CREATION_INSTALLMENTS:mp_cause_4033', 'INSTALLMENTS'],
+    ['CARD_DECLINED:CREATION_GENERIC:mp_cause_4037_2067', 'GENERIC'],
+    // Familia que esta versao nao conhece: GENERIC, que e verdade para todas.
+    ['CARD_DECLINED:CREATION_FUTURA:mp_cause_9999', 'GENERIC'],
+    // Nome herdado do prototipo nao vira familia.
+    ['CARD_DECLINED:CREATION_constructor:mp_cause_1', 'GENERIC'],
+    // Os que `marcadorDeRecusa` grava (o emissor), inclusive o formato antigo
+    // so com o balde: todos viram o MESMO motivo, sem abrir o balde.
+    [
+      'CARD_DECLINED:INSUFFICIENT_FUNDS:cc_rejected_insufficient_amount',
+      'ISSUER_DECLINED',
+    ],
+    ['CARD_DECLINED:ANTIFRAUD:cc_rejected_high_risk', 'ISSUER_DECLINED'],
+    ['CARD_DECLINED:GENERIC:sem-detalhe:3ds-recusado', 'ISSUER_DECLINED'],
+    ['CARD_DECLINED:GENERIC', 'ISSUER_DECLINED'],
+  ] as const)('%s => %s', (marker, reason) => {
+    expect(cardRefusalReasonOf(marker)).toBe(reason);
+  });
+
+  it.each([
+    null,
+    undefined,
+    '',
+    // Os outros FAILED de cartao NAO sao recusa do cartao: a conta da loja
+    // ou o meio de pagamento e que falharam.
+    'MP_ACCOUNT_MISMATCH_2034',
+    'MP_PAYMENT_METHOD_UNRESOLVED_2131',
+    'PAGSEGURO_AMOUNT_MISMATCH:10!=20',
+    'card_declined:GENERIC',
+    ' CARD_DECLINED:GENERIC',
+  ])('%p nao e recusa de cartao', (marker) => {
+    expect(cardRefusalReasonOf(marker)).toBeNull();
   });
 });
 

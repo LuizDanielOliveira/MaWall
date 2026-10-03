@@ -363,7 +363,7 @@ describe('horario de funcionamento (modulo puro)', () => {
       const state = decideStoreOpen(input({ now }));
 
       expect(storeClosedMessage(state, SP, now)).toBe(
-        'A loja está fechada no momento. Voltamos a receber hoje às 18:00.',
+        'Fechado: abre hoje às 18:00.',
       );
     });
 
@@ -388,6 +388,55 @@ describe('horario de funcionamento (modulo puro)', () => {
       expect(storeClosedMessage(domingo, SP, now)).toContain(
         'domingo às 11:00',
       );
+
+      // O dia distante sai sem "-feira" (R4): a frase e TITULO de recusa na
+      // loja, emendado com a dica, e tem de caber em duas linhas a 360 px.
+      const sexta = decideStoreOpen(
+        input({
+          now,
+          windows: [{ weekday: 5, opensAt: '18:00', closesAt: '23:00' }],
+        }),
+      );
+      expect(storeClosedMessage(sexta, SP, now)).toBe(
+        'Fechado: abre sexta às 18:00.',
+      );
+    });
+
+    it('toda forma cabe no titulo da recusa: no maximo 40 caracteres (R4)', () => {
+      const now = new Date('2026-08-11T05:00:00.000Z');
+      const formas = [
+        ...[0, 1, 2, 3, 4, 5, 6].map((weekday) =>
+          storeClosedMessage(
+            decideStoreOpen(
+              input({
+                now,
+                windows: [{ weekday, opensAt: '18:00', closesAt: '23:00' }],
+              }),
+            ),
+            SP,
+            now,
+          ),
+        ),
+        storeClosedMessage(
+          decideStoreOpen(input({ windows: [], hasOpenShift: false })),
+          SP,
+        ),
+        storeClosedMessage(
+          decideStoreOpen(
+            input({
+              now,
+              pausedUntil: new Date('2026-08-12T22:10:00.000Z'),
+            }),
+          ),
+          SP,
+          now,
+        ),
+      ];
+      for (const frase of formas) {
+        expect(frase.length).toBeLessThanOrEqual(40);
+        expect(frase).not.toMatch(/-feira|Voltamos a receber/);
+        expect(frase).toMatch(/\.$/);
+      }
     });
 
     it('a filial sem horario diz o mesmo, sem prometer volta', () => {
@@ -398,9 +447,7 @@ describe('horario de funcionamento (modulo puro)', () => {
         input({ windows: [], hasOpenShift: false }),
       );
 
-      expect(storeClosedMessage(state, SP)).toBe(
-        'A loja está fechada no momento',
-      );
+      expect(storeClosedMessage(state, SP)).toBe('Loja fechada agora.');
     });
 
     it('a pausa nao vaza o texto que o gerente escreveu', () => {
@@ -410,9 +457,7 @@ describe('horario de funcionamento (modulo puro)', () => {
       );
 
       const frase = storeClosedMessage(state, SP, now);
-      expect(frase).toBe(
-        'A loja pausou os pedidos por alguns minutos. Voltamos a receber hoje às 19:10.',
-      );
+      expect(frase).toBe('Pausado até hoje às 19:10.');
     });
   });
 

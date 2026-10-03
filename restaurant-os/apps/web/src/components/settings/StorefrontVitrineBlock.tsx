@@ -190,6 +190,7 @@ function NoticePart(props: VitrineProps) {
         maxLength={200}
         multiline
         rows={3}
+        phone="notice"
         placeholder={t("storefrontV5.ops.aviso.placeholder")}
         hint={t("storefrontV5.ops.aviso.hint")}
       />

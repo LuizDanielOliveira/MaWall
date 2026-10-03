@@ -7,6 +7,8 @@ import { MercadoPagoCardClient } from './mercadopago-card.client';
 import { MercadoPagoPixClient } from './mercadopago.client';
 import {
   isMercadoPagoAccountMismatch,
+  MERCADOPAGO_CAUSE_MALFORMED,
+  MERCADOPAGO_CAUSES_TRUNCATED,
   mercadoPagoErrorCauses,
   PAYMENT_ACCOUNT_MISMATCH_MARKER,
   PaymentAccountMismatchError,
@@ -125,16 +127,48 @@ describe('MP account mismatch — evidence boundary', () => {
     );
   });
 
-  it('preserves only sanitized cause codes', () => {
-    expect(
-      mercadoPagoErrorCauses({
-        cause: [
-          { code: 2034 },
-          { code: 'SECRET\nvalue' },
-          { description: 'secret' },
-        ],
-      }),
-    ).toEqual(['2034']);
+  it('preserves only sanitized cause codes, and marks what it cannot read', () => {
+    // O texto de fora continua sem atravessar; o que muda (R4, N1 da revisao
+    // de pagamento da R3) e que o item ilegivel deixa uma MARCA em vez de
+    // sumir — senao o classificador veria so a parte legivel.
+    const causes = mercadoPagoErrorCauses({
+      cause: [
+        { code: 2034 },
+        { code: 'SECRET\nvalue' },
+        { description: 'secret' },
+        null,
+        ['4037'],
+        { code: { nested: 1 } },
+      ],
+    });
+    expect(causes).toEqual([
+      '2034',
+      MERCADOPAGO_CAUSE_MALFORMED,
+      MERCADOPAGO_CAUSE_MALFORMED,
+      MERCADOPAGO_CAUSE_MALFORMED,
+      MERCADOPAGO_CAUSE_MALFORMED,
+      MERCADOPAGO_CAUSE_MALFORMED,
+    ]);
+    expect(JSON.stringify(causes)).not.toMatch(/SECRET|secret|nested/);
+  });
+
+  it('cuts at eight causes and says it cut (never silently)', () => {
+    const nove = mercadoPagoErrorCauses({
+      cause: Array.from({ length: 9 }, () => ({ code: 4037 })),
+    });
+    expect(nove).toEqual([
+      ...Array.from({ length: 8 }, () => '4037'),
+      MERCADOPAGO_CAUSES_TRUNCATED,
+    ]);
+    const oito = mercadoPagoErrorCauses({
+      cause: Array.from({ length: 8 }, () => ({ code: 4037 })),
+    });
+    expect(oito).toEqual(Array.from({ length: 8 }, () => '4037'));
+    // Sem lista legivel continua sem causa nenhuma: o classificador ja trata
+    // "sem causa" como desconhecido.
+    expect(mercadoPagoErrorCauses({ cause: { code: 4037 } })).toEqual([]);
+    expect(mercadoPagoErrorCauses('<html/>')).toEqual([]);
+    expect(mercadoPagoErrorCauses({ cause: [] })).toEqual([]);
   });
 
   it.each(['CARD', 'PIX'] as const)(

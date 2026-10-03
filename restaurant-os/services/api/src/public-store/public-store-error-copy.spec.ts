@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PublicCheckoutAttemptsExceededException } from './checkout-attempt-guard.service';
 import { PublicOrderCapacityExceededException } from './public-order.service';
 import {
+  PUBLIC_ADDRESS_MAP_UNAVAILABLE,
   PUBLIC_CHECKOUT_CAPTCHA_REQUIRED,
   PUBLIC_COUPON_UNAVAILABLE,
   PUBLIC_FULFILLMENT_UNAVAILABLE,
@@ -16,7 +17,9 @@ import {
   PUBLIC_STORE_CLOSED,
   PUBLIC_TABLE_CLOSED,
   PUBLIC_TABLE_NOT_FOUND,
+  addressMapUnavailable,
   captchaRequired,
+  couponNotForTable,
   couponUnavailable,
   fulfillmentUnavailable,
   idempotencyKeyMismatch,
@@ -94,9 +97,7 @@ describe('recusas publicas: codigo no corpo e frase para gente', () => {
     ['loja fechada', storeClosed(), PUBLIC_STORE_CLOSED, 409],
     [
       'loja fechada com horario',
-      storeClosed(
-        'A loja está fechada no momento. Voltamos a receber hoje às 18:00.',
-      ),
+      storeClosed('Fechado: abre hoje às 18:00.'),
       PUBLIC_STORE_CLOSED,
       409,
     ],
@@ -160,23 +161,136 @@ describe('recusas publicas: codigo no corpo e frase para gente', () => {
     },
   );
 
-  it('indisponibilidade de modalidade/pagamento diz o que fazer e que nada foi cobrado', () => {
-    for (const exception of [
-      fulfillmentUnavailable('PICKUP'),
-      fulfillmentUnavailable('DELIVERY'),
-      paymentMethodUnavailable('PIX_ONLINE'),
-      paymentMethodUnavailable('CARD_ONLINE'),
-      paymentMethodUnavailable('VOUCHER_ON_DELIVERY'),
-    ]) {
-      const message = body(exception).message as string;
-      expect(message).toMatch(/envie de novo/);
-      expect(message).toMatch(/nada foi cobrado/i);
-      expect(message).not.toMatch(/neste momento/);
-    }
-    expect(body(fulfillmentUnavailable('PICKUP')).fulfillment).toBe('PICKUP');
-    expect(body(paymentMethodUnavailable('PIX_ONLINE')).paymentIntent).toBe(
-      'PIX_ONLINE',
+  /*
+   * O TITULO E A DICA, JUNTOS (onda R4, 03/10/2026; regra do dono: "mensagem
+   * com no maximo 2 linhas"). A loja mostra a frase do servidor como titulo em
+   * negrito e emenda a dica DELA na mesma linha (`state/checkout-failure.ts`,
+   * `serverTitle`). A garantia de dinheiro ("Nada foi cobrado") e a saida
+   * moram na dica; o titulo diz o que aconteceu. Este teste le as dicas da
+   * propria loja para provar as duas metades do contrato: o conjunto cabe em
+   * ~80 caracteres (duas linhas a 360 px) e quem diz "nada foi cobrado" e uma
+   * vez so.
+   */
+  describe('titulo do servidor + dica da loja', () => {
+    const strings = readFileSync(
+      join(__dirname, '../../../../apps/menu/src/strings.ts'),
+      'utf8',
     );
+    const dica = (chave: string): string => {
+      const achado = new RegExp(`\\b${chave}:\\s*"([^"]+)"`).exec(strings);
+      if (!achado) {
+        throw new Error(
+          `a dica ${chave} sumiu de apps/menu/src/strings.ts: o par titulo+dica precisa ser medido de novo`,
+        );
+      }
+      return achado[1];
+    };
+
+    // [nome, recusa, dica que a loja emenda, o texto junto diz "nada foi
+    // cobrado/enviado"?]. Os pares de modalidade, pagamento, cupom, mesa,
+    // loja fechada e item sempre disseram, e continuam dizendo — uma vez so.
+    // Os tetos de valor/itens nunca disseram: a loja ja barra antes de enviar.
+    const pares: Array<[string, HttpException, string, boolean]> = [
+      [
+        'retirada',
+        fulfillmentUnavailable('PICKUP'),
+        'fulfillmentUnavailableHint',
+        true,
+      ],
+      [
+        'entrega',
+        fulfillmentUnavailable('DELIVERY'),
+        'fulfillmentUnavailableHint',
+        true,
+      ],
+      [
+        'mesa desligada',
+        fulfillmentUnavailable('TABLE'),
+        'fulfillmentUnavailableHint',
+        true,
+      ],
+      [
+        'pix',
+        paymentMethodUnavailable('PIX_ONLINE'),
+        'paymentUnavailableHint',
+        true,
+      ],
+      [
+        'cartao',
+        paymentMethodUnavailable('CARD_ONLINE'),
+        'paymentUnavailableHint',
+        true,
+      ],
+      [
+        'vale',
+        paymentMethodUnavailable('VOUCHER_ON_DELIVERY'),
+        'paymentUnavailableHint',
+        true,
+      ],
+      ['cupom', couponUnavailable(), 'couponUnavailableHint', true],
+      ['cupom na mesa', couponNotForTable(), 'couponUnavailableHint', true],
+      ['loja fechada', storeClosed(), 'storeClosedHint', true],
+      [
+        'loja fechada com horario',
+        storeClosed('Fechado: abre segunda às 18:00.'),
+        'storeClosedHint',
+        true,
+      ],
+      [
+        'loja pausada com horario',
+        storeClosed('Pausado até amanhã às 19:10.'),
+        'storeClosedHint',
+        true,
+      ],
+      ['item', orderItemUnavailable(), 'itemGoneHint', true],
+      ['maximo', orderAboveMaximum(), 'itemGoneHint', false],
+      [
+        'maximo de itens',
+        orderAboveMaximum('Este link aceita até 100 itens por pedido.'),
+        'itemGoneHint',
+        false,
+      ],
+      // Sem `code` que a loja conheca: cai na dica generica de recusa.
+      ['mesa fechada', tableClosed(), 'serverRefusedHint', true],
+      ['mesa desconhecida', tableNotFound(), 'serverRefusedHint', true],
+      ['mapa', addressMapUnavailable(), 'serverRefusedHint', true],
+    ];
+
+    it.each(pares)(
+      '%s: titulo ate 50, titulo + dica ate 80, "nada foi cobrado" no maximo uma vez',
+      (_nome, exception, chaveDaDica, garante) => {
+        const titulo = body(exception).message as string;
+        const texto = `${titulo} ${dica(chaveDaDica)}`;
+        expect(titulo.length).toBeLessThanOrEqual(50);
+        expect(texto.length).toBeLessThanOrEqual(80);
+        expect(titulo).toMatch(/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/);
+        expect(titulo).toMatch(/\.$/);
+        // A garantia de dinheiro aparece UMA vez no aviso: repetir no titulo
+        // o que a dica ja diz era o que empurrava o aviso para quatro linhas.
+        const garantias = texto.match(/nada foi (cobrado|enviado)/gi) ?? [];
+        expect(garantias).toHaveLength(garante ? 1 : 0);
+        // E o aviso continua dizendo o que FAZER (a regra de 02/09/2026), na
+        // metade que for: titulo ou dica.
+        // (`\s` e nao `\b`: em JS `\b` nao enxerga o "ç" de "Peça".)
+        expect(texto).toMatch(
+          /(^|\s)(Escolha|Remova|Ajuste|Revise|Volte|Peça|leia|use)\s/u,
+        );
+      },
+    );
+
+    it('os codigos continuam no corpo, com o campo que a loja usa para trocar a frase', () => {
+      expect(body(fulfillmentUnavailable('PICKUP')).fulfillment).toBe('PICKUP');
+      expect(body(paymentMethodUnavailable('PIX_ONLINE')).paymentIntent).toBe(
+        'PIX_ONLINE',
+      );
+      expect(body(couponNotForTable())).toMatchObject({
+        code: PUBLIC_COUPON_UNAVAILABLE,
+        fulfillment: 'TABLE',
+      });
+      expect(body(addressMapUnavailable()).code).toBe(
+        PUBLIC_ADDRESS_MAP_UNAVAILABLE,
+      );
+    });
   });
 
   it('limite de tentativas responde a pergunta do cliente: esta tentativa nao foi cobrada', () => {

@@ -1,0 +1,395 @@
+diff --git a/restaurant-os/apps/menu/src/components/AccountWallet.tsx b/restaurant-os/apps/menu/src/components/AccountWallet.tsx
+index 1b374d83..782eee78 100644
+--- a/restaurant-os/apps/menu/src/components/AccountWallet.tsx
++++ b/restaurant-os/apps/menu/src/components/AccountWallet.tsx
+@@ -5,6 +5,7 @@ import type { CustomerSession } from '../api-customer';
+ import { onlineCardPolicy } from '../state/online-payment';
+ import { loadDeviceSession } from '../state/device-session';
+ import { useShopShell } from '../state/shop-shell';
++import { tu } from '../strings-account';
+ import type { CardFormHandle } from './CardPaymentForm';
+ import { Sheet } from './Sheet';
+ import '../shop-wallet.css';
+@@ -22,35 +23,35 @@ export function AccountWallet({ account, onClose, onSaved, onAddRecoveryEmail }:
+   const valid = () => alive.current && current.current === account.token;
+   const policy = onlineCardPolicy(store.onlinePayment?.card);
+   const refresh = async () => { const result = await apiWallet.list(store.slug, account.token); if (valid()) setWallet(result); };
+-  useEffect(() => { alive.current = true; void refresh().catch(() => { if (valid()) setError('Não foi possível consultar seus cartões. Tente novamente.'); }); return () => { alive.current = false; saveCommand.current = null; }; }, [store.slug, account.token]);
+-  const run = async (work: () => Promise<void>) => { if (running.current || shell.paymentOpen || !valid()) return; running.current = true; setBusy(true); setError(null); try { await work(); } catch (failure) { if (valid()) { const refused = walletSaveRejection(failure); if (refused) saveCommand.current = null; setError(refused ?? 'Não conseguimos confirmar a alteração. Confira seus cartões ou tente novamente.'); } } finally { running.current = false; if (valid()) setBusy(false); } };
+-  return <Sheet title={adding ? 'Novo cartão' : 'Formas de pagamento'} onClose={() => { if (!busy && !saveCommand.current) onClose(); }}>
++  useEffect(() => { alive.current = true; void refresh().catch(() => { if (valid()) setError(tu.wallet.readFailed); }); return () => { alive.current = false; saveCommand.current = null; }; }, [store.slug, account.token]);
++  const run = async (work: () => Promise<void>) => { if (running.current || shell.paymentOpen || !valid()) return; running.current = true; setBusy(true); setError(null); try { await work(); } catch (failure) { if (valid()) { const refused = walletSaveRejection(failure); if (refused) saveCommand.current = null; setError(refused ?? tu.wallet.changeFailed); } } finally { running.current = false; if (valid()) setBusy(false); } };
++  return <Sheet title={adding ? tu.wallet.newCard : tu.options.payment} onClose={() => { if (!busy && !saveCommand.current) onClose(); }}>
+     {!adding ? <div className="shop-wallet">
+-      {!wallet && !error ? <p role="status">Consultando seus cartões…</p> : null}
++      {!wallet && !error ? <p role="status">{tu.wallet.loading}</p> : null}
+       {wallet && !wallet.available ? <p>{walletUnavailable(wallet.reason)}</p> : null}
+-      {wallet?.reason === 'EMAIL_VERIFICATION_REQUIRED' && onAddRecoveryEmail ? <button type="button" className="shop-action" disabled={busy} onClick={onAddRecoveryEmail}>{account.recoveryEmailMasked ? 'Confirmar meu e-mail' : 'Adicionar e-mail para salvar cartões'}</button> : null}
++      {wallet?.reason === 'EMAIL_VERIFICATION_REQUIRED' && onAddRecoveryEmail ? <button type="button" className="shop-action" disabled={busy} onClick={onAddRecoveryEmail}>{account.recoveryEmailMasked ? tu.wallet.confirmEmail : tu.wallet.addEmail}</button> : null}
+       {wallet ? <>
+-        <p>Seus cartões ficam protegidos pelo processador de pagamentos. O código de segurança é solicitado a cada compra.</p>
+-        {!wallet.cards.length ? <p>Nenhum cartão salvo ainda.</p> : wallet.cards.map(card => <div className="shop-wallet__card" key={card.id}>
+-          <span className="shop-cardpay__mini" aria-hidden="true">{card.brand}</span><div><strong>{card.brand} ···· {card.last4}</strong><small>Validade {String(card.expirationMonth).padStart(2, '0')}/{card.expirationYear}</small></div>
+-          <button type="button" disabled={busy} onClick={() => setRemoving(card.id)}>Remover</button>
+-          {removing === card.id ? <div className="shop-wallet__confirmation"><p>Remover este cartão da sua conta?</p><button type="button" disabled={busy} onClick={() => void run(async () => { await apiWallet.remove(store.slug, account.token, card.id, newClientRequestId()); if (!valid()) return; setRemoving(null); await refresh(); onSaved?.(); })}>Remover cartão</button><button type="button" disabled={busy} onClick={() => setRemoving(null)}>Manter</button></div> : null}
++        <p>{tu.wallet.protected}</p>
++        {!wallet.cards.length ? <p>{tu.wallet.empty}</p> : wallet.cards.map(card => <div className="shop-wallet__card" key={card.id}>
++          <span className="shop-cardpay__mini" aria-hidden="true">{card.brand}</span><div><strong>{card.brand} ···· {card.last4}</strong><small>{tu.wallet.expires(String(card.expirationMonth).padStart(2, '0'), card.expirationYear)}</small></div>
++          <button type="button" disabled={busy} onClick={() => setRemoving(card.id)}>{tu.wallet.remove}</button>
++          {removing === card.id ? <div className="shop-wallet__confirmation"><p>{tu.wallet.removeQuestion}</p><button type="button" disabled={busy} onClick={() => void run(async () => { await apiWallet.remove(store.slug, account.token, card.id, newClientRequestId()); if (!valid()) return; setRemoving(null); await refresh(); onSaved?.(); })}>{tu.wallet.removeCard}</button><button type="button" disabled={busy} onClick={() => setRemoving(null)}>{tu.wallet.keep}</button></div> : null}
+         </div>)}
+-        {wallet.available && policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); loadDeviceSession(); }}>+ Novo cartão</button> : wallet.available ? <p>Esta filial não oferece cartão online no momento.</p> : null}
++        {wallet.available && policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); loadDeviceSession(); }}>{tu.wallet.add}</button> : wallet.available ? <p>{tu.wallet.noCard}</p> : null}
+       </> : null}
+-      <button type="button" className="shop-account__edit" disabled={busy} onClick={() => void run(refresh)}>Atualizar cartões</button>
++      <button type="button" className="shop-account__edit" disabled={busy} onClick={() => void run(refresh)}>{tu.wallet.refresh}</button>
+     </div> : <div className="shop-wallet">
+-      <Suspense fallback={<p role="status">Carregando campos seguros…</p>}><CardForm ref={form} policy={{ ...policy, maxInstallments: 1 }} totalCents={0} currency={store.currency} locale={store.locale} disabled={busy || Boolean(saveCommand.current)} experience /></Suspense>
+-      <label className="shop-check"><input type="checkbox" checked={consent} disabled={busy || Boolean(saveCommand.current)} onChange={event => setConsent(event.target.checked)} /><span>Quero salvar este cartão na minha conta para próximas compras.</span></label>
+-      <p>Salvar não faz uma compra. O processador pode fazer uma verificação do cartão.</p>
++      <Suspense fallback={<p role="status">{tu.wallet.fields}</p>}><CardForm ref={form} policy={{ ...policy, maxInstallments: 1 }} totalCents={0} currency={store.currency} locale={store.locale} disabled={busy || Boolean(saveCommand.current)} /></Suspense>
++      <label className="shop-check"><input type="checkbox" checked={consent} disabled={busy || Boolean(saveCommand.current)} onChange={event => setConsent(event.target.checked)} /><span>{tu.wallet.consent}</span></label>
++      <p>{tu.wallet.noPurchase}</p>
+       <button type="button" className="shop-action" disabled={busy || !consent} onClick={() => void run(async () => {
+         if (!consent || !wallet?.available) return;
+         if (!saveCommand.current) { const sealed = await form.current?.seal(); if (!sealed || !valid()) return; saveCommand.current = { token: sealed.token, key: newClientRequestId() }; }
+         const command = saveCommand.current;
+         const result = await apiWallet.save(store.slug, account.token, command.token, command.key);
+         if (!valid()) return; saveCommand.current = null; setWallet(result); setAdding(false); setConsent(false); onSaved?.();
+-      })}>{busy ? 'Salvando…' : saveCommand.current ? 'Confirmar salvamento' : 'Salvar cartão'}</button>
+-      <button type="button" disabled={busy || Boolean(saveCommand.current)} onClick={() => { setAdding(false); void run(refresh); }}>Voltar aos cartões</button>
++      })}>{busy ? tu.wallet.saving : saveCommand.current ? tu.wallet.confirmSave : tu.wallet.save}</button>
++      <button type="button" disabled={busy || Boolean(saveCommand.current)} onClick={() => { setAdding(false); void run(refresh); }}>{tu.wallet.back}</button>
+     </div>}
+     {error ? <p className="shop-error" role="alert">{error}</p> : null}
+   </Sheet>;
+diff --git a/restaurant-os/apps/menu/src/components/CardPaymentForm.tsx b/restaurant-os/apps/menu/src/components/CardPaymentForm.tsx
+index 774274fa..a5e11c41 100644
+--- a/restaurant-os/apps/menu/src/components/CardPaymentForm.tsx
++++ b/restaurant-os/apps/menu/src/components/CardPaymentForm.tsx
+@@ -80,7 +80,6 @@ export function CardPaymentForm({
+   currency,
+   locale,
+   disabled = false,
+-  experience = false,
+   cardPage = false,
+   onCardPageChange,
+   onPreparedChange,
+@@ -94,7 +93,11 @@ export function CardPaymentForm({
+   currency: string;
+   locale: string;
+   disabled?: boolean;
+-  experience?: boolean;
++  // O formulario e SEMPRE o da v5 (cartao 3D, parcelas em cartoes,
++  // "Confirmar"). Os tres lugares que o montam passavam `experience`, e o
++  // ramo sem ele (o formulario da v4) era codigo que nenhum cliente
++  // alcancava: saiu na R4 (com o prop) para pagar a saida da recusa no rodape
++  // sem subir o teto de bytes da loja.
+   cardPage?: boolean;
+   onCardPageChange?: (open: boolean) => void;
+   onPreparedChange?: (ready: boolean) => void;
+@@ -375,13 +378,13 @@ export function CardPaymentForm({
+   const locked = disabled || busy;
+   const previewRoot = useRef<HTMLDivElement>(null);
+   const [focusedField, setFocusedField] = useState<CardPreviewField | null>(null);
+-  const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS, experience && !locked, setFocusedField);
++  const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS, !locked, setFocusedField);
+   const errorOf = (field: CardHolderField) =>
+     invalid?.field === field ? invalid.message : null;
+ 
+   return (
+-    <div ref={previewRoot} className={experience ? 'shop-cardpay shop-cardpay--v5' : 'shop-cardpay'} data-card-page={cardPage || undefined}>
+-      {experience ? <>
++    <div ref={previewRoot} className="shop-cardpay shop-cardpay--v5" data-card-page={cardPage || undefined}>
++      <>
+         {cardPage ? <header className="shop-cardpay__page-head">
+           <button type="button" disabled={locked} aria-label={tc.preview.back}
+             onClick={() => onCardPageChange?.(false)}>←</button>
+@@ -398,12 +401,12 @@ export function CardPaymentForm({
+         </div> : null}
+         {!cardPage && onCardPageChange && !confirmed ? <button type="button" className="shop-cardpay__open" disabled={locked}
+           onClick={() => onCardPageChange(true)}>Adicionar cartão</button> : null}
+-      </> : null}
++      </>
+       {cardPage ? cardChoices : null}
+       {/* Keep the same provider-owned iframes mounted when returning to review. */}
+-      <div className="shop-cardpay__editor" hidden={experience && Boolean(onCardPageChange) && !cardPage}>
+-      {experience ? <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={providerFocus ? providerBack : focusedField === "holder" ? false : providerBack ?? focusedBack} focusedField={providerFocus ?? focusedField} completed={{ number: secureValid.cardNumber === true, expiry: secureValid.expirationDate === true, cvc: secureValid.securityCode === true }} /> : null}
+-      {experience ? <div className="shop-cardpay__accepted"><span>{brand ? tc.brandDetected(BRAND_LABEL[brand] ?? brand) : tc.preview.generic}</span><BrandStrip active={brand} /></div> : null}
++      <div className="shop-cardpay__editor" hidden={Boolean(onCardPageChange) && !cardPage}>
++      <Card3D holder={fields.holder} brand={brand} installments={chosen} disabled={locked} focusedBack={providerFocus ? providerBack : focusedField === "holder" ? false : providerBack ?? focusedBack} focusedField={providerFocus ?? focusedField} completed={{ number: secureValid.cardNumber === true, expiry: secureValid.expirationDate === true, cvc: secureValid.securityCode === true }} />
++      <div className="shop-cardpay__accepted"><span>{brand ? tc.brandDetected(BRAND_LABEL[brand] ?? brand) : tc.preview.generic}</span><BrandStrip active={brand} /></div>
+ 
+ 
+       {/*
+@@ -528,7 +531,7 @@ export function CardPaymentForm({
+             {errorOf('taxId')}
+           </span>
+         ) : (
+-          <span className={experience ? "shop-cardpay__sr" : "shop-field__hint"} id="card-taxid-hint">
++          <span className="shop-cardpay__sr" id="card-taxid-hint">
+             {tc.taxIdHint}
+           </span>
+         )}
+@@ -569,22 +572,23 @@ export function CardPaymentForm({
+             {errorOf('email')}
+           </span>
+         ) : (
+-          <span className={experience ? "shop-cardpay__sr" : "shop-field__hint"} id="card-email-hint">
++          <span className="shop-cardpay__sr" id="card-email-hint">
+             {tc.emailHint}
+           </span>
+         )}
+       </label>
+ 
+-      {experience ? <details className="shop-cardpay__holder-help">
++      <details className="shop-cardpay__holder-help">
+         <summary>{tc.holderHelp}</summary>
+         <p>{tc.taxIdHint}</p><p>{tc.emailHint}</p>
+-      </details> : null}
++      </details>
+ 
+       {/* O parcelamento só existe onde a filial permitiu mais de uma parcela —
+           um seletor com uma opção só é um campo que pede decisão sem oferecer
+-          escolha. */}
++          escolha. As opções em cartões são a ÚNICA forma desde a v5 (o
++          `<select>` da v4 saiu na R4 com o resto do ramo `experience`). */}
+       {plan.length > 1 ? (
+-        experience ? <fieldset className="shop-cardpay__installments" disabled={locked}>
++        <fieldset className="shop-cardpay__installments" disabled={locked}>
+           <legend className="shop-field__label">{tc.installmentsLabel}</legend>
+           <div className="shop-cardpay__installment-options">
+             {plan.map(option => <label key={option.count} className={chosen === option.count ? 'is-on' : undefined}>
+@@ -597,35 +601,7 @@ export function CardPaymentForm({
+             </label>)}
+           </div>
+           {policy.minInstallmentCents > 0 ? <p className="shop-field__hint">{tc.installmentsFloor(money(policy.minInstallmentCents, { currency, locale }))}</p> : null}
+-        </fieldset> : <label className="shop-field">
+-          <span className="shop-field__label">{tc.installmentsLabel}</span>
+-          <select
+-            value={chosen}
+-            disabled={locked}
+-            onChange={(event) => setInstallments(Number(event.target.value))}
+-          >
+-            {plan.map((option) => (
+-              <option key={option.count} value={option.count}>
+-                {option.count === 1
+-                  ? tc.installmentsSingle(
+-                      money(option.amountCents, { currency, locale }),
+-                    )
+-                  : tc.installmentsOption(
+-                      option.count,
+-                      money(option.amountCents, { currency, locale }),
+-                      money(option.totalCents, { currency, locale }),
+-                    )}
+-              </option>
+-            ))}
+-          </select>
+-          {policy.minInstallmentCents > 0 ? (
+-            <span className="shop-field__hint">
+-              {tc.installmentsFloor(
+-                money(policy.minInstallmentCents, { currency, locale }),
+-              )}
+-            </span>
+-          ) : null}
+-        </label>
++        </fieldset>
+       ) : null}
+ 
+       {/* UMA linha de estado, e ela diz o que está acontecendo AGORA. Um
+@@ -685,7 +661,7 @@ export function CardPaymentForm({
+         <LockGlyph />
+         {tc.secure}
+       </p>
+-      {experience ? <div className="shop-cardpay__confirmation">
++      <div className="shop-cardpay__confirmation">
+         <button type="button" className="shop-cardpay__confirm" disabled={locked || !secureReady() || holderFieldError(fields, policy.publicKey) !== null} onClick={() => {
+           const problem = holderFieldError(fields, policy.publicKey);
+           setInvalid(problem);
+@@ -694,7 +670,7 @@ export function CardPaymentForm({
+           setConfirmed(true); onCardPageChange?.(false);
+         }}>{tc.preview.confirm}<span>{tc.preview.confirmInstallment(chosen, money(plan.find(option => option.count === chosen)?.amountCents ?? totalCents, { currency, locale }))}</span></button>
+         <p>{tc.preview.confirmHint}</p>
+-      </div> : null}
++      </div>
+       </div>
+     </div>
+   );
+diff --git a/restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx b/restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx
+index 35296e4f..41cc0f9d 100644
+--- a/restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx
++++ b/restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx
+@@ -15,6 +15,7 @@ import {
+ import {
+   CARD_DECLINED_CODE,
+   ShopError,
++  type CardRefusalReason,
+   type Fulfillment,
+   type PaymentIntent,
+   type Quote,
+@@ -498,7 +499,9 @@ export function CheckoutScreen({
+    * Mora fora de `error` porque tem acoes proprias e porque o motivo e do
+    * SERVIDOR (o mesmo que escolhe a frase por causa), nunca do transporte.
+    */
+-  const [cardRefusal, setCardRefusal] = useState<string | null>(null);
++  // `cents`: o total da tentativa — a recusa por VALOR vale para ele, nao
++  // para o pedido que a pessoa mudar depois (revisao de UX da R4, M1).
++  const [cardRefusal, setCardRefusal] = useState<{ text: string; reason: CardRefusalReason | null; cents: number } | null>(null);
+   const [cardRefusalFocus, setCardRefusalFocus] = useState(false);
+   const cardRefusalRef = useRef<HTMLDivElement | null>(null);
+   /** Trocar a chave remonta o formulario do cartao: campos seguros limpos. */
+@@ -853,6 +856,50 @@ export function CheckoutScreen({
+     setCardFormKey((key) => key + 1);
+     onCardPageChange?.(true);
+   }
++  /*
++   * AS SAIDAS PELO MOTIVO, NO BLOCO E NO RODAPE (revisao de UX da R4, M1, m1,
++   * m2 e nota P3 do pagamento).
++   *
++   * O rodape seguia "Pagar com cartao" depois de uma recusa por VALOR ou por
++   * DADO, e o toque selava outro token com o MESMO corpo e voltava com a
++   * MESMA recusa — um laco que gastava tentativa e deixava um ticket recusado
++   * por volta no painel da loja (medido: tokens, criacoes e recusas 1 -> 2).
++   * Agora, como no cupom recusado, o rodape faz o mesmo que a saida do bloco:
++   *   - VALOR, para este total: troca de forma (outro cartao recebe a mesma
++   *     recusa);
++   *   - DADO (CPF, e-mail, cartao, parcelas): abre a pagina do cartao COM o
++   *     que a pessoa digitou (nada remonta) e leva o foco ao campo do motivo.
++   *     Mexer num campo desfaz o "Confirmar" do proprio formulario, e "Pagar
++   *     com cartao" volta ao rodape quando a pessoa sai da pagina; o proximo
++   *     envio sela um token novo dos mesmos campos montados, como o cartao
++   *     salvo e a nova tentativa do emissor ja fazem. O e-mail do pagador mora
++   *     NESTE formulario (`payerEmail` do `seal`; o servidor so usa outro no
++   *     cartao salvo), por isso a saida alcanca o PAYER_EMAIL;
++   *   - token ausente: o formulario renasce (`retryWithAnotherCard`).
++   * Nenhuma saida envia nada: so o toque em "Pagar" sela e envia, como antes.
++   * Emissor e generico ficam como estavam: tentar de novo pelo rodape e
++   * legitimo ("libere a compra no banco"), e a saida do bloco diz o que faz
++   * ("Digitar de novo"), sem prometer outro cartao a quem so precisa
++   * confirmar no banco.
++   */
++  const refusedReason = cardRefusal?.reason;
++  const pixExit = intentsFor(online).includes("PIX_ONLINE");
++  const exitRefusal = pixExit ? payWithPixAfterRefusal : chooseAnotherMethodAfterRefusal;
++  const exitLabel = pixExit ? tx.checkout.payWithPix : tx.checkout.otherMethod;
++  const refusedAmount = refusedReason === "AMOUNT" && cardRefusal?.cents === totalCents;
++  // O campo do motivo, dentro da pagina do cartao ("" = abre sem foco: os
++  // dados do cartao moram nos campos do provedor; `:checked` e a parcela
++  // escolhida). `undefined` = o formulario renasce (token, emissor, generico).
++  const fixField = refusedReason ? ({ PAYER_DOCUMENT: "[inputmode=numeric]", PAYER_EMAIL: "[type=email]", INSTALLMENTS: ":checked", CARD_DATA: "" } as Partial<Record<CardRefusalReason, string>>)[refusedReason] : undefined;
++  const refusedData = fixField !== undefined || refusedReason === "CARD_TOKEN";
++  function correctCardData() {
++    setCardRefusal(null);
++    setError(null);
++    onCardPageChange?.(true);
++    if (fixField) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.shop-cardpay input${fixField}`)?.focus());
++  }
++  const fixRefusal = fixField === undefined ? retryWithAnotherCard : correctCardData;
++  const fixLabel = refusedReason === "INSTALLMENTS" ? tx.checkout.fixInstallments : fixField === undefined ? tx.checkout.otherCard : tx.checkout.fixCard;
+   // O foco vai para a primeira saida quando ela PODE recebe-lo: depois do 402
+   // o envio ainda esta fechando (`sending`), e `focus()` em botao desabilitado
+   // nao faz nada — o leitor de tela ficaria no verbo que acabou de falhar.
+@@ -1026,7 +1073,16 @@ export function CheckoutScreen({
+         // nada foi cobrado) e a tela diz o motivo do servidor com as saidas.
+         // Pelo `code`, nunca pela frase — o mesmo criterio de
+         // `describeCheckoutFailure`, que segue dono dos outros desfechos.
+-        setCardRefusal(caught.userMessage ?? tx.checkout.cardRefusedFallback);
++        // A frase curta do servidor diz o motivo (onda R4: no maximo 50
++        // caracteres, para titulo + frase caberem em duas linhas a 360 px);
++        // uma frase fora disso — API anterior ou texto novo sem teto — cede
++        // a reserva curta em vez de quebrar a regra das duas linhas.
++        const said = caught.userMessage;
++        setCardRefusal({
++          text: said && said.length <= 50 ? said : tx.checkout.cardRefusedFallback,
++          reason: caught.cardRefusalReason,
++          cents: totalCents,
++        });
+         setCardRefusalFocus(true);
+       } else if (caught instanceof ShopError) {
+         const copy = describeCheckoutFailure(caught, {
+@@ -1252,6 +1308,15 @@ export function CheckoutScreen({
+           <p className="shop-note" role="status">
+             {t.payment.noneAvailable}
+           </p>
++        ) : refusedAmount || refusedData ? (
++          /*
++           * A RECUSA POR VALOR OU POR DADO ESTA ABERTA (revisao de UX da R4,
++           * M1): o rodape faz o mesmo que a saida do bloco, e nunca mais
++           * "Pagar com cartao" com o mesmo corpo que acabou de ser recusado.
++           */
++          <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={refusedAmount ? exitRefusal : fixRefusal}>
++            {refusedAmount ? exitLabel : fixLabel}
++          </button>
+         ) : isCardOnline && !cardPrepared && !sending && onCardPageChange ? (
+           <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={() => onCardPageChange(true)}>
+             <span>{tx.checkout.addCard}</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong>
+@@ -1864,7 +1929,6 @@ export function CheckoutScreen({
+                       currency={store.currency}
+                       locale={store.locale}
+                       disabled={locked}
+-                      experience
+                       cardPage={cardPage}
+                       onCardPageChange={onCardPageChange}
+                       onPreparedChange={setCardPrepared}
+@@ -1877,7 +1941,6 @@ export function CheckoutScreen({
+                       currency={store.currency}
+                       locale={store.locale}
+                       disabled={locked}
+-                      experience
+                       cardPage={cardPage}
+                       onCardPageChange={onCardPageChange}
+                       onPreparedChange={setCardPrepared}
+@@ -2171,21 +2234,20 @@ export function CheckoutScreen({
+           {cardRefusal ? (
+             <div className="shop-error shop-co__cardrefusal" role="alert" ref={cardRefusalRef}>
+               <p>
+-                <strong>{tx.checkout.cardRefused}</strong> {cardRefusal}
++                <strong>{tx.checkout.cardRefused}</strong> {cardRefusal.text}
+               </p>
+               <div className="shop-co__cardrefusal-actions">
+-                {intentsFor(online).includes("PIX_ONLINE") ? (
+-                  <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={payWithPixAfterRefusal}>
+-                    {tx.checkout.payWithPix}
+-                  </button>
+-                ) : (
+-                  <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={chooseAnotherMethodAfterRefusal}>
+-                    {tx.checkout.otherMethod}
++                <button type="button" className="shop-btn shop-btn--primary" disabled={locked} onClick={exitRefusal}>
++                  {exitLabel}
++                </button>
++                {/* Na recusa por VALOR outro cartao recebe a mesma recusa (UX
++                    m7 da R3): a saida some. As outras dizem o que fazem (ver
++                    `fixRefusal`, acima). */}
++                {refusedReason === "AMOUNT" ? null : (
++                  <button type="button" className="shop-btn shop-btn--ghost" disabled={locked} onClick={fixRefusal}>
++                    {fixLabel}
+                   </button>
+                 )}
+-                <button type="button" className="shop-btn shop-btn--ghost" disabled={locked} onClick={retryWithAnotherCard}>
+-                  {tx.checkout.otherCard}
+-                </button>
+               </div>
+             </div>
+           ) : null}
+diff --git a/restaurant-os/apps/menu/src/strings-checkout.ts b/restaurant-os/apps/menu/src/strings-checkout.ts
+index f3f69e1f..bf3000c5 100644
+--- a/restaurant-os/apps/menu/src/strings-checkout.ts
++++ b/restaurant-os/apps/menu/src/strings-checkout.ts
+@@ -26,7 +26,16 @@ export const tx = {
+      */
+     cardRefused: "Não foi possível pagar com cartão.",
+     cardRefusedFallback: "Nada foi cobrado. Tente outro cartão.",
+-    payWithPix: "Trocar para Pix", otherCard: "Usar outro cartão", otherMethod: "Escolher outra forma de pagamento",
++    // "Digitar de novo" (revisao de UX da R4, m2): o formulario renasce
++    // e serve as seis frases do emissor — o mesmo cartao depois de liberar no
++    // banco ou outro cartao —, sem prometer "outro" a quem so precisa confirmar.
++    // Curto de proposito: mora ao lado de "Trocar para Pix" no bloco da
++    // recusa, e "Digitar cartao de novo" quebrava em 2 linhas a 390 px (gate).
++    payWithPix: "Trocar para Pix", otherCard: "Digitar de novo", otherMethod: "Escolher outra forma de pagamento",
++    // R4 (motivo fechado no 402): quando o que falhou foi um DADO do titular
++    // ou do cartao, a saida e corrigir — o formulario volta com o que foi
++    // digitado; nas parcelas, escolher outras (m1 da revisao de UX da R4).
++    fixCard: "Corrigir dados", fixInstallments: "Escolher parcelas",
+     pickupReview: (branch: string) => `Retirada · ${branch}`,
+     deliveryReview: "Entrega no endereço confirmado",
+     addCard: "Adicionar cartão", editItem: (name: string) => `Editar ${name}`,

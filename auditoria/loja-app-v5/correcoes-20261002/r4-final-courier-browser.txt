@@ -1,0 +1,38 @@
+{
+  "status": "passed",
+  "report": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\auditoria\\loja-app-v5\\correcoes-20261002\\r4-final-courier-browser.json",
+  "failures": [],
+  "results": [
+    {
+      "journey": "courier-portal",
+      "steps": 10,
+      "typedFields": 2,
+      "abandonment": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "unmeasurableContrast": 0,
+        "unmeasurableContrastEvidence": []
+      },
+      "hardFailures": []
+    },
+    {
+      "journey": "courier-portal-dark",
+      "steps": 10,
+      "typedFields": 2,
+      "abandonment": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "unmeasurableContrast": 0,
+        "unmeasurableContrastEvidence": []
+      },
+      "hardFailures": []
+    }
+  ]
+}
+courier-browser exit=0 start=10/03/2026 14:35:00 end=10/03/2026 14:35:12

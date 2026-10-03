@@ -24,6 +24,8 @@ import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
+import { PhoneLinesChip, PhoneLinesNote } from "./storefront/PhoneLines";
+import { usePhoneLines, type PhoneSurfaceId } from "./storefront/phone-lines";
 
 /*
  * O KIT DE CAMPOS DA ABA LOJA PUBLICA (R2, SPEC §6.2, Agente B).
@@ -153,6 +155,7 @@ function FieldFrame({
   hint,
   error,
   aside,
+  extra,
   children,
   className,
   onRetry,
@@ -166,6 +169,8 @@ function FieldFrame({
   error?: string | null;
   /** O que fica ao lado do selo (contador, cadeado). */
   aside?: ReactNode;
+  /** Linha logo abaixo da ajuda (o "No celular" dos textos do dono, R4). */
+  extra?: ReactNode;
   children: ReactNode;
   className?: string;
   onRetry?: () => void;
@@ -201,6 +206,7 @@ function FieldFrame({
           {hint}
         </p>
       ) : null}
+      {extra}
       {shown ? (
         <p className="sfx-field__error sfv__error" role="alert">
           <CircleAlert size={15} aria-hidden="true" />
@@ -246,6 +252,7 @@ export function StorefrontTextField({
   mono = false,
   inputMode,
   aside,
+  phone,
 }: FieldProps & {
   maxLength: number;
   multiline?: boolean;
@@ -255,10 +262,18 @@ export function StorefrontTextField({
   mono?: boolean;
   inputMode?: "text" | "tel" | "decimal" | "numeric";
   aside?: ReactNode;
+  /**
+   * Texto que a LOJA mostra (aviso do dia): mede em quantas linhas ele cabe
+   * no celular, ao vivo (R4, E12) — o numero na linha do rotulo, o aviso
+   * embaixo do campo quando passa de duas. Nunca bloqueia salvar.
+   */
+  phone?: PhoneSurfaceId;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const value = String(data[field] ?? "");
+  const fit = usePhoneLines(value, phone);
+  const phoneId = phone && fit !== null ? `${id}-phone` : null;
   const commit = () => void onCommit({ [field]: value.trim() || null });
   const props = {
     id,
@@ -266,7 +281,7 @@ export function StorefrontTextField({
     maxLength,
     disabled,
     placeholder,
-    "aria-describedby": `${id}-hint`,
+    "aria-describedby": phoneId ? `${id}-hint ${phoneId}` : `${id}-hint`,
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onDraft({
         [field]: sanitize ? sanitize(event.target.value) : event.target.value,
@@ -281,14 +296,22 @@ export function StorefrontTextField({
       states={states}
       hint={hint ?? t(`storefrontV5.hints.${field}`)}
       onRetry={commit}
+      extra={
+        phone ? (
+          <PhoneLinesNote id={`${id}-phone`} fit={fit} surface={phone} />
+        ) : null
+      }
       aside={
         aside ?? (
-          <span className="sfx-field__count" aria-hidden="true">
-            {t("storefrontV5.ops.field.count", {
-              used: value.length,
-              max: maxLength,
-            })}
-          </span>
+          <>
+            {phone ? <PhoneLinesChip fit={fit} surface={phone} /> : null}
+            <span className="sfx-field__count" aria-hidden="true">
+              {t("storefrontV5.ops.field.count", {
+                used: value.length,
+                max: maxLength,
+              })}
+            </span>
+          </>
         )
       }
     >

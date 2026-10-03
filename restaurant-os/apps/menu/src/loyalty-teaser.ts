@@ -16,7 +16,8 @@ export type LoyaltyTeaserPresentation = {
 };
 export const DEFAULT_LOYALTY_TEASER: LoyaltyTeaserPresentation = {
   enabled: true, eyebrow: 'CLUBE DA CASA', title: 'Seu pedido vale recompensas',
-  description: 'Peça o que você gosta e troque seus pontos por recompensas.', imageUrl: null,
+  // 2 linhas a 360 px (revisao de UX da R4, M3); igual ao padrao da API.
+  description: 'Peça e troque seus pontos por recompensas.', imageUrl: null,
   backgroundFrom: '#173F36', backgroundTo: '#0C2B25', textColor: '#FFFFFF', accentColor: '#F8CD81',
   buttonLabel: 'Conhecer o Clube', destination: 'ACCOUNT', showPoints: true, showRate: true,
 };

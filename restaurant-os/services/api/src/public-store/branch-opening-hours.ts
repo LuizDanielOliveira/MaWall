@@ -85,13 +85,15 @@ export type StoreOpenInput = {
  */
 const LOOKAHEAD_DAYS = 8;
 
+// Sem "-feira" (R4): a frase de loja fechada tem de caber em duas linhas a
+// 360 px, e a home ja escreve o dia assim ("abre sexta às 18:00").
 const WEEKDAY_NAMES = [
   'domingo',
-  'segunda-feira',
-  'terça-feira',
-  'quarta-feira',
-  'quinta-feira',
-  'sexta-feira',
+  'segunda',
+  'terça',
+  'quarta',
+  'quinta',
+  'sexta',
   'sábado',
 ];
 
@@ -386,6 +388,15 @@ export function scheduleAcceptsAt(
  * AQUI. Ele e util e fica visivel para quem administra a filial; mandar texto
  * livre do banco para uma rota anonima transformaria um campo de configuracao
  * em publicacao aberta, e a projecao desta rota e fechada por contrato.
+ *
+ * CURTA, NAS PALAVRAS DA HOME (onda R4, 03/10/2026). A loja mostra esta frase
+ * como TITULO e emenda a dica "Nada foi enviado. Volte no proximo horario." na
+ * mesma linha; "A loja esta fechada no momento. Voltamos a receber hoje as
+ * 18:00." mais a dica davam tres linhas a 360 px (regra do dono: no maximo
+ * duas). Agora: "Fechado: abre hoje as 18:00." / "Pausado ate hoje as 19:10."
+ * / "Loja fechada agora." — o mesmo vocabulario do aviso da home
+ * ("Fechado · abre …", "Pedidos pausados agora", "Loja fechada agora"), para o
+ * cliente nao ler duas frases diferentes sobre a mesma porta fechada.
  */
 export function storeClosedMessage(
   state: StoreOpenState,
@@ -395,25 +406,25 @@ export function storeClosedMessage(
   if (state.open) return '';
 
   const quando = state.nextOpenAt
-    ? ` Voltamos a receber ${quandoReabre(state.nextOpenAt, timeZone, now)}.`
-    : '';
+    ? quandoReabre(state.nextOpenAt, timeZone, now)
+    : null;
 
   if (state.reason === 'CLOSED_BY_PAUSE') {
-    return `A loja pausou os pedidos por alguns minutos.${quando}`;
+    // "Pausado", masculino como "Fechado": "Pedidos pausados ate amanha as
+    // 19:10." mais a dica passava de duas linhas a 360 px.
+    return quando ? `Pausado até ${quando}.` : 'Pedidos pausados agora.';
   }
-  if (state.reason === 'CLOSED_BY_SCHEDULE') {
-    return `A loja está fechada no momento.${quando}`;
+  if (state.reason === 'CLOSED_BY_SCHEDULE' && quando) {
+    return `Fechado: abre ${quando}.`;
   }
   /*
-   * NO_SHIFT: a mesma frase do fechamento por agenda, sem o "voltamos a
-   * receber" — a filial sem horario cadastrado nao tem proxima abertura para
-   * prometer. O comentario anterior mandava manter esta linha SEM ACENTO por
-   * ser "a frase EXATA de antes"; ela nao e comentario de codigo, e TITULO na
-   * tela do cliente (`storeClosed(storeClosedMessage(...))` em
-   * public-order.service.ts, lido pelo storefront via `serverTitle`), entao
-   * segue a regra do texto de tela e vai acentuada como as outras.
+   * NO_SHIFT (e agenda sem proxima abertura): a filial sem horario cadastrado
+   * nao tem volta para prometer, e a frase termina no fato. Acentuada: ela nao
+   * e comentario de codigo, e TITULO na tela do cliente
+   * (`storeClosed(storeClosedMessage(...))` em public-order.service.ts, lido
+   * pelo storefront via `serverTitle`).
    */
-  return 'A loja está fechada no momento';
+  return 'Loja fechada agora.';
 }
 
 function quandoReabre(nextOpenAt: Date, timeZone: string, now: Date): string {

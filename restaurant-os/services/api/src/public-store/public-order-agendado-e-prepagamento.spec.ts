@@ -156,6 +156,12 @@ function servico(opcoes: Opcoes = {}) {
         publicOrderAcceptsPixOnDelivery: opcoes.aceitaNaPorta?.pix ?? true,
         timezone: 'America/Sao_Paulo',
         publicStorePausedUntil: opcoes.pausedUntil ?? null,
+        // LIGADO de proposito: desde 03/10/2026 (R4) o padrao e `false` e o
+        // agendamento saiu da loja, mas o motor continua no servidor para a
+        // filial que o operador religar (a migration diz como). Estes casos
+        // provam o motor; a recusa com ele desligado e provada em
+        // `public-order-agendamento-v5.spec.ts`.
+        publicScheduleEnabled: true,
       }),
     },
     branchOpeningHours: {
@@ -304,9 +310,7 @@ describe('C1 — a recusa do envio fala a MESMA lingua da tela', () => {
 
     await expect(
       service.create(STORE, pedido(), '203.0.113.9'),
-    ).rejects.toThrow(
-      'A loja está fechada no momento. Voltamos a receber hoje às 18:00.',
-    );
+    ).rejects.toThrow('Fechado: abre hoje às 18:00.');
     // Nada gravado: um pedido que a loja nao vai preparar nao deixa rastro.
     expect(criados).toHaveLength(0);
   });
@@ -319,7 +323,7 @@ describe('C1 — a recusa do envio fala a MESMA lingua da tela', () => {
 
     await expect(
       service.create(STORE, pedido(), '203.0.113.9'),
-    ).rejects.toThrow(/pausou os pedidos/);
+    ).rejects.toThrow(/^Pausado até /);
   });
 
   it('filial sem horario cadastrado mantem a regra antiga, palavra por palavra', async () => {
@@ -327,7 +331,7 @@ describe('C1 — a recusa do envio fala a MESMA lingua da tela', () => {
 
     await expect(
       service.create(STORE, pedido(), '203.0.113.9'),
-    ).rejects.toThrow('A loja está fechada no momento');
+    ).rejects.toThrow('Loja fechada agora.');
   });
 });
 
@@ -481,9 +485,7 @@ describe('D2b — a loja fechada AGORA nao recusa mais o pedido para depois', ()
 
     await expect(
       service.create(STORE, pedido(), '203.0.113.9'),
-    ).rejects.toThrow(
-      'A loja está fechada no momento. Voltamos a receber hoje às 18:00.',
-    );
+    ).rejects.toThrow('Fechado: abre hoje às 18:00.');
     expect(criados).toHaveLength(0);
   });
 
@@ -541,7 +543,7 @@ describe('D2b — a loja fechada AGORA nao recusa mais o pedido para depois', ()
         pedido({ scheduledFor: '2026-08-10T22:30:00.000Z' }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow('A loja está fechada no momento');
+    ).rejects.toThrow('Loja fechada agora.');
     expect(criados).toHaveLength(0);
   });
 });
@@ -681,7 +683,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
         pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow('O Pix online não está disponível agora');
+    ).rejects.toThrow('Pix online indisponível agora.');
     expect(criados).toHaveLength(0);
   });
 

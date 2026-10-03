@@ -725,7 +725,7 @@ describe('revogacao do mapa entre cotacao e pedido', () => {
         pedido({ fulfillment: 'DELIVERY', quoteToken: cotacao.quoteToken }),
         '203.0.113.7',
       ),
-    ).rejects.toThrow('mapa de endereço não está disponível');
+    ).rejects.toThrow('Mapa indisponível: use CEP e número.');
     expect(criados).toHaveLength(0);
   });
 

@@ -1,0 +1,22 @@
+# claro: r4-gate-web-browser-light.txt x r4-final-web-browser-light.txt
+{
+ "regressionsA": 25,
+ "regressionsB": 25,
+ "onlyA": [],
+ "onlyB": [],
+ "differ": [],
+ "differSamples": [],
+ "otherA": [],
+ "otherB": []
+}
+# escuro: r4-gate-web-browser-dark.txt x r4-final-web-browser-dark.txt
+{
+ "regressionsA": 25,
+ "regressionsB": 25,
+ "onlyA": [],
+ "onlyB": [],
+ "differ": [],
+ "differSamples": [],
+ "otherA": [],
+ "otherB": []
+}
