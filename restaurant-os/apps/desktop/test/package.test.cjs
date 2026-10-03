@@ -58,7 +58,8 @@ test('installer window: one screen per theme and DPI, drawn from committed asset
   assert.equal(nsis.allowElevation, false);
   assert.equal(nsis.runAfterFinish, false, 'installer.nsh opens MaWall itself, after the files are in place');
   assert.equal(nsis.deleteAppDataOnUninstall, false);
-  assert.equal(pkg.description, 'MaWall para Windows', "the installer's FileDescription");
+  // The installer's FileDescription. Desde a 0.1.0-beta.4 o mesmo pacote também gera o app do Mac.
+  assert.equal(pkg.description, 'MaWall para Windows e Mac', "the installer's FileDescription");
   // installer.nsh relies on this template's hooks (customPageAfterChangeDir, customCheckAppRunning…).
   assert.equal(pkg.devDependencies['electron-builder'], '26.16.1');
   for (const excluded of ['!assets/installer-*.bmp', '!assets/installer-*.ttf', '!assets/x86-unicode{,/**/*}', '!assets/installer.nsh']) {
@@ -112,4 +113,64 @@ test('installer headline font and progress plugin are rebuilt from committed sou
 test('title bar icons ship with the Lucide license', () => {
   assert.match(fs.readFileSync(path.join(root, 'src/ui/lucide-LICENSE.txt'), 'utf8'), /^ISC License/);
   assert.match(fs.readFileSync(path.join(root, 'src/ui/titlebar.html'), 'utf8'), /Lucide \(ISC, see lucide-LICENSE\.txt\)/);
+});
+
+function pngPixels(file) {
+  const { inflateSync } = require('node:zlib');
+  const bytes = fs.readFileSync(path.join(root, file));
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  const data = [];
+  for (let offset = 8; offset < bytes.length;) {
+    const length = bytes.readUInt32BE(offset);
+    if (bytes.toString('latin1', offset + 4, offset + 8) === 'IDAT') data.push(bytes.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const rows = inflateSync(Buffer.concat(data));
+  const pixels = [];
+  for (let y = 0; y < height; y++) {
+    assert.equal(rows[y * (width * 4 + 1)], 0, `${file}: renderer writes unfiltered rows`);
+    for (let x = 0; x < width; x++) pixels.push(rows.subarray(y * (width * 4 + 1) + 1 + x * 4, y * (width * 4 + 1) + 5 + x * 4));
+  }
+  return pixels;
+}
+
+test('Mac build: unsigned app folders for Apple Silicon and Intel, macOS 13+, zip named per arch', () => {
+  assert.equal(pkg.version, '0.1.0-beta.4');
+  assert.equal(pkg.scripts['package:mac:dir'], 'electron-builder --mac dir --arm64 --x64 --publish never');
+  // Windows commands unchanged.
+  assert.equal(pkg.scripts['package:win'], 'electron-builder --win nsis --x64 --publish never');
+  assert.equal(pkg.scripts['package:dir'], 'electron-builder --win --x64 --dir --publish never');
+  const mac = pkg.build.mac;
+  // The zip is made later, after the ad-hoc signature (rcodesign); electron-builder only lays out the .app.
+  assert.deepEqual(mac.target, [{ target: 'dir', arch: ['arm64', 'x64'] }]);
+  assert.equal(mac.category, 'public.app-category.business');
+  assert.equal(mac.identity, null, 'no Apple Developer certificate: no signing by electron-builder');
+  assert.equal(mac.hardenedRuntime, false);
+  assert.equal(mac.gatekeeperAssess, false);
+  assert.equal(mac.artifactName, 'MaWall-${version}-macos-${arch}.${ext}');
+  // Electron 44 needs macOS 13 Ventura or newer.
+  assert.deepEqual(mac.extendInfo, { LSMinimumSystemVersion: '13.0' });
+  assert.equal(mac.icon, 'assets/icon-mac.png');
+  assert.deepEqual(png(mac.icon), { magic: 0x89504e47, width: 1024, height: 1024, colorType: 6 });
+  assert.ok(pkg.build.files.includes('!assets/icon-mac.png'), 'the 1024 px source stays out of app.asar (the .icns is built from it)');
+  // electronFuses never ask for codesign: the build runs on Linux; rcodesign signs afterwards.
+  assert.equal(pkg.build.electronFuses.resetAdHocDarwinSignature, undefined);
+  // Windows packaging untouched.
+  assert.equal(pkg.build.win.artifactName, 'MaWall-${version}-windows-x64-setup.${ext}');
+  assert.equal(pkg.build.win.icon, 'assets/icon.ico');
+});
+
+test('Mac menu bar icon is a template image: black with transparency only, 16 px plus @2x', () => {
+  for (const [file, size] of [['assets/trayTemplate.png', 16], ['assets/trayTemplate@2x.png', 32]]) {
+    assert.deepEqual(png(file), { magic: 0x89504e47, width: size, height: size, colorType: 6 }, file);
+    const pixels = pngPixels(file);
+    assert.ok(pixels.every((pixel) => pixel[0] === 0 && pixel[1] === 0 && pixel[2] === 0), `${file}: only black`);
+    const opaque = pixels.filter((pixel) => pixel[3] === 255).length;
+    assert.ok(opaque > size * size * 0.15 && opaque < size * size * 0.7, `${file}: a mark, not a blank or a full square`);
+    assert.equal(pixels[0][3], 0, `${file}: transparent corner`);
+  }
+  // Shipped inside the app (the tray reads it at runtime), unlike the installer art.
+  assert.ok(!pkg.build.files.some((pattern) => pattern.startsWith('!') && /trayTemplate/.test(pattern)));
+  assert.match(fs.readFileSync(path.join(root, 'scripts/render-mac-assets.mjs'), 'utf8'), /M7 19V13a6 6 0 0 1 6-6h7v8h-4\.5a\.5\.5 0 0 0-\.5\.5V19H7Z/);
 });

@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { EventEmitter } = require('node:events');
-const { THEME_CSS } = require('../src/chrome.cjs');
+const { THEME_CSS, MAC_CSS } = require('../src/chrome.cjs');
+const { isCupsQueueName } = require('../src/cups.cjs');
 
 const APP_URL = 'https://restaurant-os.up.railway.app/';
 const TITLEBAR_URL = 'mawall-local://desktop/titlebar.html';
@@ -81,9 +82,16 @@ async function boot(t, options = {}) {
   const windows = []; const views = []; const sessions = new Map(); const ipc = new Map(); const external = [];
   const trays = []; const notifications = []; const popups = []; const dialogs = []; const responses = []; const timers = [];
   const menus = { application: 'unset' };
+  // macOS: APIs that exist only on Windows are absent (calling one would crash the app at start),
+  // and the ones that exist only on the Mac (app.dock, powerMonitor 'shutdown') are present.
+  const platform = options.platform ?? 'win32';
+  const mac = platform === 'darwin';
+  // Every call is recorded too, because some of them sit inside a try/catch in main.cjs.
+  const windowsOnlyCalls = [];
+  const windowsOnly = (name) => () => { windowsOnlyCalls.push(name); throw new Error(`${name} does not exist on macOS`); };
   const app = new EventEmitter();
-  Object.assign(app, { quitCalls: 0, isPackaged: true, tasks: null,
-    enableSandbox() {}, setAppUserModelId() {}, requestSingleInstanceLock: () => true,
+  Object.assign(app, { quitCalls: 0, isPackaged: true, tasks: null, userModelIds: [],
+    enableSandbox() {}, setAppUserModelId(id) { app.userModelIds.push(id); }, requestSingleInstanceLock: () => true,
     whenReady: () => Promise.resolve(), getPath: () => temporary, getVersion: () => 'test',
     setUserTasks: (tasks) => { app.tasks = tasks; return true; },
     quit() {
@@ -94,6 +102,12 @@ async function boot(t, options = {}) {
       for (const win of [...windows].reverse()) if (!win.destroyed && !win.close()) return;
       app.quitted = true;
     } });
+  if (mac) {
+    app.setAppUserModelId = windowsOnly('setAppUserModelId');
+    app.setUserTasks = windowsOnly('setUserTasks');
+    app.dock = { menu: null, badges: [], setMenu(menu) { app.dock.menu = menu; }, setBadge(text) { app.dock.badges.push(text); } };
+  }
+  const powerMonitor = new EventEmitter();
   class View extends EventEmitter {
     constructor() { super(); this.children = []; this.bounds = { x: 0, y: 0, width: 0, height: 0 }; this.visible = true; }
     addChildView(view) { this.children = [...this.children.filter((child) => child !== view), view]; }
@@ -116,10 +130,10 @@ async function boot(t, options = {}) {
     }
     getContentBounds() { return { ...this.bounds }; }
     getNormalBounds() { return { ...(this.normalBounds ?? this.bounds) }; }
-    setTitleBarOverlay(overlay) { this.overlays.push(overlay); }
+    setTitleBarOverlay(overlay) { if (mac) windowsOnly('setTitleBarOverlay')(); this.overlays.push(overlay); }
     setBackgroundColor(color) { this.background = color; }
     setTitle(title) { this.titles.push(title); }
-    setOverlayIcon(image, description) { this.overlayIcons.push([image, description]); }
+    setOverlayIcon(image, description) { if (mac) windowsOnly('setOverlayIcon')(); this.overlayIcons.push([image, description]); }
     hide() { this.visible = false; }
     show() { this.visible = true; this.emit('show'); }
     isVisible() { return this.visible; }
@@ -146,7 +160,7 @@ async function boot(t, options = {}) {
   class BrowserWindow extends BaseWindow {
     constructor(windowOptions) { super(windowOptions); this.webContents = makeContents(); this.visible = windowOptions.show !== false; }
     loadURL(url) { return this.webContents.loadURL(url); }
-    setMenu(menu) { this.menu = menu; }
+    setMenu(menu) { if (mac) windowsOnly('setMenu')(); this.menu = menu; }
   }
   class Tray extends EventEmitter {
     constructor(image) {
@@ -167,7 +181,8 @@ async function boot(t, options = {}) {
   const electron = { app, BaseWindow, BrowserWindow, WebContentsView, Tray, Notification,
     Menu: { buildFromTemplate: (template) => ({ template, popup: (popupOptions) => popups.push({ template, options: popupOptions }) }),
       setApplicationMenu: (value) => { menus.application = value; } },
-    nativeImage: { createFromPath: (file) => ({ file }) },
+    nativeImage: { createFromPath: (file) => ({ file, setTemplateImage(flag) { this.template = flag; } }) },
+    powerMonitor,
     nativeTheme: { shouldUseDarkColors: options.dark !== false },
     screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0] },
     dialog: { showMessageBox: async (...args) => { dialogs.push(args); return { response: responses.shift() ?? 0 }; },
@@ -195,16 +210,21 @@ async function boot(t, options = {}) {
   electron.WebContentsView = heldViews;
   const filename = path.join(__dirname, '../src/main.cjs');
   const nativeRequire = createRequire(filename);
-  const spooler = options.submitRaw
-    ? { createRawSubmitter: () => options.submitRaw, unpackedScriptPath: () => 'raw-print.ps1' } : null;
+  // Each transport tags its submissions, so a test sees which one the platform chose.
+  const spooler = options.submitRaw ? { createRawSubmitter: () => (request) => options.submitRaw({ ...request, transport: 'spooler' }),
+    unpackedScriptPath: () => 'raw-print.ps1' } : null;
+  const cups = options.submitRaw ? { createCupsSubmitter: () => (request) => options.submitRaw({ ...request, transport: 'lp' }),
+    isCupsQueueName } : null;
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     require: (name) => {
       if (name === 'electron') return electron;
       if (name === './spooler.cjs' && spooler) return spooler;
+      if (name === './cups.cjs' && cups) return cups;
       return nativeRequire(name);
     },
     __dirname: path.dirname(filename),
-    process: { platform: 'win32', env: {}, argv: options.argv ?? ['C:\\MaWall\\MaWall.exe'], execPath: 'C:\\MaWall\\MaWall.exe' },
+    process: { platform, env: {}, argv: options.argv ?? (mac ? ['/Applications/MaWall.app/Contents/MacOS/MaWall'] : ['C:\\MaWall\\MaWall.exe']),
+      execPath: mac ? '/Applications/MaWall.app/Contents/MacOS/MaWall' : 'C:\\MaWall\\MaWall.exe' },
     URL, Response, setImmediate,
     setTimeout: (fn, ms, ...args) => { const handle = setTimeout(fn, ms, ...args); timers.push({ fn, ms, handle }); return handle; },
     clearTimeout: (handle) => { const timer = timers.find((entry) => entry.handle === handle); if (timer) timer.cleared = true; clearTimeout(handle); },
@@ -226,7 +246,7 @@ async function boot(t, options = {}) {
     clearTimeout(timer.handle);
     timer.fn();
   };
-  return { app, windows, views, sessions, ipc, external, trays, notifications, popups, dialogs, responses, menus, fire,
+  return { app, windows, views, sessions, ipc, external, trays, notifications, popups, dialogs, responses, menus, fire, powerMonitor, windowsOnlyCalls,
     main, appView, chromeView, bootView, settingsWindow, lastState, stateFile, userData: temporary };
 }
 
@@ -588,8 +608,10 @@ async function bootWithPrinter(t, options = {}) {
     return options.outcome ? Promise.resolve({ status: options.outcome }) : new Promise((resolve) => { release = resolve; });
   } });
   const app = context.appView.webContents;
-  app.printers = [{ name: 'Cashier B', status: 0 }];
-  await context.ipc.get('mawall:routes:set')(eventFor(app), 'cashier', 'Cashier B');
+  // A CUPS queue name has no spaces; the Mac tests pass one.
+  const printerName = options.printerName ?? 'Cashier B';
+  app.printers = [{ name: printerName, status: 0 }];
+  await context.ipc.get('mawall:routes:set')(eventFor(app), 'cashier', printerName);
   const print = () => context.ipc.get('mawall:print:escpos')(eventFor(app), Buffer.from('MESA 4\n').toString('base64'), 'cashier');
   return { ...context, print, submissions, release: (value) => release(value) };
 }
@@ -957,4 +979,213 @@ test('the MaWall menu gives the keyboard back to the panel unless the choice ope
   menu.close();
   await settle();
   assert.equal(appView.webContents.focusCalls, focus + 1, 'dismissed menu returns the keyboard to the panel');
+});
+
+// ---- Mac (0.1.0-beta.4). Every Mac branch below is reached by booting with platform 'darwin';
+// the harness removes the Windows-only APIs, so calling one would fail the boot itself.
+
+const MAC_EXE = '/Applications/MaWall.app/Contents/MacOS/MaWall';
+const appMenuItem = (menus, menuLabel, label) => menus.application.template.find((entry) => entry.label === menuLabel)
+  .submenu.find((entry) => entry.label === label && entry.visible !== false);
+
+test('Windows keeps its own shell: AppUserModelID, jump list, no application menu, overlay and the spooler', async (t) => {
+  const { app, menus, main, popups, chromeView, ipc, dialogs } = await boot(t);
+  assert.deepEqual(app.userModelIds, ['com.mawall.desktop']);
+  assert.equal(menus.application, null);
+  assert.equal(app.tasks.length, 1);
+  assert.equal(app.dock, undefined);
+  assert.equal(app.listenerCount('activate'), 0, 'no Dock on Windows');
+  assert.equal(main.options.titleBarStyle, 'hidden');
+  assert.equal(main.options.trafficLightPosition, undefined);
+  await ipc.get('mawall:chrome:action')(eventFor(chromeView.webContents), 'menu', { x: 8, y: 40 });
+  assert.deepEqual(plain(popups.at(-1).template.map((item) => [item.label ?? null, item.accelerator ?? null])), [['Dispositivos…', null],
+    ['Recarregar tela…', 'Ctrl+R'], [null, null], ['Ampliar', 'Ctrl+='], ['Reduzir', 'Ctrl+-'], ['Tamanho original', 'Ctrl+0'],
+    ['Tela cheia', 'F11'], [null, null], ['Sobre o MaWall', null], [null, null], ['Sair do MaWall', null]]);
+  assert.equal('accelerator' in popups.at(-1).template[0], false);
+  assert.equal('accelerator' in popups.at(-1).template.at(-1), false);
+  popups.at(-1).template.find((item) => item.label === 'Sobre o MaWall').click();
+  await settle();
+  assert.deepEqual(plain({ message: dialogs.at(-1)[1].message, detail: dialogs.at(-1)[1].detail }), { message: 'MaWall para Windows test',
+    detail: 'Cliente online. A operação exige conexão com o servidor.\nImpressão nativa usa as impressoras instaladas neste Windows.\nA aceitação pelo Windows não confirma a saída física do papel.\nAtualizações deste cliente são instaladas manualmente, fora da operação.' });
+  const printer = await bootWithPrinter(t, { outcome: 'submitted' });
+  await printer.print();
+  assert.equal(printer.submissions[0].transport, 'spooler');
+});
+
+test('macOS: traffic lights on the left, no Windows-only API, native Edit roles, Dock menu and a template menu bar icon', async (t) => {
+  const { app, main, menus, trays, sessions, appView, popups, settingsWindow, lastState, dialogs, windowsOnlyCalls } = await boot(t, { platform: 'darwin' });
+  assert.equal(main.options.titleBarStyle, 'hiddenInset');
+  assert.deepEqual(plain(main.options.trafficLightPosition), { x: 14, y: 13 });
+  assert.equal(main.options.titleBarOverlay, undefined);
+  assert.equal(app.userModelIds.length, 0);
+  assert.equal(app.tasks, null, 'no jump list');
+  // macOS requires an application menu: without Editar, ⌘C/⌘V never reach the panel.
+  assert.deepEqual(menus.application.template.map((entry) => entry.label), ['MaWall', 'Editar', 'Visualizar', 'Janela']);
+  assert.deepEqual(menus.application.template[1].submenu.map((entry) => entry.role ?? entry.type),
+    ['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll']);
+  // Menu bar icon: template image, its menu opens on click (no window on click).
+  assert.match(trays[0].image.file, /trayTemplate\.png$/);
+  assert.equal(trays[0].image.template, true);
+  assert.equal(trays[0].listenerCount('click'), 0);
+  assert.deepEqual(trays[0].menu.template.map((item) => item.label ?? '—'), ['Abrir o MaWall', 'Dispositivos…', '—', 'Sair do MaWall']);
+  // Dock menu replaces the jump list and brings the window back first.
+  assert.deepEqual(app.dock.menu.template.map((item) => item.label), ['Dispositivos…']);
+  main.close();
+  assert.equal(main.visible, false);
+  app.dock.menu.template[0].click();
+  await settle();
+  assert.equal(main.visible, true);
+  const settings = settingsWindow();
+  assert.equal(settings.options.parent, main);
+  assert.equal(settings.options.titleBarStyle, 'hiddenInset');
+  assert.equal(settings.options.titleBarOverlay, undefined);
+  assert.equal(settings.menu, undefined, 'no per-window menu on the Mac');
+  // Local pages learn they are on the Mac from theme.css; the bar reserves the left side.
+  const serve = sessions.get('persist:mawall-local').serve;
+  assert.equal(await (await serve({ method: 'GET', url: 'mawall-local://desktop/theme.css' })).text(), THEME_CSS.dark + MAC_CSS);
+  // Theme sync: background follows the panel; there is no overlay to recolor.
+  appView.webContents.emit('did-change-theme-color', {}, '#f3efe7');
+  assert.equal(main.background, '#f3efe7');
+  assert.equal(lastState().theme, 'light');
+  assert.equal(await (await serve({ method: 'GET', url: 'mawall-local://desktop/theme.css' })).text(), THEME_CSS.light + MAC_CSS);
+  // F10 still opens the MaWall menu, under its button, after the traffic lights; it shows the ⌘ shortcuts.
+  appView.webContents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'F10' });
+  assert.deepEqual([popups.at(-1).options.x, popups.at(-1).options.y], [84, 40]);
+  const popup = (label) => popups.at(-1).template.find((item) => item.label === label);
+  assert.deepEqual([popup('Dispositivos…').accelerator, popup('Recarregar tela…').accelerator, popup('Sair do MaWall').accelerator,
+    popup('Tela cheia').accelerator], ['Cmd+,', 'Cmd+R', 'Cmd+Q', 'Ctrl+Cmd+F']);
+  // The app menu zoom is MaWall's zoom: limited and reported in the bar.
+  appMenuItem(menus, 'Visualizar', 'Ampliar').click();
+  assert.equal(appView.webContents.zoom, 0.5);
+  assert.equal(lastState().zoomPercent, 110);
+  appMenuItem(menus, 'Visualizar', 'Tamanho original').click();
+  assert.equal(appView.webContents.zoom, 0);
+  appMenuItem(menus, 'MaWall', 'Sobre o MaWall').click();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].message, 'MaWall para Mac test');
+  assert.match(dialogs.at(-1)[1].detail, /instaladas neste Mac\.\nA aceitação pelo Mac não confirma/);
+  assert.doesNotMatch(dialogs.at(-1)[1].detail, /Windows/);
+  assert.deepEqual(windowsOnlyCalls, [], 'no Windows-only API, not even inside a try/catch');
+});
+
+test('macOS: closing only hides (Dock icon brings it back); ⌘Q asks the same questions as Sair do MaWall', async (t) => {
+  const context = await bootWithPrinter(t, { platform: 'darwin', printerName: 'Caixa_B' });
+  const { main, app, dialogs, responses, notifications, menus, print, release, submissions } = context;
+  const printing = print();
+  await settle();
+  assert.equal(submissions[0].transport, 'lp', 'CUPS lp on the Mac');
+  assert.equal(submissions[0].printerName, 'Caixa_B');
+  assert.equal(main.close(), false);
+  assert.equal(main.visible, false); assert.equal(main.destroyed, false);
+  assert.equal(notifications.length, 1);
+  assert.deepEqual(plain(notifications[0].options), { title: 'O MaWall continua aberto',
+    body: 'Fechar só esconde a janela: ele segue no Dock e conectado. Para sair, use ⌘Q.', silent: true });
+  app.emit('activate');
+  assert.equal(main.visible, true, 'Dock click shows the window');
+  main.close();
+  assert.equal(notifications.length, 1, 'the notice appears once');
+  const quit = appMenuItem(menus, 'MaWall', 'Sair do MaWall');
+  assert.equal(quit.accelerator, 'Cmd+Q');
+  quit.click();
+  await settle();
+  assert.equal(dialogs.at(-1)[1].title, 'Impressão em andamento');
+  assert.equal(dialogs.at(-1)[0], main);
+  assert.equal(main.visible, true, 'the question is shown with its window');
+  assert.equal(app.quitted, undefined);
+  context.appView.webContents.preventsUnload = true;
+  responses.push(1, 0);
+  quit.click();
+  await settle();
+  assert.deepEqual(dialogs.slice(-2).map(([, options]) => options.title), ['Impressão em andamento', 'Alterações não salvas']);
+  assert.equal(app.quitted, undefined, 'stayed: unsaved changes');
+  release({ status: 'submitted' });
+  await printing;
+  responses.push(1);
+  quit.click();
+  await settle();
+  assert.equal(app.quitted, true);
+  assert.equal(main.destroyed, true);
+});
+
+test('macOS: closing in full screen leaves full screen first, then hides; no menu bar icon still only hides', async (t) => {
+  const full = await boot(t, { platform: 'darwin' });
+  full.main.setFullScreen(true);
+  assert.equal(full.main.close(), false);
+  assert.equal(full.main.fullScreen, false);
+  assert.equal(full.main.visible, false);
+  assert.equal(full.main.destroyed, false);
+  const noIcon = await boot(t, { platform: 'darwin', trayFails: true });
+  assert.equal(noIcon.main.close(), false);
+  await settle();
+  assert.equal(noIcon.app.quitCalls, 0, 'the Dock keeps it reachable');
+  assert.equal(noIcon.main.visible, false);
+  noIcon.app.emit('activate');
+  assert.equal(noIcon.main.visible, true);
+});
+
+test('macOS: logging out or shutting down never waits for MaWall, even with a print and unsaved changes', async (t) => {
+  const quiet = await bootWithPrinter(t, { platform: 'darwin', printerName: 'Caixa_B' });
+  void quiet.print();
+  await settle();
+  quiet.appView.webContents.preventsUnload = true;
+  const before = quiet.dialogs.length;
+  quiet.powerMonitor.emit('shutdown', { preventDefault() {} });
+  await settle();
+  assert.equal(quiet.dialogs.length, before, 'no question at all');
+  assert.equal(quiet.app.quitted, true);
+  assert.equal(quiet.main.destroyed, true);
+  assert.ok(fs.existsSync(quiet.stateFile));
+  quiet.release({ status: 'submitted' });
+  // The system asked to quit first (question on screen), then announced the shutdown: it goes through.
+  const asking = await bootWithPrinter(t, { platform: 'darwin', printerName: 'Caixa_B' });
+  void asking.print();
+  await settle();
+  asking.app.quit();
+  await settle();
+  assert.equal(asking.dialogs.at(-1)[1].title, 'Impressão em andamento');
+  asking.powerMonitor.emit('shutdown', { preventDefault() {} });
+  await settle();
+  assert.equal(asking.app.quitted, true);
+  asking.release({ status: 'submitted' });
+});
+
+test('macOS: the installer quit argument means nothing; --mawall-open=devices still opens Dispositivos', async (t) => {
+  const context = await boot(t, { platform: 'darwin', argv: [MAC_EXE, '--mawall-quit=installer'] });
+  assert.equal(context.app.quitCalls, 0);
+  assert.equal(context.main.visible, true);
+  context.main.close();
+  context.app.emit('second-instance', {}, [MAC_EXE, '--mawall-quit=installer'], '/');
+  await settle();
+  assert.equal(context.app.quitCalls, 0);
+  assert.equal(context.main.visible, true, 'only brings the window back');
+  context.app.emit('second-instance', {}, [MAC_EXE, '--mawall-open=devices'], '/');
+  await settle();
+  assert.ok(context.settingsWindow());
+});
+
+test('macOS: an uncertain print badges the Dock with "!" until acknowledged; the questions say Mac', async (t) => {
+  const context = await bootWithPrinter(t, { platform: 'darwin', outcome: 'uncertain', printerName: 'Caixa_B' });
+  const { app, main, ipc, appView, responses, settingsWindow, dialogs, lastState } = context;
+  const result = await context.print();
+  assert.equal(result.status, 'uncertain');
+  assert.equal(app.dock.badges.at(-1), '!');
+  assert.equal(main.overlayIcons.length, 0, 'no taskbar overlay on the Mac');
+  assert.equal(lastState().printers.pending.cashier, 1);
+  await ipc.get('mawall:settings:open')(eventFor(appView.webContents));
+  responses.push(1);
+  await ipc.get('mawall:journal:acknowledge')(eventFor(settingsWindow().webContents), result.attemptId);
+  assert.equal(dialogs.at(-1)[1].message, 'Você conferiu o papel e a fila de impressão do Mac?');
+  assert.equal(app.dock.badges.at(-1), '');
+  assert.deepEqual(context.windowsOnlyCalls, [], 'no taskbar overlay attempt');
+});
+
+test('macOS: only valid CUPS queues are listed; a missing one is reported as not installed on the Mac', async (t) => {
+  const { appView, ipc } = await boot(t, { platform: 'darwin' });
+  const contents = appView.webContents;
+  contents.printers = [{ name: 'EPSON_TM_T20', displayName: 'EPSON TM-T20' }, { name: 'Caixa 1' }, { name: '-oraw' },
+    { name: 'fila/instancia' }, { name: '_192_168_0_40' }];
+  const list = plain(await ipc.get('mawall:printers:list')(eventFor(contents)));
+  assert.deepEqual(list.map((printer) => printer.name), ['EPSON_TM_T20', '_192_168_0_40']);
+  assert.equal(list[0].displayName, 'EPSON TM-T20');
+  await assert.rejects(ipc.get('mawall:routes:set')(eventFor(contents), 'cashier', 'Caixa 1'), /não está instalada no Mac\./);
 });

@@ -31,12 +31,16 @@ function trayMenuTemplate({ onOpen, onDevices, onQuit }) {
   ];
 }
 
-function createTray({ Tray, Menu, image, onOpen, onDevices, onQuit }) {
+function createTray({ Tray, Menu, image, onOpen, onDevices, onQuit, openOnClick = true }) {
   const tray = new Tray(image);
   tray.setToolTip('MaWall');
   tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate({ onOpen, onDevices, onQuit })));
-  tray.on('click', () => onOpen());
-  tray.on('double-click', () => onOpen());
+  // No Mac um clique no ícone da barra de menus já abre o menu; abrir a janela junto
+  // atropelaria a convenção. Lá "Abrir o MaWall" é o primeiro item do menu.
+  if (openOnClick) {
+    tray.on('click', () => onOpen());
+    tray.on('double-click', () => onOpen());
+  }
   return tray;
 }
 
@@ -44,16 +48,17 @@ function createTray({ Tray, Menu, image, onOpen, onDevices, onQuit }) {
  * Tells the operator, once, that closing keeps the app in the tray. Returns the
  * Notification so the caller can keep a reference while it is on screen.
  */
-function notifyStillRunning({ Notification, tray, icon, onClick }) {
+// `notice` existe para o Mac, que fala do Dock e do ⌘Q; o Windows usa sempre TRAY_NOTICE.
+function notifyStillRunning({ Notification, tray, icon, onClick, notice = TRAY_NOTICE }) {
   try {
     if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
-      const notification = new Notification({ title: TRAY_NOTICE.title, body: TRAY_NOTICE.body, icon, silent: true });
+      const notification = new Notification({ title: notice.title, body: notice.body, icon, silent: true });
       if (onClick) notification.on('click', onClick);
       notification.show();
       return notification;
     }
   } catch { /* Fall back to the tray balloon below. */ }
-  try { tray?.displayBalloon({ title: TRAY_NOTICE.title, content: TRAY_NOTICE.body, iconType: 'info' }); } catch { /* Best effort. */ }
+  try { tray?.displayBalloon({ title: notice.title, content: notice.body, iconType: 'info' }); } catch { /* Best effort. */ }
   return null;
 }
 

@@ -1,12 +1,14 @@
-# MaWall Desktop para Windows
+# MaWall Desktop para Windows e Mac
 
-Primeiro cliente instalável **online**, em piloto. Reaproveita o MaWall de produção em uma janela própria, com perfil de sessão separado do navegador e impressão ESC/POS pelo spooler do Windows.
+Primeiro cliente instalável **online**, em piloto. Reaproveita o MaWall de produção em uma janela própria, com perfil de sessão separado do navegador e impressão ESC/POS pelo spooler do Windows (no Mac, pela fila do CUPS; veja [Mac](#mac-010-beta4)).
+
+**Versões:** o pacote está em **0.1.0-beta.4**, que acrescenta o Mac. O Windows publicado continua o **0.1.0-beta.3** até um novo build do Windows; esse build sai como 0.1.0-beta.4, com o mesmo comportamento no Windows.
 
 ## Escopo do piloto
 
-- Windows x64, uma instância do aplicativo por usuário.
+- Windows x64 e Mac (macOS 13 Ventura ou mais novo, chip Apple ou Intel), uma instância do aplicativo por usuário.
 - Login e operação no backend existente, sem credenciais de provedor no instalador.
-- Impressoras instaladas no Windows, escolhidas explicitamente por cozinha, bar e caixa.
+- Impressoras instaladas no Windows ou no Mac (fila do CUPS), escolhidas explicitamente por cozinha, bar e caixa.
 - Configuração local de dispositivos, folha de teste e histórico limitado de tentativas, sem guardar conteúdo de recibos.
 - Nenhuma repetição automática após timeout ou resultado incerto. Uma aceitação pelo spooler não comprova papel; a interface exige a confirmação do operador.
 - Gaveta ligada à impressora de caixa: ação manual exclusiva na janela local Dispositivos, com confirmação a cada envio e comando ESC/POS fixo. A interface remota não pode enviar pulsos de gaveta. A ação física não registra venda, sangria ou retirada no caixa.
@@ -48,7 +50,7 @@ pnpm --filter @restaurant-os/desktop package:win
 
 O runtime Electron só é baixado explicitamente para desenvolvimento desktop. As instalações dos serviços web/API não precisam executar esse postinstall.
 
-O artefato fica em `apps/desktop/dist/MaWall-0.1.0-beta.3-windows-x64-setup.exe`. A identidade visual reaproveita a geometria de `apps/web/src/design-system/v2/BrandMark.tsx`.
+O artefato fica em `apps/desktop/dist/MaWall-<versão>-windows-x64-setup.exe` (o publicado é o `MaWall-0.1.0-beta.3-windows-x64-setup.exe`). A identidade visual reaproveita a geometria de `apps/web/src/design-system/v2/BrandMark.tsx`.
 
 ### Instalador (uma janela só)
 
@@ -72,7 +74,75 @@ As imagens do desinstalador e o selo da barra de tarefas também são gerados po
 - `src/main.cjs`: `BaseWindow` com três `WebContentsView`: barra (`mawall-local://desktop/titlebar.html`), painel (origem oficial fixa) e abertura (`boot.html`, sem preload e sem IPC). Todas com `sandbox`, `contextIsolation`, `webSecurity`, sem integração Node, sem `webview`.
 - `src/chrome.cjs`: paleta, `theme.css`, layout, título, zoom e atalhos (funções puras).
 - `src/window-state.cjs`, `src/tray.cjs`, `src/local-protocol.cjs`: estado da janela, bandeja/atalhos do Windows e protocolo local com lista fixa de arquivos.
+- `src/mac.cjs` e `src/cups.cjs`: só do Mac (menu do aplicativo, menu do Dock, aviso do primeiro fechar; impressão RAW pelo `lp`). Em `src/main.cjs`, todo desvio do Mac fica atrás de `MAC` (`process.platform === 'darwin'`).
 - A barra fala com o processo principal por `mawall:chrome:state` e `mawall:chrome:action` (lista fechada: `devices`, `menu`, `zoom-reset`; tentar de novo fica só na tela indisponível, por `mawall:retry`), aceitos só da própria barra, no frame principal e na URL exata.
+
+## Mac (0.1.0-beta.4)
+
+Requer macOS 13 Ventura ou mais novo · chip Apple ou Intel.
+
+Dois apps, um por processador: `MaWall-0.1.0-beta.4-macos-arm64.zip` (chip Apple: M1, M2…) e `MaWall-0.1.0-beta.4-macos-x64.zip` (Intel). Sem conta de desenvolvedor da Apple: assinatura ad-hoc, sem notarização. Mesma janela, mesmo painel e mesmas regras de impressão do Windows; muda o que o macOS pede.
+
+### O que muda no Mac
+
+- **Botões do sistema à esquerda.** Fechar, minimizar e zoom ficam no canto esquerdo, centrados na barra de 40 px (`titleBarStyle: 'hiddenInset'`, `trafficLightPosition` 14 × 13). A barra reserva 76 px à esquerda e nada à direita; o botão **MaWall ⌄** e o ícone de impressoras vêm logo depois. Dispositivos tem a mesma moldura. O tema da barra acompanha o painel como no Windows; os botões do sistema seguem a aparência do macOS.
+- **Menu do aplicativo**, que o macOS exige: **MaWall** (Sobre, Dispositivos… ⌘,, Recarregar tela… ⌘R, Ocultar ⌘H, Sair do MaWall ⌘Q), **Editar** (Desfazer, Refazer, Recortar, Copiar, Colar, Selecionar tudo; sem ele ⌘C e ⌘V não chegam ao painel), **Visualizar** (Tamanho original ⌘0, Ampliar ⌘= ou ⌘+, Reduzir ⌘-, Tela cheia ⌃⌘F) e **Janela** (Minimizar ⌘M, Zoom, Fechar janela ⌘W, lista de janelas). O zoom é o do MaWall (58% a 173%, porcentagem na barra), não o do Electron, que agiria na view com foco. O menu **MaWall ⌄** da barra continua, com os atalhos de ⌘.
+- **Fechar esconde.** O botão vermelho (ou ⌘W) esconde a janela; o MaWall segue no Dock e na barra de menus, conectado. Um clique no ícone do Dock traz a janela. Na primeira vez, uma notificação diz: "Fechar só esconde a janela: ele segue no Dock e conectado. Para sair, use ⌘Q." Em tela cheia, a janela sai da tela cheia antes de se esconder (senão o espaço dela fica preto).
+- **Sair** pelo ⌘Q, pelo Dock ou pelo **Sair do MaWall** passa pelo mesmo caminho do Windows: impressão em andamento e alterações não salvas continuam perguntadas. Sair da conta, reiniciar ou desligar (aviso `shutdown` do macOS) nunca esperam o MaWall: sem perguntas, e uma impressão em andamento fica incerta no histórico.
+- **Barra de menus**: ícone modelo da marca (preto e transparência; o macOS pinta no tema), com Abrir o MaWall, Dispositivos… e Sair do MaWall. O clique abre o menu, como manda o macOS.
+- **Dock**: o menu do ícone tem **Dispositivos…**, no lugar da lista de atalhos da barra de tarefas. `--mawall-open=devices` continua valendo; `--mawall-quit=installer` é ignorado (não existe instalador no Mac).
+- **Impressão incerta**: "!" no ícone do Dock, no lugar do selo âmbar da barra de tarefas.
+- **Textos**: "Mac" no lugar de "Windows" em Dispositivos, na tela indisponível, nas dicas da barra e nos diálogos. O processo principal marca o Mac no `theme.css` (`--ml-os: mac`); o Windows recebe a mesma folha de antes, byte a byte.
+
+### Impressão no Mac
+
+- **Transporte**: `/usr/bin/lp -d <fila> -t "MaWall <tentativa>" -o raw <arquivo>`, sem shell, com ambiente fixo (`LC_ALL=C`, sem `HOME`, então o `~/.cups/lpoptions` não muda um envio RAW). Os bytes ESC/POS vão a um arquivo temporário 0600 numa pasta só do usuário, apagado em qualquer desfecho.
+- **Filas**: a lista vem do próprio Electron (`getPrintersAsync`, que no Mac lê o CUPS). Só aparecem filas com nome dentro da regra do CUPS (sem espaço, "/", "#", aspas ou "?") e que não comecem com "-".
+- **Resultado, com as regras do Windows**: "Enviado ao Mac" só quando o `lp` sai com 0 **e** informa o id do trabalho (`<fila>-<número>`, em qualquer idioma). Erro, saída diferente, mais de 2 KB de resposta ou 20 s sem resposta viram **incerto**. A aceitação pela fila não prova papel, o operador confere em Dispositivos e nada se repete sozinho. A gaveta usa o mesmo caminho, só manual e com confirmação.
+- **O painel ainda imprime pelo navegador no Mac.** A ponte do app declara `platform: 'darwin'`, e o painel (`apps/web/src/lib/desktop-bridge.ts`) hoje só aceita `win32`. Folha de teste e gaveta funcionam em Dispositivos. Depois da validação física pelo Dispositivos, liberar no painel é aceitar `darwin` nessa checagem.
+
+### Não validado em Mac real
+
+Tudo acima foi testado com o Electron simulado dos testes (`node --test`), não num Mac. Falta conferir num Mac:
+
+- **impressão**: térmica pelo CUPS com `-o raw` (algumas filas com driver recusam RAW), acentos, largura, corte, gaveta e fila parada;
+- posição dos botões do sistema sobre a barra, arrastar a janela, duplo clique na barra;
+- ícone da barra de menus e do Dock, menu do Dock, "!" no Dock;
+- notificação do primeiro fechar (o macOS pode não mostrá-la para um app sem assinatura);
+- **primeira abertura**: o aviso e o botão (OK ou Concluído), o "Abrir Mesmo Assim" e, se aparecer "está danificado", que o `xattr` do passo 5 de [Instalar no Mac](#instalar-no-mac-app-sem-assinatura-da-apple) resolve;
+- sair da conta e desligar com impressão em andamento. Limite conhecido: se a pergunta de alterações não salvas já estiver na tela, ela segura o logout até ser respondida.
+
+### Gerar o Mac
+
+O Electron e o electron-builder geram o Mac também fora do macOS. No Windows (ou Linux), com o Docker ligado, na pasta `apps/desktop`:
+
+```powershell
+node scripts/package-mac.mjs   # ~10 min na primeira vez; sem pnpm install
+```
+
+Tudo roda num contêiner `node:22-bookworm` fixado por digest, porque o `Electron.framework` é feito de links simbólicos que o disco do Windows não guarda: o app é copiado para o disco do contêiner e só os zips já conferidos voltam para `dist/`. Em ordem:
+
+1. Instala só `electron-builder` e `electron` nas versões do `package.json` (sem o binário Linux do Electron) e monta os dois `.app` (`--mac dir --arm64 --x64`), com o Electron 44.4.4 darwin baixado pelo electron-builder dos releases oficiais. `identity: null`: o electron-builder não assina. Os fuses são gravados sem `resetAdHocDarwinSignature`, que exigiria o `codesign` do macOS.
+2. Assina cada `.app` ad-hoc e por inteiro (helpers, frameworks e binário principal) com o `rcodesign` 0.29.0 (apple-codesign), cujo SHA-256 fica fixado no script e é conferido com o checksum publicado no release. Sem hardened runtime, que com assinatura ad-hoc impediria o app de carregar os próprios frameworks.
+3. Zipa cada `.app` preservando os links: `MaWall-<versão>-macos-arm64.zip` e `MaWall-<versão>-macos-x64.zip`.
+4. Abre o zip de novo e confere a cópia aberta: árvore idêntica à assinada; todo Mach-O com assinatura ad-hoc válida e da arquitetura certa (o script refaz os hashes de cada página e slot, porque o `rcodesign verify` 0.29.0 tropeça no CMS vazio de toda assinatura ad-hoc); `CodeResources` arquivo a arquivo; `Info.plist` (macOS 13.0); integridade do `app.asar`; fuses. No chip Apple, uma assinatura quebrada vira "MaWall está danificado", sem "Abrir Mesmo Assim".
+
+Ficam em `dist/` os dois zips, `macos-release.json` (nome, bytes e SHA-256 de cada um) e `macos-build.json` (versões das ferramentas e o que foi conferido). O volume Docker `mawall-desktop-mac-cache` guarda os downloads para a próxima vez. `package:mac:dir` continua existindo para montar só os `.app`, sem assinar nem zipar.
+
+O ícone do app sai de `assets/icon-mac.png` (1024 px, a arte de `icon.svg` na grade de ícones do macOS). O `package-mac.mjs` monta o `.icns` (16 a 1024 px, reduções pelo ImageMagick da imagem Docker) e o entrega pronto ao electron-builder: a partir de PNG, o electron-builder 26 baixaria um conversor à parte, e o build reprova qualquer download além dos zips do Electron. O ícone da barra de menus é `assets/trayTemplate.png` (16 px) e `@2x` (32 px). As três imagens saem de `node scripts/render-mac-assets.mjs`, só com Node, idênticas byte a byte a cada execução, e o script não roda nos testes. `Info.plist` recebe `LSMinimumSystemVersion` 13.0 e a categoria Negócios.
+
+### Instalar no Mac (app sem assinatura da Apple)
+
+O guia para as pessoas é a página [mawall.com.br/baixar#mac](https://mawall.com.br/baixar#mac). Estes passos dizem o mesmo que ela; mudou um, muda o outro.
+
+1. Baixe o zip do seu Mac. Para saber o processador: menu Apple → Sobre Este Mac ("Chip Apple M…" = arm64; "Processador Intel" = x64).
+2. Abra o zip e arraste o **MaWall** para **Aplicativos**.
+3. Abra o MaWall. O macOS avisa que não pode verificar o desenvolvedor: clique em **OK** ou **Concluído** (o nome do botão no macOS 15), nunca em "Mover para o Lixo".
+4. Abra **Ajustes do Sistema → Privacidade e Segurança**. Em "O MaWall foi bloqueado…", clique em **Abrir Mesmo Assim** e confirme com a senha ou o Touch ID.
+5. Só se o Mac disser que o MaWall "está danificado" (aviso sem "Abrir Mesmo Assim"): colar no Terminal `xattr -dr com.apple.quarantine /Applications/MaWall.app`, apertar Enter e abrir de novo. Vale só para o MaWall baixado da página.
+6. Daí em diante ele abre normalmente. Uma versão nova repete os passos 3 e 4; o 5, só se o aviso de danificado voltar.
+
+Nunca orientar ninguém a desligar o Gatekeeper (`spctl --master-disable`, "Qualquer lugar" em Privacidade e Segurança) nem a usar `sudo`. O único comando aceito é o `xattr` do passo 5, restrito a `/Applications/MaWall.app`: tirar a quarentena de uma pasta inteira (Downloads, Aplicativos) liberaria também o que não é nosso. O `shasum -a 256` da página só confere o arquivo baixado e não libera nada.
 
 ## Distribuição
 
@@ -93,6 +163,14 @@ pnpm --filter @restaurant-os/desktop publish:win
 - Variáveis de ambiente, configuradas no ambiente e nunca no chat nem no repositório: `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Opcionais: `R2_BUCKET` (padrão `mawall-downloads`) e `R2_PUBLIC_URL`.
 - Cada versão fica em `windows/<versão>/MaWall-<versão>-windows-x64-setup.exe` e nunca é sobrescrita. O script baixa o arquivo de volta pelo link público e confere tamanho e SHA-256; só então grava `windows/latest.json` (versão, link, bytes, SHA-256, `signed: false`), o único arquivo que muda.
 - A assinatura SigV4 (`scripts/lib/sigv4.mjs`, sem dependências) é testada contra o vetor publicado pela AWS.
+
+**Mac**, na mesma ordem e com o wrangler já autenticado do dono (rodar em `services/external-watchdog`):
+
+1. para cada zip de `dist/`, conferir que a chave não existe (`pnpm exec wrangler r2 object get mawall-downloads/macos/<versão>/<zip> --remote --pipe` precisa responder "The specified key does not exist") e só então enviar com `pnpm exec wrangler r2 object put mawall-downloads/macos/<versão>/<zip> --file <caminho absoluto> --remote --content-type application/zip`;
+2. baixar cada zip de volta pelo link público e conferir tamanho e SHA-256 com o `dist/macos-release.json`;
+3. só então gravar os links e `publishedAt` no `dist/macos-release.json` e enviá-lo como `macos/latest.json` (`application/json; charset=utf-8`, `no-cache`), o único arquivo do Mac que muda.
+
+A 0.1.0-beta.4 do Mac foi publicada assim em 03/10/2026.
 
 Não publicar secrets dentro do pacote. As credenciais dos provedores continuam no backend; o cliente usa sua sessão separada. Chaves de assinatura pertencem ao ambiente restrito de build.
 

@@ -77,6 +77,25 @@ function buildThemeCss(theme) {
 
 const THEME_CSS = Object.freeze({ dark: buildThemeCss('dark'), light: buildThemeCss('light') });
 
+// macOS: os três botões do sistema (fechar, minimizar, zoom) ficam à ESQUERDA da barra, e não
+// à direita como no Windows. trafficLightPosition é a margem do grupo: com botões de 14 px,
+// 13 px acima e abaixo os centram na barra de 40 px. O grupo ocupa 14 + 54 px; a barra reserva
+// 76 px, então a face do botão MaWall (8 px depois da reserva) fica a 16 px do botão verde.
+const TRAFFIC_LIGHTS = Object.freeze({ x: 14, y: 13 });
+const TRAFFIC_RESERVE = 76;
+// Acrescentado ao theme.css só no Mac. O Windows recebe exatamente THEME_CSS, byte a byte.
+// --ml-os avisa as páginas locais (texto "Mac" no lugar de "Windows"); .os-win/.os-mac
+// trocam o nome do sistema no HTML estático sem piscar, antes de qualquer script rodar.
+const MAC_CSS = '/* macOS: botões do sistema à esquerda, nada reservado à direita. */\n' +
+  `:root { --ml-os: mac; --ml-caption-reserve: 0px; --ml-traffic-reserve: ${TRAFFIC_RESERVE}px; }\n` +
+  ':root .os-win { display: none; }\n:root .os-mac[hidden] { display: inline; }\n';
+
+/** Opções de moldura da janela: Windows desenha os botões à direita (overlay), o Mac à esquerda. */
+function windowChrome(theme, platform) {
+  if (platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: { ...TRAFFIC_LIGHTS } };
+  return { titleBarStyle: 'hidden', titleBarOverlay: overlayFor(theme) };
+}
+
 function isTheme(value) {
   return value === 'dark' || value === 'light';
 }
@@ -93,8 +112,9 @@ function themeFromColor(color) {
   return luminance < 0.179 ? 'dark' : 'light';
 }
 
-function themeCss(theme) {
-  return THEME_CSS[isTheme(theme) ? theme : 'dark'];
+function themeCss(theme, platform) {
+  const css = THEME_CSS[isTheme(theme) ? theme : 'dark'];
+  return platform === 'darwin' ? css + MAC_CSS : css;
 }
 
 function overlayFor(theme) {
@@ -146,8 +166,10 @@ function zoomPercent(level) {
 
 /** The MaWall menu opens under its button's face (x = 8) at the bar's bottom; at the top edge in full screen. */
 const MENU_ANCHOR_X = 8;
-function menuAnchor({ fullScreen } = {}) {
-  return { x: MENU_ANCHOR_X, y: fullScreen === true ? 0 : CHROME_HEIGHT };
+function menuAnchor({ fullScreen, platform } = {}) {
+  // No Mac o botão MaWall começa depois dos botões do sistema; em tela cheia a barra some e eles também.
+  const inset = platform === 'darwin' && fullScreen !== true ? TRAFFIC_RESERVE : 0;
+  return { x: MENU_ANCHOR_X + inset, y: fullScreen === true ? 0 : CHROME_HEIGHT };
 }
 
 /** Keyboard shortcuts handled without an application menu. */
@@ -184,5 +206,6 @@ function printerSummary(routes, journal) {
 }
 
 module.exports = { CHROME_HEIGHT, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, TITLE_LIMIT, PALETTES, THEME_CSS,
+  TRAFFIC_LIGHTS, TRAFFIC_RESERVE, MAC_CSS, windowChrome,
   isTheme, themeFromColor, themeCss, overlayFor, cleanTitle, layout, clampZoom, nextZoomLevel,
   zoomPercent, shortcutFor, printerSummary, MENU_ANCHOR_X, menuAnchor };

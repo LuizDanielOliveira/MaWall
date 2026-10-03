@@ -11,7 +11,11 @@ if (process.isMainFrame) {
     openSettings: () => ipcRenderer.invoke('mawall:settings:open'),
   });
   if (window.location.origin === 'https://restaurant-os.up.railway.app') {
-    contextBridge.exposeInMainWorld('mawallDesktop', Object.freeze({ version: '1', platform: 'win32', printing }));
+    // O painel só usa a impressão nativa quando reconhece a plataforma. No Mac ela é declarada
+    // como é ('darwin'): o painel de hoje aceita só 'win32' e segue imprimindo pelo navegador até
+    // aceitar o Mac, depois da validação física pela janela Dispositivos.
+    const platform = process.platform === 'darwin' ? 'darwin' : 'win32';
+    contextBridge.exposeInMainWorld('mawallDesktop', Object.freeze({ version: '1', platform, printing }));
   }
   if (window.location.href === 'mawall-local://desktop/settings.html') {
     contextBridge.exposeInMainWorld('mawallDevices', Object.freeze({

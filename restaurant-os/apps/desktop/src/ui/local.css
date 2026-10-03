@@ -10,9 +10,10 @@ body {
 .window-bar {
   position: sticky; top: 0; z-index: 1; height: var(--ml-chrome-height);
   display: flex; align-items: center; gap: 8px;
-  /* Same geometry as the main bar: the mark at x = 16, nothing in the Windows buttons' 150 px.
+  /* Same geometry as the main bar: the mark at x = 16, nothing in the Windows buttons' 150 px
+     (no Mac, a marca vem depois dos botões do sistema, à esquerda).
      The bottom line stays here, because this window's content scrolls under the bar. */
-  padding: 0 var(--ml-caption-reserve) 0 16px;
+  padding: 0 var(--ml-caption-reserve) 0 calc(16px + var(--ml-traffic-reserve, 0px));
   background: var(--ml-canvas); border-bottom: 1px solid var(--ml-border);
   -webkit-app-region: drag; user-select: none;
 }

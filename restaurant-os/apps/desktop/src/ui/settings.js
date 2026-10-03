@@ -1,6 +1,12 @@
 'use strict';
 
 const devices = window.mawallDevices;
+// O processo principal marca o Mac no theme.css (--ml-os: mac), carregado antes deste script.
+// Sem a marca, o texto é o do Windows de sempre.
+const SYSTEM = (() => {
+  try { return window.getComputedStyle?.(document.documentElement).getPropertyValue('--ml-os').trim() === 'mac' ? 'Mac' : 'Windows'; }
+  catch { return 'Windows'; }
+})();
 const names = { kitchen: 'Cozinha', bar: 'Bar', cashier: 'Caixa' };
 const notice = document.getElementById('notice');
 const routeContainer = document.getElementById('routes');
@@ -41,7 +47,7 @@ async function updateJournal() {
     title.textContent = `${kind} · ${names[entry.role]} · ${entry.printerName}`;
     const detail = document.createElement('p');
     detail.className = 'small';
-    const status = { submitted: 'Enviado ao Windows', uncertain: 'Resultado incerto', submitting: 'Envio em andamento', acknowledged: 'Conferido pelo operador' }[entry.status];
+    const status = { submitted: `Enviado ao ${SYSTEM}`, uncertain: 'Resultado incerto', submitting: 'Envio em andamento', acknowledged: 'Conferido pelo operador' }[entry.status];
     detail.textContent = `${new Date(entry.createdAt).toLocaleString('pt-BR')} · ${status} · ${entry.attemptId.slice(0, 8)}`;
     row.append(title, detail);
     if (entry.status === 'uncertain') {
@@ -92,9 +98,9 @@ async function refresh() {
         message(result.status === 'blocked'
           ? 'Este teste não foi enviado. Revise a tentativa pendente em Dispositivos antes de solicitar outro envio.'
           : result.status === 'uncertain'
-          ? 'Resultado incerto. Confira o papel e a fila do Windows antes de repetir o teste.'
+          ? `Resultado incerto. Confira o papel e a fila do ${SYSTEM} antes de repetir o teste.`
           : result.duplicate ? 'Este teste já foi enviado recentemente; não foi repetido. Confira o papel.'
-          : 'Teste enviado à fila do Windows. Confira a saída física do papel.', result.status !== 'submitted');
+          : `Teste enviado à fila do ${SYSTEM}. Confira a saída física do papel.`, result.status !== 'submitted');
       }
       await updateJournal();
     }));
@@ -105,18 +111,18 @@ async function refresh() {
 }
 
 document.getElementById('refresh').addEventListener('click', () => run(async () => {
-  const count = await refresh(); message(count ? 'Lista de impressoras atualizada.' : 'Nenhuma impressora instalada no Windows. Instale o driver da térmica e atualize esta lista.');
+  const count = await refresh(); message(count ? 'Lista de impressoras atualizada.' : `Nenhuma impressora instalada no ${SYSTEM}. Instale o driver da térmica e atualize esta lista.`);
 }));
 document.getElementById('drawer').addEventListener('click', () => run(async () => {
   const result = await devices.openDrawer();
   if (result) message(result.status === 'blocked'
     ? 'Esta abertura não foi enviada. Revise a tentativa de gaveta pendente em Dispositivos antes de solicitar outra abertura.'
     : result.status === 'uncertain'
-    ? 'Resultado incerto. Confira a gaveta e a fila do Windows antes de solicitar outra abertura.'
+    ? `Resultado incerto. Confira a gaveta e a fila do ${SYSTEM} antes de solicitar outra abertura.`
     : result.duplicate ? 'A abertura já foi enviada recentemente; não foi repetida. Confira a gaveta.'
-    : 'Comando enviado ao Windows. Confira se a gaveta abriu.', result.status !== 'submitted');
+    : `Comando enviado ao ${SYSTEM}. Confira se a gaveta abriu.`, result.status !== 'submitted');
   await updateJournal();
 }));
 void run(async () => {
-  const count = await refresh(); message(count ? 'Escolha os destinos e salve cada função.' : 'Nenhuma impressora instalada no Windows. Instale o driver da térmica e atualize esta lista.');
+  const count = await refresh(); message(count ? 'Escolha os destinos e salve cada função.' : `Nenhuma impressora instalada no ${SYSTEM}. Instale o driver da térmica e atualize esta lista.`);
 });

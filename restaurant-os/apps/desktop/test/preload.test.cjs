@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/preload.cjs'), 'utf8');
 
-function load(url, mainFrame = true) {
+function load(url, mainFrame = true, platform) {
   const exposed = {}; const calls = []; const listeners = [];
-  vm.runInNewContext(source, { process: { isMainFrame: mainFrame }, window: { location: new URL(url) },
+  vm.runInNewContext(source, { process: { isMainFrame: mainFrame, ...(platform ? { platform } : {}) }, window: { location: new URL(url) },
     require: (name) => {
       assert.equal(name, 'electron');
       return { contextBridge: { exposeInMainWorld: (key, value) => { exposed[key] = value; } },
@@ -86,4 +86,16 @@ test('unavailable page bridge: retry, Dispositivos and the facts of the last fai
   await exposed.mawallUnavailable.status();
   assert.deepEqual(calls, [['mawall:unavailable:status']]);
   assert.deepEqual(load('mawall-local://desktop/unavailable.html?x=1').exposed, {});
+});
+
+test('on the Mac the panel bridge says darwin, honestly; the API is otherwise identical', () => {
+  const mac = load('https://restaurant-os.up.railway.app/login', true, 'darwin').exposed.mawallDesktop;
+  const windows = load('https://restaurant-os.up.railway.app/login', true, 'win32').exposed.mawallDesktop;
+  assert.equal(mac.platform, 'darwin');
+  assert.equal(windows.platform, 'win32');
+  assert.equal(load('https://restaurant-os.up.railway.app/login', true, 'linux').exposed.mawallDesktop.platform, 'win32');
+  assert.deepEqual(Object.keys(mac).sort(), Object.keys(windows).sort());
+  assert.deepEqual(Object.keys(mac.printing).sort(), Object.keys(windows.printing).sort());
+  assert.equal(Object.isFrozen(mac), true);
+  assert.deepEqual(load('https://evil.test', true, 'darwin').exposed, {});
 });
