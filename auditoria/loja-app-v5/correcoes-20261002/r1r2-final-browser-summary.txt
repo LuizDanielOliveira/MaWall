@@ -1,0 +1,11 @@
+# Resumo dos gates de navegador desta passada (exit e horario de cada recibo; o script de resumo nao gravou as linhas por gate, entao este arquivo foi refeito a partir das caudas dos recibos).
+menu-browser-beta exit=1 start=10/02/2026 21:02:59 end=10/02/2026 21:04:46
+menu-browser-online exit=1 start=10/02/2026 21:04:46 end=10/02/2026 21:06:46
+menu-browser-public-link exit=1 start=10/02/2026 21:06:46 end=10/02/2026 21:08:53
+menu-payment-recovery exit=0 start=10/02/2026 21:08:53 end=10/02/2026 21:09:03
+menu-coupon-journey exit=0 start=10/02/2026 21:09:03 end=10/02/2026 21:09:51
+menu-deploy-recovery exit=0 start=10/02/2026 21:09:51 end=10/02/2026 21:10:04
+web-browser-light exit=1 start=10/02/2026 22:17:03 end=10/02/2026 22:26:25
+web-browser-dark exit=1 start=10/02/2026 22:26:25 end=10/02/2026 22:35:08
+synthetic-monitor exit=0 start=10/02/2026 20:23:09 end=10/02/2026 20:23:12
+web-browser-settings-route exit=0 (recibo r1r2-final-web-browser-settings-route.txt)

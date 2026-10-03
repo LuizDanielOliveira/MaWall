@@ -1,78 +1,15 @@
 // Parte lazy de A1. A2/A3 acrescentam seus ramos de editores neste namespace.
+import shellPart from "./storefront-v5/shell.pt-BR";
+import opsPart from "./storefront-v5/ops.pt-BR";
+import clientsPart from "./storefront-v5/clients.pt-BR";
+import previewPart from "./storefront-v5/preview.pt-BR";
+
 export default {
   storefrontV5: {
     builderGuideTitle: "Pizza, travessa e montagem meio a meio",
     builderGuide: "No Cardápio, crie os grupos de opções: Tamanho, Metades e acompanhamentos. Em cada tamanho, informe o acréscimo ao preço-base e o multiplicador dos sabores. Depois, no produto, escolha Montar meio a meio e vincule os grupos. Os nomes, fotos e valores são os do seu cardápio.",
     builderGuideLink: "Configurar produtos e opções no Cardápio",
     setup: {
-      subtitle:
-        "Prepare sua loja em cinco passos. Comece pelo básico e abra os detalhes quando precisar.",
-      steps: {
-        store: "Sua loja",
-        display: "Vitrine",
-        service: "Atendimento",
-        customers: "Promoções e clientes",
-        share: "Conferir e compartilhar",
-      },
-      stepHints: {
-        store:
-          "Apresente sua marca com fotos, uma frase e os contatos da loja.",
-        display:
-          "Escolha a entrada do cardápio e crie banners e stories para seus produtos.",
-        service:
-          "Defina como, quando e onde o cliente recebe o pedido e como pode pagar.",
-        customers:
-          "Organize cupons, avaliações e contas. Ative o Clube quando sua loja estiver pronta.",
-        share:
-          "Confira o cadastro, abra a loja e teste o pedido antes de divulgar seu link.",
-      },
-      tasksLabel: "O que configurar neste passo",
-      tasks: {
-        aparencia: "Fotos e marca",
-        visao: "Endereço do link",
-        vitrine: "Cardápio",
-        banners: "Banners",
-        stories: "Stories",
-        atendimento: "Pedidos e horários",
-        pagamento: "Pagamento",
-        mesas: "Mesas e QR",
-        acompanhamento: "Acompanhamento",
-        cupons: "Cupons",
-        avaliacoes: "Avaliações",
-        clube: "Clube de pontos",
-        "clube-banner": "Banner do Clube",
-        contas: "Contas e privacidade",
-        publicacao: "Link e conferência",
-        capacidade: "Diagnóstico e proteção",
-      },
-      status: {
-        session: "Atualizando seu acesso…",
-        error: "Há uma alteração que não foi salva",
-        saving: "Salvando configuração…",
-        draft: "Há alterações em edição",
-        saved: "Última alteração de configuração salva",
-        loaded: "Configuração carregada",
-      },
-      saveHint:
-        "Os campos simples salvam ao sair deles. Em imagens, horários e campanhas, confirme pelo botão do próprio formulário. Trocar de passo preserva o que você está editando.",
-      stepActions: "Navegar entre os passos",
-      previousStep: "Voltar: {{name}}",
-      nextStep: "Continuar: {{name}}",
-      headline: "{{name}} · Ajuste uma coisa por vez",
-      topicLabel: "Assunto",
-      taskLabel: "O que você quer ajustar?",
-      previewOption: "Prévia da sua loja",
-      previewShow: "Ver prévia",
-      previewHide: "Voltar aos ajustes",
-      optional: "opcional",
-      optionalTools: "Recursos opcionais",
-      optionalHint:
-        "Escolha o que faz sentido para sua loja. Esses recursos não diminuem o progresso do cadastro básico.",
-      identityDetails: "Nomes, tema e contato pelo WhatsApp",
-      displayDetails: "Mais opções do cardápio",
-      displayDetailsHint:
-        "Personalize a abertura dos produtos, as etapas do pedido e os detalhes exibidos ao cliente.",
-      publicationTitle: "Publicar sua loja",
       publicationOff: "Publique a loja para conferir o link público.",
       publicationFailed:
         "Não conseguimos abrir os dados da loja agora. Tente novamente antes de divulgar o link.",
@@ -81,24 +18,6 @@ export default {
         "Os dados da loja responderam à consulta. Abra o link e confira um pedido completo antes de divulgar.",
       publicationUnknown:
         "A consulta ao link público ainda não foi confirmada.",
-      receivingTitle: "Como receber os pedidos",
-      receivingHint:
-        "Escolha retirada, entrega e a forma de aceitar os pedidos recebidos.",
-      accountsTitle: "Conta do cliente",
-      accountsHint:
-        "O cliente cria a conta com telefone e senha. Nome e e-mail opcional podem ser adicionados depois. A conta mantém seus dados em outros aparelhos.",
-      accountsAvailable:
-        "A entrada na conta está disponível na consulta pública. Confira o cadastro, o acesso e a recuperação no link da loja.",
-      accountsUnavailable:
-        "A conta ainda não está disponível no link público. Prepare a configuração e conclua a ativação do serviço de acesso. A loja pode continuar recebendo pedidos de visitantes.",
-      accountsRequiredUnavailable:
-        "Você exigiu conta para finalizar, mas a entrada ainda está indisponível no link público. Novos pedidos ficam bloqueados até o acesso funcionar ou você desativar essa exigência.",
-      accountRequiredBeforeDisable:
-        "Primeiro desative a opção de exigir conta antes do pagamento. Assim, você evita bloquear novos pedidos ao desligar a entrada na conta.",
-      accountsUnknown:
-        "Ainda não foi possível conferir a entrada na conta no link público. Digitar apenas o telefone não dá acesso aos dados de outra pessoa.",
-      accountLimits: "SMS opcional: limite para ativação futura",
-      scheduleDetails: "Agendamento e frete grátis",
     },
     admin: {
       destinationSearch: "Buscar destino",
@@ -216,7 +135,9 @@ export default {
       publicCouponRules:
         "Cupom público exige chamada, data final, teto global maior que zero e ao menos 1 uso permitido por telefone. Boas-vindas exige cupom público e primeiro pedido; há apenas um ativo por filial.",
       firstOrderWarning:
-        "Sem login verificado, primeiro pedido é conferido pelo telefone digitado e pode ser contornado. Um perfil local não transforma esse telefone em uma conta autenticada.",
+        // SPEC §4.5 (Agente C, R2): a regra da R0 em produção desde 1e567491.
+        // Sem `clientIpTrusted` a tela usa `welcome.firstOrderWarningNoIp`.
+        "O aparelho não conta: “só no primeiro pedido” é conferido pelo telefone digitado nesta filial — e, se o cliente tiver conta, também pela conta em toda a rede. Sem conta, a mesma internet só leva um presente de primeiro pedido a cada 24 horas. Pedidos recusados ou cancelados não contam.",
       tablePermissions:
         "Consultar mesas exige acesso às mesas e à configuração da filial. Emitir QR exige também permissão para administrar mesas.",
       qrHint:
@@ -233,6 +154,9 @@ export default {
       rotateConfirm:
         "Substituir o QR desta mesa? Todas as folhas anteriores deixarão de funcionar.",
       issueConfirm: "Emitir a primeira folha desta mesa?",
+      rotateDo: "Substituir QR",
+      issueDo: "Emitir QR",
+      rotateKeep: "Manter este QR",
       noTables: "Nenhuma mesa cadastrada nesta filial.",
       secretLifetime:
         "O segredo fica nesta tela por até 5 minutos, até imprimir ou fechar. Esse prazo limpa a tela; o QR impresso continua válido até ser substituído.",
@@ -257,8 +181,7 @@ export default {
         "Arquivo de dados preparado para download. Guarde-o somente para atender ao titular.",
       revokeSessions: "Revogar sessões",
       erase: "Apagar dados pessoais",
-      confirmationPhone:
-        "Confirme o telefone completo ou seus últimos 4 dígitos",
+      confirmationPhone: "Telefone ou 4 últimos dígitos",
       reason: "Motivo (3 a 280 caracteres)",
       erasureWarning:
         "Confirme a identidade do titular antes de apagar. Endereços, sessões e dados pessoais serão apagados ou anonimizados. Registros necessários por obrigação legal podem permanecer. O servidor pode impedir a exclusão durante pedidos em andamento.",
@@ -449,58 +372,8 @@ export default {
       noSlug: "Crie o endereço público para abrir a loja e gerar este QR.",
       show: "Mostrar prévia",
       hide: "Recolher prévia",
-    },
-    checklist: {
-      title: "Confira o básico",
-      progress: "{{ready}} de {{total}} itens básicos configurados",
-      hint: "Toque num item para conferir. O cadastro completo não substitui um teste de pedido no link público.",
-      jump: "{{item}}: {{state}}. Conferir seção.",
-      unknown: "não consultado",
-      configured: "configurado",
-      pending: "pendente",
-      items: {
-        address: "Endereço do link",
-        service: "Como receber",
-        catalog: "Produtos no cardápio",
-        logo: "Logo",
-        cover: "Capa",
-        hours: "Horário",
-        payment: "Pagamento",
-        delivery: "Entrega",
-        table: "QR das mesas",
-        welcome: "Boas-vindas",
-        reviews: "Avaliações",
-        loyalty: "Clube",
-        login: "Conta do cliente",
-      },
-    },
-    readiness: {
-      title: "Disponibilidade na loja pública",
-      hint: "A configuração salva prepara a função. A consulta pública mostra o que o serviço oferece agora. Essa leitura não testa SMS, imagens ou mapas.",
-      feature: "Função",
-      configured: "Configuração",
-      observed: "Consulta pública",
-      login: "Conta do cliente",
-      reviews: "Avaliações",
-      table: "Pedido na mesa",
-      coupons: "Cupons",
-      release: "Liberação do serviço",
-      on: "Ligada",
-      off: "Desligada",
-      unknown: "Não consultada",
-      available: "Disponível",
-      unavailable: "Indisponível",
-      failed:
-        "A consulta pública falhou. Não é possível afirmar a disponibilidade; a configuração salva permanece visível.",
-      unpublished:
-        "A loja precisa estar publicada e ter endereço para conferir a disponibilidade pública.",
-      loading: "Consultando disponibilidade…",
-      deviceProfile:
-        "Contas, endereços, histórico e saldo privados exigem autenticação. Digitar um telefone, sozinho, não permite acessar a conta.",
-      tablePolicy:
-        "Se a política de pagamento exigir pagamento antecipado, o pedido na mesa pode ficar indisponível. Não altere as regras de cobrança para contornar essa condição.",
-      tracking:
-        "Mapas e posição do entregador dependem de disponibilidade do serviço e consentimento válido. Cadastro não substitui essa conferência.",
+      // A previa nova (Onda 1, Agente C) acrescenta as chaves dela aqui dentro.
+      ...previewPart.preview,
     },
     media: {
       wait: "Aguarde a confirmação da imagem ou cancele o envio antes de salvar.",
@@ -549,15 +422,6 @@ export default {
         aborted: "Envio cancelado.",
       },
     },
-    // O paginador da aba (StorefrontWorkspace). Sai junto com ele no redesenho.
-    workspace: {
-      previous: "Anterior",
-      next: "Próximo",
-      goToPage: "Ir para a página",
-      pageOf: "Página {{page}} de {{total}}",
-      pageStatus: "Página {{page}} de {{total}}. {{label}}",
-      checkField: "Confira este campo antes de salvar.",
-    },
     club: {
       heading: "Banner do Clube",
       intro:
@@ -567,6 +431,9 @@ export default {
       messageGroup: "Mensagem",
       artGroup: "Arte e cores",
       actionsGroup: "O que o cliente pode fazer",
+      // Rotulos curtos do celular (desenho 81).
+      artGroupShort: "Arte",
+      actionsGroupShort: "Ações",
       fields: {
         eyebrow: "Chamada curta",
         title: "Título",
@@ -575,7 +442,8 @@ export default {
       },
       artLabel: "Arte do banner",
       artHint:
-        "Sem imagem personalizada, usamos a arte 3D do Clube. Escolha uma imagem quadrada, de preferência com fundo transparente.",
+        "Sem imagem própria, usamos a arte 3D do Clube. Quadrada, de preferência com fundo transparente.",
+      changeArt: "Trocar arte",
       colors: {
         backgroundFrom: "Fundo inicial",
         backgroundTo: "Fundo final",
@@ -600,5 +468,13 @@ export default {
         buttonLabel: "Conhecer o Clube",
       },
     },
+    // A casa nova da aba (R2, SPEC §9.1): cada dono escreve so o proprio
+    // arquivo em `storefront-v5/`. Paineis e quadros sao montados por id —
+    // os ids de cada dono sao disjuntos (registro `areas.ts`).
+    ...shellPart,
+    ...opsPart,
+    ...clientsPart,
+    panels: { ...shellPart.panels, ...opsPart.panels, ...clientsPart.panels },
+    cards: { ...shellPart.cards, ...opsPart.cards, ...clientsPart.cards },
   },
 } as const;

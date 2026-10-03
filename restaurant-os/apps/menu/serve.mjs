@@ -760,27 +760,41 @@ async function storefrontHtml(html, pathname) {
  * nenhuma brecha.
  */
 const DEVICE_PROFILE_ORIGIN = 'https://www.mercadopago.com';
-const DEVICE_PROFILE_SCRIPT = `${DEVICE_PROFILE_ORIGIN}/v2/security.js`;
+// O script em si (`/v2/security.js` desta origem) e pedido pelo app: ver
+// `DEVICE_SESSION_SCRIPT` em `src/state/device-session.ts`.
 
 /** O `script-src` que o build grava, e que esta funcao substitui. */
 const BUILT_SCRIPT_SRC = "script-src 'self' https://sdk.mercadopago.com";
 
 /**
- * Costura o nonce na politica e a tag no `<head>`.
+ * Costura o nonce na politica — e SO na politica, desde 02/10/2026.
+ *
+ * ATE 02/10 ESTA FUNCAO TAMBEM POS A TAG NO `<head>` DE TODA PAGINA, e o
+ * `security.js` do provedor rodava na Home de quem so olhava o cardapio
+ * (achado m5 da analise de 01/10): um script de terceiro, com o widget que ele
+ * baixa, disputando a primeira tela com a foto do prato — para coletar um
+ * perfil que so serve a quem paga com CARTAO. O provedor documenta a tag "no
+ * seu checkout" (`view="checkout"` e o proprio nome do atributo); nada na
+ * documentacao exige a coleta no site inteiro, e o SDK do cartao le o perfil na
+ * hora de selar (`card-tokenization.ts`, `perfilDeDispositivo`), com a
+ * ausencia tratada como legitima.
+ *
+ * AGORA a tag nasce no NAVEGADOR, quando o fechamento abre numa loja que
+ * oferece cartao online (`src/state/device-session.ts`): o app le o nonce
+ * DESTA resposta na propria politica (`'nonce-...'` do `script-src`) e cria o
+ * `<script>` com ele — o `security.js` continua propagando o nonce para o
+ * widget, e a politica e exatamente a mesma de antes, byte a byte. Nada de
+ * `'unsafe-inline'`, nenhuma origem nova: so mudou QUANDO a tag aparece. Os
+ * atributos da tag (abaixo) sao os mesmos, escritos agora pelo app.
  *
  * Devolve o HTML INTOCADO quando nao encontra o `script-src` esperado. Um build
- * cuja politica mudou de forma nao pode receber uma tag que a politica nao
- * autoriza: o resultado seria um erro de CSP no console de todo cliente, sobre
- * uma tag que nao ia funcionar mesmo. Falhar quieto e deixar a loja como estava
- * e o unico desfecho que nao piora nada.
+ * cuja politica mudou de forma nao pode ganhar um nonce que nao planejou: sem
+ * o nonce na politica o app simplesmente nao carrega o `security.js`, que e o
+ * desfecho que nao piora nada (cobranca sem perfil, como sem este servidor).
  */
 export function withDeviceProfile(html, nonce) {
   if (!html.includes(BUILT_SCRIPT_SRC)) return html;
   if (!/<\/head>/iu.test(html)) return html;
-  const politica = html.replace(
-    BUILT_SCRIPT_SRC,
-    `script-src 'nonce-${nonce}' 'self' https://sdk.mercadopago.com ${DEVICE_PROFILE_ORIGIN}`,
-  );
   /*
    * OS ATRIBUTOS, E O QUE CADA UM REALMENTE FAZ — a versao anterior deste
    * comentario errava nos dois, e o erro merece ficar escrito.
@@ -818,9 +832,9 @@ export function withDeviceProfile(html, nonce) {
    * de o perfil existir. Por isso a leitura acontece na hora de selar, e a
    * ausencia e tratada como legitima em vez de erro.
    */
-  return politica.replace(
-    /<\/head>/iu,
-    `<script src="${DEVICE_PROFILE_SCRIPT}" view="checkout" output="deviceId" nonce="${nonce}" async></script></head>`,
+  return html.replace(
+    BUILT_SCRIPT_SRC,
+    `script-src 'nonce-${nonce}' 'self' https://sdk.mercadopago.com ${DEVICE_PROFILE_ORIGIN}`,
   );
 }
 

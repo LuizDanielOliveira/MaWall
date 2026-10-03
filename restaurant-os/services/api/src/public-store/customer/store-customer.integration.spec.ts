@@ -23,6 +23,7 @@ import { CouponsService } from '../../coupons/coupons.service';
 import {
   anonymizeStoreCustomerAccount,
   DataSubjectService,
+  ERASED_SUBJECT_NAME,
 } from '../../customers/data-subject.service';
 import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
@@ -43,6 +44,7 @@ import { StoreCustomerAddressService } from './store-customer-address.service';
 import { StoreCustomerOrdersService } from './store-customer-orders.service';
 import { StoreCustomerOtpService } from './store-customer-otp.service';
 import { StoreCustomerPasswordService } from './store-customer-password.service';
+import { StoreCustomerInactivityNoticeService } from './store-customer-inactivity-notice.service';
 import type {
   MailService,
   SendTransactionalMailInput,
@@ -505,9 +507,30 @@ describe('conta do cliente da loja (integracao)', () => {
       const { service } = passwordService(false);
       const dto = {
         phone: '11988887070',
-        password: ' abc ',
+        // Cinco caracteres com os espacos das pontas, e nenhum deles comum
+        // (onda R1, X7): " abc " seria uma sequencia e e recusada abaixo.
+        password: ' x7k ',
         privacyNoticePresentedVersion: '2026-10-01',
       };
+      for (const [password, reason] of [
+        [' abc ', 'SEQUENCE'],
+        ['12345', 'SEQUENCE'],
+        ['aaaaa', 'REPEATED_CHARACTER'],
+        ['senha123', 'COMMON'],
+        ['11988887070', 'PHONE'],
+        ['98888-7070', 'PHONE'],
+      ] as const) {
+        await expect(
+          service.register(store, { ...dto, password }, '203.0.113.53'),
+        ).rejects.toMatchObject({
+          response: { code: 'PASSWORD_TOO_COMMON', reason },
+        });
+      }
+      expect(
+        await prisma.storeCustomerAccount.count({
+          where: { tenantId: store.tenantId },
+        }),
+      ).toBe(0);
       for (const password of ['abcd', 'x'.repeat(129)]) {
         await expect(
           service.register(store, { ...dto, password }, '203.0.113.54'),
@@ -574,9 +597,25 @@ describe('conta do cliente da loja (integracao)', () => {
           }),
         ).toBe(0);
       }
+      // Um so emoji repetido e "o mesmo caractere repetido" (X7, onda R1).
+      await expect(
+        service.register(
+          store,
+          {
+            phone: '11988887089',
+            password: astral.repeat(5),
+            privacyNoticePresentedVersion: '2026-10-01',
+          },
+          '203.0.113.60',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PASSWORD_TOO_COMMON', reason: 'REPEATED_CHARACTER' },
+      });
+      // Dois simbolos astrais alternados: a mesma contagem por code point.
+      const pair = astral + String.fromCodePoint(0x1f355);
       for (const [index, password] of [
-        astral.repeat(5),
-        astral.repeat(128),
+        pair.repeat(2) + astral,
+        pair.repeat(64),
         presentation.repeat(3),
       ].entries()) {
         const dto = {
@@ -803,7 +842,7 @@ describe('conta do cliente da loja (integracao)', () => {
         store,
         {
           phone: signup().phone,
-          password: 'abcde',
+          password: 'gatoz',
           privacyNoticePresentedVersion: '2026-10-01',
         },
         '203.0.113.47',
@@ -825,7 +864,7 @@ describe('conta do cliente da loja (integracao)', () => {
           store,
           binding.accountId,
           'a@example.test',
-          'abcde',
+          'gatoz',
         ),
       ).toMatchObject({ accepted: true, delivery: 'SENT' });
       await service.consumeLink(store, emailToken(sent[0]), 'VERIFY_EMAIL');
@@ -834,7 +873,7 @@ describe('conta do cliente da loja (integracao)', () => {
           store,
           binding.accountId,
           'other@example.test',
-          'abcde',
+          'gatoz',
         ),
       ).rejects.toMatchObject({
         response: { code: 'CUSTOMER_EMAIL_ALREADY_SET' },
@@ -862,7 +901,28 @@ describe('conta do cliente da loja (integracao)', () => {
           await sessions.resolve(store, `Bearer ${login.sessionToken}`),
         ).not.toBeNull();
       }
-      await service.consumeLink(store, resetToken, 'PASSWORD_RESET', '12345');
+      // X7 (onda R1): senha comum e o proprio telefone sao recusados na
+      // TROCA tambem, e o link continua valendo para a segunda tentativa.
+      for (const [password, reason] of [
+        ['12345', 'SEQUENCE'],
+        ['11988887070', 'PHONE'],
+        ['flamengo123', 'COMMON'],
+      ] as const) {
+        await expect(
+          service.consumeLink(store, resetToken, 'PASSWORD_RESET', password),
+        ).rejects.toMatchObject({
+          response: { code: 'PASSWORD_TOO_COMMON', reason },
+        });
+        const pending = await prisma.storeCustomerAuthToken.findFirstOrThrow({
+          where: {
+            tenantId: store.tenantId,
+            accountId: binding.accountId,
+            kind: 'PASSWORD_RESET',
+          },
+        });
+        expect(pending.consumedAt).toBeNull();
+      }
+      await service.consumeLink(store, resetToken, 'PASSWORD_RESET', 'pao77');
       await expect(
         h.devices.refresh(store, h.requestOf(cookies), h.response),
       ).rejects.toThrow();
@@ -870,14 +930,14 @@ describe('conta do cliente da loja (integracao)', () => {
         await sessions.resolve(store, `Bearer ${login.sessionToken}`),
       ).toBeNull();
       await expect(
-        service.consumeLink(store, resetToken, 'PASSWORD_RESET', '12345'),
+        service.consumeLink(store, resetToken, 'PASSWORD_RESET', 'pao77'),
       ).rejects.toMatchObject({
         response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
       });
       await expect(
         service.login(
           store,
-          { phone: signup().phone, password: 'abcde' },
+          { phone: signup().phone, password: 'gatoz' },
           '203.0.113.58',
         ),
       ).rejects.toMatchObject({
@@ -885,7 +945,7 @@ describe('conta do cliente da loja (integracao)', () => {
       });
       const resetLogin = await service.login(
         store,
-        { phone: signup().phone, password: '12345' },
+        { phone: signup().phone, password: 'pao77' },
         '203.0.113.59',
       );
       expect(resetLogin.account.customerContextRef).toBe(
@@ -1943,6 +2003,1014 @@ describe('conta do cliente da loja (integracao)', () => {
           where: { tenantId: store.tenantId, branchId: store.branchId },
         }),
       ).toBe(0);
+    },
+  );
+
+  /*
+   * ===================================================================
+   * ONDA R1 (02/10/2026) — conta resiliente: redefinir acesso pela equipe
+   * (X9/c1), teto de cadastro por filial (D4), conta com senha parada ha 24
+   * meses (aviso de privacidade 2026-10-02), "Excluir minha conta" (c2) e o
+   * opt-in de marketing nao utilizavel sem telefone provado (D5/c5).
+   * ===================================================================
+   */
+  function r1PasswordService(
+    values: Record<string, unknown> = {},
+    signals: Record<string, jest.Mock> = {},
+  ) {
+    const sent: SendTransactionalMailInput[] = [];
+    const merged: Record<string, unknown> = {
+      MAIL_PROVIDER: 'resend',
+      MAIL_PROVIDER_SECRET_REF: 'sealed:v1:test',
+      CUSTOMER_ACCOUNT_PUBLIC_ORIGIN: 'https://loja.example.test',
+      ...values,
+    };
+    const passwordConfig = {
+      get: (key: string, fallback?: unknown) =>
+        key in merged ? merged[key] : config.get<unknown>(key, fallback),
+    } as ConfigService;
+    const mail = {
+      isEnabled: () => true,
+      send: jest.fn((input: SendTransactionalMailInput) => {
+        sent.push(input);
+        return Promise.resolve({ status: 'SENT' });
+      }),
+    };
+    const service = new StoreCustomerPasswordService(
+      prisma,
+      passwordConfig,
+      new MemoryQuoteQuotaStore(),
+      {
+        verify: jest.fn().mockResolvedValue('passed'),
+      } as unknown as CaptchaService,
+      accounts,
+      mail as unknown as MailService,
+      new AuditLogService(prisma),
+      signals as unknown as PublicStorefrontSignalsService,
+    );
+    return { service, sent, mail, passwordConfig };
+  }
+
+  ti(
+    'X9: a equipe gera UM link de redefinir acesso para a conta sem e-mail; pontos e enderecos ficam, sessoes caem',
+    async () => {
+      const store = await seedAccountStore(prisma, 'staff-reset');
+      const { service } = r1PasswordService();
+      const registered = await service.register(
+        store,
+        {
+          phone: '11977776060',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+        },
+        '203.0.113.70',
+      );
+      const binding = (await sessions.resolve(
+        store,
+        `Bearer ${registered.sessionToken}`,
+      ))!;
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+        data: { pointsBalance: 37 },
+      });
+      await prisma.storeCustomerAddress.create({
+        data: {
+          tenantId: store.tenantId,
+          accountId: binding.accountId,
+          label: 'Casa',
+          postalCode: '65020000',
+          street: 'Rua',
+          number: '1',
+          district: 'Centro',
+          city: 'Sao Luis',
+          state: 'MA',
+          latitude: -2.5,
+          longitude: -44.3,
+          precision: 'GPS',
+        },
+      });
+      const staff = {
+        sub: randomUUID(),
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      } as JwtPayload;
+
+      // M2: o atendente confere a pessoa (4 ultimos digitos) e escreve o motivo.
+      const body = {
+        reason: 'Cliente no balcao, sem e-mail; conferi o documento',
+        phoneLast4: '6060',
+      };
+      const first = await service.issueStaffReset(
+        staff,
+        binding.accountId,
+        body,
+      );
+      const second = await service.issueStaffReset(
+        staff,
+        binding.accountId,
+        body,
+      );
+      const url = new URL(second.resetUrl);
+      expect(url.origin).toBe('https://loja.example.test');
+      expect(url.pathname).toBe(`/pedir/${store.slug}`);
+      expect(url.search).toBe('');
+      const token = new URLSearchParams(url.hash.slice(1)).get('redefinir')!;
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const ttl = Date.parse(second.expiresAt) - Date.now();
+      expect(ttl).toBeGreaterThan(29 * 60_000);
+      expect(ttl).toBeLessThanOrEqual(30 * 60_000);
+
+      // O banco guarda so o digest, marcado como emitido pela equipe.
+      const rows = await prisma.storeCustomerAuthToken.findMany({
+        where: { tenantId: store.tenantId, accountId: binding.accountId },
+      });
+      expect(rows).toHaveLength(2);
+      expect(rows.every((row) => row.staffIssued)).toBe(true);
+      expect(JSON.stringify(rows)).not.toContain(token);
+      // A trilha diz quem emitiu e ate quando — nunca o token.
+      const trail = await prisma.auditLog.findMany({
+        where: {
+          tenantId: store.tenantId,
+          action: 'customer.account.access_reset_issued',
+          entityId: binding.accountId,
+        },
+      });
+      expect(trail).toHaveLength(2);
+      expect(trail[0].userId).toBe(staff.sub);
+      expect(JSON.stringify(trail)).not.toContain(token);
+
+      // O PRIMEIRO link morreu quando o segundo nasceu.
+      const firstToken = new URLSearchParams(
+        new URL(first.resetUrl).hash.slice(1),
+      ).get('redefinir')!;
+      await expect(
+        service.consumeLink(
+          store,
+          firstToken,
+          'PASSWORD_RESET',
+          'feijoada no sabado',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+
+      // Sem e-mail nenhum na conta, o link da equipe troca a senha.
+      await service.consumeLink(
+        store,
+        token,
+        'PASSWORD_RESET',
+        'feijoada no sabado',
+      );
+      expect(
+        await sessions.resolve(store, `Bearer ${registered.sessionToken}`),
+      ).toBeNull();
+      await expect(
+        service.consumeLink(store, token, 'PASSWORD_RESET', 'outra senha 2'),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_AUTH_TOKEN_INVALID' },
+      });
+      const relogin = await service.login(
+        store,
+        { phone: '11977776060', password: 'feijoada no sabado' },
+        '203.0.113.71',
+      );
+      expect(relogin.account.customerContextRef).toBe(
+        registered.account.customerContextRef,
+      );
+      const kept = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: binding.accountId },
+      });
+      expect(kept.pointsBalance).toBe(37);
+      expect(kept.erasedAt).toBeNull();
+      expect(
+        await prisma.storeCustomerAddress.count({
+          where: { tenantId: store.tenantId, accountId: binding.accountId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'X9: conta apagada, conta sem senha (codigo) e conta de outra rede nao ganham link',
+    async () => {
+      const store = await seedAccountStore(prisma, 'staff-reset-refusals');
+      const other = await seedAccountStore(prisma, 'staff-reset-other');
+      const { service } = r1PasswordService();
+      const staff = {
+        sub: randomUUID(),
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      } as JwtPayload;
+      const otpOnly = await prisma.storeCustomerAccount.create({
+        data: {
+          tenantId: store.tenantId,
+          phoneE164: '+5511977776061',
+          lastLoginAt: new Date(),
+        },
+      });
+      await expect(
+        service.issueStaffReset(staff, otpOnly.id, {
+          reason: 'Cliente no balcao',
+          phoneLast4: '6061',
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'CUSTOMER_ACCOUNT_WITHOUT_PASSWORD' },
+      });
+      // A conta da OUTRA rede nasce no escopo da outra rede.
+      const foreignId = await tenantContext.runWithTenant(
+        other.tenantId,
+        async () => {
+          const foreign = await service.register(
+            other,
+            {
+              phone: '11977776062',
+              password: 'pizza de domingo',
+              privacyNoticePresentedVersion: '2026-10-02',
+            },
+            '203.0.113.72',
+          );
+          return (await sessions.resolve(
+            other,
+            `Bearer ${foreign.sessionToken}`,
+          ))!.accountId;
+        },
+      );
+      await expect(
+        service.issueStaffReset(staff, foreignId, {
+          reason: 'Cliente no balcao',
+          phoneLast4: '6062',
+        }),
+      ).rejects.toMatchObject({ status: 404 });
+      const erased = await service.register(
+        store,
+        {
+          phone: '11977776063',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+        },
+        '203.0.113.73',
+      );
+      const erasedId = (await sessions.resolve(
+        store,
+        `Bearer ${erased.sessionToken}`,
+      ))!.accountId;
+      await dataSubject.eraseOwnStoreCustomerAccount({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        accountId: erasedId,
+        confirmation: 'EXCLUIR',
+        password: 'pizza de domingo',
+      });
+      await expect(
+        service.issueStaffReset(staff, erasedId, {
+          reason: 'Cliente no balcao',
+          phoneLast4: '6063',
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'CUSTOMER_ACCOUNT_ALREADY_ERASED' },
+      });
+    },
+  );
+
+  ti(
+    'D4: o teto de cadastro POR FILIAL avisa no patamar e recusa no teto, sem mexer nos tetos por IP e telefone',
+    async () => {
+      const store = await seedAccountStore(prisma, 'branch-signup-cap');
+      const surge = jest.fn();
+      const { service } = r1PasswordService(
+        {
+          CUSTOMER_REGISTRATION_BRANCH_ALERT_PER_HOUR: 2,
+          CUSTOMER_REGISTRATION_BRANCH_MAX_PER_HOUR: 3,
+        },
+        { customerRegistrationSurge: surge },
+      );
+      const signupOf = (index: number) => ({
+        phone: `1197777607${index}`,
+        password: 'pizza de domingo',
+        privacyNoticePresentedVersion: '2026-10-02',
+      });
+      // IPs diferentes: o teto que pega aqui e o da FILIAL.
+      await service.register(store, signupOf(1), '203.0.113.81');
+      expect(surge).not.toHaveBeenCalled();
+      await service.register(store, signupOf(2), '203.0.113.82');
+      expect(surge).toHaveBeenLastCalledWith(
+        { tenantId: store.tenantId, branchId: store.branchId },
+        expect.objectContaining({ registrations: 2, limit: 3, refused: false }),
+      );
+      await service.register(store, signupOf(3), '203.0.113.83');
+      await expect(
+        service.register(store, signupOf(4), '203.0.113.84'),
+      ).rejects.toMatchObject({
+        status: 429,
+        response: { code: 'CUSTOMER_REGISTRATION_BRANCH_LIMIT' },
+      });
+      expect(surge).toHaveBeenLastCalledWith(
+        { tenantId: store.tenantId, branchId: store.branchId },
+        expect.objectContaining({ registrations: 3, limit: 3, refused: true }),
+      );
+      expect(
+        await prisma.storeCustomerAccount.count({
+          where: { tenantId: store.tenantId },
+        }),
+      ).toBe(3);
+      // A OUTRA filial da mesma rede tem a propria cota.
+      const sibling = await secondBranch(store, 'branch-signup-cap-2');
+      await expect(
+        service.register(sibling, signupOf(5), '203.0.113.85'),
+      ).resolves.toMatchObject({ account: { isNew: true } });
+    },
+  );
+
+  ti(
+    'aviso 2026-10-02: conta com senha parada ha 24 meses sai; sessao usada ou pedido recente a mantem',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-retention');
+      const { service } = r1PasswordService();
+      const idOf = async (phone: string) => {
+        const login = await service.register(
+          store,
+          {
+            phone,
+            password: 'pizza de domingo',
+            privacyNoticePresentedVersion: '2026-10-02',
+          },
+          '203.0.113.90',
+        );
+        return (await sessions.resolve(store, `Bearer ${login.sessionToken}`))!
+          .accountId;
+      };
+      const parada = await idOf('11977776091');
+      const comSessao = await idOf('11977776092');
+      const comPedido = await idOf('11977776093');
+      const old = new Date(Date.now() - 800 * 86_400_000);
+      for (const accountId of [parada, comSessao, comPedido]) {
+        await prisma.storeCustomerAccount.updateMany({
+          where: { tenantId: store.tenantId, id: accountId },
+          data: { lastLoginAt: old, pointsBalance: 15 },
+        });
+        await prisma.storeCustomerSession.updateMany({
+          where: { tenantId: store.tenantId, accountId },
+          data: { lastSeenAt: old },
+        });
+      }
+      // Uma sessao USADA ontem e acesso.
+      await prisma.storeCustomerSession.updateMany({
+        where: { tenantId: store.tenantId, accountId: comSessao },
+        data: { lastSeenAt: new Date(Date.now() - 86_400_000) },
+      });
+      // Um pedido no ultimo ano mantem a conta.
+      await prisma.publicOrderTicket.create({
+        data: ticketData(store, randomUUID(), {
+          storeCustomerAccountId: comPedido,
+          customerPhone: '11977776093',
+        }),
+      });
+
+      const result = await accounts.anonymizeInactivePasswordAccounts({
+        tenantId: store.tenantId,
+      });
+      expect(result).toMatchObject({ anonymized: 1, failures: 0 });
+      const rows = await prisma.storeCustomerAccount.findMany({
+        where: { tenantId: store.tenantId },
+        select: {
+          id: true,
+          erasedAt: true,
+          phoneE164: true,
+          pointsBalance: true,
+        },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      expect(byId.get(parada)?.erasedAt).toBeInstanceOf(Date);
+      expect(byId.get(parada)?.phoneE164).toMatch(/^#[0-9a-f]{15}$/);
+      expect(byId.get(parada)?.pointsBalance).toBe(0);
+      expect(byId.get(comSessao)?.erasedAt).toBeNull();
+      expect(byId.get(comPedido)?.erasedAt).toBeNull();
+      // A lapide expira os pontos (EXPIRE), e nao "ajusta".
+      await expect(
+        prisma.loyaltyLedgerEntry.findFirst({
+          where: { tenantId: store.tenantId, accountId: parada },
+          select: { kind: true, deltaPoints: true },
+        }),
+      ).resolves.toEqual({ kind: 'EXPIRE', deltaPoints: -15 });
+      // Idempotente: a segunda passagem nao faz nada.
+      await expect(
+        accounts.anonymizeInactivePasswordAccounts({
+          tenantId: store.tenantId,
+        }),
+      ).resolves.toMatchObject({ anonymized: 0 });
+    },
+  );
+
+  ti(
+    'aviso 2026-10-02: com e-mail CONFIRMADO, um aviso 30 dias antes e a conta so sai 30 dias depois dele',
+    async () => {
+      const store = await seedAccountStore(prisma, 'password-notice');
+      const { service, sent } = r1PasswordService();
+      const login = await service.register(
+        store,
+        {
+          phone: '11977776094',
+          password: 'pizza de domingo',
+          email: 'ana@example.test',
+          privacyNoticePresentedVersion: '2026-10-02',
+        },
+        '203.0.113.91',
+      );
+      const accountId = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!.accountId;
+      await service.consumeLink(store, emailToken(sent[0]), 'VERIFY_EMAIL');
+      const old = new Date(Date.now() - 735 * 86_400_000);
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: accountId },
+        data: { lastLoginAt: old },
+      });
+      await prisma.storeCustomerSession.updateMany({
+        where: { tenantId: store.tenantId, accountId },
+        data: { lastSeenAt: old },
+      });
+      // Sem aviso ainda: a conta com e-mail confirmado NAO sai no prazo.
+      await expect(
+        accounts.anonymizeInactivePasswordAccounts({
+          tenantId: store.tenantId,
+        }),
+      ).resolves.toMatchObject({ anonymized: 0 });
+
+      const mailed: SendTransactionalMailInput[] = [];
+      const notices = new StoreCustomerInactivityNoticeService(
+        prisma,
+        {
+          get: (key: string) =>
+            key === 'CUSTOMER_ACCOUNT_PUBLIC_ORIGIN'
+              ? 'https://loja.example.test'
+              : config.get<unknown>(key),
+        } as ConfigService,
+        accounts,
+        {
+          isEnabled: () => true,
+          send: jest.fn((input: SendTransactionalMailInput) => {
+            mailed.push(input);
+            return Promise.resolve({ status: 'SENT' });
+          }),
+        } as unknown as MailService,
+      );
+      await expect(
+        notices.notifyInactivePasswordAccounts({ tenantId: store.tenantId }),
+      ).resolves.toMatchObject({ notified: 1, failures: 0 });
+      expect(mailed).toHaveLength(1);
+      expect(mailed[0]).toMatchObject({
+        recipient: 'ana@example.test',
+        template: 'customer-account-inactivity-notice',
+        data: { storeName: 'Centro' },
+      });
+      // Um aviso por ciclo: a segunda passagem nao manda outro.
+      await expect(
+        notices.notifyInactivePasswordAccounts({ tenantId: store.tenantId }),
+      ).resolves.toMatchObject({ notified: 0 });
+      // Aviso de hoje: a conta espera os 30 dias.
+      await expect(
+        accounts.anonymizeInactivePasswordAccounts({
+          tenantId: store.tenantId,
+        }),
+      ).resolves.toMatchObject({ anonymized: 0 });
+      // Aviso de 31 dias atras: agora sai.
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: accountId },
+        data: {
+          inactivityNoticeSentAt: new Date(Date.now() - 31 * 86_400_000),
+        },
+      });
+      await expect(
+        accounts.anonymizeInactivePasswordAccounts({
+          tenantId: store.tenantId,
+        }),
+      ).resolves.toMatchObject({ anonymized: 1 });
+      const tomb = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: accountId },
+      });
+      expect(tomb.recoveryEmail).toBeNull();
+      expect(tomb.passwordHash).toBeNull();
+    },
+  );
+
+  ti(
+    'c2: "Excluir minha conta" pede EXCLUIR, apaga a conta, revoga as sessoes e zera os pontos',
+    async () => {
+      const store = await seedAccountStore(prisma, 'self-erase');
+      const { service } = r1PasswordService();
+      const login = await service.register(
+        store,
+        {
+          phone: '11977776095',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+          marketingOptIn: true,
+        },
+        '203.0.113.92',
+      );
+      const accountId = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!.accountId;
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: accountId },
+        data: { pointsBalance: 22 },
+      });
+      await expect(
+        dataSubject.eraseOwnStoreCustomerAccount({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          accountId,
+          confirmation: 'apagar',
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'CUSTOMER_ERASURE_CONFIRMATION_MISMATCH' },
+      });
+      // m1: a conta de SENHA confirma a senha atual antes do ato sem volta.
+      await expect(
+        dataSubject.eraseOwnStoreCustomerAccount({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          accountId,
+          confirmation: 'EXCLUIR',
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'CUSTOMER_ERASURE_PASSWORD_MISMATCH' },
+      });
+      await expect(
+        dataSubject.eraseOwnStoreCustomerAccount({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          accountId,
+          confirmation: 'EXCLUIR',
+          password: 'outra senha qualquer',
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'CUSTOMER_ERASURE_PASSWORD_MISMATCH' },
+      });
+      const done = await dataSubject.eraseOwnStoreCustomerAccount({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        accountId,
+        confirmation: ' excluir ',
+        password: 'pizza de domingo',
+      });
+      expect(Object.keys(done)).toEqual(['erasedAt']);
+      expect(
+        await sessions.resolve(store, `Bearer ${login.sessionToken}`),
+      ).toBeNull();
+      const tomb = await prisma.storeCustomerAccount.findFirstOrThrow({
+        where: { tenantId: store.tenantId, id: accountId },
+      });
+      expect(tomb.erasedAt).toBeInstanceOf(Date);
+      expect(tomb.pointsBalance).toBe(0);
+      expect(tomb.marketingOptInAt).toBeNull();
+      const trail = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          action: 'customer.erased',
+          entityId: accountId,
+        },
+      });
+      expect(trail.userId).toBeNull();
+      expect(trail.metadata).toMatchObject({
+        requestedBy: 'CUSTOMER_SELF_SERVICE',
+      });
+      await expect(
+        dataSubject.eraseOwnStoreCustomerAccount({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          accountId,
+          confirmation: 'EXCLUIR',
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+    },
+  );
+
+  ti(
+    'c2: retencao legal recusa a exclusao pela loja SEM revelar o motivo juridico',
+    async () => {
+      const store = await seedAccountStore(prisma, 'self-erase-hold');
+      const { service } = r1PasswordService();
+      const login = await service.register(
+        store,
+        {
+          phone: '11977776096',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+        },
+        '203.0.113.93',
+      );
+      const accountId = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!.accountId;
+      await prisma.dataRetentionHold.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          dataClass: 'PERSONAL_REGISTRY',
+          reason: 'Processo sobre pedidos de setembro',
+          legalReference: 'Oficio 88',
+          createdBy: 'juizo',
+        },
+      });
+      let body: unknown;
+      try {
+        await dataSubject.eraseOwnStoreCustomerAccount({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          accountId,
+          confirmation: 'EXCLUIR',
+          password: 'pizza de domingo',
+        });
+      } catch (error) {
+        body = (error as { getResponse(): unknown }).getResponse();
+      }
+      expect(body).toMatchObject({
+        code: 'CUSTOMER_ERASURE_BLOCKED_BY_LEGAL_HOLD',
+      });
+      expect(JSON.stringify(body)).not.toContain('Oficio 88');
+      expect(JSON.stringify(body)).not.toContain('Processo');
+      expect(
+        (
+          await prisma.storeCustomerAccount.findFirstOrThrow({
+            where: { tenantId: store.tenantId, id: accountId },
+          })
+        ).erasedAt,
+      ).toBeNull();
+    },
+  );
+
+  /*
+   * B1 (revisao de seguranca da R1+R2): a conta de SENHA so DECLAROU o numero.
+   * "Excluir minha conta" pela loja redige os pedidos LIGADOS a conta — nunca
+   * os de outro canal (iFood, balcao, entrega) com o mesmo telefone, que podem
+   * ser da dona do numero. E o pedido DELA em andamento nao vira um 409 que
+   * contaria a um anonimo que ela esta pedindo agora.
+   */
+  ti(
+    'B1: a conta de senha exclui so os pedidos LIGADOS a ela; o do outro canal com o mesmo numero fica, e em andamento nao bloqueia',
+    async () => {
+      const store = await seedAccountStore(prisma, 'self-erase-b1');
+      const { service } = r1PasswordService();
+      const login = await service.register(
+        store,
+        {
+          phone: '11977776097',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+        },
+        '203.0.113.94',
+      );
+      const accountId = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!.accountId;
+      const orderOf = (data: {
+        status: 'DELIVERED' | 'SENT';
+        customerName: string;
+        customerPhone: string;
+        fulfillmentNote: string;
+      }) =>
+        prisma.order.create({
+          data: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            channel: 'TAKEAWAY',
+            createdBy: randomUUID(),
+            subtotalCents: 100,
+            totalCents: 100,
+            ...data,
+          },
+        });
+      // O pedido da PROPRIA conta, pelo link, ja entregue.
+      const own = await orderOf({
+        status: 'DELIVERED',
+        customerName: 'Quem cadastrou',
+        customerPhone: '+5511977776097',
+        fulfillmentNote: 'Portao azul',
+      });
+      await prisma.publicOrderTicket.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          clientRequestId: randomUUID(),
+          trackingTokenHash: randomUUID().replace(/-/g, '').padEnd(64, '0'),
+          status: 'ACCEPTED',
+          channel: 'TAKEAWAY',
+          customerName: 'Quem cadastrou',
+          customerPhone: '+5511977776097',
+          paymentIntent: 'CASH_ON_DELIVERY',
+          itemsSnapshot: [
+            {
+              productId: randomUUID(),
+              name: 'Item',
+              quantity: 1,
+              unitPriceCents: 100,
+              modifiers: [],
+            },
+          ],
+          subtotalCents: 100,
+          totalCents: 100,
+          menuEtag: 'test-etag',
+          expiresAt: new Date(Date.now() + 60_000),
+          sourceIpHash: 'b'.repeat(64),
+          orderId: own.id,
+          storeCustomerAccountId: accountId,
+        },
+      });
+      // O pedido de OUTRO canal com o MESMO numero, EM ANDAMENTO agora.
+      const foreign = await orderOf({
+        status: 'SENT',
+        customerName: 'Dona do numero',
+        customerPhone: '11977776097',
+        fulfillmentNote: 'Casa 2, fundos',
+      });
+
+      const done = await dataSubject.eraseOwnStoreCustomerAccount({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        accountId,
+        confirmation: 'EXCLUIR',
+        password: 'pizza de domingo',
+      });
+      expect(Object.keys(done)).toEqual(['erasedAt']);
+      await expect(
+        prisma.order.findFirstOrThrow({
+          where: { tenantId: store.tenantId, id: own.id },
+        }),
+      ).resolves.toMatchObject({
+        customerName: ERASED_SUBJECT_NAME,
+        customerPhone: null,
+        fulfillmentNote: null,
+      });
+      await expect(
+        prisma.order.findFirstOrThrow({
+          where: { tenantId: store.tenantId, id: foreign.id },
+        }),
+      ).resolves.toMatchObject({
+        customerName: 'Dona do numero',
+        customerPhone: '11977776097',
+        fulfillmentNote: 'Casa 2, fundos',
+      });
+      const trail = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          action: 'customer.erased',
+          entityId: accountId,
+        },
+      });
+      expect(trail.metadata).toMatchObject({
+        requestedBy: 'CUSTOMER_SELF_SERVICE',
+        orderScope: 'ACCOUNT_LINK',
+        redactedOrdersByAccountLink: 1,
+        redactedOrdersByPhone: 0,
+        ordersByPhoneLeftForStaff: 1,
+      });
+    },
+  );
+
+  /*
+   * M2 (revisao de seguranca da R1+R2): o link da equipe e uma troca de dono
+   * nas maos erradas. Emissao com os 4 digitos e o motivo; conta com e-mail
+   * confirmado recupera sozinha; o USO deixa trilha; o cliente ve que foi a loja.
+   */
+  ti(
+    'M2: redefinir acesso confere os 4 digitos, guarda o motivo, audita o uso e recusa conta com e-mail confirmado',
+    async () => {
+      const store = await seedAccountStore(prisma, 'staff-reset-guard');
+      const { service } = r1PasswordService();
+      const registered = await service.register(
+        store,
+        {
+          phone: '11977776064',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+        },
+        '203.0.113.74',
+      );
+      const accountId = (await sessions.resolve(
+        store,
+        `Bearer ${registered.sessionToken}`,
+      ))!.accountId;
+      const staff = {
+        sub: randomUUID(),
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      } as JwtPayload;
+      await expect(
+        service.issueStaffReset(staff, accountId, {
+          reason: 'Cliente ligou',
+          phoneLast4: '0000',
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'CUSTOMER_RESET_PHONE_MISMATCH' },
+      });
+      expect(
+        await prisma.storeCustomerAuthToken.count({
+          where: { tenantId: store.tenantId, accountId },
+        }),
+      ).toBe(0);
+
+      const issued = await service.issueStaffReset(staff, accountId, {
+        reason: 'Cliente ligou do numero da conta',
+        phoneLast4: '6064',
+      });
+      const issueTrail = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          action: 'customer.account.access_reset_issued',
+          entityId: accountId,
+        },
+      });
+      expect(issueTrail.metadata).toMatchObject({
+        reason: 'Cliente ligou do numero da conta',
+        identityCheck: 'LAST4_DIGITS',
+      });
+      expect(JSON.stringify(issueTrail.metadata)).not.toContain('6064');
+      await expect(
+        accounts.profile({ tenantId: store.tenantId, accountId }),
+      ).resolves.toMatchObject({
+        hasPassword: true,
+        passwordResetByStoreAt: null,
+      });
+
+      const token = new URLSearchParams(
+        new URL(issued.resetUrl).hash.slice(1),
+      ).get('redefinir')!;
+      await service.consumeLink(
+        store,
+        token,
+        'PASSWORD_RESET',
+        'feijoada no domingo',
+        '203.0.113.75',
+      );
+      const used = await prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          action: 'customer.account.access_reset_completed',
+          entityId: accountId,
+        },
+      });
+      expect(used.userId).toBeNull();
+      expect(used.metadata).toMatchObject({ staffIssued: true });
+      expect(JSON.stringify(used.metadata)).not.toContain('203.0.113.75');
+      expect(JSON.stringify(used.metadata)).not.toContain(token);
+      const profile = await accounts.profile({
+        tenantId: store.tenantId,
+        accountId,
+      });
+      expect(Date.parse(profile?.passwordResetByStoreAt ?? '')).toBeGreaterThan(
+        Date.now() - 60_000,
+      );
+
+      // A propria pessoa troca de novo (link do e-mail ou nao): a linha some,
+      // porque a senha ATUAL ja nao veio da loja.
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: accountId },
+        data: { passwordChangedAt: new Date(Date.now() + 1_000) },
+      });
+      await expect(
+        accounts.profile({ tenantId: store.tenantId, accountId }),
+      ).resolves.toMatchObject({ passwordResetByStoreAt: null });
+
+      // Com e-mail confirmado, a pessoa recupera sozinha: a equipe nao emite.
+      await prisma.storeCustomerAccount.updateMany({
+        where: { tenantId: store.tenantId, id: accountId },
+        data: {
+          recoveryEmail: 'cliente@example.test',
+          recoveryEmailVerifiedAt: new Date(),
+        },
+      });
+      await expect(
+        service.issueStaffReset(staff, accountId, {
+          reason: 'Cliente ligou do numero da conta',
+          phoneLast4: '6064',
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'CUSTOMER_ACCOUNT_SELF_RECOVERABLE' },
+      });
+    },
+  );
+
+  /*
+   * M1 (revisao de seguranca da R1+R2): so o cadastro que EXISTE gasta a vaga
+   * da filial. Antes, e-mail invalido e telefone repetido consumiam a cota.
+   */
+  ti(
+    'M1: cadastro que falha (e-mail invalido, telefone repetido) nao gasta a vaga da filial',
+    async () => {
+      const store = await seedAccountStore(prisma, 'branch-signup-cap-valid');
+      const { service } = r1PasswordService(
+        {
+          CUSTOMER_REGISTRATION_BRANCH_ALERT_PER_HOUR: 2,
+          CUSTOMER_REGISTRATION_BRANCH_MAX_PER_HOUR: 2,
+        },
+        { customerRegistrationSurge: jest.fn() },
+      );
+      const signup = (phone: string, email?: string) => ({
+        phone,
+        password: 'pizza de domingo',
+        privacyNoticePresentedVersion: '2026-10-02',
+        ...(email ? { email } : {}),
+      });
+      await expect(
+        service.register(
+          store,
+          signup('11977776071', 'nao-e-email'),
+          '203.0.113.101',
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+      await service.register(store, signup('11977776071'), '203.0.113.102');
+      await expect(
+        service.register(store, signup('11977776071'), '203.0.113.103'),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'REGISTRATION_UNAVAILABLE' },
+      });
+      // Os dois que falharam nao contaram: ainda cabe UM cadastro de verdade.
+      await expect(
+        service.register(store, signup('11977776072'), '203.0.113.104'),
+      ).resolves.toMatchObject({ account: { isNew: true } });
+      await expect(
+        service.register(store, signup('11977776073'), '203.0.113.105'),
+      ).rejects.toMatchObject({
+        status: 429,
+        response: { code: 'CUSTOMER_REGISTRATION_BRANCH_LIMIT' },
+      });
+    },
+  );
+
+  ti(
+    'D5: o opt-in da conta de senha e gravado, mas NAO utilizavel; o encarregado le as duas coisas',
+    async () => {
+      const store = await seedAccountStore(prisma, 'marketing-usable');
+      const { service } = r1PasswordService();
+      const login = await service.register(
+        store,
+        {
+          phone: '11977776097',
+          password: 'pizza de domingo',
+          privacyNoticePresentedVersion: '2026-10-02',
+          marketingOptIn: true,
+        },
+        '203.0.113.94',
+      );
+      const accountId = (await sessions.resolve(
+        store,
+        `Bearer ${login.sessionToken}`,
+      ))!.accountId;
+      await expect(
+        accounts.profile({ tenantId: store.tenantId, accountId }),
+      ).resolves.toMatchObject({
+        marketingOptIn: true,
+        marketingOptInUsable: false,
+        phoneVerified: false,
+      });
+      const staff = {
+        sub: randomUUID(),
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+      } as JwtPayload;
+      await expect(
+        dataSubject.searchStoreCustomerAccounts(staff, '(11) 97777-6097'),
+      ).resolves.toMatchObject({
+        accounts: [
+          {
+            id: accountId,
+            hasPassword: true,
+            recoveryEmailVerified: false,
+            marketingOptIn: true,
+            marketingOptInUsable: false,
+            phoneVerified: false,
+          },
+        ],
+      });
+      // O espelho no CRM carrega a mesma trava.
+      const link = await prisma.storeCustomerBranchContact.findFirstOrThrow({
+        where: { tenantId: store.tenantId, accountId },
+      });
+      const contact = await prisma.customer.findFirstOrThrow({
+        where: {
+          tenantId: store.tenantId,
+          branchId: link.branchId,
+          id: link.customerId,
+        },
+      });
+      expect(contact.preferences).toMatchObject({
+        marketingOptIn: true,
+        marketingOptInUsable: false,
+        phoneVerified: false,
+      });
     },
   );
 

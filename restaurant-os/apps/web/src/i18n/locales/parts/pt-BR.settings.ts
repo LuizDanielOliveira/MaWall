@@ -41,7 +41,9 @@ const ptBRSettings = {
       security: "Segurança e alertas",
       personalization: "Personalização",
       alertDelivery: "Aviso de alerta",
-      storefront: "Loja online",
+      // O nome da SECAO e o da aba (decisao do dono, SPEC §12.1): "Loja publica".
+      // Os selos de origem do pedido ("Loja online") sao outro conceito e ficam.
+      storefront: "Loja pública",
       paymentAccount: "Recebimento",
       sinapseArrival: "Sinapse Chegada",
     },
@@ -490,6 +492,9 @@ const ptBRSettings = {
         "Um endereço só seu para compartilhar com seus clientes. Quem abrir vê o cardápio e faz o pedido sem precisar de conta.",
       loading: "Carregando…",
       saveFailed: "Não foi possível salvar.",
+      // Recusa de validação com a frase padrão do servidor (em inglês, com o
+      // nome técnico do campo): a tela diz isto, embaixo do campo.
+      fieldRefused: "Não foi salvo · confira o valor.",
       // Um por mutação concluída: cada campo grava sozinho no blur e, sem
       // isto, "salvou" e "nada aconteceu" eram indistinguíveis na tela.
       saved: "Alteração salva. A loja já responde com o novo valor.",
@@ -645,14 +650,6 @@ const ptBRSettings = {
         orders: "Fizeram pedido",
         conversion: "Conversão",
       },
-      nav: {
-        label: "Assuntos da loja online",
-        overview: "Visão geral",
-        appearance: "Aparência",
-        service: "Atendimento",
-        payment: "Pagamento",
-        capacity: "Capacidade e segurança",
-      },
       payment: {
         title: "Pagamento pelo site",
         // SEM PROMESSA FIXA SOBRE ESTADO (relatorio de 01/10/2026, X21). Este
@@ -670,6 +667,8 @@ const ptBRSettings = {
           pending: "Aguardando liberação",
           unpublished: "Ligado · loja fora do ar",
           unverified: "Ligado · ainda não conferido",
+          // A loja publicada recusa TODO pedido (Pix exigido, Pix da plataforma desligado).
+          blocked: "Ligado · nenhum pedido entra",
         },
         // Por que uma forma ligada ainda nao aparece. Cada frase nomeia so as
         // chaves que o servidor de fato confere para aquela forma

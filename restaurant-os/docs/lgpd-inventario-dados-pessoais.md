@@ -1,5 +1,33 @@
 # Inventário de dados pessoais — tabela, campo, base legal, prazo, acesso
 
+## Incremento da onda R1 da Loja App v5 — 02/10/2026
+
+O aviso de privacidade da loja passou à versão **2026-10-02** (texto aprovado
+pelo dono em `auditoria/loja-app-v5/correcoes-20261002/aviso-privacidade-v2026-10-02.md`).
+A versão antiga dizia "não são usados para propaganda" ao lado da caixa de
+novidades; a nova descreve a conta, o Clube, o marketing com opt-in, os
+operadores e os prazos. O servidor já aceitava o formato `AAAA-MM-DD` nas três
+portas que gravam o aceite (pedido, cadastro por senha, código) e no CHECK do
+banco — `aviso-de-privacidade-2026-10-02.spec.ts` prova as quatro.
+
+O que mudou no tratamento, e onde está no código:
+
+| Assunto | Antes | Agora (onda R1) | Onde |
+| --- | --- | --- | --- |
+| Conta com senha (`StoreCustomerAccount` com `passwordHash`) | guardada até eliminação solicitada | **apagada (lápide) depois de 24 meses sem nenhum pedido ligado à conta, login ou sessão usada**; quem tem e-mail **confirmado** recebe um aviso 30 dias antes e a conta só sai 30 dias depois do aviso (60 dias de carência se o aviso não puder sair). Retenção legal pessoal aberta na rede segura a lápide | `StoreCustomerAccountService.anonymizeInactivePasswordAccounts`, `StoreCustomerInactivityNoticeService`, relógio diário `store-customer.anonymize`; coluna `StoreCustomerAccount.inactivityNoticeSentAt` |
+| Excluir a conta pela loja | só pelo encarregado (painel) | o titular apaga em Conta → Privacidade → **Excluir minha conta**, com a confirmação digitada `EXCLUIR` e, se a conta tem senha, a **senha atual** (R1+R2, revisão de segurança m1). Mesma rotina do encarregado; os pontos do Clube somem; a recusa por retenção legal não revela o motivo jurídico. Com o telefone **não verificado**, a exclusão pela própria pessoa só apaga os pedidos **ligados à conta** (ticket), nunca os de outra pessoa com o mesmo número (B1); os que sobram ficam para o encarregado, contados na trilha | `POST /public/v1/s/:storeSlug/me/erase` → `DataSubjectService.eraseOwnStoreCustomerAccount` |
+| Senha esquecida sem e-mail | a única saída era eliminar a conta | a equipe gera um link de **uma** troca de senha (30 min), só com os **4 últimos dígitos** que a pessoa confirma e o **motivo** (revisão de segurança M2), e nunca para conta com e-mail confirmado (ela se recupera sozinha); conta, pontos, histórico e endereços ficam; todas as sessões caem na troca. O token só existe como SHA-256 (`StoreCustomerAuthToken.staffIssued = true`); a trilha registra quem emitiu, o motivo e até quando (`access_reset_issued`) e a troca concluída com o IP só em hash (`access_reset_completed`), nunca o token; a conta mostra ao cliente "Senha redefinida pela loja em …" | `POST /v1/storefront/accounts/:id/reset-access` (`customer.manage`) |
+| Opt-in de novidades | gravado como consentimento de quem digitou | **gravado, mas não utilizável enquanto o telefone não for verificado** (decisão D5): a conta de senha só declarou o número, e um consentimento dado ali seria em nome de outra pessoa. Toda leitura do opt-in carrega `marketingOptInUsable` e `phoneVerified` (perfil `/me`, busca do encarregado, ficha do CRM, `Customer.preferences`) | `store-customer-marketing.ts` |
+| Carteira (cartão salvo) | — | a referência do cliente no Mercado Pago (`StoreCustomerPaymentProfile.providerCustomerId`) é o único vínculo guardado; o cartão fica no Mercado Pago; nenhum PAN/CVV passa pelo nosso servidor | ver §1.5 e o congelamento do trilho de pagamento |
+| Cadastro em série | só tetos por IP (30/h) e telefone (5/h) | mais um teto **por filial** (aviso na central em 30/h, recusa em 120/h, configuráveis), contado depois do captcha | `CUSTOMER_REGISTRATION_BRANCH_*` |
+
+**Liberar este número** (achado X10). Quando alguém ocupou o telefone de outra
+pessoa, o encarregado busca a conta pelo telefone exato e a **elimina**
+(`DELETE /v1/storefront/accounts/:id`, `customer.manage`): a lápide troca o
+telefone por `#` + 15 hex e o número fica livre para o dono de verdade se
+cadastrar. É a mesma eliminação LGPD — auditada, bloqueada por retenção legal e
+por pedido em andamento. Ver `docs/runbooks/loja-conta-do-cliente.md`.
+
 ## Incremento do portal do entregador — 22/09/2026
 
 `CourierDeliveryTrace` guarda `outbound` e `returning`: amostras GPS observadas,
@@ -227,9 +255,11 @@ confirmação do endereço; a carteira exige essa confirmação quando o process
 precisa do e-mail para cadastrar o cliente. Isso não condiciona o cadastro nem
 os pedidos. `privacyNoticePresentedVersion` e `privacyNoticePresentedAt` registram
 a apresentação do aviso, sem fabricar um aceite nos campos legados de consentimento.
-A conta com senha e seus endereços ficam até eliminação solicitada ou encerramento
-válido do restaurante; os relógios de inatividade de 180/730 dias abrangem somente
-contas legadas sem senha. A expiração de pontos continua seguindo a regra do Clube.
+A conta com senha e seus endereços ficam até eliminação solicitada, encerramento
+válido do restaurante ou **24 meses sem nenhum pedido ou acesso** (onda R1, aviso
+2026-10-02 — ver o incremento no topo deste documento); o relógio de 180 dias dos
+endereços abrange somente contas legadas sem senha. A expiração de pontos continua
+seguindo a regra do Clube.
 
 `StoreCustomerAuthToken` é tenant-scoped e guarda `accountId`, tipo da ação,
 digest SHA-256 do token, validade e consumo. O token bruto aparece somente no
@@ -248,7 +278,7 @@ quem nunca fez login: o pedido de visitante continua exatamente como está.
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `StoreCustomerAccount.phoneE164`, `.name` — a conta da rede (tenant), identificada pelo celular brasileiro em E.164 | Art. 7, V e IX | **sem DELETE por relógio**: conta com senha fica até eliminação solicitada ou encerramento válido do restaurante; somente a conta legada sem senha é anonimizada aos 24 meses sem `lastLoginAt`. A conta nunca é apagada (`PublicOrderTicket`, `Coupon` e `LoyaltyLedgerEntry` usam `RESTRICT`): na anonimização telefone vira lápide `#` + 15 hex, nome e recuperação saem, endereços somem, sessões são revogadas e saldo sai pelo lançamento aplicável. Arquivos genéricos excluem contas com senha ou e-mail de recuperação | a própria pessoa, pela sessão dela (`/public/v1/.../me`); `customer.manage` para a eliminação a pedido |
+| `StoreCustomerAccount.phoneE164`, `.name` — a conta da rede (tenant), identificada pelo celular brasileiro em E.164 | Art. 7, V e IX | **sem DELETE por relógio, com lápide aos 24 meses** (onda R1, aviso 2026-10-02): conta com senha vira lápide depois de 730 dias sem pedido ligado à conta, login ou sessão usada (aviso por e-mail 30 dias antes só para e-mail confirmado); a conta legada sem senha, aos 730 dias sem `lastLoginAt`. O titular apaga pela loja (Excluir minha conta) e o encarregado pelo painel. A conta nunca é apagada (`PublicOrderTicket`, `Coupon` e `LoyaltyLedgerEntry` usam `RESTRICT`): na anonimização telefone vira lápide `#` + 15 hex, nome e recuperação saem, endereços somem, sessões são revogadas e saldo sai pelo lançamento aplicável. Arquivos genéricos excluem contas com senha ou e-mail de recuperação | a própria pessoa, pela sessão dela (`/public/v1/.../me`); `customer.manage` para a eliminação a pedido e para o link de redefinir acesso |
 | ↳ **executor da anonimização por inatividade** — `store-customer-account.service.ts#anonymizeInactiveAccounts` (job diário `store-customer.anonymize`, Wave 1b / B2). Declarado como `executor` em `retention-policy.ts`; **em 29/09/2026 ainda não escrito** — `retention-policy.spec.ts` (`EXECUTORES_PENDENTES`) fica vermelho se o serviço nascer sem ele | — | — |
 | `StoreCustomerOtp.phoneE164`, `.sourceIpHash` — o desafio de login (código só como HMAC; IP só como hash com sal) | Art. 7, IX (segurança) | **1 dia** (DELETE automático, `PERSONAL_INTAKE`, por `createdAt`) | ninguém lê; a API só compara o HMAC |
 | `StoreCustomerAddress` — `.label`, `.postalCode`, `.street`, `.number`, `.complement`, `.district`, `.city`, `.state`, `.reference`, `.latitude`, `.longitude`, copiados de uma cotação verificada | Art. 7, V | Conta com senha: até eliminação solicitada ou encerramento válido do restaurante. Somente conta legada sem senha: **180 dias de inatividade da conta e da última edição**, em `PERSONAL_INTAKE`; o predicado consulta `passwordHash` e `lastLoginAt` da conta dona. Some na anonimização e por cascata da conta | a própria pessoa; nunca o painel |
@@ -381,8 +411,10 @@ enviar.
 | Destino | O que sai | Estado em 29/08/2026 |
 | --- | --- | --- |
 | Mapbox | endereço para geocodificação e rota | ativo, com conta e contrato |
+| Cloudflare (Turnstile) | sinais do navegador e IP de quem resolve o desafio anti-robô do checkout, do login e do cadastro | ativo (onda R1: citado no aviso de privacidade 2026-10-02) |
+| Resend | endereço de e-mail confirmado da conta: confirmação, recuperação de senha e aviso de conta parada | ativo (citado no aviso 2026-10-02) |
 | Nominatim / OpenStreetMap público | endereço completo na query string | **cortado em 29/08** — ver decisão **D-4** |
-| Mercado Pago | valor, referência do pedido e dados de cobrança | ativo |
+| Mercado Pago | valor, referência do pedido e dados de cobrança; com cartão salvo, o cliente e os cartões ficam no Mercado Pago (aqui só `providerCustomerId`) e o e-mail confirmado vai no cadastro do cliente | ativo (carteira por filial, decisão D1) |
 | iFood | pedido, endereço e documento do cliente do marketplace | homologação pendente |
 
 ---

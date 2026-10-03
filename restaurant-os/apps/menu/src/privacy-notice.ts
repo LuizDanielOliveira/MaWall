@@ -1,8 +1,8 @@
 import type { Store } from './api';
-import { t } from './strings.ts';
 
 /**
- * O AVISO DE PRIVACIDADE DA LOJA PUBLICA — 02/09/2026 (achado LGPD-05).
+ * O AVISO DE PRIVACIDADE DA LOJA PUBLICA — 02/09/2026 (achado LGPD-05),
+ * reescrito em 02/10/2026 (achado X12 da analise de 01/10).
  *
  * O QUE EXISTIA. Um `<details>` fechado no checkout com UMA frase ("Nome,
  * telefone e endereco seguem para o restaurante concluir este pedido"). Sem
@@ -10,6 +10,14 @@ import { t } from './strings.ts';
  * canal para o titular exercer direito, sem versao — e sem registro nenhum de
  * que a pessoa leu. Do outro lado, `Customer.privacyConsentAt` existia, SAIA no
  * relatorio de acesso do titular e nao tinha um unico escritor de aplicacao.
+ *
+ * POR QUE A VERSAO 2026-09-02 MORREU. Ela dizia que os dados "nao sao usados
+ * para propaganda" — e isso deixou de ser verdade quando a conta, o Clube e a
+ * caixa de novidades entraram. Um aviso que contradiz a caixa marcada ao lado
+ * dele nao e aviso. O texto novo (2026-10-02) foi redigido com o dono e mora
+ * em `privacy-notice-text.ts`, palavra por palavra; ESTE modulo ficou so com o
+ * que o caminho do pedido precisa (a versao e o controlador), para que o texto
+ * longo viaje no pedaco preguicoso das telas que o mostram e nao na entrada.
  *
  * QUEM E O CONTROLADOR, E DE ONDE VEM O NOME. E o restaurante, nao esta loja:
  * quem decide a finalidade do tratamento e quem recebe o pedido. O nome sai do
@@ -21,31 +29,28 @@ import { t } from './strings.ts';
  * possivel e verdadeira; a razao social e o CNPJ ficam como pendencia do dono.
  * O modulo nao inventa nenhum dos dois.
  *
- * BASE LEGAL, dita por extenso no aviso. O nome, o telefone e o endereco sao
- * tratados para EXECUTAR O PEDIDO (LGPD art. 7, V) — nao dependem de
- * consentimento, e dizer o contrario seria pedir uma autorizacao que a pessoa
- * nao pode negar sem perder o servico, que e justamente o consentimento que a
- * lei nao reconhece (art. 8, paragrafos 3 e 4). O que a tela colhe e o ACEITE
- * DO AVISO: um ato afirmativo, com data e versao, provando que o texto estava
- * na frente da pessoa quando ela mandou o pedido. O consentimento de verdade,
- * livre e reversivel, e o outro — "lembrar meus dados neste aparelho" —, que ja
- * era opcional e continua sendo.
+ * BASE LEGAL (a mesma desde 02/09). Pedido: execucao de contrato (LGPD art. 7,
+ * V). Conta e Clube: execucao do contrato de fidelidade (art. 7, V). Novidades:
+ * consentimento (art. 7, I), livre e revogavel — a UNICA linha que depende da
+ * caixa marcada. O que a tela colhe no pedido continua sendo o ACEITE DO
+ * AVISO: um ato afirmativo, com data e versao, provando que o texto estava na
+ * frente da pessoa quando ela mandou o pedido.
  */
 
 /**
  * A VERSAO DO AVISO, no formato `AAAA-MM-DD` do dia em que o texto mudou.
  *
- * E ela que viaja no corpo do pedido e fica gravada no ticket. Um booleano
- * "aceitou" nao prova nada seis meses depois, quando o texto ja mudou duas
- * vezes: provar aceite e provar QUAL TEXTO foi aceito.
+ * E ela que viaja no corpo do pedido e do cadastro e fica gravada no registro.
+ * Um booleano "aceitou" nao prova nada seis meses depois, quando o texto ja
+ * mudou duas vezes: provar aceite e provar QUAL TEXTO foi aceito.
  *
- * MUDAR O TEXTO ABAIXO OBRIGA A MUDAR ESTA DATA. Sem isso, dois avisos
- * diferentes viveriam sob a mesma versao e o registro do ticket apontaria para
- * o texto errado — que e a unica forma de este campo ficar pior que ausente.
- * O servidor recusa qualquer formato fora de `AAAA-MM-DD` (mais um sufixo
- * curto opcional).
+ * MUDAR O TEXTO DE `privacy-notice-text.ts` OBRIGA A MUDAR ESTA DATA. Sem
+ * isso, dois avisos diferentes viveriam sob a mesma versao e o registro
+ * apontaria para o texto errado — que e a unica forma de este campo ficar pior
+ * que ausente. O servidor recusa qualquer formato fora de `AAAA-MM-DD` (mais
+ * um sufixo curto opcional).
  */
-export const PRIVACY_NOTICE_VERSION = '2026-09-02';
+export const PRIVACY_NOTICE_VERSION = '2026-10-02';
 
 /** O que a tela precisa para escrever o aviso. */
 export type ControllerIdentity = {
@@ -76,25 +81,4 @@ export function controllerIdentity(
     address: store?.addressLabel?.trim() || null,
     contactPhone: store?.contactPhone?.trim() || null,
   };
-}
-
-/**
- * As linhas do aviso, na ordem em que a lei pede que sejam lidas: quem trata,
- * para que, por quanto tempo, e como falar com quem responde.
- *
- * Devolve LISTA e nao um paragrafo unico porque cada linha e um fato separado
- * — e porque um bloco de prosa dentro de um `<details>` no meio do checkout e
- * exatamente o que ninguem le.
- */
-export function privacyNoticeLines(
-  controller: ControllerIdentity,
-): readonly string[] {
-  const copy = t.checkout.privacyNotice;
-  return [
-    copy.controller(controller.name, controller.address),
-    copy.purpose,
-    copy.retention,
-    copy.rights(controller.contactPhone),
-    copy.version(PRIVACY_NOTICE_VERSION),
-  ];
 }

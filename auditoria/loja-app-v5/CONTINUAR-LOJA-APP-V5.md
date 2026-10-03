@@ -1,6 +1,197 @@
 # CONTINUAR — Campanha Loja App v5
 
-## Correções após uso real — 30/09/2026 (em andamento)
+> **Comece por aqui.** Este topo foi reescrito em 02/10/2026, na onda R4 da campanha de
+> correções, com o estado **medido**. Ele vale sobre tudo o que vem abaixo. O texto antigo
+> foi preservado como histórico. O que ficou falso está marcado **[OBSOLETO 02/10]** no
+> próprio lugar, e a lista completa está em "O que ficou obsoleto no texto antigo".
+> Horários em UTC (Brasília = UTC−3). O que não foi medido está escrito **NÃO VERIFICADO**.
+
+## Estado medido em 02/10/2026
+
+### Produção
+
+| Item | Estado | Prova |
+| --- | --- | --- |
+| `main` | **`1e567491`** = PR [#410](https://github.com/LuizDanielOliveira/MaWall/pull/410) (onda R0), squash às **07:05** | `git log origin/main`; `gh pr merge 410 --squash` |
+| Frota | Os 7 serviços (API `intelligent-charm`, `restaurant-os-worker`, `-worker-outbound`, `-worker-analytics`, `-kafka-consumer`, `storefront`, `MaWall`) em SUCCESS no `1e567491` às 07:22:01 | laço `railway status --json` até estado terminal |
+| Loja no ar | `https://pedir.mawall.com.br/version.json` → commit `1e567491…`, `builtAt` 08:12:01 (rebuild causado pela variável da ponte) | relido em 02/10 17:10:45 |
+| Vigia externo | **Re-marcado à mão** em `1e567491` às 07:22:59, versão `deafb652-e6c5-4e96-8b78-d51d231ddca1`; raiz responde 404 (etiqueta válida) | `emit-release-roster.mjs` + `wrangler deploy --tag` (receita em "Rotina de merge") |
+| Canário de pedido (`synthetic-monitor`) | **HEALTHY desde 07:30:59** em todos os ciclos observados (07:46, 08:02, 08:16, 08:32, 08:46). Antes ficou **~29 h CRASHED**: de 01/10 02:17:50 até a última falha em 02/10 07:18:42, sempre `PUBLIC_CHECKOUT_CAPTCHA_REQUIRED` | log `synthetic_monitor_completed status=HEALTHY`; na API, `synthetic_monitor.admitted` com `sourceRefFingerprint`, sem IP |
+| Admissão própria do canário (Rel. D6) | `SYNTHETIC_MONITOR_ADMISSION_SECRET` (64 hex, próprio) na API e no `synthetic-monitor`, mais `SYNTHETIC_MONITOR_STORE_SLUG=monitorsintetico` na API, gravados às 07:23. Só admite retirada + dinheiro na entrega + "para agora", sem cartão e sem mesa. A filial-sentinela não exige conta nem login (banco de produção, leitura só, 07:12). O monitor precisou de `railway redeploy --service synthetic-monitor --from-source` (07:28): as watchPatterns dele não o tinham reconstruído | `correcoes-20261002/r0-final.md` §2.1 e §7 |
+| Ponte do IP real (X11) | `STOREFRONT_CLIENT_IP_SECRET` (64 hex, o mesmo valor) na API **e** no `storefront`, gravado às 08:10; os dois em SUCCESS às 08:10. Sonda sem credencial `POST /api/public/v1/s/design/auth/session/refresh` pela loja → 401 com `clientIpBridge=accepted` e `kind=public` | log `http.request.completed` de 08:15:20 |
+| `TRUST_PROXY` | **`100.64.0.0/10`** na API desde 08:15:50 (era `127.0.0.1/32`). Antes da troca, o log mostrava `kind=private` com `peer=cgnat`: o X11 estava confirmado. **Sonda decisiva** às 08:46:17, com `X-Forwarded-For: 198.51.100.7` e `X-Real-IP: 198.51.100.8` escritos à mão → `kind=public`, `peer=cgnat`, `hops=2`, nunca `documentation`. O canário seguiu HEALTHY depois da troca | log da API, decodificado comparando os campos `*Fingerprint` com o sha256 de cada valor candidato |
+| Rastreio v5 | `TRACKING_V5_KEYS_EMIT_AFTER=2026-10-02T00:00:00Z` já passou. Cada ciclo do canário faz um pedido, acompanha e cancela, então o acompanhamento depois da virada está provado | logs do canário |
+| Captcha (Turnstile) | **LIGADO**: `PUBLIC_CHECKOUT_CAPTCHA_PROVIDER=turnstile` desde o #403 (01/10 ~02:00). Ativo em 02/10 07:18, provado pela recusa do canário antes da admissão própria | leitura da Railway de 01/10 14:07:59 + log do canário |
+| Login do cliente | Por **telefone + senha**: **LIGADO** (`PUBLIC_CUSTOMER_PASSWORD_LOGIN=true`; essa capacidade só resolve `true` com captcha ativo). Por **SMS/OTP** (`PUBLIC_CUSTOMER_LOGIN`): **DESLIGADO**, por decisão do dono | leitura de 01/10 14:07:59; **não relida depois** |
+| Mesa por QR | `PUBLIC_TABLE=true` nos 5 serviços desde 01/10 10:50 | idem |
+| Cupom, Pix online, cartão online | `PUBLIC_COUPON=true`, `PUBLIC_PIX_ONLINE=true`, `PUBLIC_CARD_ONLINE=true` | idem |
+| Cartão salvo (carteira) | `CUSTOMER_SAVED_CARDS_ENABLED=true` na API, **mantido por decisão do dono** (Rel. D1, 01/10 23:56). **Teste real PENDENTE**, feito pelo dono no celular, porque ele é quem digita o cartão. Antes do teste, ligar "Permitir cartões salvos nesta filial" no painel. O padrão é desligado e, sem ele, o pedido com `savedCardId` é recusado antes de gravar | leitura de 01/10 (relatório de análise, anexos A e V); não relida |
+| Pagamento real | **Nenhum Pix nem cartão real provado depois do #404.** O Pix está provado por suíte + gates. O cartão está provado por gates com dublê do SDK (`tokenRequests = 1`). Com o SDK real do Mercado Pago: **NÃO VERIFICADO** | `correcoes-20261002/r0-final.md` §5 |
+| Loja `design` (piloto) | Em 01/10 02:24, o dono mandou deixar a reativação **pendente** (assinatura vencida em 30/09). Estado atual da assinatura: **NÃO VERIFICADO** | — |
+
+### O cupom do cliente novo: causas medidas e correção (R0)
+
+- **O relato.** Em 02/10 00:31, o dono explicou que o cupom falhava em aparelhos **sem conta**, que nunca tinham pedido. A primeira leitura (a regra "só no 1º pedido" contra uma conta antiga) estava errada.
+- **Causa A: o cupom sumia no cadastro ou no login dentro do checkout.** A linha do tempo de 01/10 18:23–18:25 foi reconstruída com o banco de produção (só leitura) e os logs:
+  1. cotações anônimas com o cupom;
+  2. conta criada;
+  3. cotações seguintes sem o código;
+  4. 1º pedido gravado **cheio, em silêncio**;
+  5. nova tentativa recusada com `NOT_FIRST_ORDER`.
+
+  O mesmo aconteceu às 23:28 num Android. Como a Design exige conta, todo cliente novo perdia o boas-vindas.
+- **Causa B: a API via o IP do proxy da Railway (X11).** Com `TRUST_PROXY=127.0.0.1/32`, a regra de IP do 1º pedido recusava quem nunca tinha pedido. Os tetos por IP (pedido, login, cadastro) ficavam divididos entre clientes sem relação nenhuma.
+- **Causa C: a tela prometia um desconto que o servidor ia recusar**, para a conta que já tinha pedido. A lista mostrava "Válido / Aplicar" e a sacola mostrava o cupom "aplicado". A recusa só aparecia no último toque, com frase genérica e sem saída.
+- **Correção (PR #410):**
+  - **Loja:** o cupom escolhido sobrevive a login, cadastro, troca de retirada e entrega, troca de endereço, cotações simultâneas e recarga da aba. A recusa sempre vem explicada, com a saída "Remover cupom e fazer o pedido", e o rodapé espelha a mesma ação.
+  - **API:** o pedido leva `confirmedCouponCode`, anunciado em `capabilities.couponConfirmation`. Um token sem o cupom confirmado vira `422 QUOTE_STALE` **antes** de qualquer escrita, reserva ou cobrança.
+  - **Conta que já pediu:** o motivo aparece na cotação, na lista de cupons (privada, `no-store`) e no 422, só para conta autenticada e cupom público. A frase é "Só no 1º pedido — esta conta ou este telefone já fez pedido aqui".
+  - **IP do 1º pedido:** a regra conta só tickets que usaram cupom de 1º pedido e ignora endereços de proxy. Com a ponte e o `TRUST_PROXY` novos (08:15), passou a enxergar o IP real.
+- **Prova:** `check-menu-coupon-journey.mjs` passa 8/8 no build final e falha 7/7 em `6a7196bd`. Um dos casos é `welcome-register-new-pix`: 1 pedido `PIX_ONLINE` e 1 cobrança de R$ 28,80, que é o total com desconto. Detalhes em `correcoes-20261002/r0-final.md` §1–§2.
+- **Para testar como cliente novo:** a regra "só no 1º pedido" vale por **telefone**. Use um número que nunca pediu na loja.
+
+### Ondas da campanha de correção
+
+A campanha nasceu da análise de 01/10 (`RELATORIO-ANALISE-MAIN-2026-10-01.md`, scratchpad da sessão
+`3af1ba94`, pasta `analise-20261001/`; **ainda não versionado**).
+
+| Onda | O que cobre | Estado em 02/10, ~17:10 |
+| --- | --- | --- |
+| R0 | Cupom do cliente novo, IP real, admissão do canário. Reparo dos gates: congelamento repinado com revisão, 3 rotas nos inventários, `reflect-metadata`, cascata CSS, entrada da Home de volta ao teto, gates de cartão exigindo `tokenRequests ≥ 1`, i18n e tokens do admin, textos de pagamento do admin lidos do estado real | **MESCLADA** (#410, `1e567491`) e **em produção**, com as variáveis aplicadas e verificadas (tabela acima). Prova: `gate:local --required` 53/53 com o teto temporário. Navegador: beta 10/10, online 14/14, link público 16/16, com o X16 como único vermelho. Recuperação de pagamento PASS, monitor sintético 24/24 |
+| R1 | Conta resiliente: lista de senhas proibidas (X7); teto de cadastro por filial com alerta (Rel. D4); opt-in de marketing inutilizável sem telefone verificado (Rel. D5); "Fale com a loja" e "Redefinir acesso" pelo painel (X9); trava do "exigir conta" (X8: o admin recusa ligar sem login, e com o login fora do ar o pedido entra como visitante + alerta). Aviso de privacidade `2026-10-02`, "Excluir minha conta" e retenção de 24 meses (X12/m7). Recuperação de chunk depois de deploy (X13). Miúdos de pagamento: recusa tipada da carteira (m2), saída do `validityChange` (m3), `security.js` do MP só onde precisa (m5), cupom de ticket já pago honrado no aceite (F5 da R0). Deploy só do serviço afetado (Rel. D11). Campos que a aba nova consome (contratos c1–c7) | **IMPLEMENTADA, NÃO COMMITADA, EM PROVA** na branch `fix/loja-v5-r1r2` (base `1e567491`). A coluna ao lado é o **pedido aos agentes**. O que de fato entrou, contrato por contrato, está no relatório do integrador `correcoes-20261002/r1r2-gate.md` (02/10, 14:20 de Brasília). O m2 (carteira) **continua aberto**: pede uma coluna nova em `payments/**`. Migração nova e aditiva: `20261002120000_loja_r1_conta_e_capa`. "Redefinir acesso" precisa de `CUSTOMER_ACCOUNT_PUBLIC_ORIGIN` ou `PUBLIC_STORE_ORIGIN` na API; sem nenhuma das duas, responde 503 |
+| R2 | Nova aba Configurações › Loja pública pela lei `correcoes-20261002/design-aba/final/SPEC.md` (esqueleto do P2, linguagem do P3, prévia do P1): paginador apagado; 7 destinos + "Todas as configurações"; quadros de até 6 cartões; painel com abas nomeadas; prévia de celular com 15 telas; caso `settings-storefront` no gate de navegador do painel | **IMPLEMENTADA, NÃO COMMITADA, EM PROVA**, na mesma branch. Passagens: `r2-A-handoff.md`, `r2-A2-handoff.md`, `r2-B-handoff.md`, `r2-C-handoff.md`. Bancada contra o desenho: `r2-bench/` |
+| R3 | Loja contra o design, mais dívidas: devolver o teto do JS para 246.525 B; X16 (INP do checkout no celular); X17; m26–m36; sobras da R0 (IPv6 /64, pop-up para quem já pediu, aviso das 6 h) | **PLANEJADA.** O plano pronto para executar fica em `correcoes-20261002/r3-plan.md`, escrito em paralelo a esta R4. Começa assim que a R1/R2 entrar na main |
+| R4 | Documentação: este topo, as decisões supervenientes no fim do `09-plan-v1.md` e o índice `correcoes-20261002/README.md`. Depois: a galeria DoD20 das 25 telas no SHA final (m14) e o versionamento dos recibos de #401–#409 (hoje em `C:/Users/Luiz/Documents/Codex/2026-09-30/…/work/`) e do relatório de 01/10 | Documentação **FEITA** em 02/10. Galeria e recibos **PENDENTES** |
+
+**Prova da R1+R2 pelo integrador** (02/10, 13:11–14:20 de Brasília; relatório `correcoes-20261002/r1r2-gate.md`,
+recibos `r1r2-gate-*`). Veredito do integrador: **VERMELHO por um item desta onda**. Os outros dois vermelhos já existiam na `main`.
+- **`gate:local --required`: 52/53** em 32,3 min. API 737 suítes / 10.507 testes; integração com Postgres 145 suítes / 1.184; front 3.937/3.937; vitrine 1.437/1.438; conta nova 40/40.
+- **O vermelho desta onda é o teto do JS:** `JS TOTAL Brotli 253218 > 252425`, ou seja, 793 B acima do teto temporário. A integração já cortou 1.417 B (de 254.635) sem tirar nada da loja. A saída medida é antecipar da R3 a remoção do "render antigo" do `DoneScreen`, que nunca aparece em produção: −1.696 B, e o teto fica verde com ~900 B de folga. **Precisa da decisão do dono**, porque o teto não sobe sem ele (Rel. D7).
+- **Navegador da loja (beta 10/10, online 14/14, link público 16/16):** o único vermelho é o X16 (INP de 248–272 ms contra o teto de 200 ms), pré-existente. Recuperação de pagamento PASS (1 pedido, 1 cobrança, mesma chave, `tokenRequests = 1`). Percurso do cupom 8/8, recuperação de deploy 3/3, portal do motoboy PASS, monitor sintético 24/24.
+- **Gate de navegador do painel:** o caso novo `settings-storefront` passa com **0 falha** nos 8 tamanhos × 2 temas. O vermelho são 25 regressões estruturais em `/app/delivery`, `/app/settings` (aba Geral) e `/app/settings/subscription`. A base `1e567491` gera **as mesmas 25 linhas**, byte a byte, nos dois temas: isso já existia (baseline de 24/09). Regravar a baseline depende de alguém olhar as capturas e rodar `pnpm check:web:browser:update`.
+- **Pagamento:** os pinos de congelamento estão verdes e nenhum bloco congelado mudou na integração. O `serve.mjs` foi repinado (`0bc6cb58…` → `c90f9f16…`, m5), com o CSP byte a byte igual. O F5 (cupom de pedido pago aceito acima do teto) **pede um segundo revisor de pagamento antes do merge**.
+- **Falta:** as 4 revisões (segurança, pagamento, fidelidade da aba, UX da loja) e o corretor, que ainda estão no roteiro da onda. Só depois disso vem o merge, pela "Rotina de merge".
+
+### Teto do JS da loja: dívida com prazo
+
+`apps/menu/performance-budget.test.mjs` está com `totalJs` **temporário** em `251_401 + 1024` = 252.425 B
+(Brotli Q11). Isso foi decisão do **orquestrador** em 02/10 07:02, sob a autorização geral do dono, para não
+segurar a correção do cupom; o dono foi avisado às 07:13. A D7 do relatório ("reapertar") continua valendo:
+a R3 devolve o teto para `238_333 + 8 * 1024` = 246.525 B. A entrada (Home) continua com catraca de
+93.715 B (93.263 B na R0; 93.208 B na R1+R2). **O teto não sobe de novo:** cada byte novo da R1/R2 se paga
+com corte na mesma onda. Em 02/10 14:20 de Brasília, a R1+R2 estava em 253.218 B, ou seja, 793 B acima. A saída
+proposta pelo integrador é antecipar o corte do render antigo do `DoneScreen` (−1.696 B), e ela espera a decisão do dono.
+
+### Rotina de merge (sem GitHub Actions)
+
+O repositório **não roda GitHub Actions** e não permite auto-merge: o PR não recebe check nenhum. A
+produção auto-deploya da `main`. Por isso a prova local é a **única** barreira.
+
+1. **Prova local**, pelo PowerShell, com o Node portátil na frente do PATH e
+   `DATABASE_URL=TEST_DATABASE_URL=postgresql://restaurant:restaurant@127.0.0.1:5432/restaurant_os`,
+   `REDIS_URL=redis://127.0.0.1:6379`:
+   - `pnpm gate:local -- --required`, com `WORKFLOW_LINT_DOCKER=1` (o `actionlint` nativo trava no
+     Windows). São 53 etapas, ~32–34 min medidos.
+   - Se `apps/menu` mudou: `node ./scripts/check-menu-browser-quality.mjs` (beta), com
+     `--include-conditional-online-payment` e com `--include-conditional-public-link`, mais
+     `check-menu-payment-recovery.mjs` e `check-menu-coupon-journey.mjs` (e `check-menu-deploy-recovery`,
+     depois da R1).
+   - Se `apps/web` mudou: `check-web-browser-quality.mjs` claro e escuro, comparando com a base da `main`.
+   - Etapa que termina INDETERMINADA por timeout roda de novo sozinha, com a máquina livre.
+2. **Recibos** em `auditoria/loja-app-v5/correcoes-20261002/` (LF), com os números no corpo do PR.
+3. **Commit por caminho**, nunca `git add -A` com agente vivo e nunca o `pnpm-lock.yaml` vazio da raiz.
+   `gh pr create`, depois **`gh pr merge <n> --squash`**: squash sempre (Rel. D11).
+4. **Vigiar a Railway** até o estado terminal dos 7 serviços no SHA novo (`railway status --json` em laço).
+   Use o CLI oficial `/c/Users/Luiz/AppData/Roaming/npm/railway`: `npx railway` resolve outro pacote.
+   Se o `synthetic-monitor` não reconstruir, rode `railway redeploy --service synthetic-monitor --from-source`.
+5. **Re-marcar o vigia à mão** depois que a frota convergir (o re-tag automático era do Actions). Em
+   `restaurant-os/services/external-watchdog`:
+   `GITHUB_OUTPUT=<arquivo> RELEASE_SHA=<sha> node ./scripts/emit-release-roster.mjs` e depois
+   `pnpm exec wrangler deploy --tag <tag> --var "WATCHDOG_RELEASE_ROSTER:<roster>"`, com as linhas
+   `roster=`/`tag=` do arquivo. Nunca use a tabela impressa. Prova: a raiz do worker responde 404 (503 = etiqueta inválida).
+6. **Sondas:** `https://pedir.mawall.com.br/version.json` no SHA novo, `GET /api/public/v1/s/<slug>/status`
+   → 200, e o próximo ciclo do canário `HEALTHY`.
+7. **Variável na Railway:** uma de cada vez, cada uma verificada até o estado terminal antes da próxima.
+   O dono é avisado antes de ver qualquer vermelho. `TRUST_PROXY` é mudança de pagamento: refaça a sonda
+   do XFF forjado sempre que mexer.
+
+### Decisões do dono que valem hoje
+
+A tabela completa, com data, fonte e efeito, fica no fim do `09-plan-v1.md`, na seção "Decisões
+supervenientes (registradas em 02/10/2026)". "Rel. Dn" = decisão do relatório de 01/10; "Dn" sem prefixo = decisão do plano. O essencial:
+- **Pagamento:** "congelado" quer dizer **não pode parar de funcionar** (30/09). O visual e as costuras
+  auxiliares podem mudar, com diff, revisão e re-pino explicado.
+- **Conta:** login por telefone + senha (mínimo de 5 caracteres, sem regra de complexidade); e-mail para
+  recuperação; SMS desligado. "Exigir conta" vale para **todo** pedido, inclusive dinheiro e mesa (Rel. D3).
+- **Funções:** cartão salvo ligado, com teste real pendente (Rel. D1). Mesa por QR ligada. Clube com arte 3D.
+  Sem avatar no topo. Sem "Desfazer" na sacola. Sem pausa nos banners. Sem agendamento na loja.
+- **Aba Loja pública:** "sem scroll", feito pelo desenho e não por paginador (Rel. D9, R2). Nome "Loja
+  pública". Agendamento guardado em Avançado. Sinapse visível com o canto reservado.
+- **Processo:** squash e redeploy só do serviço afetado (Rel. D11). Canário com entrada própria (Rel. D6).
+  Teto do JS reapertado na R3 (Rel. D7).
+- **Pendentes:** o teste real de Pix, cartão e cartão salvo, feito pelo dono. A reativação da loja
+  `design` (Rel. D10). A revisão jurídica do aviso de privacidade (recomendada). Os 793 B acima do teto
+  na R1+R2 (antecipar o corte do `DoneScreen` ou esperar a R3).
+
+### Atribuição e história dos merges (m15)
+
+- **#399–#409** saíram de uma sessão do **Codex Desktop**, com a identidade git do dono. Os trailers
+  "Co-Authored-By: Claude" dos squashes **#399, #400 e #401** foram herdados de commits antigos e
+  **não** indicam autoria do Claude nesses PRs.
+- Do **#402** ao **#409** a estratégia mudou de squash para merge commit, cada PR com um commit só de
+  63 a 226 arquivos, e a história da `main` ficou duplicada.
+- Do **#410** em diante, a regra é **squash** (Rel. D11). O #410 foi escrito nesta campanha pelo Claude, e o
+  trailer dele é correto.
+
+### Onde está tudo
+
+| O quê | Onde |
+| --- | --- |
+| Recibos, revisões e design desta campanha | `auditoria/loja-app-v5/correcoes-20261002/`, com índice em `README.md` |
+| Relatório final da R0 | `correcoes-20261002/r0-final.md` |
+| Lei visual da aba nova | `correcoes-20261002/design-aba/final/` (`index.html`, `SPEC.md`, `shots/`) |
+| Lei visual da loja | `restaurant-os/docs/mockups/loja-app-v5/Loja App.dc.html` |
+| Aviso de privacidade 2026-10-02 | `correcoes-20261002/aviso-privacidade-v2026-10-02.md` |
+| Plano da campanha + decisões supervenientes | `auditoria/loja-app-v5/09-plan-v1.md` (seção final) |
+| Plano da R3 | `correcoes-20261002/r3-plan.md` |
+| Análise de 01/10 (fonte dos X/m/D) | scratchpad da sessão `3af1ba94`: `analise-20261001/RELATORIO-ANALISE-MAIN-2026-10-01.md` (não versionado) |
+
+### Cole isto para começar a sessão nova
+
+```
+Leia o topo de C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\loja-app-v5\CONTINUAR-LOJA-APP-V5.md
+(estado medido em 02/10) e o índice correcoes-20261002\README.md. A main é 1e567491 (R0 em produção).
+R1+R2 estão NÃO COMMITADAS na branch fix/loja-v5-r1r2 e em prova: leia correcoes-20261002\r1r2-gate.md
+(veredito do integrador) e as revisões/correção que vierem depois dele; nada mescla antes de a prova
+fechar. Depois, R3 por correcoes-20261002\r3-plan.md.
+Sem GitHub Actions: siga a "Rotina de merge" deste arquivo. Pagamento não pode parar de funcionar.
+```
+
+### O que ficou obsoleto no texto antigo
+
+Nada foi apagado. Cada item abaixo também está marcado **[OBSOLETO 02/10]** no lugar:
+- **"Correções após uso real — 30/09/2026 (em andamento)":** a branch `feat/loja-app-v5`/HEAD `736d2c87`
+  foi mesclada pelos PRs #402–#409. Também ficaram falsos: `PUBLIC_CUSTOMER_PASSWORD_LOGIN=false`
+  (hoje `true`), "Carteira permanece OFF" (hoje ligada, Rel. D1) e "Compra visitante permanece disponível"
+  (falso nas filiais que exigem conta, Rel. D3). Continua valendo: SMS desligado e "não autenticar pelo número digitado".
+- **"Limites externos e decisões que continuam vigentes":** "LOGIN permanece OFF" (o login por senha
+  está ligado), "CAPTCHA fica OFF" (está ligado) e "TABLE permanece OFF" (`PUBLIC_TABLE=true`).
+- **"Escopo deste registro e continuidade"** e **"Estado vigente das ondas":** superados pela tabela de ondas acima.
+- **§0 "Como começar a sessão nova":** cita o PR #399 aberto. Use o bloco "Cole isto" acima.
+- **§4 "Próximo passo (exatamente isto)":** descreve o merge do #399, que já aconteceu.
+- **§5 "Regras que não se negociam":** continua valendo. Mudaram dois pontos: o gate leva ~32–34 min com
+  `WORKFLOW_LINT_DOCKER=1`, e os gates de navegador são os da "Rotina de merge" acima.
+- **§7 "Paredes externas":** W3 (captcha) resolvida; W5 (`PUBLIC_COUPON=true`) e W6/W8
+  (`PUBLIC_TABLE=true`) ligadas; W9 (aviso) entra na R1.
+- **§8 "Decisões assumidas":** caíram "OTP de 6 dígitos" (o login é por senha) e "cartão salvo FORA"
+  (está ligado). O D1 do plano (teto de bytes) está reaberto como dívida da R3 (Rel. D7).
+
+---
+
+## [HISTÓRICO — superado em 02/10] Correções após uso real — 30/09/2026
+
+> **[OBSOLETO 02/10]** Retrato de 30/09. A branch, o HEAD, a senha `false`, a carteira OFF e
+> "compra visitante" abaixo não descrevem mais a produção. Veja o topo.
 
 **Decisões e escopo mais recentes:** o dono escolheu **telefone + senha, com
 e-mail para recuperação**, mantendo SMS desligado. A conta deve ser persistente
@@ -89,6 +280,9 @@ Gate final **53/53** no candidato6ed,32,2min; API713suítes/9.961testes, web3.83
 
 ## Limites externos e decisões que continuam vigentes
 
+> **[OBSOLETO 02/10]** Título antigo. "LOGIN permanece OFF", "CAPTCHA fica OFF" e "TABLE permanece
+> OFF" deixaram de valer: o login por senha, o Turnstile e `PUBLIC_TABLE` estão ligados (veja o topo).
+
 - Telefone continua **perfil local do aparelho**, sem autenticar conta por número ou expor dados privados/saldo. SMS Twilio pago futuro foi adiado pelo dono; LOGIN permanece OFF e WhatsApp fica fora desta etapa.
 - CAPTCHA fica OFF por decisão técnica de compatibilidade de abas/descriptor/403/429. Widget preparado não é siteverify homologado. A ativação exige revisão e rollout próprios.
 - **Piloto Design selecionado; ativação TABLE pendente.** TABLE permanece OFF; não houve QR/mesa OPEN/aceite/F5 reais nem pedido/cobrança de piloto. COUNT de filiais permaneceu inconclusivo com TLS verificado; não inferir gating de outras filiais pelo default do schema.
@@ -98,10 +292,14 @@ Gate final **53/53** no candidato6ed,32,2min; API713suítes/9.961testes, web3.83
 
 ## Escopo deste registro e continuidade
 
+> **[OBSOLETO 02/10]** Registro de 30/09. A ativação de TABLE e CAPTCHA já aconteceu (01/10).
+
 Esta atualização na mesma `feat/loja-app-v5` contém **somente documentação/evidências**, em cinco documentos, recibos sanitizados e auxiliares de coleta. A coordenação preserva históricos, normalização LF, hashes e a separação entre runtime0d60, candidato6ed e evidências71779. O SHA documental posterior não representa uma versão nova dos serviços. Não repetir merge, deploy ou retag do produto ao retomar este registro; observar o contrato de entradas dos manifests antes de qualquer publicação futura.
 Ativação Design/TABLE, SMS, CAPTCHA e evidência de review/inbox ficam como trabalhos explícitos posteriores. Pagamento/provedor/quantias/PAN/CVV permanecem protegidos; nenhuma dessas pendências autoriza mudar o trilho financeiro.
 
 ## Estado vigente das ondas
+
+> **[OBSOLETO 02/10]** Superado pela tabela "Ondas da campanha de correção" do topo.
 
 | Onda | Situação |
 | --- | --- |
@@ -258,6 +456,8 @@ promoção executada neste registro. A coordenação fará a rotina autorizada.
 
 ## 0. Como começar a sessão nova (cole isto)
 
+> **[OBSOLETO 02/10]** Cita o PR #399 aberto. Use o bloco "Cole isto para começar a sessão nova" do topo.
+
 ```
 Leia C:\Users\Luiz\Documents\GitHub\MaWall\auditoria\loja-app-v5\CONTINUAR-LOJA-APP-V5.md
 inteiro e continue pelo checkpoint atual e seção 4. Não recrie branch nem repita
@@ -310,6 +510,9 @@ e, com `javascript_tool` na aba do projeto, chamar
 
 ## 3. Estado das ondas
 
+> **[OBSOLETO 02/10]** As ondas 2–5 foram mescladas pelos PRs #399–#409 e corrigidas pela campanha
+> R0–R4. O estado atual está no topo.
+
 | Onda | Conteúdo | Estado |
 | --- | --- | --- |
 | 0 | Contratos do cliente (chaves opcionais v5 em `api.ts`/`public-response-schemas.ts`), `publicRequest`, `api-catalog.ts`, 3 folhas CSS vazias (`shop-app/catalog/account.css`), 3 dicionários (`ta`/`tp`/`tu`), `BagBar.tsx` extraído, `customer.ts` v3 (endereços), relógio de boot (S-10), teto de bytes D1 (128/256/96 KiB), allowlist `TENANT_WIDE_ALLOWLIST` no gate de isolamento, **prova de congelamento do pagamento** nos dois lados | FEITA · MESCLADA |
@@ -323,6 +526,9 @@ e, com `javascript_tool` na aba do projeto, chamar
 | 5 | Gate obrigatório, fases de qualidade/orçamento, evidências, PR #399/desvios, deploy vigiado | **VALIDAÇÃO LOCAL CONCLUÍDA** — merge autorizado; publicação/7 serviços/vigia pendentes |
 
 ## 4. Próximo passo (exatamente isto)
+
+> **[OBSOLETO 02/10]** Descreve o merge do #399, já feito em 30/09. O próximo passo vigente está no
+> topo: terminar a prova da R1+R2, mesclar pela "Rotina de merge" e começar a R3.
 
 1. Conferir checkout, branch, HEAD, worktrees e alterações. Permanecer no checkout
    autoritativo e na `feat/loja-app-v5`; preservar mudanças alheias e evidências.
@@ -391,6 +597,10 @@ agentes concluídos voltam do cache).
 
 ## 5. Regras que não se negociam (valem para todo agente)
 
+> **Atualização 02/10:** as regras continuam valendo. O gate mede ~32–34 min, com
+> `WORKFLOW_LINT_DOCKER=1`. A lista de gates de navegador e o re-tag do vigia estão na
+> "Rotina de merge" do topo.
+
 - **Funcionamento do pagamento protegido e PROVADO.** A interpretação atual do
   dono e os ajustes auxiliares estão no checkpoint acima. `apps/menu/payment-rail-freeze.test.mjs` e
   `services/api/src/public-store/payment-rail-freeze.spec.ts` hasheiam os blocos
@@ -458,6 +668,9 @@ abaixo. Consultar o checkpoint atual para a PR #399 e os estados posteriores.
 
 ## 7. Paredes externas (só o dono resolve) e o que o produto faz enquanto isso
 
+> **[OBSOLETO 02/10]** W3 (captcha) resolvida. W5 (`PUBLIC_COUPON=true`) e W6/W8 (`PUBLIC_TABLE=true`)
+> ligadas. W2 trocada pelo login por senha (SMS segue desligado). W9 (aviso) entra na R1.
+
 **Retrato histórico da fundação.** R2, capacidades, perfil local, SMS futuro e
 CAPTCHA tiveram informações/decisões posteriores no checkpoint atual. Não
 interpretar "NÃO VERIFICADO" abaixo como ausência atual de uma variável.
@@ -480,6 +693,9 @@ interpretar "NÃO VERIFICADO" abaixo como ausência atual de uma variável.
 | D30 | `TRACKING_V5_KEYS_EMIT_AFTER` (data ISO ≥ 24 h após o deploy da loja que aceita as chaves novas) | acompanhamento sem as chaves novas (fail-closed) |
 
 ## 8. Decisões assumidas em nome do dono (a confirmar na PR final)
+
+> **[OBSOLETO 02/10]** Caíram por decisão do dono: OTP de 6 dígitos (o login é por senha) e cartão
+> salvo FORA (está ligado). As decisões vigentes estão na seção "Decisões supervenientes" do `09-plan-v1.md`.
 
 D1 teto de bytes da loja 128/256/96 KiB durante a campanha (reaperta no fim);
 OTP de 6 dígitos (o design mostra 4); cartão salvo, "Prefiro pagar com Pix",

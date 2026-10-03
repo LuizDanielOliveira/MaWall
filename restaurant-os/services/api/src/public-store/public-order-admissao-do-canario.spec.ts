@@ -78,6 +78,16 @@ function montar(
         PUBLIC_DELIVERY: 'true',
         PUBLIC_PIX_ONLINE: 'true',
         PUBLIC_CARD_ONLINE: 'true',
+        /*
+         * Login de cliente DISPONIVEL na plataforma (onda R1, X8): sem ele a
+         * exigencia de conta nao vale e o pedido seguiria como visitante —
+         * o teste abaixo mede a exigencia VALENDO.
+         */
+        PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true',
+        PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+        PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-de-teste',
+        PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'site-key-teste',
+        PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'pedir.mawall.test',
         ...admissionEnv,
       })[key],
   } as ConfigService;
@@ -106,6 +116,7 @@ function montar(
       findFirst: jest.fn().mockResolvedValue({
         publicRequireCustomerAccountBeforePayment:
           options.requireAccount ?? false,
+        publicCustomerLoginEnabled: true,
       }),
     },
   };

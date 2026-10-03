@@ -596,7 +596,7 @@ export type MenuDocument = 'store' | 'courier';
  * UM codigo para as duas, e so o documento de entrada e a politica mudam.
  */
 export function menuViteConfig(document: MenuDocument) {
-  return defineConfig(({ mode }) => {
+  return defineConfig(({ command, mode }) => {
   const hermetic = loadHermeticPublicProfile();
   // Fora do candidato, o prefixo vazio mantem o comportamento de dev/Railway.
   // No candidato, o perfil explicito e a unica fonte publica.
@@ -631,6 +631,31 @@ export function menuViteConfig(document: MenuDocument) {
     : {};
 
   return {
+    /*
+     * O MONEY-CORE ENTRA PELA FONTE ESM NO BUILD (integracao R1/R2, 02/10/2026).
+     *
+     * O pacote publica `dist/` em CommonJS (a API e o painel o leem assim). No
+     * bundle da loja, CommonJS nao tem "tree-shaking": o modulo inteiro viajava
+     * (fusos suportados, faixa de datas da filial, escala por bps, invariantes)
+     * para a loja usar cinco funcoes. A fonte `src/index.ts` e o MESMO codigo,
+     * so que em `export` ESM — o Rolldown descarta o que ninguem importa.
+     * Nenhum import da loja muda (os blocos congelados continuam importando de
+     * `@restaurant-os/money-core`); muda so de onde o bundler le os bytes.
+     * Apenas no build: o dev segue no `optimizeDeps.include` abaixo.
+     */
+    resolve:
+      command === 'build'
+        ? {
+            alias: [
+              {
+                find: /^@restaurant-os\/money-core$/,
+                replacement: fileURLToPath(
+                  new URL('../../packages/money-core/src/index.ts', import.meta.url),
+                ),
+              },
+            ],
+          }
+        : undefined,
     envDir: hermetic ? HERMETIC_VITE_ENV_DIRECTORY : undefined,
     envPrefix: hermetic ? HERMETIC_VITE_DISABLED_ENV_PREFIX : 'VITE_',
     define: {
@@ -675,21 +700,24 @@ export function menuViteConfig(document: MenuDocument) {
        * estagios fazem parte do build, antes dos hashes finais dos chunks.
        * Nenhuma propriedade de contrato/DOM e renomeada, nenhuma opcao unsafe
        * e usada e nenhum texto funcional e removido. O teto TOTAL segue no gate.
-       * O portal preserva Oxc e o script classico 3DS seu minificador proprio.
+       * O script classico 3DS continua com o minificador proprio dele.
+       *
+       * INTEGRACAO R1/R2 (02/10/2026): o portal do motoboy passou a usar o
+       * MESMO Terser, com as mesmas opcoes seguras (-204 B Brotli no portal,
+       * que entra no teto TOTAL da loja), e as passadas de compressao subiram
+       * de 2 para 3 (-46 B). Nada de `unsafe`, nada de propriedade renomeada;
+       * os percursos do portal sao provados por `check-courier-browser-quality`.
        */
-      minify: document === 'store' ? 'terser' : 'oxc',
-      terserOptions:
-        document === 'store'
-          ? {
-              ecma: 2022,
-              // O piso versionado em browsers-minimos.md e Safari/iOS 16.4.
-              safari10: false,
-              compress: { passes: 2, unsafe: false },
-              mangle: { properties: false },
-              format: { comments: 'some' },
-              maxWorkers: 1,
-            }
-          : undefined,
+      minify: 'terser',
+      terserOptions: {
+        ecma: 2022,
+        // O piso versionado em browsers-minimos.md e Safari/iOS 16.4.
+        safari10: false,
+        compress: { passes: 3, unsafe: false },
+        mangle: { properties: false },
+        format: { comments: 'some' },
+        maxWorkers: 1,
+      },
       /*
        * O PORTAL DO MOTOBOY E OUTRO BUILD (18/09/2026). `courier.html` nao
        * entra como segunda entrada deste: com duas entradas o Rolldown extrai

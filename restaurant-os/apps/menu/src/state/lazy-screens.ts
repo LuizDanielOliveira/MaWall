@@ -39,9 +39,6 @@ export const AddressStep = recoverableLazy(
   "AddressStep",
 );
 
-export const BagDrawer = recoverableLazy(
-  () => import("../components/BagDrawer"), (module) => module.BagDrawer, "BagDrawer",
-);
 export const StoreInfoDrawer = recoverableLazy(
   () => import("../components/StoreInfoDrawer"), (module) => module.StoreInfoDrawer, "StoreInfoDrawer",
 );
@@ -139,6 +136,31 @@ export function prefetchCardForm(): void {
   void import("../components/CardPaymentForm").catch(() => undefined);
 }
 // [freeze:lazy:card-form:end]
+
+/** As telas DEPOIS do pedido ja foram pedidas? */
+let askedAfterOrder = false;
+
+/**
+ * AS TELAS DEPOIS DO "FAZER PEDIDO" VEM COM O FECHAMENTO (gate
+ * checkout-captcha, 02/10/2026). Um deploy no meio do fechamento: o pedido
+ * saia UMA vez (o dinheiro certo), mas a confirmacao e o acompanhamento eram
+ * pedacos da versao velha — 404 — e, com o envio ainda no ar, a recarga
+ * automatica nao pode acontecer. Resultado medido: "Nao conseguimos abrir
+ * esta etapa" logo depois de pedir. Buscados quando o fechamento abre, eles
+ * ja estao na memoria quando o pedido sai. Falha em silencio, como as outras
+ * pre-cargas: o `lazy` refaz na montagem.
+ */
+export function prefetchAfterOrder(): void {
+  if (askedAfterOrder) return;
+  askedAfterOrder = true;
+  void Promise.all([
+    import("../screens/DoneScreen"),
+    import("../screens/TrackingScreen"),
+    import("../screens/PixScreen"),
+  ]).catch(() => {
+    askedAfterOrder = false;
+  });
+}
 
 /** Já foi pedido? Buscar de novo é desperdício, não erro. */
 let asked = false;

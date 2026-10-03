@@ -86,6 +86,8 @@ function StoreCover({ store }: { store: Store }) {
         fetchPriority="high"
         decoding="async"
         referrerPolicy="no-referrer"
+        // O recorte segue o ponto focal que o dono marcou no painel (c3).
+        style={store.coverFocal ? { objectPosition: `${store.coverFocal.x}% ${store.coverFocal.y}%` } : undefined}
         onError={() => setFailed(true)}
       />
       {/*

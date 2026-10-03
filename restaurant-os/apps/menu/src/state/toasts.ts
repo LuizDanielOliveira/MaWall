@@ -28,7 +28,14 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * O MESMO AVISO NAO ENTRA DUAS VEZES NA FILA (achado m21, 02/10/2026). Dois
+ * toques seguidos no mesmo botao, ou duas respostas que dizem a mesma coisa,
+ * empilhavam o mesmo cartao e a pessoa o via de novo depois de ja te-lo lido.
+ * Igual ao que esta na tela (cabeca) ou ao ultimo da fila (cauda): ignora.
+ */
 export function showToast(kind: ToastKind, message: string): void {
+  if ([queue[0], queue.at(-1)].some((toast) => toast?.kind === kind && toast.message === message)) return;
   queue = [...queue, { id: ++sequence, kind, message }];
   emit();
 }

@@ -384,7 +384,14 @@ test('CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
     done,
     /useState<string \| null>\(scheduledFor\)/,
   );
-  assert.match(done, /const scheduled = scheduledAt/);
+  // O ESTADO viaja para quem desenha (o render antigo, que lia `scheduled`
+  // daqui, saiu na correcao da R1+R2, C1): o acompanhamento recebe
+  // `scheduledAt` na visao e o poe no ETA (`orderEta`).
+  assert.match(done, /displayCode, placedAt: [^\n]*, scheduledAt,/);
+  assert.match(
+    readFileSync(fileURLToPath(new URL('./screens/TrackingScreen.tsx', import.meta.url)), 'utf8'),
+    /orderEta\(step, view\.fulfillment, tracked, view\.scheduledAt,/,
+  );
   // E o campo precisa estar na allow-list do parser, ou a resposta inteira
   // seria recusada antes de chegar aqui.
   const schemas = readFileSync(

@@ -14009,6 +14009,49 @@ export type StorefrontAccount = {
   since: string;
   lastLoginAt: string | null;
   erased: boolean;
+  /**
+   * Consentimento de marketing (contrato c5). `marketingOptInUsable` e falso
+   * enquanto o telefone nao foi verificado: o aceite digitado por quem nao
+   * provou ser dono do numero nao autoriza mandar nada (decisao D5).
+   * Opcionais: uma API anterior nao as manda.
+   */
+  marketingOptIn?: boolean;
+  marketingOptInUsable?: boolean;
+  /** O telefone foi provado (codigo). Sem isso o marketing nao vale (D5). */
+  phoneVerified?: boolean;
+  /** A conta tem senha (pode entrar sem codigo). */
+  hasPassword?: boolean;
+  /** Ha e-mail de recuperacao confirmado. */
+  recoveryEmailVerified?: boolean;
+};
+
+/** Link de redefinicao de acesso emitido pela equipe (contrato c1). */
+export type StorefrontAccessReset = {
+  /** Uso unico, 30 minutos: `https://<loja>/pedir/<slug>#redefinir=<token>`. */
+  resetUrl: string;
+  expiresAt: string;
+};
+
+/** Os motivos de recusa de cupom contados por cupom (contrato c4). */
+export type CouponRefusalReason =
+  | "NOT_FIRST_ORDER"
+  | "PER_PHONE_CAP"
+  | "BELOW_MINIMUM"
+  | "EXPIRED"
+  | "NOT_STARTED"
+  | "INACTIVE"
+  | "GLOBAL_CAP"
+  | "WRONG_FULFILLMENT"
+  | "QUOTE_STALE"
+  | "ACCOUNT_MISMATCH";
+
+/** Recusas de UM cupom na janela pedida — nunca por cliente (contrato c4). */
+export type CouponRefusals = {
+  since: string;
+  /** A janela pedida, em dias (o servidor limita). */
+  days: number;
+  total: number;
+  byReason: Record<CouponRefusalReason, number>;
 };
 export type StorefrontAccountExport = {
   generatedAt: string;
@@ -14080,6 +14123,12 @@ export type StorefrontPublishedState = {
     pix?: "disabled" | "offered" | "required";
     /** `null` = liberacao do cartao fechada: a loja nao oferece cartao. */
     card?: { mode: "offered" | "disabled" } | null;
+    /**
+     * `true` = a filial EXIGE Pix antes do pedido e o Pix esta desligado na
+     * plataforma: o servidor recusa TODO pedido publico (409), e a loja nao
+     * oferece forma nenhuma. Ver `storefrontPaymentState` ("blocked").
+     */
+    unavailable?: boolean;
   };
   onDeliveryPayment?: {
     cash?: boolean;
@@ -14087,6 +14136,13 @@ export type StorefrontPublishedState = {
     pix?: boolean;
     voucher?: boolean;
   };
+  /** Ponto focal da capa publicado (contrato c3); ausente = centro. */
+  coverFocal?: { x: number; y: number };
+  /**
+   * O endereco da filial que a loja mostra embaixo de "Retirada" (o mesmo
+   * campo do payload publico que a loja le). Opcional: API anterior.
+   */
+  addressLabel?: string | null;
 };
 
 export type StorefrontConfig = StorefrontCaps & StorefrontV5ConfigInput & {
@@ -14225,6 +14281,41 @@ export type StorefrontConfig = StorefrontCaps & StorefrontV5ConfigInput & {
     orders: number;
     conversionPercent: number | null;
   };
+  /*
+   * LEITURAS DO PAINEL QUE NASCERAM COM A ABA NOVA (contrato c3, 02/10/2026).
+   *
+   * Todas OPCIONAIS pelo mesmo motivo do funil logo acima: uma API anterior nao
+   * as manda, e a tela precisa tratar "nao veio" como "nao sei" — nunca como
+   * zero, falso ou centro. Nenhuma delas e gravavel por este tipo; o ponto
+   * focal da capa entra em `StorefrontConfigInput` so quando o DTO do servidor
+   * o aceitar (o contrato `storefront-dto-contract` reprova chave de escrita
+   * que o servidor nao declara).
+   */
+  /** Ticket medio dos ultimos 30 dias, em centavos. `null` = sem pedido. */
+  avgTicketCents30d?: number | null;
+  /**
+   * A API esta vendo o IP PUBLICO do cliente nas rotas da loja (janela movel
+   * em memoria, a mesma classificacao do diagnostico da R0). Enquanto for
+   * falso, nenhuma frase do painel pode prometer "mesma internet".
+   */
+  clientIpTrusted?: boolean;
+  /** Ponto focal da capa, 0-100 em cada eixo. Ausente = centro (50/50). */
+  coverFocal?: { x: number; y: number };
+  /**
+   * Por que "Exigir conta" nao pode valer agora: o login da filial esta
+   * desligado, ou a capacidade de login da plataforma esta indisponivel.
+   * `null` = a exigencia vale (ou nao foi ligada).
+   */
+  /**
+   * Por que "exigir conta" nao vale agora. `REGISTRATION_CAPPED` (revisao de
+   * seguranca da R1+R2, M1): o teto de cadastro da hora fechou — cliente NOVO
+   * pede como visitante ate a hora virar; quem tem conta continua entrando.
+   */
+  requireAccountBlockedReason?:
+    | null
+    | "LOGIN_DISABLED"
+    | "LOGIN_UNAVAILABLE"
+    | "REGISTRATION_CAPPED";
 };
 
 export type StorefrontConfigInput = StorefrontCaps & StorefrontV5ConfigInput & {
@@ -14258,6 +14349,13 @@ export type StorefrontConfigInput = StorefrontCaps & StorefrontV5ConfigInput & {
    * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
    */
   defensiveMode: boolean;
+  /**
+   * Ponto focal da CAPA, inteiros 0-100 (contrato c3, `CoverFocalDto`). O
+   * servidor grava e a loja publicada o usa como `object-position` do topo.
+   * Ausente nao mexe. O logo NAO tem ponto focal: a loja o recorta no
+   * circulo, e nenhum servidor guardaria um ponto inventado aqui.
+   */
+  coverFocal?: { x: number; y: number };
 };
 
 // ── Promocoes da filial (cupom) ────────────────────────────────────────────

@@ -4,6 +4,8 @@ export type StorefrontAdminRequest = {
 };
 import {
   apiFetch,
+  type CouponRefusals,
+  type StorefrontAccessReset,
   type StorefrontAccount,
   type StorefrontAccountErasure,
   type StorefrontAccountExport,
@@ -294,6 +296,40 @@ export const storefrontAdminApi = {
     return apiFetch<{ accountId: string; revoked: number; at: string }>(
       `/v1/storefront/accounts/${encodeURIComponent(id)}/sessions/revoke`,
       { ...options, token, method: "POST" },
+    );
+  },
+  /**
+   * "Redefinir acesso" pela equipe (contrato c1): um link de uso unico, 30
+   * minutos, que a equipe entrega ao cliente. Pontos, historico e enderecos
+   * ficam; as sessoes da conta caem quando a senha nova e gravada. A resposta
+   * carrega um segredo de uso unico — nao vai para cache nem para log.
+   */
+  /**
+   * "Redefinir acesso" (c1) com a conferencia da pessoa (revisao de seguranca
+   * da R1+R2, M2): os 4 ultimos digitos do telefone da conta e o motivo vao no
+   * corpo; o servidor confere os digitos e guarda o motivo na trilha.
+   */
+  resetAccountAccess(
+    token: string,
+    id: string,
+    body: { phoneLast4: string; reason: string },
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StorefrontAccessReset>(
+      `/v1/storefront/accounts/${encodeURIComponent(id)}/reset-access`,
+      { ...options, token, method: "POST", cache: "no-store", body },
+    );
+  },
+  /** Recusas de um cupom por motivo na janela (contrato c4). */
+  couponRefusals(
+    token: string,
+    id: string,
+    days = 7,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<CouponRefusals>(
+      `/v1/storefront/coupons/${encodeURIComponent(id)}/refusals`,
+      { ...options, token, query: { days }, cache: "no-store" },
     );
   },
   tableQrList(token: string, options: StorefrontAdminRequest = {}) {

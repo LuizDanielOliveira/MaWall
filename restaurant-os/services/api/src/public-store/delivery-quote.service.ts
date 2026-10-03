@@ -139,6 +139,13 @@ export type QuotedCoupon = {
    * condicoes a chave nem existe, e a recusa anonima segue byte a byte igual.
    */
   reason?: CouponCustomerReason;
+  /**
+   * QUANTO FALTA (contrato c7, onda R1): o piso do cupom, presente SO junto de
+   * `reason: 'MIN_SUBTOTAL'` (conta logada + cupom publico dela). A sacola
+   * calcula "faltam R$ X" com o proprio subtotal. Sem o motivo, a chave nem
+   * existe.
+   */
+  minSubtotalCents?: number;
 };
 
 export type PublicDeliveryQuote = {
@@ -460,7 +467,12 @@ export class DeliveryQuoteService {
         etaMinutes,
         estimated,
       },
-      coupon: quotedCoupon(request.couponCode, coupon, outcome?.reason),
+      coupon: quotedCoupon(
+        request.couponCode,
+        coupon,
+        outcome?.reason,
+        outcome?.minSubtotalCents,
+      ),
       totals: {
         subtotalCents,
         feeCents,
@@ -581,7 +593,12 @@ export class DeliveryQuoteService {
         etaMinutes: null,
         estimated: false,
       },
-      coupon: quotedCoupon(request.couponCode, coupon, outcome?.reason),
+      coupon: quotedCoupon(
+        request.couponCode,
+        coupon,
+        outcome?.reason,
+        outcome?.minSubtotalCents,
+      ),
       totals: {
         subtotalCents,
         feeCents: 0,
@@ -917,6 +934,7 @@ function quotedCoupon(
   requested: string | null | undefined,
   applied: AppliedCoupon | null,
   reason?: CouponCustomerReason | null,
+  minSubtotalCents?: number | null,
 ): QuotedCoupon | null {
   if (applied) {
     return {
@@ -938,6 +956,9 @@ function quotedCoupon(
     discountCents: 0,
     rule: null,
     ...(reason ? { reason } : {}),
+    ...(reason === 'MIN_SUBTOTAL' && typeof minSubtotalCents === 'number'
+      ? { minSubtotalCents }
+      : {}),
   };
 }
 

@@ -2,6 +2,14 @@ import { Client } from 'pg';
 
 export const ONDA3_REQUIRED_MIGRATIONS = [
   {
+    // Onda R1 (02/10/2026): ponto focal da capa, link de redefinir acesso
+    // emitido pela equipe e aviso de inatividade. Barreira para os workers: o
+    // client novo le as tres colunas em todo SELECT sem `select` explicito.
+    name: '20261002120000_loja_r1_conta_e_capa',
+    checksum:
+      '101a5dbf7fc76476daaefecd6b545b9e165729827489565028ab81498a68e82a',
+  },
+  {
     name: '20261001010000_loyalty_teaser_presentation',
     checksum:
       'f3d91f3ab53b805de2ac71be5e6dd2b3c0b7d6681d27c20bfd2cad0f24e93a0e',
@@ -276,6 +284,10 @@ export const ONDA3_REQUIRED_COLUMNS = [
   ['BranchSettings', 'publicLoyaltyTeaser'],
   ['BranchSettings', 'publicRequireCustomerAccountBeforePayment'],
   ['BranchSettings', 'publicCustomerSavedCardsEnabled'],
+  ['BranchSettings', 'publicStoreCoverFocalX'],
+  ['BranchSettings', 'publicStoreCoverFocalY'],
+  ['StoreCustomerAuthToken', 'staffIssued'],
+  ['StoreCustomerAccount', 'inactivityNoticeSentAt'],
   ['StoreCustomerAccount', 'privacyNoticePresentedVersion'],
   ['StoreCustomerAccount', 'privacyNoticePresentedAt'],
   ['PublicOrderTicket', 'privacyNoticePresentedVersion'],
@@ -810,6 +822,23 @@ export const ONDA3_REQUIRED_CONSTRAINTS = [
     'BranchSettings',
     ['publicLoyaltyTeaser'],
     ['jsonb_typeof', 'object'],
+  ),
+  checkConstraint(
+    'BranchSettings_cover_focal_range_check',
+    'BranchSettings',
+    ['publicStoreCoverFocalX', 'publicStoreCoverFocalY'],
+    [
+      'publicstorecoverfocalx >= 0',
+      'publicstorecoverfocalx <= 100',
+      'publicstorecoverfocaly >= 0',
+      'publicstorecoverfocaly <= 100',
+    ],
+  ),
+  checkConstraint(
+    'StoreCustomerAuthToken_staff_issued_kind_check',
+    'StoreCustomerAuthToken',
+    ['staffIssued', 'kind'],
+    ['not staffissued', 'kind::text = password_reset'],
   ),
   foreignKey(
     'StoreCustomerSession_device_scope_fkey',

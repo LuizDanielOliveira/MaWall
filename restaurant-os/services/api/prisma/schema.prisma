@@ -1963,6 +1963,11 @@ model BranchSettings {
   publicCustomerLoginEnabled Boolean @default(false)
   publicRequireCustomerAccountBeforePayment Boolean @default(false)
   publicCustomerSavedCardsEnabled Boolean @default(false)
+  /// PONTO FOCAL DA CAPA (onda R1, 02/10/2026): 0-100 em X e Y, centro por
+  /// padrao. A loja publica usa como `object-position` da capa e o painel o
+  /// arrasta sobre a foto; CHECK de faixa no banco.
+  publicStoreCoverFocalX Int @default(50)
+  publicStoreCoverFocalY Int @default(50)
   publicOtpHourlyCap         Int     @default(30)
   /// "Falar com a loja" abre o WhatsApp do `publicStoreContactPhone` em vez
   /// de discar. Desligado: nem toda loja atende no WhatsApp.
@@ -8705,6 +8710,9 @@ model StoreCustomerAccount {
   createdAt            DateTime  @default(now())
   lastLoginAt          DateTime?
   erasedAt             DateTime?
+  /// Quando saiu o aviso de "sua conta sera apagada por inatividade" (so com
+  /// e-mail confirmado). Um aviso por ciclo de inatividade.
+  inactivityNoticeSentAt DateTime?
 
   tenant          Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   preferredBranch Branch? @relation("StoreCustomerPreferredBranch", fields: [tenantId, preferredBranchId], references: [tenantId, id], onDelete: SetNull, map: "StoreCustomerAccount_preferred_branch_fkey")
@@ -8751,6 +8759,9 @@ model StoreCustomerAuthToken {
   accountId String
   kind String @db.VarChar(20)
   tokenHash String @db.Char(64)
+  /// Link de "redefinir acesso" emitido pela EQUIPE (X9, onda R1): mesma
+  /// finalidade PASSWORD_RESET, sem exigir e-mail confirmado na troca.
+  staffIssued Boolean @default(false)
   expiresAt DateTime
   consumedAt DateTime?
   createdAt DateTime @default(now())

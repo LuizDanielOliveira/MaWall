@@ -28,9 +28,30 @@ const read = (relative) =>
   );
 
 const api = read("./api.ts");
-const block = read("../components/settings/StorefrontHoursBlock.tsx");
-const panel = read("../components/settings/StorefrontPanel.tsx");
-const css = read("../components/settings/storefront-panel.css");
+// Os tetos dos DTOs e os rascunhos moram em `storefront-hours-state.ts` desde
+// a R2 Onda 1 (arquivo de componente nao exporta gancho: regra bloqueante do
+// lint); o contrato le o bloco e o estado JUNTOS, as regras nao mudaram.
+const block = [
+  read("../components/settings/StorefrontHoursBlock.tsx"),
+  read("../components/settings/storefront-hours-state.ts"),
+].join("\n");
+// Desde a R2 os dois blocos moram no painel Horarios da casa nova (abas
+// Semana, Datas especiais e Pausa), e nao mais numa secao do painel antigo.
+const panel = read(
+  "../components/settings/storefront/panels/HorariosPanel.tsx",
+);
+// Desde a R2 Onda 1 (B) os blocos de horario pintam com as classes `sfx-` da
+// casa nova: a folha do kit dos paineis (trecho B), a dos quadros e a da casca.
+const css = [
+  "../components/settings/storefront/storefront-panels.css",
+  "../components/settings/storefront/storefront-cards.css",
+  "../components/settings/storefront/storefront-shell.css",
+]
+  .map(read)
+  .join("\n");
+const timeline = read(
+  "../components/settings/storefront/hours/WeekTimeline.tsx",
+);
 
 test("cada metodo novo do namespace storefront chama a rota e o VERBO que o controller declara", () => {
   // GET (sem `method`) — `storefront-admin.controller.ts` @Get('opening-hours')
@@ -69,17 +90,26 @@ test("cada metodo novo do namespace storefront chama a rota e o VERBO que o cont
   );
 });
 
-test("o painel monta os DOIS blocos na aba de atendimento, cada um em wrapper proprio", () => {
+test("o painel Horarios monta a semana, as datas e a pausa, cada uma na sua aba", () => {
   assert.match(
     panel,
-    /<div data-sfp-section="atendimento">\s*<StorefrontHoursBlock\s+token=\{token\}\s+canManage=\{canManage\}\s+branchId=\{branchId\}\s*\/>\s*<\/div>/,
-    "o bloco de horarios precisa estar sob a aba atendimento",
+    /<PanelTab tab="semana">[\s\S]*?<StorefrontHoursBlock[\s\S]*?part="week"[\s\S]*?<\/PanelTab>/,
+    "a grade da semana precisa estar na aba Semana",
   );
   assert.match(
     panel,
-    /<div data-sfp-section="atendimento">\s*<StorefrontPauseBlock\s+token=\{token\}\s+canManage=\{canManage\}\s+branchId=\{branchId\}\s*\/>\s*<\/div>/,
-    "o bloco de pausa precisa estar sob a aba atendimento",
+    /<PanelTab tab="datas">[\s\S]*?<StorefrontHoursBlock[\s\S]*?part="exceptions"[\s\S]*?<\/PanelTab>/,
+    "as excecoes precisam estar na aba Datas especiais",
   );
+  assert.match(
+    panel,
+    /<PanelTab tab="pausa">[\s\S]*?<StorefrontPauseBlock[\s\S]*?<\/PanelTab>/,
+    "a pausa precisa estar na aba Pausa",
+  );
+  // As tres recebem a sessao e a filial do MOTOR: trocar de filial aborta a
+  // gravacao em voo, como sempre fez.
+  assert.equal((panel.match(/token=\{engine\.token\}/g) ?? []).length, 3);
+  assert.equal((panel.match(/branchId=\{engine\.branchId\}/g) ?? []).length, 3);
 });
 
 test("os limites client-side sao os MESMOS dos DTOs do servidor", () => {
@@ -205,16 +235,33 @@ test("pt-BR e en-US declaram exatamente as MESMAS chaves de hours e pause", () =
   assert.ok(en.pause.reasonHint.includes("not shown to them"));
 });
 
-test("toda classe sfp__ usada no bloco novo tem regra na folha de estilo", () => {
+test("toda classe sfx- usada nos blocos de horario tem regra na folha de estilo", () => {
   // A licao de "classe sem CSS": classe no JSX sem regra vira estilo padrao do
-  // navegador, com teste verde em cima. A varredura le so os literais do
-  // componente novo — as classes do painel velho tem os proprios contratos.
-  const used = new Set(block.match(/sfp__[a-z-]+/g) ?? []);
-  assert.ok(used.size > 0, "o bloco precisa usar as classes do painel");
+  // navegador, com teste verde em cima. A varredura le os literais do bloco e
+  // da linha do tempo da semana (a casa nova da aba, R2 Onda 1).
+  const used = new Set([
+    ...(block.match(/sfx-[a-z0-9_-]+/g) ?? []),
+    ...(timeline.match(/sfx-[a-z0-9_-]+/g) ?? []),
+  ]);
+  assert.ok(used.size > 0, "o bloco precisa usar as classes da casa nova");
   for (const className of used) {
+    // `sfx-tone--*`, `sfx-pill--*` e afins existem como familia na casca.
     assert.ok(
       css.includes(`.${className}`),
-      `"${className}" esta no JSX e nao tem regra em storefront-panel.css`,
+      `"${className}" esta no JSX e nao tem regra nas folhas da aba`,
     );
   }
+  // Nenhuma classe da folha velha sobrou no bloco: ela sai na Onda 2.
+  assert.equal(/\bsfp__/.test(block), false, "classe sfp__ no bloco de horario");
+});
+
+test("horarios, datas e pausa nao disparam aviso flutuante (SPEC §6.2, §9.3)", () => {
+  // O resultado mora no elemento: "Salvo as 19:41" no rodape, "Volta as 20:12"
+  // no quadro da pausa, a data some da lista. Nenhum toast.
+  assert.doesNotMatch(block, /\btoast\.|useToast/);
+  // A semana inteira continua indo num PUT so, pelo botao "Salvar semana".
+  assert.match(block, /api\.storefront\.saveOpeningHours\(/);
+  assert.match(block, /t\("storefrontV5\.ops\.horarios\.saveWeek"\)/);
+  // Ate 3 faixas por dia: a linha do tempo trava "Outra faixa" na terceira.
+  assert.match(timeline, /list\.length >= 3/);
 });

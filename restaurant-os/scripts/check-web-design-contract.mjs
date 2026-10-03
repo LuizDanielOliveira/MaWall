@@ -5,7 +5,20 @@ const root = process.cwd();
 const read = (relative) => readFileSync(join(root, relative), "utf8");
 
 const visualCssFiles = [
-  "apps/web/src/components/settings/storefront-v5-blocks.css",
+  // A casa nova da aba Loja publica (R2, SPEC §9.2): trilho, palco, quadro,
+  // gaveta e kit dos paineis. Entram no mesmo PR em que nascem; a arte da
+  // loja (celular, artes, banner do Clube) mora na folha da previa, fora
+  // desta lista de proposito. `storefront-v5-blocks.css` saiu daqui no PR que
+  // apagou a folha (Onda 2, integracao R1/R2 de 02/10/2026) — o que ela
+  // desenhava de vivo mora agora nas folhas abaixo, que seguem sem gradiente.
+  "apps/web/src/components/settings/storefront/storefront-shell.css",
+  "apps/web/src/components/settings/storefront/storefront-panels.css",
+  // Os quadros das areas (Agente B, Onda 1): miniaturas, semana em barras,
+  // selos de pagamento. Nasce na lista no mesmo PR — sem gradiente.
+  "apps/web/src/components/settings/storefront/storefront-cards.css",
+  // O Inicio, a jornada da primeira vez e as camadas do celular (Agente A,
+  // Onda 1): heroi, cartoes do dia, anel, faixa do aviso. Sem gradiente.
+  "apps/web/src/components/settings/storefront/storefront-home.css",
   "apps/web/src/design-system/v2/tokens.css",
   "apps/web/src/design-system/v2/foundations.css",
   "apps/web/src/design-system/v2/design-100.css",

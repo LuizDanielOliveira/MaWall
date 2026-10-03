@@ -2,6 +2,8 @@ import type { ReactNode, Ref } from 'react';
 import { Icon } from './Icon';
 import { couponRefusalText, type CouponRefusal } from '../state/coupon';
 import { tco } from '../strings-coupons';
+import { money } from '../format';
+import { useOptionalShopShell } from '../state/shop-shell';
 import '../shop-coupon-refusal.css';
 
 /**
@@ -30,11 +32,13 @@ export function CouponRefusalNotice({ refusal, onRemove, disabled = false, remov
   /** A acao extra do envio recusado ("Remover cupom e fazer o pedido"). */
   children?: ReactNode;
 }) {
+  const store = useOptionalShopShell()?.store;
+  const missing = refusal.missingCents && store ? money(refusal.missingCents, store) : null;
   return <div className="shop-coupon-refusal" data-reason={refusal.reason ?? 'GENERIC'}>
     <span className="shop-coupon-refusal__icon" aria-hidden="true"><Icon name="ticket" /></span>
     <div className="shop-coupon-refusal__body">
       <p className="shop-coupon-refusal__head"><code>{refusal.code}</code><span className="shop-coupon-refusal__badge">{tco.notApplied}</span></p>
-      <p className="shop-coupon-refusal__why">{couponRefusalText(refusal.reason)}</p>
+      <p className="shop-coupon-refusal__why">{couponRefusalText(refusal.reason, missing)}</p>
     </div>
     {onRemove ? <button ref={removeRef} type="button" className="shop-coupon-refusal__remove" disabled={disabled} aria-label={tco.removeNamed(refusal.code)} onClick={onRemove}>{tco.removeShort}</button> : null}
     {children ? <div className="shop-coupon-refusal__actions">{children}</div> : null}

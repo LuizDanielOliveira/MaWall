@@ -76,6 +76,9 @@ async function fixture(name, handler, props = {}) {
     "../../lib/authentication-transition": transition,
     "../../i18n": i18n,
     "../../ui/formatters": formatting,
+    // A casa nova (storefront/**) importa a formatacao um nivel abaixo: o
+    // mesmo modulo configurado, e nao o i18n de verdade da aplicacao.
+    "../../../ui/formatters": formatting,
     "../../ui/components/StoreMediaField": {
       StoreMediaField: ({ onBusyChange }) => {
         const [busy, setBusy] = React.useState(false);
@@ -175,59 +178,7 @@ test("campaign publication waits for the uploader confirmation while cancellatio
   }
 });
 
-test("public welcome coupon metadata preserves the original percentage and cent parsers", async () => {
-  const app = await fixture("CouponsBlock", (_path, options) =>
-    options.method === "POST"
-      ? { id: "coupon", ...options.body }
-      : {
-          data: [],
-          total: 0,
-          page: 1,
-          limit: 20,
-          capabilities: { coupon: true },
-        },
-  );
-  const original = (key) =>
-    [...app.element.querySelectorAll("label")]
-      .find(
-        (x) =>
-          x.querySelector("span")?.textContent ===
-          `settings.coupons.field.${key}`,
-      )
-      ?.querySelector("input");
-  try {
-    await click(
-      [...app.element.querySelectorAll("button")].find(
-        (x) => x.textContent === "settings.coupons.new",
-      ),
-    );
-    await click(field(app.element, "isWelcome"));
-    await input(original("code"), "bemvindo");
-    await input(original("percent"), "20");
-    await input(original("minSubtotal"), "10,00");
-    await input(original("maxRedemptions"), "50");
-    await input(original("perPhone"), "1");
-    await input(field(app.element, "headline"), "Primeira compra");
-    await input(field(app.element, "endsAt"), "2030-10-01T12:00");
-    await click(app.element.querySelector(".coupons__form .cust-primary"));
-    await waitFor(() => app.calls.some((x) => x.method === "POST"));
-    const body = app.calls.find((x) => x.method === "POST").body;
-    assert.equal(body.code, "BEMVINDO");
-    assert.equal(body.type, "PERCENT");
-    assert.equal(body.percentOff, 20);
-    assert.equal(body.minSubtotalCents, 1000);
-    assert.equal(body.maxRedemptions, 50);
-    assert.equal(body.isPublic, true);
-    assert.equal(body.isWelcome, true);
-    assert.equal(body.firstOrderOnly, true);
-    assert.equal(body.headline, "Primeira compra");
-    assert.ok(Date.parse(body.endsAt));
-    assert.equal(body.amountOffCents, undefined);
-  } finally {
-    await app.unmount();
-  }
-});
-
+// Cupons, Clube, contas e avaliacoes: storefront-clients.behavior.test.mjs (R2, Agente C).
 test("product tags and builder metadata keep the existing price and cost unchanged", async () => {
   const { ProductForm } = loadComponent("components/menu/ProductForm.tsx", {
     "react-i18next": { useTranslation: () => ({ t }) },
@@ -382,99 +333,6 @@ test("campaign reordering sends the entire branch list including inactive items"
     await app.unmount();
   }
 });
-test("loyalty denies network reads to branch-only operators and blocks activation without verified login", async () => {
-  const denied = await fixture(
-    "StorefrontLoyaltyBlock",
-    () => {
-      throw Error("must not read");
-    },
-    { canManageNetwork: false },
-  );
-  try {
-    assert.equal(denied.calls.length, 0);
-    assert.ok(
-      denied.element.textContent.includes("storefrontV5.admin.networkOnly"),
-    );
-  } finally {
-    await denied.unmount();
-  }
-  const app = await fixture("StorefrontLoyaltyBlock", (path) =>
-    path.endsWith("loyalty") ? program() : [],
-  );
-  try {
-    await waitFor(() => button(app.element, "edit"));
-    await click(button(app.element, "edit"));
-    assert.equal(field(app.element, "enabled").disabled, true);
-    await input(field(app.element, "pointsPerReal"), "15");
-    await submit(app.element.querySelector("form"));
-    await waitFor(() => app.calls.some((x) => x.method === "PUT"));
-    const body = app.calls.find((x) => x.method === "PUT").body;
-    assert.equal(body.enabled, false);
-    assert.deepEqual(
-      Object.keys(body).sort(),
-      [
-        "enabled",
-        "name",
-        "pointsPerReal",
-        "ratingBonusPoints",
-        "maxPointsPerDay",
-        "pointsExpireMonths",
-        "levels",
-      ].sort(),
-    );
-  } finally {
-    await app.unmount();
-  }
-});
-test("reward edit sends only writable DTO keys, keeping price and product association", async () => {
-  const reward = {
-    id: "reward",
-    name: "Peixe",
-    productId: "product",
-    costPoints: 250,
-    emoji: "🐟",
-    imageUrl: null,
-    active: true,
-    sortOrder: 2,
-  };
-  const app = await fixture("StorefrontLoyaltyBlock", (path, o) =>
-    o.method === "PATCH"
-      ? { ...reward, ...o.body }
-      : path.endsWith("loyalty")
-        ? { ...program(), rewards: [reward] }
-        : [],
-  );
-  try {
-    await waitFor(
-      () => app.element.querySelectorAll(".sfv__records li").length === 1,
-    );
-    await click(app.element.querySelector(".sfv__records button"));
-    assert.equal(
-      app.element.querySelector('option[value="product"]').textContent,
-      "storefrontV5.admin.savedProduct",
-    );
-    await input(field(app.element, "name"), "Porção");
-    await submit(app.element.querySelector("form"));
-    await waitFor(() => app.calls.some((x) => x.method === "PATCH"));
-    const body = app.calls.find((x) => x.method === "PATCH").body;
-    assert.deepEqual(
-      Object.keys(body).sort(),
-      [
-        "name",
-        "productId",
-        "costPoints",
-        "emoji",
-        "imageUrl",
-        "active",
-        "sortOrder",
-      ].sort(),
-    );
-    assert.equal(body.costPoints, 250);
-    assert.equal(body.productId, "product");
-  } finally {
-    await app.unmount();
-  }
-});
 test("QR timeout requires an explicit second confirmation and never silently rotates on refresh", async () => {
   const app = await fixture(
     "StorefrontTablesQrBlock",
@@ -506,7 +364,10 @@ test("QR timeout requires an explicit second confirmation and never silently rot
     await waitFor(() => button(app.element, "rotateQr"));
     await click(button(app.element, "rotateQr"));
     assert.equal(app.calls.filter((x) => x.method === "POST").length, 0);
-    await click(button(app.element, "confirm"));
+    // m6 da revisao de fidelidade: a pergunta nasce com o foco no lado
+    // seguro ("Manter este QR") e o botao diz o que faz ("Substituir QR").
+    assert.equal(app.element.ownerDocument.activeElement, button(app.element, "rotateKeep"));
+    await click(button(app.element, "rotateDo"));
     await waitFor(() =>
       app.element.textContent.includes("storefrontV5.admin.qrUnknown"),
     );
@@ -562,7 +423,7 @@ test("QR secret is absent from query cache and forgotten after print", async () 
   try {
     await waitFor(() => button(app.element, "issueQr"));
     await click(button(app.element, "issueQr"));
-    await click(button(app.element, "confirm"));
+    await click(button(app.element, "issueDo"));
     await waitFor(() => app.element.querySelector(".sfv-qr-print img"));
     assert.equal(
       JSON.stringify(
@@ -579,50 +440,7 @@ test("QR secret is absent from query cache and forgotten after print", async () 
     await app.unmount();
   }
 });
-test("account search/export are uncached and erasure requires explicit confirmation/reason", async () => {
-  const app = await fixture("StorefrontAccountsBlock", (path, o) =>
-    o.method === "DELETE"
-      ? { accountId: "account", erasedAt: "now" }
-      : {
-          accounts: [
-            {
-              id: "account",
-              name: null,
-              phoneMasked: "••••1234",
-              since: "2026-09-30T00:00:00Z",
-              lastLoginAt: null,
-              erased: false,
-            },
-          ],
-        },
-  );
-  try {
-    await input(field(app.element, "exactPhone"), "11999991234");
-    await submit(app.element.querySelector("form"));
-    await waitFor(() => button(app.element, "erase"));
-    assert.equal(app.calls[0].cache, "no-store");
-    assert.equal(app.client.getQueryCache().getAll().length, 0);
-    await click(button(app.element, "erase"));
-    assert.equal(button(app.element, "confirm").disabled, true);
-    await input(field(app.element, "confirmationPhone"), "1234");
-    await input(field(app.element, "reason"), "Pedido do titular");
-    await submit(app.element.querySelectorAll("form")[1]);
-    await waitFor(() => app.calls.some((x) => x.method === "DELETE"));
-    const erased = app.calls.find((x) => x.method === "DELETE");
-    assert.deepEqual(erased.body, {
-      confirmation: "1234",
-      reason: "Pedido do titular",
-    });
-    assert.ok(erased.idempotencyKey);
-  } finally {
-    await app.unmount();
-  }
-});
-for (const name of [
-  "StorefrontAccountsBlock",
-  "StorefrontReviewsBlock",
-  "StorefrontTablesQrBlock",
-]) {
+for (const name of ["StorefrontTablesQrBlock"]) {
   test(`${name} dates follow the branch locale and time zone across a UTC day boundary`, async () => {
     const previous = formatting.getActiveFormatting();
     const instant = "2026-09-30T01:00:00Z";

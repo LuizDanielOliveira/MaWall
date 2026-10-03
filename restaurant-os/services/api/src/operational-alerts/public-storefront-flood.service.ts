@@ -159,6 +159,15 @@ export class PublicStorefrontFloodService implements OnModuleInit {
         windowMs: pressure.windowMs,
         ...(pressure.reason ? { refusalReason: pressure.reason } : {}),
         ...(pressure.lookupCause ? { lookupCause: pressure.lookupCause } : {}),
+        ...(pressure.registrationLimit !== undefined
+          ? {
+              registrationLimit: pressure.registrationLimit,
+              registrationRefused: pressure.registrationRefused === true,
+            }
+          : {}),
+        ...(pressure.accountRequirementCause
+          ? { accountRequirementCause: pressure.accountRequirementCause }
+          : {}),
         // Lido pela varredura, que roda em OUTRO processo e nao enxerga a
         // janela em memoria de quem recusou. Sem esta data o alerta ficaria
         // aberto para sempre depois que a condicao passasse.
@@ -242,6 +251,57 @@ export class PublicStorefrontFloodService implements OnModuleInit {
             'ninguém consegue entrar na conta pelo link — pedir sem conta continua funcionando. ' +
             'Se não houver movimento que justifique, alguém está usando a loja para disparar ' +
             'mensagens; avise o suporte do MaWall antes de aumentar o orçamento.',
+        };
+
+      case 'account_registrations':
+        return {
+          type: PUBLIC_STOREFRONT_FLOOD,
+          /*
+           * WARNING enquanto so avisa; CRITICAL quando o teto ja esta recusando
+           * cadastro — ai cliente de verdade tambem esta sendo barrado. A venda
+           * NAO para (M1, revisao de seguranca da R1+R2): com o teto fechado a
+           * loja que exige conta aceita o cliente novo como visitante. O texto
+           * diz isso e diz a alavanca do dono, em vez de so "avise o suporte".
+           */
+          severity: pressure.registrationRefused
+            ? AlertSeverity.CRITICAL
+            : AlertSeverity.WARNING,
+          title: pressure.registrationRefused
+            ? 'Cadastros bloqueados no link público'
+            : 'Muitos cadastros novos no link público',
+          message: pressure.registrationRefused
+            ? `A loja recebeu ${pressure.refusals} cadastros de conta na última hora e chegou ao teto ` +
+              `(${pressure.registrationLimit ?? '?'} por hora). Até ${reabreEm}, quem tentar criar conta recebe ` +
+              '"tente de novo em alguns minutos" — os pedidos continuam entrando: se a loja exige conta, ' +
+              'o cliente novo pede como visitante até lá. Se não houver uma promoção que explique, alguém está ' +
+              'criando contas em série com números de outras pessoas; avise o suporte do MaWall. Se preferir, ' +
+              'desligue "Exigir conta" em Configurações › Loja pública › Clientes enquanto durar.'
+            : `A loja recebeu ${pressure.refusals} cadastros de conta na última hora — bem acima do normal. ` +
+              'Se você divulgou uma promoção agora, é isso. Se não, alguém pode estar criando contas em série ' +
+              `com números de outras pessoas. O cadastro é bloqueado ao chegar a ${pressure.registrationLimit ?? '?'} por hora.`,
+        };
+
+      case 'account_login_unavailable':
+        return {
+          type: PUBLIC_STOREFRONT_FLOOD,
+          /*
+           * WARNING, e nao CRITICAL: a loja CONTINUA vendendo (o pedido entra
+           * como visitante — e essa e a decisao inteira do X8). O que o dono
+           * precisa saber e que a regra "exigir conta" esta suspensa agora.
+           */
+          severity: AlertSeverity.WARNING,
+          title: 'Exigência de conta suspensa no link público',
+          message:
+            pressure.accountRequirementCause === 'REGISTRATION_CAPPED'
+              ? 'A loja está configurada para exigir conta antes do pedido, mas o cadastro de conta nova ' +
+                'chegou ao teto desta hora. Para a loja não ficar sem pedidos de cliente novo, eles estão ' +
+                'entrando sem conta (como visitante); quem já tem conta continua entrando nela. O alerta some ' +
+                'sozinho quando a hora virar. Se preferir, desligue "Exigir conta" em Configurações › Loja ' +
+                'pública › Clientes enquanto durar.'
+              : 'A loja está configurada para exigir conta antes do pedido, mas o login de clientes está ' +
+                'indisponível na plataforma agora. Para a loja não ficar sem pedidos, eles estão entrando sem ' +
+                'conta (como visitante). Nada precisa ser feito na loja; avise o suporte do MaWall se durar. ' +
+                'O alerta some sozinho quando o login voltar.',
         };
 
       case 'card_testing':

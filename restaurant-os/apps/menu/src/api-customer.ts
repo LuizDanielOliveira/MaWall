@@ -15,8 +15,19 @@ export type CustomerProfile = {
   addresses: CustomerAddress[];
   phone?: string;
   marketingOptIn?: boolean;
+  /**
+   * O opt-in de novidades PODE SER USADO? (decisao D5 do dono, 02/10/2026.)
+   * `false` enquanto o telefone nao foi verificado: a escolha fica gravada,
+   * mas quem digitou um numero que nao e dele nao consente em nome do dono do
+   * numero. Ausente = API anterior a esta frente; a tela nao afirma nada.
+   */
+  marketingOptInUsable?: boolean;
   recoveryEmailVerified?: boolean;
   recoveryEmailMasked?: string | null;
+  /** A conta tem senha: "Excluir minha conta" pede a senha atual (seguranca da R1+R2, m1). */
+  hasPassword?: boolean;
+  /** A senha atual veio de um link de "redefinir acesso" da loja (M2). ISO. */
+  passwordResetByStoreAt?: string;
 };
 export type CustomerSession = CustomerProfile & { token: string; sessionExpiresAt?: string; persistent?: boolean; csrfToken?: string; recoveryEmailDelivery?: 'SENT' | 'UNAVAILABLE' | 'FAILED' };
 export type CustomerOrder = { trackingToken: string | null; branchSlug: string | null; branchLabel: string | null; displayCode: string | null; placedAt: string; totalCents: number; fulfillment: 'PICKUP' | 'DELIVERY' | 'TABLE'; serviceMode: 'TABLE' | null; itemsText: string; journeyStep: string; rating: number | null; lines?: HistoryLine[] | null };
@@ -44,11 +55,15 @@ export function parseCustomerProfile(value: unknown): CustomerProfile {
   }
   if (row.marketingOptIn !== undefined && typeof row.marketingOptIn !== "boolean") throw new TypeError("customer:marketing");
   if (row.recoveryEmailVerified !== undefined && typeof row.recoveryEmailVerified !== 'boolean') throw new TypeError('customer:recovery-email');
+  if (row.marketingOptInUsable !== undefined && typeof row.marketingOptInUsable !== 'boolean') throw new TypeError('customer:marketing-usable');
   return { ...base, preferredBranchSlug: nullableText(row.preferredBranchSlug, 64), loyalty, addresses: row.addresses.map(parseCustomerAddress),
     ...(row.marketingOptIn !== undefined ? { marketingOptIn: row.marketingOptIn as boolean } : {}),
+    ...(row.marketingOptInUsable !== undefined ? { marketingOptInUsable: row.marketingOptInUsable as boolean } : {}),
     ...(row.phone !== undefined ? { phone: /^\+[1-9]\d{7,14}$/.test(textOf(row.phone, 16)) ? row.phone as string : (() => { throw new TypeError("customer:phone"); })() } : {}),
     ...(row.recoveryEmailVerified !== undefined ? { recoveryEmailVerified: row.recoveryEmailVerified } : {}),
-    ...(row.recoveryEmailMasked !== undefined ? { recoveryEmailMasked: nullableText(row.recoveryEmailMasked, 320) } : {}) };
+    ...(row.recoveryEmailMasked !== undefined ? { recoveryEmailMasked: nullableText(row.recoveryEmailMasked, 320) } : {}),
+    ...(row.hasPassword === true ? { hasPassword: true } : {}),
+    ...(typeof row.passwordResetByStoreAt == 'string' && Date.parse(row.passwordResetByStoreAt) ? { passwordResetByStoreAt: row.passwordResetByStoreAt } : {}) };
 }
 function parseCustomerSession(value: unknown): CustomerSession {
   const row = rowOf(value); const token = textOf(row.sessionToken, 2048); if (token.length < 20) throw new TypeError('customer:token');
@@ -102,6 +117,22 @@ export const apiCustomer = {
   me: (slug: string, token: string, signal?: AbortSignal) => publicRequest(path(slug, '/me'), { headers: authorization(token), cache: 'no-store' }, { ...PUBLIC_READ, signal, schema: { id: 'customer.me', parse: parseCustomerProfile } }),
   orders: (slug: string, token: string, signal?: AbortSignal) => publicRequest(path(slug, '/me/orders'), { headers: authorization(token), cache: 'no-store' }, { ...PUBLIC_READ, signal, schema: { id: 'customer.orders', parse: parseCustomerOrders } }),
   async update(slug: string, token: string, data: { name?: string; preferredBranchSlug?: string | null; marketingOptIn?: boolean }, key: string) { await publicRequest(path(slug, '/me'), { method: 'PUT', headers: { ...authorization(token), 'Idempotency-Key': key }, body: JSON.stringify(data) }, mutation); return this.me(slug, token); },
+  /**
+   * EXCLUIR MINHA CONTA (contrato c2, 02/10/2026): a mesma eliminacao LGPD que
+   * o painel ja tinha, pedida pela propria pessoa, com o Bearer da sessao como
+   * as outras rotas `/me`. A confirmacao digitada viaja no corpo — o servidor
+   * a confere de novo, para que um toque perdido nunca apague uma conta.
+   *
+   * `POST /me/erase` SEM Idempotency-Key, como a API declarou (integracao
+   * R1/R2): a idempotencia e do proprio protocolo — a lapide e um CAS e a
+   * segunda chamada encontra a sessao ja revogada (401). Um recibo HTTP
+   * guardaria a resposta de uma conta que deixou de existir.
+   *
+   * A palavra que viaja e a DIGITADA, e a conta de senha manda a senha atual
+   * (revisao de seguranca da R1+R2, m1): com uma constante aqui, a conferencia
+   * do servidor nao protegia de nada que a tela nao protegesse.
+   */
+  eraseAccount: (slug: string, token: string, confirmation: string, password?: string) => publicRequest<void>(path(slug, '/me/erase'), { method: 'POST', headers: authorization(token), body: JSON.stringify({ confirmation, password }) }, mutation),
   logout: (slug: string, token: string) => publicRequest<void>(path(slug, '/auth/logout'), { method: 'POST', headers: authorization(token) }, mutation),
   address: (slug: string, token: string, id: string) => publicRequest(path(slug, `/me/addresses/${encodeURIComponent(id)}`), { headers: authorization(token), cache: 'no-store' }, { ...PUBLIC_READ, schema: { id: 'customer.address', parse: parseCustomerAddress } }),
   saveAddress: (slug: string, token: string, label: string, quoteToken: string, key: string) => publicRequest(path(slug, '/me/addresses'), { method: 'PUT', headers: { ...authorization(token), 'Idempotency-Key': key }, body: JSON.stringify({ label, quoteToken }) }, mutation),

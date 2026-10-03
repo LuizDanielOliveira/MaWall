@@ -18,7 +18,6 @@ export const t = {
     closedNow: "Fechado",
     statusChecking: "Conferindo se está aberto",
     statusStale: "Status temporariamente indisponível",
-    pickupOnly: "Retirada no balcão",
     closedBySchedule: "Fora do horário de atendimento",
     closedByPause: "Pedidos pausados pelo restaurante",
     noShift: "Atendimento ainda não iniciado",
@@ -124,7 +123,6 @@ export const t = {
     openWithCount: (n: number) =>
       `Ver sacola, ${n} ${n === 1 ? "item" : "itens"}`,
     removed: (name: string) => `${name} removido do pedido.`,
-    undo: "Desfazer",
     missing: (falta: string) => `Faltam ${falta}`,
     minMissing: (falta: string) => `Faltam ${falta} para o pedido mínimo`,
     minReached: "Pedido mínimo atingido.",
@@ -222,43 +220,12 @@ export const t = {
     // UMA linha (veredito 28/08): a prosa completa mora no disclosure de
     // privacidade logo abaixo — dizer tudo duas vezes era o card gigante.
     rememberDataHint: "Opcional — sem marcar, nada fica guardado.",
-    privacyLink: "Quem recebe seus dados e como falar com eles",
-    // A NOTA SOBRE ESTE APARELHO, e só ela: o que o restaurante faz com os
-    // dados agora é dito, linha a linha, no aviso acima (`privacyNotice`), e
-    // repetir a mesma frase duas vezes no mesmo bloco era o cartão gigante que
-    // o veredito de 28/08 recusou. O prazo de 30 dias entrou em 02/09/2026,
-    // junto com o carimbo que a loja passou a gravar no armazenamento local.
-    privacyBody:
-      "Este aparelho só guarda nome, telefone e endereço para a próxima visita se você marcar a opção acima — e por 30 dias, renovados a cada pedido.",
-    /*
-     * O AVISO DE PRIVACIDADE, escrito por linhas e não por parágrafo (02/09).
-     *
-     * Cada linha responde UMA pergunta da lei — quem trata, para quê, por
-     * quanto tempo, como falar com quem responde — porque um bloco de prosa
-     * dentro de um disclosure no meio do checkout é exatamente o que ninguém
-     * lê. A versão fecha a lista: é ela que fica gravada no pedido.
-     *
-     * O CONTROLADOR É O RESTAURANTE, e o nome vem do perfil público dele. Não
-     * há campo de razão social nem de CNPJ no sistema (medido em 02/09/2026),
-     * então o aviso identifica pelo nome e pelo endereço publicados, que é a
-     * identificação possível e verdadeira. Inventar uma razão social seria
-     * pior que a lacuna.
-     */
-    privacyNotice: {
-      controller: (name: string, address: string | null) =>
-        address
-          ? `Quem trata seus dados é ${name}, ${address} — é o restaurante que recebe o pedido, não o aplicativo.`
-          : `Quem trata seus dados é ${name} — é o restaurante que recebe o pedido, não o aplicativo.`,
-      purpose:
-        "Nome, telefone e endereço são usados só para preparar, cobrar e entregar este pedido. Não são vendidos nem usados para propaganda.",
-      retention:
-        "O restaurante guarda o pedido pelo prazo da obrigação fiscal; o cadastro que ele mantiver de você tem prazo próprio e pode ser apagado a pedido.",
-      rights: (phone: string | null) =>
-        phone
-          ? `Para ver, corrigir ou apagar seus dados, fale com o restaurante pelo ${phone}.`
-          : "Para ver, corrigir ou apagar seus dados, fale com o restaurante pelo canal de atendimento dele.",
-      version: (version: string) => `Versão deste aviso: ${version}.`,
-    },
+    // O MESMO TITULO das outras seis folhas do aviso (conta, entrada, mesa):
+    // o rascunho aprovado de 02/10/2026 chama o aviso de "Seus dados e
+    // privacidade", e o cliente que o abriu no cadastro reconhece a mesma
+    // folha no fechamento. O TEXTO do aviso saiu deste dicionario e mora em
+    // `privacy-notice-text.ts` (versao 2026-10-02), fora do pacote da Home.
+    privacyLink: "Seus dados e privacidade",
     recoverOrder: "Verificar o pedido sem duplicar",
     recoveringOrder: "Verificando pedido…",
     pixTiming: "Você paga pelo Pix na próxima etapa.",
@@ -365,7 +332,6 @@ export const t = {
    * o que fazer — aqui, sempre escolher outro horário, nunca "tente de novo".
    */
   schedule: {
-    startOrder: 'Agendar pedido',
     title: "Quando você quer",
     // Duas palavras por lado, como o segmented de modalidade: o que cada uma
     // significa fica no hint, e não dentro do botão.
@@ -409,9 +375,6 @@ export const t = {
     dayTomorrow: "amanhã",
     when: (dia: string, hora: string) => `${dia} às ${hora}`,
     scheduledFor: (quando: string) => `Agendado para ${quando}`,
-    // O kicker do ETA da confirmação: o dia em cima, a HORA como número
-    // gigante embaixo — a mesma anatomia do "Pronto por volta de".
-    scheduledDay: (dia: string) => `Agendado para ${dia}`,
   },
 
   address: {
@@ -677,30 +640,11 @@ export const t = {
     readyPickupBody: "Pode buscar no balcão.",
     dispatchedTitle: "Saiu para entrega",
     dispatchedBody: "O pedido está a caminho do endereço que você informou.",
-    /*
-     * O CÓDIGO DA PORTA. Só aparece enquanto o pedido está a caminho, e some
-     * assim que o entregador confere — um código já usado na tela ensinaria o
-     * cliente a ditar um número que o servidor recusa, na porta, com o
-     * entregador esperando.
-     *
-     * A frase diz quem fala e quando: é o cliente que dita, na chegada. O
-     * contrário — o entregador dizendo o código e o cliente confirmando —
-     * entrega o código a quem ainda não provou nada.
-     */
-    doorCodeLabel: "Código de entrega",
-    doorCodeHint:
-      "Diga este código ao entregador quando ele chegar. Ele só finaliza a entrega com o código certo.",
-    /** Rótulo de leitor de tela: o número dito dígito a dígito. */
-    doorCodeAria: (code: string) =>
-      `Código de entrega: ${code.split("").join(" ")}`,
     deliveredTitle: "Pedido entregue",
     deliveredBody:
       "Se algo não chegou como você pediu, fale com o restaurante.",
     rejectedTitle: "A loja não pôde aceitar",
     rejectedBody: "Nada foi cobrado. Fale com o restaurante para entender.",
-    // O motivo é escrito pelo restaurante PARA o cliente. Sem ele, "não pôde
-    // aceitar" manda a pessoa esperar comida que ninguém vai fazer.
-    rejectReasonLabel: "O que a loja informou",
     // Cancelado depois do aceite. Nada de "nada foi cobrado" aqui: no
     // cancelamento pós-aceite o dinheiro pode já ter mudado de lugar, e a tela
     // não afirma o que não sabe.
@@ -822,9 +766,6 @@ export const t = {
     payVoidPending:
       "Não pague este código. Se você já pagou, o valor volta pelo mesmo Pix.",
 
-    newOrder: "Fazer outro pedido",
-    resolveBeforeNew:
-      "Estamos confirmando este envio. Aguarde a verificação antes de fazer outro pedido.",
     copyLink: "Copiar link do pedido",
     linkCopied: "Link copiado",
     copyFailed:
@@ -838,122 +779,12 @@ export const t = {
     pixExpiredAnnouncement: "O código Pix venceu.",
     statusChanged: (status: string) => `Situação atualizada: ${status}.`,
 
-    // Fatos que o cliente confere depois, sem precisar chamar a loja.
-    // Onde retirar. A tela dizia "Retirada no balcão" sem NUNCA dizer qual
-    // balcão: o cliente terminava o pedido e ia procurar o restaurante no
-    // Google, com o nome que ele leu no topo.
-    factWhere: "Onde retirar",
-    factStore: "Restaurante",
-    factHow: "Como receber",
     // "Previsão" deixou de ser linha de tabela: virou o ETA hero (Onda 5).
     factPayment: "Pagamento",
-    factTotal: "Total",
-    factPlacedAt: "Pedido feito",
-    // O pedido agendado precisa dizer PARA QUANDO também aqui: o ETA hero
-    // some nos desfechos (`showsPromise`), e é justamente no pedido recusado
-    // que a pessoa confere qual horário ela tinha marcado.
-    factScheduled: "Agendado para",
-    // A janela PROMETIDA, com hora de relógio. A faixa "20 a 40 min" sozinha
-    // recomeçava toda vez que o cliente abria a tela: uma hora depois ela ainda
-    // prometia os mesmos 40 minutos.
-    promisedRange: (de: string, ate: string) => `Entre ${de} e ${ate}`,
-    /*
-     * O ETA PROTAGONISTA (Onda 5). A faixa relativa ("Pronto em 20–40 min") e
-     * o que responde a pergunta de quem espera; a hora ABSOLUTA vira legenda.
-     * Quando a janela prometida existe, a relativa e RECONTADA do relogio do
-     * servidor — e por isso ela pode degenerar: janela ja vencida vira
-     * `etaAnyMoment` em vez de "Pronto em 0–0 min", que e um relogio
-     * afirmando o absurdo. (A faixa de um minuto so tinha frase propria,
-     * `etaSingle`, ate a Onda Paridade trocar o numero pela hora com
-     * `etaAbout`; a chave saiu em 28/09/2026 junto com as outras sem leitor.)
-     */
-    etaAnyMoment: "Deve ficar pronto a qualquer momento",
-    /*
-     * O ETA DA TELA 03 (Onda Paridade): kicker uppercase em cima, o NUMERO
-     * gigante embaixo. Quando ha janela prometida e relogio do servidor, o
-     * numero e a HORA ("20:05") com o "~ N min" menor ao lado; sem janela, a
-     * faixa de preparo assume ("Pronto em" / "20–40 min"). As frases sao as
-     * do mockup, quebradas nas pecas que a anatomia nova pede.
-     */
-    etaKicker: "Pronto por volta de",
-    etaKickerPrep: "Pronto em",
-    etaRange: (min: number, max: number) => `${min}–${max} min`,
-    etaAbout: (minutos: number) => `~ ${minutos} min`,
-    /*
-     * O CHIP DO CABECALHO quando o pagamento entrou (mockup .okchip "Pix
-     * aprovado"). A palavra segue a forma REAL: Pix, cartao, ou o neutro de
-     * quem reabriu o link — afirmar "Pix" para um cartao seria a mentira que
-     * o titulo do bloco de pagamento ja evita.
-     */
-    paidChipPix: "Pix aprovado",
-    paidChipCard: "Pagamento aprovado",
-    paidChip: "Pagamento confirmado",
-    // O convite discreto do rodape fixo (mockup .ghostlink). Abre a MESMA
-    // confirmacao em duas etapas de sempre; nada e enviado pelo toque.
-    cancelLink: "Precisa cancelar o pedido?",
-
-    // A trilha da jornada. Cada degrau é uma coisa que ACONTECE com a comida —
-    // a palavra do quarto muda com a modalidade, porque "pronto" não faz
-    // ninguém sair de casa e "pronto para retirar" faz.
-    timelineLabel: "Situação do pedido",
-    // O titulo do ck-head da Tela 03: o numero curto que o balcao grita.
-    // A producao emite codigos que JA comecam com "#" ("#R-348366", medido
-    // 28/08) — prefixar sem olhar duplicaria o simbolo.
-    orderNumber: (code: string) =>
-      code.startsWith("#") ? `Pedido ${code}` : `Pedido #${code}`,
-    backToMenu: "Voltar ao cardápio",
     trailSent: "Pedido enviado",
-    /*
-     * O degrau que so aparece no pedido retido. Uma palavra, e nao uma frase
-     * como os vizinhos: com o marcador de "agora" ao lado ele se le
-     * "Pagamento — agora", que e exatamente o que a pessoa precisa fazer.
-     * "Aguardando pagamento agora" seria a mesma coisa dita duas vezes.
-     */
-    trailPayment: "Pagamento",
-    trailAccepted: "Confirmado pela loja",
-    trailPreparing: "Em preparo",
-    trailReady: "Pronto",
-    trailReadyPickup: "Pronto para retirar",
-    trailDispatched: "Saiu para entrega",
-    trailDelivered: "Entregue",
-    trailPickedUp: "Retirado",
-    // Quem reabriu o link não diz à tela se era entrega ou retirada, e a
-    // resposta do servidor também não. O último degrau precisa de uma palavra
-    // que seja verdade nos dois casos.
-    trailConcluded: "Pedido concluído",
-    /*
-     * A SEGUNDA LINHA de cada degrau (Tela 03, tl-txt span): a frase do que
-     * o degrau significa. ESTATICAS de proposito — hora por degrau exige
-     * timestamps por transicao que a API nao manda (C-02), e frase sem hora
-     * nao afirma nada que nao seja verdade.
-     */
-    trailHintSent: "chegou aqui, guarde este link",
-    trailHintPayment: "o pedido segue à loja assim que o pagamento entrar",
-    trailHintAccepted: "a loja recebeu e confirmou seu pedido",
-    trailHintPreparing: "a cozinha já está no seu pedido",
-    trailHintReady: "saiu da cozinha",
-    trailHintReadyPickup: "pode vir buscar no balcão",
-    trailHintDispatched: "a caminho do seu endereço",
-    trailHintDelivered: "bom apetite!",
-    trailHintPickedUp: "bom apetite!",
-    trailHintConcluded: "obrigado por pedir com a gente",
-    stepNow: "agora",
-    updatedAt: (hora: string) => `Atualizado às ${hora}`,
-    // O acompanhamento engolia toda falha e continuava perguntando de 15 em 15
-    // segundos para sempre: token inválido e "a loja está demorando" ficavam
-    // indistinguíveis, e a tela afirmava estar atualizada quando não estava.
-    staleTitle: "Não conseguimos atualizar o pedido.",
-    staleHint:
-      "O último estado mostrado acima continua valendo. Toque para tentar de novo.",
-    staleRetry: "Atualizar agora",
-    waitingFreshness: "Conferindo a atualização com a loja…",
     goneTitle: "Este link de acompanhamento não responde mais.",
     goneHint:
       "Pode ter expirado. Se o pedido já foi enviado, fale com o restaurante antes de pedir de novo.",
-    // Offline diz qual foi o ÚLTIMO estado conhecido, em vez de girar para
-    // sempre fingindo que ainda está buscando.
-    offline: (estado: string) =>
-      `Você está sem conexão. O último estado conhecido foi “${estado}”.`,
   },
 
   errors: {
@@ -1090,7 +921,6 @@ export const t = {
   // publicou um telefone; sem ele, a frase antiga continua valendo.
   contact: {
     call: "Falar com a loja",
-    callNamed: (loja: string) => `Ligar para ${loja}`,
   },
 
   a11y: {

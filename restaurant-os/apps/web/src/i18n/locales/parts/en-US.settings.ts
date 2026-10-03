@@ -38,7 +38,7 @@ const enUSSettings = {
       security: "Security & alerts",
       personalization: "Personalization",
       alertDelivery: "Alert delivery",
-      storefront: "Online store",
+      storefront: "Public store",
       paymentAccount: "Payouts",
       sinapseArrival: "Sinapse Arrival",
     },
@@ -454,6 +454,7 @@ const enUSSettings = {
         "An address of your own to share with customers. Whoever opens it sees the menu and orders without an account.",
       loading: "Loading…",
       saveFailed: "Could not save.",
+      fieldRefused: "Not saved · check the value.",
       // One per completed mutation: each field saves on blur on its own and,
       // without this, "saved" and "nothing happened" looked identical.
       saved: "Change saved. The store already answers with the new value.",
@@ -608,14 +609,6 @@ const enUSSettings = {
         orders: "Placed an order",
         conversion: "Conversion",
       },
-      nav: {
-        label: "Online store topics",
-        overview: "Overview",
-        appearance: "Appearance",
-        service: "Service",
-        payment: "Payment",
-        capacity: "Capacity and security",
-      },
       payment: {
         title: "Payment on the site",
         subtitle:
@@ -626,6 +619,7 @@ const enUSSettings = {
           pending: "Awaiting release",
           unpublished: "On · store not published",
           unverified: "On · not checked yet",
+          blocked: "On · no order gets through",
         },
         pending: {
           onlinePix:

@@ -92,6 +92,10 @@ const Context = createContext<ShopShell | null>(null);
 export function ShopShellProvider({ value, children }: { value: ShopShell; children: ReactNode }) {
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
+/** Para pecas que tambem montam fora da casca (testes, telas soltas): `null` em vez de lancar. */
+export function useOptionalShopShell(): ShopShell | null {
+  return useContext(Context);
+}
 export function useShopShell(): ShopShell {
   const shell = useContext(Context);
   if (!shell) throw new Error("ShopShellProvider is required");

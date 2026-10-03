@@ -49,7 +49,9 @@ const probe = read("./image-probe.ts");
 const productForm = read("../components/menu/ProductForm.tsx");
 const menuCss = read("../components/menu/menu-workspace.css");
 const identityBlock = read("../components/settings/StorefrontIdentityBlock.tsx");
-const storefrontCss = read("../components/settings/storefront-panel.css");
+// A folha da aba Loja publica desde a Onda 2 (SPEC §9.2/§9.3): a antiga
+// `storefront-panel.css` saiu, e o aviso de peso mora na folha dos paineis.
+const storefrontCss = read("../components/settings/storefront/storefront-panels.css");
 
 /** Medida completa, para os testes que só querem mexer numa variável. */
 const measure = (overrides) => ({
@@ -270,7 +272,8 @@ test("toda classe nova tem regra na folha irmã da própria tela", () => {
   assert.ok(menuCss.includes(".menu-image-note.is-heavy"));
   assert.ok(menuCss.includes(".menu-image-note.is-raw"));
 
-  assert.ok(storefrontCss.includes(".sfp__weight"));
-  assert.ok(storefrontCss.includes(".sfp__weight--heavy"));
-  assert.ok(storefrontCss.includes(".sfp__weight--raw"));
+  assert.ok(storefrontCss.includes(".sfx-weight {"), "a base do aviso de peso tem regra");
+  assert.ok(identityBlock.includes("sfx-weight sfp__weight--"), "o JSX usa a base com regra e o nivel");
+  assert.ok(storefrontCss.includes(".sfx-weight.sfp__weight--heavy"));
+  assert.ok(storefrontCss.includes(".sfx-weight.sfp__weight--raw"));
 });

@@ -47,6 +47,11 @@ export type StorefrontPaymentMethod =
  * - `unpublished`: ligada, mas a loja esta fora do ar — nada e oferecido.
  * - `unverified`: ligada, e a leitura publica ainda nao respondeu (carregando,
  *   falhou, ou uma API anterior que nao publica o campo).
+ * - `blocked`: ligada, mas a loja publicada recusa TODO pedido agora — a
+ *   filial exige Pix antes do pedido e o Pix esta desligado na plataforma
+ *   (`onlinePayment.unavailable`). Nenhuma forma aparece para o cliente, e a
+ *   loja nao recebe pedido nenhum (revisao de pagamento da R1+R2, M-A: a aba
+ *   dizia "Ativo na loja" em dinheiro e cartao na porta enquanto isso).
  */
 export const STOREFRONT_PAYMENT_STATES = [
   "active",
@@ -54,6 +59,7 @@ export const STOREFRONT_PAYMENT_STATES = [
   "pending",
   "unpublished",
   "unverified",
+  "blocked",
 ] as const;
 export type StorefrontPaymentState =
   (typeof STOREFRONT_PAYMENT_STATES)[number];
@@ -165,6 +171,10 @@ export function storefrontPaymentState(
   if (!intended(config, method)) return "off";
   if (!config.enabled || !config.slug) return "unpublished";
   if (!published) return "unverified";
+  // A loja publicada recusa TODO pedido (Pix exigido com o Pix da plataforma
+  // desligado): nenhuma forma ligada esta "ativa", por mais que o servidor
+  // ainda liste as da porta — o cliente nao ve forma nenhuma.
+  if (published.onlinePayment?.unavailable === true) return "blocked";
   const live = offered(published, method);
   if (live === undefined) return "unverified";
   if (live) return "active";

@@ -1,0 +1,83 @@
+{
+  "schema": "mawall-menu-payment-recovery/1",
+  "startedAt": "2026-10-03T00:08:53.549Z",
+  "sourceSha": "1e567491aa6f4e3f5263b99da14dde1054354f76",
+  "sourceWorkingTree": true,
+  "proof": "Built menu, production SPA server and Chromium; backend and PSP are controlled doubles. Not a physical iPhone/Safari test.",
+  "realProviderWrites": 0,
+  "cases": [
+    {
+      "journey": "pix-online",
+      "reload": false,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "pix-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    },
+    {
+      "journey": "card-online",
+      "reload": true,
+      "viewport": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      },
+      "status": "PASS",
+      "uncertainVisible": true,
+      "durableCommandBeforeRetry": true,
+      "cardTokenAbsentFromProductStorage": true,
+      "tokenRequests": 1,
+      "beforeUnloadConfirmed": true,
+      "attempts": 2,
+      "ordersCreated": 1,
+      "chargesCreated": 1,
+      "sameKey": true,
+      "sameSnapshotWithoutOneUseCardToken": true,
+      "retryWithoutCardToken": true,
+      "confirmationReached": true,
+      "storageClearedDuringRecovery": false
+    }
+  ],
+  "htmlSha256": "bd924f28649d34a50016ae7f810c19ff4c0f2e7f7393f7f536ca918874a411b2",
+  "browser": "Chrome/154.0.8037.95",
+  "status": "PASS",
+  "finishedAt": "2026-10-03T00:09:03.532Z"
+}

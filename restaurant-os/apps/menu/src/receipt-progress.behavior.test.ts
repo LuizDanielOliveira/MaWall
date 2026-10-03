@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { act, loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
+import { React, act, loadComponent, mount } from "../../web/src/lib/test-support/component-harness.mjs";
 import { pathFor } from "./state/steps.ts";
 import type { OrderViewModel } from "./state/order-view.ts";
 
@@ -59,7 +59,8 @@ test("the bank challenge opens its root document from the final tracking URL wit
   window.open = (url, target) => { opened.push({ url: String(url), target }); return null; };
   const before = Date.now();
   trackReply = { journeyStep: "PENDING_REVIEW", fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null, placedAt: new Date().toISOString(), serverNow: new Date().toISOString(), rejectReason: null, paymentStatus: "PENDING", awaitingPayment: true };
-  const screen = await mount(DoneScreen, { ...base, cardChallenge: { url: issuer, creq } });
+  // O desafio do banco e conteudo PRONTO que o acompanhamento so posiciona.
+  const screen = await mount(DoneScreen, { ...base, cardChallenge: { url: issuer, creq }, renderView: (view: OrderViewModel) => view.challengeContent });
   const keys: string[] = [];
   try {
     const button = screen.element.querySelector<HTMLButtonElement>(".shop-bank-confirmation .shop-action");
@@ -101,56 +102,82 @@ test("the bank challenge opens its root document from the final tracking URL wit
   }
 });
 
+/*
+ * O RECIBO NO ACOMPANHAMENTO QUE O CLIENTE VE (correcao da R1+R2, C1).
+ *
+ * Estes casos provavam a escada do render ANTIGO do DoneScreen, que nenhum
+ * caminho de producao montava (o App sempre passa `renderView`). Agora provam
+ * a MESMA regra no render de verdade — o `TrackingScreen` alimentado pelo
+ * motor do DoneScreen: receber o pedido nunca e afirmar que a loja o aprovou,
+ * o pagamento retido fica no futuro, agendar nao e aprovar, e a recusa nao
+ * mostra progresso nenhum.
+ */
+let shell: Record<string, unknown> = {};
+const { TrackingScreen } = loadComponent(
+  fileURLToPath(new URL("./screens/TrackingScreen.tsx", import.meta.url)),
+  {
+    "../state/shop-shell": { useShopShell: () => shell },
+    "../api-review": { reviewApi: { receivedEligibility: async () => ({ canReview: false, review: null }) } },
+  },
+);
+const real = (view: OrderViewModel) => React.createElement(TrackingScreen, { view });
+const receiptStore = { ...base.store, slug: base.slug, capabilities: {}, tracking: { showsItems: false, showsMap: false, showsCourier: false } };
+async function receipt(props: Record<string, unknown>) {
+  shell = { account: null, notify: noop, notificationsEnabled: true, setNotificationsEnabled: noop, goTo: noop };
+  return mount(DoneScreen, { ...base, store: receiptStore, ...props, renderView: real });
+}
+const timelineText = (root: HTMLElement) => root.querySelector(".shop-order__timeline")?.textContent ?? "";
+const currentRung = (root: HTMLElement) => root.querySelector('.shop-order__timeline [aria-current="step"]')?.textContent ?? "";
+
 for (const fulfillment of ["PICKUP", "DELIVERY", null]) {
   test(`receipt pending approval distinguishes receipt from acceptance (${fulfillment})`, async () => {
-    const screen = await mount(DoneScreen, { ...base, fulfillment });
+    const screen = await receipt({ fulfillment });
     try {
-      const current = screen.element.querySelector('.shop-track [aria-current="step"]');
-      assert.match(current?.textContent ?? "", /Aguardando confirmação/);
-      assert.match(current?.textContent ?? "", /recebeu e ainda vai avaliar/);
-      assert.doesNotMatch(screen.element.querySelector('.shop-track')?.textContent ?? "", /Confirmado pela loja|recebeu e confirmou/);
-      assert.match(screen.element.querySelector('.shop-done2__title')?.textContent ?? "", /Aguardando a confirmação/);
+      assert.match(currentRung(screen.element), /Pedido enviado/);
+      assert.match(currentRung(screen.element), /aguardando a loja confirmar/);
+      assert.doesNotMatch(timelineText(screen.element), /confirmado pela loja/i);
+      assert.match(screen.element.textContent ?? "", /Aguardando a confirmação da loja/);
     } finally { await screen.unmount(); }
   });
 }
 
 test("pending online payment keeps approval in the future", async () => {
-  const screen = await mount(DoneScreen, { ...base, awaitingOnlinePayment: true, onlineMethod: "PIX" });
+  const screen = await receipt({ awaitingOnlinePayment: true, onlineMethod: "PIX" });
   try {
-    const current = screen.element.querySelector('.shop-track [aria-current="step"]');
-    assert.match(current?.textContent ?? "", /Pagamento/i);
-    assert.doesNotMatch(current?.textContent ?? "", /Confirmado pela loja|Aguardando confirmação/);
-    assert.doesNotMatch(screen.element.querySelector('.shop-track')?.textContent ?? "", /recebeu e confirmou/);
-    assert.match(screen.element.querySelector('.shop-track')?.textContent ?? "", /Confirmação da loja/);
+    assert.match(currentRung(screen.element), /aguardando o pagamento/);
+    assert.doesNotMatch(timelineText(screen.element), /confirmado pela loja|aguardando a loja confirmar/i);
   } finally { await screen.unmount(); }
 });
 
 test("scheduling does not imply restaurant acceptance", async () => {
-  const screen = await mount(DoneScreen, { ...base, scheduledFor: "2026-09-20T16:00:00-03:00" });
+  const screen = await receipt({ scheduledFor: "2026-09-20T16:00:00-03:00" });
   try {
     assert.match(screen.element.textContent ?? "", /16:00/);
-    assert.match(screen.element.querySelector('.shop-track [aria-current="step"]')?.textContent ?? "", /Aguardando confirmação/);
-    assert.doesNotMatch(screen.element.querySelector('.shop-track')?.textContent ?? "", /Confirmado pela loja|recebeu e confirmou/);
+    assert.match(currentRung(screen.element), /aguardando a loja confirmar/);
+    assert.doesNotMatch(timelineText(screen.element), /confirmado pela loja/i);
   } finally { await screen.unmount(); }
 });
 
 test("server acceptance is the first state that claims confirmed approval", async () => {
-  const screen = await mount(DoneScreen, { ...base, initialStep: "ACEITO" });
+  trackReply = { journeyStep: "ACEITO", fulfillment: "PICKUP", totalCents: 3200, promisedWindow: null,
+    placedAt: "2026-10-02T15:00:00.000Z", acceptedAt: "2026-10-02T15:02:00.000Z", serverNow: "2026-10-02T15:03:00.000Z",
+    rejectReason: null, paymentStatus: null, awaitingPayment: false };
+  const screen = await receipt({ initialStep: "ACEITO" });
   try {
-    const completed = [...screen.element.querySelectorAll('.shop-track .is-done')];
-    assert.ok(completed.some(node => node.textContent?.includes("Confirmado pela loja")));
-    assert.ok(completed.some(node => node.textContent?.includes("recebeu e confirmou")));
-    assert.doesNotMatch(screen.element.querySelector('.shop-track')?.textContent ?? "", /Aguardando confirmação/);
-  } finally { await screen.unmount(); }
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const sent = screen.element.querySelector(".shop-order__timeline li.is-done");
+    assert.match(sent?.textContent ?? "", /Pedido enviado/);
+    assert.match(timelineText(screen.element), /confirmado pela loja/);
+    assert.doesNotMatch(timelineText(screen.element), /aguardando a loja confirmar/);
+  } finally { await screen.unmount(); trackReply = null; }
 });
 
 for (const initialStep of ["RECUSADO", "EXPIRADO", "CANCELADO"]) {
   test(`a terminal refusal never shows progress toward approval (${initialStep})`, async () => {
-    const screen = await mount(DoneScreen, { ...base, initialStep, awaitingOnlinePayment: true,
-      scheduledFor: "2026-09-20T16:00:00-03:00" });
+    const screen = await receipt({ initialStep, awaitingOnlinePayment: true, scheduledFor: "2026-09-20T16:00:00-03:00" });
     try {
-      assert.equal(screen.element.querySelector('.shop-track'), null);
-      assert.doesNotMatch(screen.element.textContent ?? "", /Confirmado pela loja|recebeu e confirmou/);
+      assert.equal(screen.element.querySelector(".shop-order__timeline"), null);
+      assert.doesNotMatch(screen.element.textContent ?? "", /confirmado pela loja|recebeu e confirmou/i);
     } finally { await screen.unmount(); }
   });
 }

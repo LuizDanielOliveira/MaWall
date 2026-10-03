@@ -932,3 +932,73 @@ Gates (each PR): `pnpm --filter @restaurant-os/menu typecheck; pnpm --filter @re
 **Second-hand facts this plan relies on (tagged in the text):** the isolation gate mechanics and `tenant-guard.extension.ts:1297-1309` comparing `tenantId` only [08-F]; `check-tenant-isolation.mjs:93-108` [08-F]; browser-gate internals (`openOrderSurface`, `backgroundOf`, `waitForStableStructure`, timer wrapping, `--update-baseline` merge) [08-F]; `css-cascade.test.mjs` and `dictionary-keys.mjs` rules [08-F]; Brotli measurements [08-F]; `SettingsCenter.tsx:77,423` static import and the 399.32 KiB [08-F/05]; `release-capabilities.ts:494-508` and the five preflight services [08-F]; `captchaAdmission('skipped') === 'allow'` [08-S]; `looksAutomated` / `MIN_FILL_MS` [08-S]; `update-storefront.dto.ts:291-305` URL fields [08-S]; retention and LGPD mechanics [08-S]; `Product.createdAt` and `RestaurantTable` unique [08-F m6]; `AddressStep.tsx` behaviour and `MenuScreen/CheckoutScreen` closed-state lines [08-C].
 
 **Still unverified — carried as explicit tasks:** CORS `allowedHeaders` for `Authorization` on `/public/v1` (B2, m9); production presence of `PUBLIC_CHECKOUT_CAPTCHA_*`, `MAPBOX_PUBLIC_TOKEN`, `MEDIA_STORAGE_DRIVER=r2`, `MEDIA_PUBLIC_BASE_URL`, `VAPID_*` (§7, Wave 5 inventory); the `at` values of `PICKUP_LADDER`/`DELIVERY_LADDER`/`UNKNOWN_LADDER` (S3, row 97b); the `RECUSADO` ending copy key (S3, row 97a); `Sheet.tsx` API for a queued modal (S1, row 14a); the Mercado Pago Secure Fields `document.activeElement` flip heuristic in a real browser (S3, row 81); whether Windows `--update-baseline` numbers equal the Linux runner's (2a — re-record in `mawall-gate:latest` if not); the exact `safetyDecisions` enforcement in `pub03-contract.test.mjs:417+` (2a); whether `aceitarTicket(..., AUTOR_AUTOMATICO)` runs the open-shift check (1c); KDS/print escaping of `paymentIntentNote` and item notes (1c, S-26); Express 304 handling for the ETag routes (B1); `@RateLimitFailClosed` behaviour without Redis (B2); where `deliveryConfig.serviceArea` is enforced (S3); the single transition site for `ENTREGUE`/pickup conclusion of link orders (B3); the exact Jest 30 single-spec invocation and the `run-db-suite.mjs` passthrough (1b); the real size of the v5 source (the ≈3.3 B/line model is an estimate — D1 re-measured after 2a).
+
+---
+
+## Decisões supervenientes (registradas em 02/10/2026)
+
+Esta seção registra as decisões do dono tomadas **depois** deste plano: depois da versão de 29/09 e das
+atualizações de 30/09 que estão no topo do arquivo. É o item D12 do relatório de análise de 01/10
+(onda R4). Onde ela contradiz §1–§8, vale esta seção. Nada acima foi apagado.
+
+- **Numeração.** `D1`–`D31` são as decisões deste plano (§5). As decisões do relatório de 01/10 aparecem
+  como **Rel. D1** a **Rel. D12**, porque reusam a mesma letra com outro significado. As linhas desta
+  tabela são `S1`…`S47`.
+- **Fontes.** "Codex" = mensagem do dono na sessão do Codex Desktop de 30/09 a 01/10, extraída para
+  `analise-20261001/codex-owner-requests.txt` (scratchpad da sessão `3af1ba94`, **não versionado**).
+  "Sessão Claude" = mensagem do dono na sessão `3af1ba94` do Claude Code. O horário é o carimbo UTC da
+  mensagem (Brasília = UTC−3).
+- **Quem decidiu.** As linhas marcadas *(orquestrador)* **não** são do dono. Foram tomadas sob a
+  autorização geral dele de 01/10 23:56 ("te dou autorização para fazer tudo isso e o que precisar") e
+  ficam aqui para ninguém confundi-las com decisão do dono.
+
+| # | Data (UTC) | Fonte | Decisão | Efeito no plano e no produto |
+| --- | --- | --- | --- | --- |
+| S1 | 30/09 09:57 | Codex | Todo o design vale para o **link público agora**; o app próprio vem meses depois | Já anotada no topo deste plano. Nenhuma entrega fica adiada para o app |
+| S2 | 30/09 09:57 | Codex | Autoriza mexer na Railway pelo CLI (criar e alterar variáveis) | Base das variáveis de 30/09 e de 02/10. Regra da casa mantida: cada mutação vigiada até o estado terminal |
+| S3 | 30/09 09:58–10:22 | Codex | WhatsApp fora por agora. Login por telefone com SMS. Enquanto o Twilio estiver em trial, entrada só com o número | Já no topo. **Superada pela S9 e pela S12** |
+| S4 | 30/09 10:02–10:03 | Codex | Cloudflare (Turnstile, R2) disponível, mas os serviços externos só são configurados **quando a implementação estiver pronta** | Já no topo. Cumprida com o Turnstile em 01/10 (S14) |
+| S5 | 30/09 11:03 | Codex | "Pagamento congelado" quer dizer **não parar de funcionar**. Visual e costuras auxiliares podem mudar | Já no topo. O §4 vira critério funcional: diff, revisão e re-pino explicado. Base da Rel. D8 (S40) |
+| S6 | 30/09 14:57 | Codex | "Quando terminar, mergeie" | Merge autorizado depois da validação local (sem GitHub Actions) |
+| S7 | 30/09 17:17 | Codex (resposta) | Piloto da mesa por QR = filial `design` | D5/W8: piloto escolhido |
+| S8 | 30/09 21:51–21:57 | Codex | O agente configura a loja `design` inteira (banners, stories, horários, cupom), "coerente no padrão comum". A aba de configuração tem de ficar fácil para leigo, sem perder nada | Configuração real gravada em produção pela UI, com o 2FA feito pelo dono |
+| S9 | 30/09 21:59–22:53 | Codex | A conta tem de ser **conta de verdade**: cada número vira um login único na filial, com dados, pedidos, avaliações, endereços e pontos próprios, nunca perdidos. O telefone fica com o restaurante para marketing futuro por WhatsApp | Derruba D25 (perfil local do aparelho). Contas persistentes por filial (#402, #405) |
+| S10 | 30/09 22:01–22:14 | Codex (resposta) | **SMS desativado** por enquanto: o Twilio continua em trial | `PUBLIC_CUSTOMER_LOGIN` (OTP/SMS) segue `false` |
+| S11 | 30/09 22:49 | Codex | Montador de travessa/pizza personalizável conforme o cardápio | Desvia D6: o multiplicador por tamanho passa a ser modelado (`Modifier.priceMultiplierBps`, migration `20261001002000_builder_size_pricing`) |
+| S12 | 30/09 22:53 | Codex (resposta) | Acesso por **telefone + senha, com e-mail para recuperação** | Substitui D8 (OTP de 6 dígitos) e W2. Flag nova `PUBLIC_CUSTOMER_PASSWORD_LOGIN`, que exige captcha; ligada em produção |
+| S13 | 30/09 22:58 | Codex | Stories como no Instagram. Endereços cadastrados **na conta** e escolhidos no checkout | Endereços da conta + "novo endereço" na entrega |
+| S14 | 30/09 23:26 | Codex (resposta) | Autoriza configurar o Turnstile na Cloudflare | W3 resolvida: captcha ligado no #403 (01/10 ~02:00). Ligar junto com o #402 derrubou aquele deploy (m12), então chave nova vai sempre sozinha. O captcha também barrou o canário até a S35 |
+| S15 | 01/10 01:26 | Codex | Sem a segunda borda no foco dos campos | Ajuste visual dos campos da loja |
+| S16 | 01/10 02:21–02:24 | Codex (resposta) | A conta `design` é interna de testes e deve continuar ativa, mas a **reativação fica pendente** | Rel. D10 continua aberta (última linha) |
+| S17 | 01/10 04:27 | Codex | Conta só na barra de baixo (**sem avatar** no topo). Checkout **por etapas**. Loja fechada, stories, ícones com cor e "último pedido" melhores | Desvia o avatar de 44 px da OQ4 (§5) e a tela 1a. A Design usa a variante STEPS (D4) |
+| S18 | 01/10 04:35 | Codex (resposta) | Clube ativo na Design: 1 ponto por R$ 1, +20 por avaliação, até 500 por dia, expira após 12 meses sem ganhar, níveis Maré (0) e Onda (500), Caldinho de peixe por 500 | Aplica D7 com esses números |
+| S19 | 01/10 04:49 | Codex | Endereço em **uma linha só** | Ajuste visual da loja |
+| S20 | 01/10 05:44 | Codex | Clube "com imagens 3D igual ao Clube do iFood" | Banner do Clube com arte 3D e cores configuráveis: desvio visual aceito. Sobra só a legibilidade (X15) |
+| S21 | 01/10 05:44 | Codex | "Precisa já vir habilitado **cartão salvo**", com tudo nas configurações | Contraria a OQ4 do §5 ("saved cards hidden") e o §8 do CONTINUAR. Entram a carteira do Mercado Pago (#402, #405) e `CUSTOMER_SAVED_CARDS_ENABLED=true`. Confirmada na Rel. D1 (S33) |
+| S22 | 01/10 05:44 | Codex | "A pessoa precisa se **cadastrar para pedir**" | O plano mantinha o visitante. Nasce `requireCustomerAccountBeforePayment` por filial (padrão `false`), ligado na Design. Ampliada na Rel. D3 (S34) |
+| S23 | 01/10 05:44 | Codex | Aviso de privacidade já preenchido e menor. Teclado certo em cada campo. Tela do cartão mais desenhada, com as bandeiras | Ajustes do checkout e do cartão |
+| S24 | 01/10 09:08 | Codex | "Pagamento aprovado" = check simples, como de banco, **sem confete** | Animação da 1y simplificada |
+| S25 | 01/10 09:08 | Codex | **Remover o agendamento** do pedido | Estende a D26 (antes só para mesa) à loja toda (#406). Na aba nova, o agendamento fica desligado e guardado em Avançado (S47) |
+| S26 | 01/10 09:08 | Codex | **Mesa por QR**: um QR por mesa, e os pedidos daquela mesa entram no salão e no link do garçom | D5/W8: `PUBLIC_TABLE=true` nos 5 serviços desde 01/10 10:50 |
+| S27 | 01/10 09:08 | Codex | Frase do Clube na home ("cada R$ 1 vira 1 ponto") editável, com tudo o que puder | Campos do teaser do Clube na aba |
+| S28 | 01/10 09:08–09:09 | Codex (+ resposta) | **Configurações sem scroll**, começando pela aba Loja pública. Scroll só na loja pública, no garçom, no motoboy e na dashboard | O #406 fez um paginador: 42 páginas no desktop, 73 no celular, nota 3/10. Trocado pelo redesenho (Rel. D9, S41; onda R2) |
+| S29 | 01/10 09:08 e 12:47 | Codex | Muitos produtos meio a meio na Design, **com foto em todos** | Catálogo de teste da Design |
+| S30 | 01/10 09:11 | Codex | Banners **sem botão de pausa**, girando no carrossel. Banner do Clube mais bonito | Pausa removida |
+| S31 | 01/10 12:34 e 13:11 | Codex | Remover o **"Desfazer"** da sacola, com deploy na hora | #408: remoção direta, anunciada na região viva (regra "sem toast") |
+| S32 | 01/10 13:36 | Codex | Senha com **mínimo de 5 caracteres** e mais nada: sem maiúscula, sem símbolo | #409 (5 a 128). A lista de senhas proibidas da R1 (X7) mantém a regra fácil |
+| S33 | 01/10 23:56 | Sessão Claude | **Rel. D1:** o cartão salvo **fica ligado**, com teste real | `CUSTOMER_SAVED_CARDS_ENABLED=true` mantido. O teste com o Mercado Pago real é do dono, no celular (ele digita o cartão), depois de ligar "Permitir cartões salvos nesta filial". **Pendente** |
+| S34 | 01/10 23:56 | Sessão Claude | **Rel. D3:** "exigir conta" vale para **todo** pedido, inclusive dinheiro e mesa | Mantém o comportamento do código. A R1 põe a trava (X8): o admin recusa ligar sem login disponível, e com o login fora do ar o pedido entra como visitante + alerta. A loja nunca fica com zero pedidos |
+| S35 | 01/10 23:56 | Sessão Claude | **Rel. D6:** o canário ganha **entrada própria**, sem captcha | R0 (#410). Em produção desde 02/10 07:23 (segredo próprio + filial `monitorsintetico`). HEALTHY desde 07:30 |
+| S36 | 01/10 23:56 | Sessão Claude | **Rel. D2:** o agente redige o novo aviso de privacidade | `correcoes-20261002/aviso-privacidade-v2026-10-02.md`, implementado na R1 como versão `2026-10-02` (W9, DoD 25). Recomenda-se revisão jurídica antes de muitas lojas usarem |
+| S37 | 01/10 23:56 | Sessão Claude ("e os outros") | **Rel. D4:** teto de cadastro por filial, com alerta | R1. O D8 deste plano previa tetos por filial para o OTP; com a senha, o teto vai para o cadastro |
+| S38 | 01/10 23:56 | idem | **Rel. D5:** opt-in de marketing **não utilizável** enquanto o telefone não for verificado | R1 (contrato c5) e aviso de privacidade 2026-10-02 |
+| S39 | 01/10 23:56 | idem | **Rel. D7:** reapertar o teto de JS da loja | O D1 deste plano volta a valer: `totalJs` = medido + 8 KiB. Exceção temporária na S46 |
+| S40 | 01/10 23:56 | idem | **Rel. D8:** aceitar que os eventos do SDK do cartão (D19) e o `serve.mjs` (D17/D21) mudaram dentro do #402, e não num PR separado | Registrado como aceito. O congelamento continua cobrando hash e revisão |
+| S41 | 01/10 23:56 | idem | **Rel. D9:** trocar o paginador pelo redesenho | Onda R2 (S44) |
+| S42 | 01/10 23:56 | idem | **Rel. D11:** squash sempre, e redeploy só do serviço afetado | #410 mesclado por squash. A R1 ajusta as watchPatterns por serviço |
+| S43 | 01/10 23:56 | idem | **Rel. D12:** anexar esta tabela ao plano | Esta seção (onda R4) |
+| S44 | 01/10 23:56 | Sessão Claude | Uma **tela nova de UI/UX, completa e totalmente diferente** para a aba da loja online: "foque muito em ui ux" | 3 protótipos, 2 juízes e o desenho final (`correcoes-20261002/design-aba/final/`), que é a lei visual da R2. Substitui o desenho da onda 4 deste plano |
+| S45 | 02/10 00:31 | Sessão Claude | O cupom falhava em **aparelhos sem conta**, que nunca tinham pedido: "isso precisa ser mt bem feito" | Corrigiu o 1º diagnóstico. Causas A/B/C e correção na R0 (#410): cupom confirmado, `QUOTE_STALE`, IP real (detalhes no topo do CONTINUAR) |
+| S46 | 02/10 07:02 | *(orquestrador)* | Teto temporário `totalJs = 251_401 + 1024`, para a correção do cupom não esperar uma onda de corte | Exceção à S39, avisada ao dono às 07:13. A R3 devolve o teto para 246.525 B, e a R1/R2 não pode subir mais |
+| S47 | 02/10 07:12 | *(orquestrador)* | Pontos do §12 do SPEC da aba: nome **"Loja pública"**; agendamento **desligado e guardado em Avançado**; navegação por migalha; prévia renderizada no admin; **Sinapse visível** com o canto reservado (some só com a folha cheia do celular aberta) | Lei da R2. Desfaz o "esconder a Sinapse na aba inteira" da R0 (X23). O dono pode mudar qualquer um |
+| Rel. D10 | — | — | **Sem decisão:** quando reativar a loja `design` para o teste real, e com quais produtos | Pendente desde 01/10 02:24 (S16). Chave de produção + produtos demonstrativos continuam como o achado m9 |

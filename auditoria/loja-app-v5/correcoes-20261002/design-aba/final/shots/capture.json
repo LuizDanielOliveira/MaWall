@@ -1,0 +1,594 @@
+[
+ {
+  "name": "01-inicio-1440-claro",
+  "size": 1440,
+  "hash": "x=1",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "02-inicio-1440-escuro",
+  "size": 1440,
+  "hash": "theme=dark",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "03-inicio-1280-claro",
+  "size": 1280,
+  "hash": "x=1",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "04-inicio-1280-escuro-fechada",
+  "size": 1280,
+  "hash": "theme=dark&demo=closed",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "05-primeira-vez-1440",
+  "size": 1440,
+  "hash": "demo=first",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "06-primeira-vez-1280-marca",
+  "size": 1280,
+  "hash": "demo=first&panel=marca",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "07-fora-do-ar-1440",
+  "size": 1440,
+  "hash": "demo=off",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "08-pausada-1440",
+  "size": 1440,
+  "hash": "demo=paused",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "09-tirar-do-ar-confirmacao-1440",
+  "size": 1440,
+  "hash": "confirm=enabled",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "10-cupons-desligados-inicio-1440",
+  "size": 1440,
+  "hash": "demo=couponsoff",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "11-conta-exigida-fora-1280",
+  "size": 1280,
+  "hash": "demo=accountdown",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "12-aparencia-quadro-1440",
+  "size": 1440,
+  "hash": "area=aparencia",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "13-cardapio-quadro-1280",
+  "size": 1280,
+  "hash": "area=vitrine",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "14-pedidos-quadro-1440",
+  "size": 1440,
+  "hash": "area=pedidos",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "15-pagamentos-quadro-1280",
+  "size": 1280,
+  "hash": "area=pagamentos",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "16-clientes-quadro-1440",
+  "size": 1440,
+  "hash": "area=clientes",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "17-avancado-quadro-1280",
+  "size": 1280,
+  "hash": "area=avancado",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "18-pedidos-confirmacao-entrega-1440",
+  "size": 1440,
+  "hash": "area=pedidos&confirm=acceptsDelivery",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "20-boasvindas-presente-1440",
+  "size": 1440,
+  "hash": "panel=boasvindas",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "21-boasvindas-quem-ganha-1440",
+  "size": 1440,
+  "hash": "panel=boasvindas&tab=regra",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "22-boasvindas-quem-ganha-sem-exigir-conta-1280",
+  "size": 1280,
+  "hash": "demo=noaccount&panel=boasvindas&tab=regra",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "23-boasvindas-por-que-nao-ganhou-1440",
+  "size": 1440,
+  "hash": "panel=boasvindas&tab=porque",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "24-boasvindas-testar-sacola-1280",
+  "size": 1280,
+  "hash": "panel=boasvindas&tab=testar&wstep=sacola",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "25-boasvindas-testar-criar-conta-1440",
+  "size": 1440,
+  "hash": "panel=boasvindas&tab=testar&wstep=conta",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "26-boasvindas-testar-enviado-1280",
+  "size": 1280,
+  "hash": "panel=boasvindas&tab=testar&wstep=enviar",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "27-boasvindas-cliente-com-conta-1440",
+  "size": 1440,
+  "hash": "panel=boasvindas&tab=porque&profile=member",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "28-boasvindas-cupons-desligados-1280",
+  "size": 1280,
+  "hash": "demo=couponsoff&panel=boasvindas",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "29-boasvindas-quem-ganha-escuro-1440",
+  "size": 1440,
+  "hash": "theme=dark&panel=boasvindas&tab=regra",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "30-marca-fotos-1440",
+  "size": 1440,
+  "hash": "panel=marca",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "31-marca-nomes-estados-de-gravacao-1440",
+  "size": 1440,
+  "hash": "panel=marca&tab=nomes&st=networkName:saved,branchLabel:saving,tagline:dirty",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "32-sobre-erro-no-campo-1280",
+  "size": 1280,
+  "hash": "panel=sobre&tab=contato&edit=contactPhone:1599&st=contactPhone:error",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "33-imagens-desligadas-1440",
+  "size": 1440,
+  "hash": "demo=nostorage&panel=marca",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "34-cor-teste-na-previa-1440",
+  "size": 1440,
+  "hash": "panel=cor&tab=cor&accent=0f766e",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "35-horarios-linha-do-tempo-1280",
+  "size": 1280,
+  "hash": "panel=horarios",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "36-horarios-sabado-no-lugar-1280",
+  "size": 1280,
+  "hash": "panel=horarios&day=6&edit=hours.6.r.0.1:01:00",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "37-como-recebe-1440",
+  "size": 1440,
+  "hash": "panel=recebe",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "38-tempos-preparo-1280",
+  "size": 1280,
+  "hash": "panel=tempos",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "39-mesas-qr-1440",
+  "size": 1440,
+  "hash": "panel=mesas",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "40-pix-1280",
+  "size": 1280,
+  "hash": "panel=pix",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "41-na-entrega-escuro-1440",
+  "size": 1440,
+  "hash": "theme=dark&panel=entrega",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "42-banner-editor-imagem-1280",
+  "size": 1280,
+  "hash": "panel=banners&sub=b4&subtab=imagem",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "43-cupons-lista-1440",
+  "size": 1440,
+  "hash": "panel=cupons",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "44-cupom-editor-1280",
+  "size": 1280,
+  "hash": "panel=cupons&sub=c1&subtab=quem",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "45-clube-programa-frase-1440",
+  "size": 1440,
+  "hash": "panel=clube",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "46-clube-banner-editor-1440",
+  "size": 1440,
+  "hash": "panel=clube&tab=banner",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "47-clube-banner-cores-escuro-1280",
+  "size": 1280,
+  "hash": "theme=dark&panel=clube&tab=banner&grp=art",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "48-conta-do-cliente-1440",
+  "size": 1440,
+  "hash": "panel=contacliente",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "49-protecao-modo-defensivo-1280",
+  "size": 1280,
+  "hash": "panel=protecao",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "50-endereco-troca-irreversivel-1440",
+  "size": 1440,
+  "hash": "panel=endereco&edit=slug.slug:fishop-centro&confirm=slug",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "51-lgpd-apagar-1280",
+  "size": 1280,
+  "hash": "panel=privacidade&lgpd=1&confirm=erase",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "52-todas-as-configuracoes-1440",
+  "size": 1440,
+  "hash": "index=1&ixarea=pagamentos",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "53-todas-busca-troco-1280",
+  "size": 1280,
+  "hash": "index=1&q=troco",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "54-clique-no-celular-1440",
+  "size": 1440,
+  "hash": "x=1",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "55-simular-fechada-1280",
+  "size": 1280,
+  "hash": "sim=closed",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "56-simular-pausada-escuro-1440",
+  "size": 1440,
+  "hash": "theme=dark&sim=paused&pvtheme=dark",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "57-dados-longos-cardapio-1280",
+  "size": 1280,
+  "hash": "demo=longdata&area=vitrine",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "58-dados-longos-cupons-1280",
+  "size": 1280,
+  "hash": "demo=longdata&panel=cupons",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "59-dados-longos-niveis-1280",
+  "size": 1280,
+  "hash": "demo=longdata&panel=clube&tab=niveis",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "60-confirmando-sessao-1280",
+  "size": 1280,
+  "hash": "demo=session",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "61-falha-ao-carregar-1440",
+  "size": 1440,
+  "hash": "demo=loadfail",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "70-celular-inicio-claro",
+  "size": 390,
+  "hash": "x=1",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "71-celular-inicio-escuro",
+  "size": 390,
+  "hash": "theme=dark",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "72-celular-primeira-vez",
+  "size": 390,
+  "hash": "demo=first",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "73-celular-area-clientes",
+  "size": 390,
+  "hash": "area=clientes",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "74-celular-boasvindas-quem-ganha",
+  "size": 390,
+  "hash": "panel=boasvindas&tab=regra",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "75-celular-boasvindas-testar",
+  "size": 390,
+  "hash": "panel=boasvindas&tab=testar&wstep=receber",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "76-celular-boasvindas-presente",
+  "size": 390,
+  "hash": "panel=boasvindas",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "77-celular-horarios",
+  "size": 390,
+  "hash": "panel=horarios",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "78-celular-como-recebe-confirmacao",
+  "size": 390,
+  "hash": "panel=recebe&confirm=acceptsDelivery",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "79-celular-previa",
+  "size": 390,
+  "hash": "mpv=1&scr=cart",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "80-celular-todas-as-configuracoes",
+  "size": 390,
+  "hash": "index=1&ixarea=clientes",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "81-celular-clube-banner",
+  "size": 390,
+  "hash": "panel=clube&tab=banner",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "82-celular-escuro-pagamentos",
+  "size": 390,
+  "hash": "theme=dark&area=pagamentos",
+  "page": 0,
+  "body": 0,
+  "errors": []
+ },
+ {
+  "name": "90-reflow-400-inicio",
+  "size": "z",
+  "hash": "x=1",
+  "page": 530,
+  "body": 0,
+  "errors": []
+ }
+]

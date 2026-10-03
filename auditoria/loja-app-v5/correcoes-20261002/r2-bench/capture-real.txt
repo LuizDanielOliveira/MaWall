@@ -1,0 +1,35 @@
+﻿01-inicio-1440-claro ok corpo+- indice+- pagina 1428x900/1440x900 
+02-inicio-1440-escuro ok corpo+- indice+- pagina 1428x900/1440x900 
+03-inicio-1280-claro ok corpo+- indice+- pagina 1268x800/1280x800 
+05-primeira-vez-1440 ok corpo+- indice+- pagina 1428x900/1440x900 
+09-tirar-do-ar-confirmacao-1440 ok | ok corpo+- indice+- pagina 1428x900/1440x900 
+12-aparencia-quadro-1440 ok corpo+- indice+- pagina 1428x900/1440x900 
+13-cardapio-quadro-1280 ok corpo+- indice+- pagina 1268x800/1280x800 
+14-pedidos-quadro-1440 ok corpo+- indice+- pagina 1428x900/1440x900 
+15-pagamentos-quadro-1280 ok corpo+- indice+- pagina 1268x800/1280x800 
+16-clientes-quadro-1440 ok corpo+- indice+- pagina 1428x900/1440x900 
+17-avancado-quadro-1280 ok corpo+- indice+- pagina 1268x800/1280x800 
+20-boasvindas-presente-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+21-boasvindas-quem-ganha-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+22-boasvindas-quem-ganha-sem-exigir-conta-1280 ok corpo+0 indice+- pagina 1268x800/1280x800 
+23-boasvindas-por-que-nao-ganhou-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+23b-boasvindas-por-que-nao-ganhou-1280 ok corpo+0 indice+- pagina 1268x800/1280x800 
+23c-boasvindas-por-que-nao-ganhou-celular ok corpo+0 indice+- pagina 390x844/390x844 
+30-marca-fotos-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+35-horarios-linha-do-tempo-1280 ok corpo+0 indice+- pagina 1268x800/1280x800 
+37-como-recebe-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+40-pix-1280 ok corpo+0 indice+- pagina 1268x800/1280x800 
+43-cupons-lista-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+44-cupom-editor-1280 ok | ok | ok corpo+0 indice+- pagina 1268x800/1280x800 
+45-clube-programa-frase-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+46-clube-banner-editor-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+48-conta-do-cliente-1440 ok corpo+0 indice+- pagina 1428x900/1440x900 
+52-todas-as-configuracoes-1440 ok | ok corpo+- indice+0 pagina 1428x900/1440x900 
+54-clique-no-celular-1440 ok | ok corpo+- indice+- pagina 1428x900/1440x900 
+55-simular-fechada-1280 ok | ok corpo+- indice+- pagina 1268x800/1280x800 
+70-celular-inicio-claro ok corpo+- indice+- pagina 390x844/390x844 
+71-celular-inicio-escuro ok corpo+- indice+- pagina 390x844/390x844 
+77-celular-horarios ok corpo+0 indice+- pagina 390x844/390x844 
+78-celular-como-recebe-confirmacao ok | ok corpo+0 indice+- pagina 390x844/390x844 
+80-celular-todas-as-configuracoes ok | ok corpo+- indice+0 pagina 390x844/390x844 
+bench exit=0 end=10/02/2026 15:17:10

@@ -49,7 +49,8 @@ const KEPT = [
   "ct.pay.modes",
   "ct.pay.reasons",
   "ct.stop.door",
-  "t.checkout.privacyNotice",
+  // `t.checkout.privacyNotice` saiu em 02/10/2026: o aviso 2026-10-02 mora em
+  // `src/privacy-notice-text.ts`, fora dos dicionarios e do pacote da Home.
   "th.states",
   "to.rate.tagsLabels",
   "tt.payments",
@@ -403,7 +404,12 @@ test("o dicionario da loja renomeado guarda os MESMOS valores, chave a chave", a
       );
     };
     walk("t", original, renamed);
-    assert.ok(values > 400, `valores comparados: ${values}`);
+    // O piso so prova que a caminhada de fato comparou o dicionario inteiro (e
+    // nao um objeto vazio). Era `> 400`; em 02/10/2026 a correcao da R1+R2
+    // tirou 54 chaves que so o render antigo do DoneScreen lia (C1/C2 do plano
+    // da R3), e o `t` ficou com 400 valores. Cada chave que sobrou continua
+    // comparada uma a uma — o piso desce com o dicionario, nao a prova.
+    assert.ok(values > 350, `valores comparados: ${values}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

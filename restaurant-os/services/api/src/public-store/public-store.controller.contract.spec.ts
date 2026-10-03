@@ -60,6 +60,86 @@ it.each([
   },
 );
 
+/**
+ * A plataforma COM login de cliente (onda R1, X8): a capacidade de senha so
+ * resolve `true` com a env E o captcha ativo — as chaves em serie de
+ * `release-capabilities.ts`.
+ */
+const LOGIN_ON: Record<string, unknown> = {
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true',
+  PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+  PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-de-teste',
+  PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'site-key-teste',
+  PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'pedir.mawall.test',
+};
+
+describe('onda R1 — a loja le o que VALE (X8) e o ponto focal da capa (c3)', () => {
+  function storeOf(
+    settings: Record<string, unknown>,
+    env: Record<string, unknown> = {},
+  ) {
+    return new PublicStoreController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        branchSettings: { findFirst: jest.fn().mockResolvedValue(settings) },
+      } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        get: (key: string) =>
+          ({
+            PUBLIC_STORE_ENABLED: 'true',
+            PUBLIC_STOREFRONT: 'true',
+            ...env,
+          })[key],
+      } as ConfigService,
+    ).store(STORE);
+  }
+
+  it('exigencia gravada + login nas duas pontas: a loja exige conta', async () => {
+    await expect(
+      storeOf(
+        {
+          publicRequireCustomerAccountBeforePayment: true,
+          publicCustomerLoginEnabled: true,
+        },
+        LOGIN_ON,
+      ),
+    ).resolves.toMatchObject({ requireCustomerAccountBeforePayment: true });
+  });
+
+  it('exigencia gravada sem login na plataforma, ou na filial: a loja NAO exige (visitante pede)', async () => {
+    await expect(
+      storeOf({
+        publicRequireCustomerAccountBeforePayment: true,
+        publicCustomerLoginEnabled: true,
+      }),
+    ).resolves.toMatchObject({ requireCustomerAccountBeforePayment: false });
+    await expect(
+      storeOf(
+        {
+          publicRequireCustomerAccountBeforePayment: true,
+          publicCustomerLoginEnabled: false,
+        },
+        LOGIN_ON,
+      ),
+    ).resolves.toMatchObject({ requireCustomerAccountBeforePayment: false });
+  });
+
+  it('o ponto focal da capa viaja; sem settings, o centro', async () => {
+    await expect(
+      storeOf({ publicStoreCoverFocalX: 20, publicStoreCoverFocalY: 80 }),
+    ).resolves.toMatchObject({ coverFocal: { x: 20, y: 80 } });
+    await expect(storeOf({})).resolves.toMatchObject({
+      coverFocal: { x: 50, y: 50 },
+    });
+  });
+});
+
 function request(): CreatePublicOrderDto {
   return {
     clientRequestId: REQUEST_ID,
@@ -75,6 +155,7 @@ function request(): CreatePublicOrderDto {
 function buildController(
   releaseOverrides: Record<string, unknown> = {},
   orderContexts?: PublicOrderContextService,
+  registrationCap?: { state: jest.Mock },
 ) {
   const runTransactional = jest.fn(
     async (options: {
@@ -148,6 +229,10 @@ function buildController(
     reserve: jest.fn().mockResolvedValue({ allowed: true }),
     record: jest.fn(),
   };
+  const signals = {
+    quoteWithoutCartSession: jest.fn(),
+    customerAccountRequirementSuspended: jest.fn(),
+  };
   const prisma = {
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
@@ -163,7 +248,7 @@ function buildController(
     quotes as never,
     prisma as never,
     quota as never,
-    { quoteWithoutCartSession: jest.fn() } as never,
+    signals as never,
     {} as never,
     config,
     { runTransactional } as never,
@@ -178,6 +263,8 @@ function buildController(
     undefined,
     undefined,
     orderContexts,
+    undefined,
+    registrationCap as never,
   );
   return {
     controller,
@@ -187,14 +274,16 @@ function buildController(
     prisma,
     geocoding,
     quota,
+    signals,
   };
 }
 
 describe('PublicStoreController PUB-01 contracts', () => {
   it('mandatory account blocks only new anonymous commands, preserving an existing legacy receipt', async () => {
-    const probe = buildController();
+    const probe = buildController(LOGIN_ON);
     probe.prisma.branchSettings.findFirst.mockResolvedValue({
       publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: true,
     });
     await expect(
       probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
@@ -224,11 +313,12 @@ describe('PublicStoreController PUB-01 contracts', () => {
       assertCustomerExecution: jest.fn().mockResolvedValue(undefined),
     };
     const probe = buildController(
-      {},
+      LOGIN_ON,
       contexts as unknown as PublicOrderContextService,
     );
     probe.prisma.branchSettings.findFirst.mockResolvedValue({
       publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: true,
     });
     probe.orders.create.mockResolvedValue({ ticketId: 'owned-ticket' });
     await expect(
@@ -248,6 +338,122 @@ describe('PublicStoreController PUB-01 contracts', () => {
     expect(contexts.assertCustomerExecution).toHaveBeenCalledTimes(1);
     expect(probe.orders.create).toHaveBeenCalledTimes(1);
   });
+  /*
+   * X8 (onda R1): a exigencia sem login possivel NAO zera a loja. O pedido
+   * entra como visitante; quando o motivo e a PLATAFORMA (o dono nao escolheu
+   * isso), a central acende — e o aviso sai depois do commit.
+   */
+  it('X8: exigencia gravada e plataforma sem login — o visitante pede e a central acende', async () => {
+    const probe = buildController();
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: true,
+    });
+    probe.orders.create.mockResolvedValue({ ticketId: 'visitante' });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).resolves.toEqual({ ticketId: 'visitante' });
+    expect(probe.orders.create).toHaveBeenCalledTimes(1);
+    expect(
+      probe.signals.customerAccountRequirementSuspended,
+    ).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      'LOGIN_UNAVAILABLE',
+    );
+  });
+
+  /*
+   * M1 (revisao de seguranca da R1+R2): com o teto de cadastro da filial
+   * fechado, o cliente NOVO nao consegue abrir conta nesta hora. A loja que
+   * exige conta nao pode cair para zero pedidos de cliente novo — e um
+   * atacante que paga captcha conseguiria isso toda hora.
+   */
+  it('M1: exigencia valendo e teto de cadastro FECHADO — o visitante pede e a central acende com o motivo', async () => {
+    const cap = { state: jest.fn().mockResolvedValue('CAPPED') };
+    const probe = buildController(LOGIN_ON, undefined, cap);
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: true,
+    });
+    probe.orders.create.mockResolvedValue({ ticketId: 'visitante' });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).resolves.toEqual({ ticketId: 'visitante' });
+    expect(cap.state).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+    expect(
+      probe.signals.customerAccountRequirementSuspended,
+    ).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      'REGISTRATION_CAPPED',
+    );
+  });
+
+  it('M1: com o teto ABERTO a exigencia continua valendo (401), sem alerta', async () => {
+    const cap = { state: jest.fn().mockResolvedValue('OPEN') };
+    const probe = buildController(LOGIN_ON, undefined, cap);
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: true,
+    });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: { code: 'CUSTOMER_SESSION_REQUIRED' },
+    });
+    expect(probe.orders.create).not.toHaveBeenCalled();
+    expect(
+      probe.signals.customerAccountRequirementSuspended,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('M1: a loja que NAO exige conta nem le o teto de cadastro', async () => {
+    const cap = { state: jest.fn().mockResolvedValue('CAPPED') };
+    const probe = buildController(LOGIN_ON, undefined, cap);
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: false,
+      publicCustomerLoginEnabled: true,
+    });
+    probe.orders.create.mockResolvedValue({ ticketId: 'visitante' });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).resolves.toEqual({ ticketId: 'visitante' });
+    expect(cap.state).not.toHaveBeenCalled();
+  });
+
+  it('X8: login desligado NA FILIAL — o visitante pede, sem alerta (foi escolha do dono)', async () => {
+    const probe = buildController(LOGIN_ON);
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: false,
+    });
+    probe.orders.create.mockResolvedValue({ ticketId: 'visitante' });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).resolves.toEqual({ ticketId: 'visitante' });
+    expect(
+      probe.signals.customerAccountRequirementSuspended,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('X8: o alerta quebrado nunca derruba o pedido ja gravado', async () => {
+    const probe = buildController();
+    probe.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicRequireCustomerAccountBeforePayment: true,
+      publicCustomerLoginEnabled: true,
+    });
+    probe.signals.customerAccountRequirementSuspended.mockImplementation(() => {
+      throw new Error('motor de alertas fora');
+    });
+    probe.orders.create.mockResolvedValue({ ticketId: 'visitante' });
+    await expect(
+      probe.controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
+    ).resolves.toEqual({ ticketId: 'visitante' });
+  });
+
   it('legacy pickup quote reaches the real handler after transforming its production DTO', async () => {
     const probe = buildController();
     const pipe = new ValidationPipe({

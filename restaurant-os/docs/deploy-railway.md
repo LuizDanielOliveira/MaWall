@@ -634,6 +634,38 @@ Somente depois dos três canários isolados e de medição de capacidade conside
 manter dois ciclos habilitados ao mesmo tempo. O preflight limita ciclos
 analíticos a `concurrency - 1`; não habilite os três com concorrência `3`.
 
+### Redeploy so do servico afetado (D11, 02/10/2026)
+
+Decisao do dono: cada merge reconstroi **so** o que ele toca. As
+`watchPatterns` de cada `deploy/railway/<servico>/railway.json` sao o mapa:
+
+| Mudanca em | Reconstroi |
+| --- | --- |
+| `apps/menu/**` | so `menu` (a loja) |
+| `apps/web/**`, `Caddyfile` | so `web` (o painel) |
+| `services/api/**` (inclui migrations) | `api`, os tres workers, `kafka-consumer` e `api-homologacao` |
+| `packages/money-core/**` | menu, web e a familia da API |
+| `packages/offline-sync/**`, `packages/help-catalog/**` | web e a familia da API |
+| `packages/contracts/**` | so a familia da API |
+| `packages/api-client/**`, `docs/**`, `auditoria/**`, `scripts/**`, `apps/desktop/**` | nada |
+| `pnpm-lock.yaml`, `package.json` raiz, `patches/**`, `turbo.json` | todos os servicos Railpack |
+| `deploy/railway/RELEASE_TRIGGER.md` | a FROTA inteira (os sete da aplicacao) |
+
+Regras:
+
+1. **Nao edite o `RELEASE_TRIGGER.md` num PR que muda um servico so.** Ele e o
+   gatilho da frota inteira: foi ele, e nao a lista de cada servico, que fez
+   uma correcao de CSS do painel (#407) redeployar os sete servicos. Edite-o
+   so quando a intencao for alinhar a frota no mesmo SHA.
+2. Cada servico observa **so os pacotes do workspace que consome** — nunca
+   `packages/**` inteiro. `scripts/tests/railway-watch-scope.test.mjs`
+   deriva o consumo do `package.json` e do codigo-fonte de cada app e reprova
+   o servico que passar a importar um pacote sem observa-lo (ou que observar
+   um que nao usa); `check-deploy-contract` exige as listas e recusa o
+   padrao amplo.
+3. O mesmo teste mapeia caminhos de exemplo para os servicos esperados: mudou
+   a regra, mude a tabela acima e o teste juntos.
+
 ### Deploys normais
 
 1. Garanta migration expand/contract compativel com a versao antiga.

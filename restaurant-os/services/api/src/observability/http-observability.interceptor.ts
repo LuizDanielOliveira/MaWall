@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NestInterceptor,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { context as otelContext, trace as otelTrace } from '@opentelemetry/api';
@@ -17,6 +18,7 @@ import {
 } from './correlation';
 import { MetricsService } from './metrics.service';
 import { RequestContextService } from './request-context.service';
+import { ClientIpTrustObserver } from './client-ip-trust.observer';
 import { resolveBuildIdentity } from '../config/build-identity';
 import { pseudonymousOperationalRef } from './safe-log';
 import {
@@ -54,7 +56,12 @@ type HttpRequest = CorrelatedHttpRequest & {
  *   - `clientIpBridge`: o que aconteceu com o cabecalho assinado da ponte da
  *     loja, quando veio (`accepted` ou o motivo da recusa).
  */
-function clientIpDiagnostics(request: HttpRequest) {
+function clientIpDiagnostics(request: HttpRequest): {
+  clientIpKind?: ReturnType<typeof clientIpKindOf>;
+  peerIpRange?: ReturnType<typeof ipRangeOf>;
+  forwardedHops?: number;
+  clientIpBridge?: string;
+} {
   const path = request.originalUrl ?? request.url ?? '';
   if (!path.startsWith('/api/public/')) return {};
   const forwarded = request.headers?.['x-forwarded-for'];
@@ -102,6 +109,12 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
     private readonly requestContext: RequestContextService,
     private readonly metrics: MetricsService,
     private readonly config: ConfigService,
+    /*
+     * A medida do "IP de verdade" (onda R1, c3): so a CLASSE de cada requisicao
+     * publica, numa janela em memoria. Opcional e por ultimo — os specs montam
+     * este interceptor por posicao; sem ele nada muda no log de acesso.
+     */
+    @Optional() private readonly clientIpTrust?: ClientIpTrustObserver,
   ) {
     this.releaseSha = resolveBuildIdentity({
       APP_GIT_SHA: this.config.get('APP_GIT_SHA'),
@@ -137,6 +150,9 @@ export class HttpObservabilityInterceptor implements NestInterceptor {
           ? request.store.tenantId
           : null;
     const ipDiagnostics = clientIpDiagnostics(request);
+    if (ipDiagnostics.clientIpKind) {
+      this.clientIpTrust?.observe(ipDiagnostics.clientIpKind);
+    }
 
     return new Observable((subscriber) =>
       this.requestContext.run(correlation, () => {

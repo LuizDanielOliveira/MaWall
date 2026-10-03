@@ -1,0 +1,26 @@
+﻿Scope: all 11 workspace projects
+✓ Lockfile passes supply-chain policies (verified 2d ago)
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 1.5s using pnpm v11.26.0
+pnpm.exe : $ tsc --noEmit
+No C:\Users\Luiz\AppData\Local\pnpm\bin\pnpm.ps1:14 caractere:3
++   & "$basedir/../global/v11/4f78-19e9c365fdd/node_modules/@pnpm/exe/p ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc --noEmit:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+exit=0
+pnpm.exe : $ node ./scripts/lint-budget.mjs
+No C:\Users\Luiz\AppData\Local\pnpm\bin\pnpm.ps1:14 caractere:3
++   & "$basedir/../global/v11/4f78-19e9c365fdd/node_modules/@pnpm/exe/p ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ node ./scripts/lint-budget.mjs:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Frontend lint gate (read-only)
+  react-hooks/exhaustive-deps: 35/39
+  status: PASS
+exit=0
+start=10/02/2026 14:51:56 end=10/02/2026 14:53:15

@@ -1,6 +1,10 @@
 import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { customerLoginUnavailable } from './store-customer.errors';
+import {
+  marketingConsentOf,
+  phoneVerifiedOf,
+} from './store-customer-marketing';
 
 /** Lock tenant before account: an admitted request cannot recreate identity after offboarding. */
 export async function lockCustomerStoreIdentity(
@@ -75,8 +79,16 @@ export async function ensureCustomerBranchContact(
         phone: account.phoneE164,
         preferences: {
           source: 'PUBLIC_CUSTOMER_ACCOUNT',
-          phoneVerified: false,
+          // m3 (revisao de seguranca da R1+R2): a MESMA prova que decide o
+          // opt-in utilizavel logo abaixo. Gravar `false` fixo deixava a conta
+          // do codigo com "telefone nao provado, opt-in utilizavel" — um
+          // registro que se contradiz.
+          phoneVerified: phoneVerifiedOf(account),
           marketingOptIn: account.marketingOptInAt !== null,
+          // D5: o espelho no CRM carrega a mesma trava da conta. Ver
+          // `store-customer-marketing.ts` — quem ler o opt-in daqui le junto.
+          marketingOptInUsable:
+            marketingConsentOf(account).marketingOptInUsable,
           marketingConsentAt: account.marketingOptInAt?.toISOString() ?? null,
           privacyNoticePresentedVersion: account.privacyNoticePresentedVersion,
           privacyNoticePresentedAt:
@@ -101,7 +113,7 @@ export async function mirrorCustomerAccountContacts(
 ): Promise<void> {
   const account = await tx.storeCustomerAccount.findFirst({
     where: { tenantId, id: accountId, erasedAt: null },
-    select: { crmCustomerId: true, phoneE164: true },
+    select: { crmCustomerId: true, phoneE164: true, passwordChangedAt: true },
   });
   if (!account) throw new ConflictException('Conta indisponível.');
   const links = await tx.storeCustomerBranchContact.findMany({
@@ -135,6 +147,10 @@ export async function mirrorCustomerAccountContacts(
       ...(changes.marketingOptIn !== undefined
         ? {
             marketingOptIn: changes.marketingOptIn,
+            // D5: so utilizavel com o telefone provado (OTP); a conta de
+            // senha grava a escolha e o CRM nao pode usa-la.
+            marketingOptInUsable:
+              changes.marketingOptIn && phoneVerifiedOf(account),
             marketingConsentAt: changes.marketingOptIn
               ? now.toISOString()
               : null,

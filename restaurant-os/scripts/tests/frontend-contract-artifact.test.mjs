@@ -31,3 +31,32 @@ test('perfil obrigatório recusa skip e saída incompleta', () => {
     assert.throws(() => assertNoSkippedTests(output), /SKIPPED_OR_INCOMPLETE/);
   }
 });
+
+test('arquivo apagado na arvore (delecao ainda fora do indice) nao entra no hash', async () => {
+  const { mkdtempSync, writeFileSync, mkdirSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const { candidateInputs, hashFiles } = await import('../lib/frontend-contract-artifact.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'fca-'));
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    git('config', 'user.email', 'gate@example.invalid');
+    git('config', 'user.name', 'gate');
+    mkdirSync(join(root, 'restaurant-os/apps/menu/src'), { recursive: true });
+    writeFileSync(join(root, 'restaurant-os/apps/menu/src/fica.ts'), 'export const a = 1;\n');
+    writeFileSync(join(root, 'restaurant-os/apps/menu/src/sai.ts'), 'export const b = 2;\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    rmSync(join(root, 'restaurant-os/apps/menu/src/sai.ts'));
+    // Antes: ENOENT. Agora: o hash e o da arvore presente — e muda se o que
+    // ficou mudar (o arquivo presente continua coberto).
+    const first = candidateInputs(root, 'menu');
+    assert.equal(first.sourceHash, hashFiles(root, ['restaurant-os/apps/menu/src/fica.ts']));
+    writeFileSync(join(root, 'restaurant-os/apps/menu/src/fica.ts'), 'export const a = 3;\n');
+    assert.notEqual(candidateInputs(root, 'menu').sourceHash, first.sourceHash);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

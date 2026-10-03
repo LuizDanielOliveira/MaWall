@@ -15,6 +15,36 @@ const railwayDirectory = resolve(root, "deploy/railway");
 const RELEASE_TRIGGER_PATTERN =
   "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md";
 
+/*
+ * D11 (decisao do dono, onda R1, 02/10/2026): "redeploy so do servico
+ * afetado". Cada servico observa SO os pacotes do workspace que consome — e
+ * nunca `packages/**` inteiro, que fazia uma mudanca em `packages/contracts`
+ * (so da API) reconstruir a loja e o painel. Quem prova que a lista e
+ * COMPLETA (o app que passa a importar um pacote sem observa-lo reprova) e
+ * `scripts/tests/railway-watch-scope.test.mjs`, que deriva o consumo do
+ * `package.json` e do codigo-fonte; aqui ficam as listas exigidas.
+ */
+const BROAD_PACKAGES_PATTERN = "/restaurant-os/packages/**";
+const MENU_PACKAGE_PATTERNS = ["/restaurant-os/packages/money-core/**"];
+const WEB_PACKAGE_PATTERNS = [
+  "/restaurant-os/packages/help-catalog/**",
+  "/restaurant-os/packages/money-core/**",
+  "/restaurant-os/packages/offline-sync/**",
+];
+const API_PACKAGE_PATTERNS = [
+  "/restaurant-os/packages/contracts/**",
+  "/restaurant-os/packages/help-catalog/**",
+  "/restaurant-os/packages/money-core/**",
+  "/restaurant-os/packages/offline-sync/**",
+];
+
+function forbidBroadPackages(manifest, code) {
+  invariant(
+    !manifest.build?.watchPatterns?.includes(BROAD_PACKAGES_PATTERN),
+    code,
+  );
+}
+
 // O `Custom Config File` do painel da Railway e o unico elo que o repositorio
 // NAO consegue ler: se ele estiver vazio, a Railway ignora o manifesto inteiro
 // e o servico roda com o que estiver no dashboard. Isso ja aconteceu — o `web`
@@ -474,10 +504,11 @@ function validateWebManifest(manifest, rootManifest) {
         "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @restaurant-os/web build",
     "WEB_BUILD_CONTRACT_INVALID",
   );
+  forbidBroadPackages(manifest, "WEB_WATCHES_ALL_PACKAGES");
   for (const requiredPath of [
     "/restaurant-os/apps/web/**",
     "/restaurant-os/Caddyfile",
-    "/restaurant-os/packages/**",
+    ...WEB_PACKAGE_PATTERNS,
     "/restaurant-os/patches/**",
     "/restaurant-os/.dockerignore",
     "/restaurant-os/package.json",
@@ -582,17 +613,17 @@ function validateMenuManifest(manifest) {
         "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @restaurant-os/menu build",
     "MENU_BUILD_CONTRACT_INVALID",
   );
-  // `/restaurant-os/packages/**` entra aqui mesmo o storefront nao importando
-  // nenhum pacote do workspace hoje (ele e deliberadamente isolado do admin:
-  // sem router, sem i18next, sem PWA — ver o cabecalho de apps/menu/vite.config.ts).
-  // O padrao existe para o dia em que importar: sem ele o artefato publico
-  // continuaria sendo servido com a versao velha do pacote e ninguem veria,
-  // que e exatamente a classe de falha que esta lista passou a barrar.
+  // A loja importa UM pacote do workspace (money-core), e so ele entra na lista
+  // (D11, 02/10/2026). O dia em que ela importar outro, o teste
+  // `railway-watch-scope.test.mjs` reprova ate a lista crescer: sem o padrao o
+  // artefato publico continuaria sendo servido com a versao velha do pacote e
+  // ninguem veria, que e exatamente a classe de falha que esta lista barra.
   // `Caddyfile` NAO entra: quem serve esta loja e o apps/menu/serve.mjs, que ja
   // esta dentro de `/restaurant-os/apps/menu/**`.
+  forbidBroadPackages(manifest, "MENU_WATCHES_ALL_PACKAGES");
   for (const requiredPath of [
     "/restaurant-os/apps/menu/**",
-    "/restaurant-os/packages/**",
+    ...MENU_PACKAGE_PATTERNS,
     "/restaurant-os/patches/**",
     "/restaurant-os/.dockerignore",
     "/restaurant-os/package.json",
@@ -1047,9 +1078,10 @@ function validateRailpackBuildContext(name, manifest, sourcePattern) {
           " && node scripts/write-build-info.mjs services/api/dist/build-info.json",
     `RAILPACK_BUILD_CONTRACT_INVALID:${name}`,
   );
+  forbidBroadPackages(manifest, `RAILPACK_WATCHES_ALL_PACKAGES:${name}`);
   for (const requiredPath of [
     sourcePattern,
-    "/restaurant-os/packages/**",
+    ...API_PACKAGE_PATTERNS,
     "/restaurant-os/patches/**",
     "/restaurant-os/.dockerignore",
     "/restaurant-os/package.json",

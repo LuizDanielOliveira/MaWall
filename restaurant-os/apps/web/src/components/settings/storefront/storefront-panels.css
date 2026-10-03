@@ -1,0 +1,5652 @@
+/*
+ * GAVETA E KIT DOS PAINÉIS DA ABA LOJA PÚBLICA (R2, SPEC §2, §6.2, §9.2).
+ *
+ * Base (Agente A, Onda 0): a gaveta, o véu, as abas, o rodapé com os dois
+ * modelos de gravação, a linha de interruptor (o ÚNICO switch: o `ds-toggle`
+ * do design system), a confirmação no lugar, notas, listas e a moldura
+ * provisória dos blocos antigos. Abaixo dos marcadores `B` e `C` cada agente
+ * da Onda 1 escreve SÓ a parte dos próprios painéis.
+ *
+ * Mesmas regras de `storefront-shell.css`: só tokens `--ros-*`, nenhum
+ * gradiente (o fundo do banner do Clube vem de `storefront-club-teaser.css`),
+ * tipografia em rem, alvos de 44 px, campos de 16 px.
+ */
+
+/* ── Véu e gaveta ── */
+.sfx-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--ros-canvas) 55%, transparent);
+  animation: sfx-fade var(--ros-duration-base) var(--ros-ease-standard);
+}
+.sfx-drawer {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(37.5rem, 100%);
+  /* Coluna flexivel, e nao grade de linhas fixas: abas e aviso de falha nem
+     sempre existem, e o corpo precisa ser SEMPRE o que estica. */
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.5rem;
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-lg);
+  overflow: hidden;
+  animation: sfx-slidein var(--ros-duration-drawer) var(--ros-ease-drawer);
+}
+.sfx-drawer[hidden] {
+  display: none;
+}
+@keyframes sfx-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sfx-slidein {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+.sfx-drawer__head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.625rem 1.125rem;
+  min-width: 0;
+}
+.sfx-drawer__ic {
+  width: 40px;
+  height: 40px;
+  margin-top: 0.25rem;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--sfx-c);
+  background: color-mix(in srgb, var(--sfx-c) 13%, transparent);
+}
+.sfx-drawer__ttl {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-drawer__kicker {
+  display: block;
+  font-size: 0.71875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.sfx-drawer__back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  margin: -0.5rem 0 -0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.sfx-drawer__ttl h3 {
+  margin: 0.125rem 0 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.sfx-drawer__ttl h3:focus {
+  outline: none;
+}
+.sfx-drawer__ttl h3:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: 0.375rem;
+}
+.sfx-drawer__where {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.1875rem 0 0;
+  font-size: 0.84375rem;
+  color: var(--ros-text-muted);
+}
+.sfx-drawer__close {
+  flex: none;
+}
+.sfx-drawer__failure {
+  margin: 0.5rem 1.125rem 0;
+}
+.sfx-drawer__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sfx-host {
+  min-height: 100%;
+}
+.sfx-host[hidden],
+.sfx-tabpanel[hidden] {
+  display: none;
+}
+
+/* ── Abas do painel (sublinhado, não segmentado) ── */
+.sfx-tabs.ds-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 0 0.875rem;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--ros-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sfx-tabs .ds-tab {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  padding: 0 0.6875rem;
+  border: 0;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sfx-tabs .ds-tab:hover {
+  color: var(--ros-text);
+  background: var(--ros-canvas-soft);
+}
+.sfx-tabs .ds-tab.is-active {
+  color: var(--ros-text);
+  background: transparent;
+  box-shadow: none;
+}
+.sfx-tabs .ds-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0.625rem;
+  right: 0.625rem;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--ros-brand-action);
+}
+.sfx-tabs .ds-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-tabs__short {
+  display: none;
+}
+
+/* ── Corpo do painel ── */
+.sfx-pbody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem 1.125rem 0.75rem;
+  min-width: 0;
+}
+.sfx-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sfx-phint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.sfx-phint--bad {
+  color: var(--ros-danger-strong);
+  font-weight: 650;
+}
+.sfx-psec {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.sfx-psec__title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.sfx-psec__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+
+/* ── Rodapé: os dois modelos de gravação ditos em voz alta ── */
+.sfx-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 66px;
+  padding: 0.625rem 0.875rem 0.625rem 1.125rem;
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+  min-width: 0;
+}
+.sfx-foot__hint {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.sfx-foot__hint--warn {
+  color: var(--ros-warning-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sfx-foot__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+.sfx-foot__error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ros-danger-strong);
+  font-weight: 700;
+}
+.sfx-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+}
+.sfx-st--dirty {
+  color: var(--ros-warning-strong);
+}
+.sfx-st--dirty::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ros-warning);
+}
+.sfx-st--saved {
+  color: var(--ros-success-strong);
+}
+
+/* ── A linha de interruptor: o `ds-toggle` com o trilho à direita ── */
+.sfx-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  min-width: 0;
+}
+.sfx-switch:hover {
+  border-color: var(--ros-border-strong);
+}
+.sfx-switch > .ds-toggle {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 44px;
+}
+.sfx-switch > .ds-toggle .ds-toggle-text {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-switch > .ds-toggle .ds-toggle-text strong {
+  font-size: 0.90625rem;
+  font-weight: 750;
+}
+.sfx-switch > .ds-toggle .ds-toggle-text small {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.sfx-switch__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* ── Confirmação no lugar (nunca modal) ── */
+.sfx-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
+  animation: sfx-fade var(--ros-duration-base) var(--ros-ease-standard);
+}
+.sfx-confirm__question {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ros-danger-strong);
+}
+.sfx-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ── Notas ── */
+.sfx-note {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: 0.84375rem;
+  line-height: 1.4;
+}
+.sfx-note__icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+}
+.sfx-note__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sfx-note__text p {
+  margin: 0;
+}
+.sfx-note--ok {
+  background: var(--ros-success-soft);
+  border-color: transparent;
+  color: var(--ros-success-strong);
+}
+.sfx-note--warn {
+  background: var(--ros-warning-soft);
+  border-color: transparent;
+  color: var(--ros-warning-strong);
+}
+.sfx-note--bad {
+  background: var(--ros-danger-soft);
+  border-color: transparent;
+  color: var(--ros-danger-strong);
+}
+
+/* ── Listas que levam a outro painel ── */
+.sfx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-li {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.4375rem 0.625rem 0.4375rem 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-li:hover {
+  border-color: var(--ros-border-strong);
+}
+.sfx-li:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-li__n {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+}
+.sfx-li__n--ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.sfx-li__n--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-li__t {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.90625rem;
+}
+
+/* ── QR da loja ── */
+.sfx-qrrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+}
+.sfx-qr {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.sfx-qr__box {
+  width: 10.5rem;
+  height: 10.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0.625rem;
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+}
+.sfx-qr__box img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.sfx-qr__caption {
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+}
+.sfx-ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: 0.875rem;
+}
+.sfx-ticket strong {
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+}
+
+.sfv__part {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.sfv__readonly {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+/* ── Sem a coluna da prévia (tablet), o rodapé deixa livre o canto da
+   Sinapse (96x96, SPEC §1.2 item 10). No celular a folha é cheia e a
+   Sinapse cede o canto, então a regra vale só de 768 px para cima. ── */
+@media (min-width: 768px) {
+  @container sfx (max-width: 1119px) {
+    .sfx-foot {
+      padding-right: 5rem;
+      /* Sem a previa ao lado, a gaveta chega ao canto da Sinapse: o rodape
+         mais alto (96 px) mantem o fim do corpo acima do canto reservado, e o
+         recuo a direita mantem os botoes fora dele (gate settings-storefront). */
+      min-height: 6rem;
+    }
+  }
+}
+
+/* ── Celular: o painel é uma folha cheia ── */
+@media (max-width: 767px) {
+  .sfx-scrim {
+    display: none;
+  }
+  .sfx-drawer {
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    inset: 0;
+    width: 100%;
+    border-radius: 0;
+    border: 0;
+  }
+  /* Na folha do telefone o titulo e a pergunta bastam (captura 74): o
+     icone e o "O cliente ve em" cederiam duas linhas ao corpo. */
+  .sfx-drawer__ic,
+  .sfx-drawer__where {
+    display: none;
+  }
+  .sfx-tabs__long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sfx-tabs__short {
+    display: inline;
+  }
+  .sfx-tabs .ds-tab {
+    flex: 1 0 auto;
+  }
+  .sfx-foot {
+    flex-wrap: wrap;
+  }
+  .sfx-qrrow {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfx-scrim,
+  .sfx-drawer,
+  .sfx-confirm {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sfx-drawer,
+  .sfx-switch,
+  .sfx-note,
+  .sfx-li,
+  .sfx-confirm {
+    border: 1px solid CanvasText;
+  }
+  .sfx-tabs .ds-tab.is-active::after {
+    background: CanvasText;
+  }
+}
+
+/* B — Aparência, Cardápio na loja, Pedidos e entrega, Pagamentos e Avançado
+   (Agente B, Onda 1). Escrever abaixo desta linha. */
+/* ── B · kit de campos (storefront-v5-fields.tsx) ──
+   Anatomia única (SPEC §1.2 item 5): rótulo à esquerda e o selo de gravação
+   à direita; o controle de 16 px numa altura de 44+ px; ajuda embaixo; o
+   motivo da recusa NO campo, com "Tentar de novo". Foco: a mesma borda
+   engrossa (pedido do dono de 01/10) — sem segundo contorno.
+
+   As raízes do kit levam as classes-gancho dos testes (`sfv__field`,
+   `sfv__error`, `sfv__records`). A folha antiga `storefront-v5-blocks.css`
+   ainda carrega pelo `panel-kit` até a Onda 2 e pinta essas classes
+   (`.sfv__field { display: grid; border: 0; padding: 0 }`): sem a classe
+   composta abaixo, a ordem das folhas decidia, e a linha de interruptor virava
+   pilha (ícone, rótulo, selo e frase um embaixo do outro). */
+.sfx-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.sfx-pbody .sfx-field,
+.sfx-field.sfv__field,
+.sfx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sfx-field__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+}
+.sfx-field__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ros-text);
+}
+.sfx-field__count {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfx-pbody .sfx-field__hint,
+.sfx-field__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.sfx-field__hint svg {
+  vertical-align: -0.125rem;
+}
+.sfx-field__hint--bad {
+  color: var(--ros-danger-strong);
+  font-weight: 650;
+}
+.sfx-field__hint b {
+  color: var(--ros-text);
+}
+.sfx-pbody .sfx-field__error,
+.sfx-field__error.sfv__error,
+.sfx-field__error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ros-danger-strong);
+}
+.sfx-field__error svg {
+  flex: none;
+}
+.sfx-field__retry {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sfx-field__retry:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: 0.5rem;
+}
+
+/* O controle: uma borda só, que engrossa no foco. */
+.sfx-inp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+}
+.sfx-inp input,
+.sfx-inp textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 0.875rem;
+  border-radius: 0.8125rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.sfx-inp textarea {
+  padding: 0.75rem 0.875rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+.sfx-inp input:focus,
+.sfx-inp textarea:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.sfx-inp input:disabled,
+.sfx-inp textarea:disabled {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  cursor: not-allowed;
+}
+.sfx-field.is-error .sfx-inp input,
+.sfx-field.is-error .sfx-inp textarea,
+.sfx-inp input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+.sfx-inp--mono input {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.sfx-inp--suf input {
+  padding-right: 4rem;
+}
+.sfx-inp__suf {
+  position: absolute;
+  right: 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+  pointer-events: none;
+}
+.sfx-inp--pre input {
+  padding-left: 2.625rem;
+}
+.sfx-inp__pre {
+  position: absolute;
+  left: 0.875rem;
+  color: var(--ros-text-muted);
+  pointer-events: none;
+}
+.sfx-inp--readonly {
+  min-height: 48px;
+  padding: 0 0.875rem;
+  border-radius: 0.8125rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+/* O selo de gravação (S14), ao lado do rótulo. */
+.sfx-fst {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+}
+.sfx-fst--dirty {
+  color: var(--ros-warning-strong);
+}
+.sfx-fst--dirty::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ros-warning);
+}
+.sfx-fst--saving {
+  color: var(--ros-info-strong);
+}
+.sfx-fst--saved {
+  color: var(--ros-success-strong);
+}
+/* "às 19:41" depois de "Salvo": mais leve, para a palavra ser o que se lê. */
+.sfx-fst__time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sfx-fst--error {
+  color: var(--ros-danger-strong);
+  white-space: normal;
+}
+
+/* A linha de interruptor do kit: ícone · rótulo e frase · trilho do
+   `Toggle` à direita, numa linha de 56 px (a mesma pele da `SwitchRow`). */
+.sfx-sw,
+.sfx-sw.sfv__field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 0.25rem 0.75rem 0.375rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+}
+.sfx-sw:hover {
+  border-color: var(--ros-border-strong);
+}
+.sfx-sw.is-error {
+  border-color: color-mix(in srgb, var(--ros-danger) 50%, transparent);
+}
+.sfx-sw__ic {
+  width: 2.375rem;
+  height: 2.375rem;
+  flex: none;
+  margin-top: 0.375rem;
+  display: grid;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--sfx-c, var(--ros-text-soft));
+  background: color-mix(in srgb, var(--sfx-c, var(--ros-text)) 12%, transparent);
+}
+.sfx-sw__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.sfx-sw__main > .ds-toggle {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 44px;
+}
+.sfx-sw__main > .ds-toggle .ds-toggle-text {
+  flex: 1;
+  min-width: 0;
+}
+.sfx-sw__main > .ds-toggle .ds-toggle-text strong {
+  font-size: 0.90625rem;
+  font-weight: 750;
+}
+/* A segunda linha corre como TEXTO: selo, selo de gravação e frase lado a
+   lado, quebrando como parágrafo. Em caixas flex cada peça virava uma linha
+   (selo numa, frase na outra) e a linha de 64 px do desenho ia a 100+. O
+   rótulo fica centrado nos 44 px do alvo; a frase sobe 6 px para encostar
+   nele, sem encolher o alvo. */
+.sfx-sw__meta {
+  display: block;
+  margin-top: -0.375rem;
+  padding-bottom: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ros-text-muted);
+}
+.sfx-sw__meta > * {
+  margin-right: 0.375rem;
+  vertical-align: middle;
+}
+.sfx-sw__meta > :last-child {
+  margin-right: 0;
+}
+.sfx-sw__meta .sfx-paystat.sfp__pub-wrap {
+  display: inline;
+}
+.sfx-sw__meta .sfx-paystat__pill.sfp__pub {
+  display: inline-flex;
+  min-height: 22px;
+  margin-right: 0.375rem;
+  vertical-align: middle;
+}
+.sfx-sw__meta .sfx-paystat__why.sfp__pub-why {
+  display: inline;
+  vertical-align: middle;
+}
+.sfx-sw__meta .sfx-pill {
+  min-height: 22px;
+}
+.sfx-sw__hint {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ros-text-muted);
+}
+
+/* Frase de rodapé com ícone (lembrete de uma linha, sem caixa). */
+.sfx-phint--ic {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+.sfx-phint--ic svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+/* Lembrete com atalho: o texto e o link na mesma linha (o link mantém o
+   alvo de 44 px; a linha cresce até ele, não mais). */
+.sfx-phint--link {
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+.sfx-phint--link > svg {
+  margin-top: 0;
+}
+.sfx-phint--link > span {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+/* Uma lista de linhas de interruptor: mais junta que o respiro do painel,
+   como no desenho (5 formas de pagar na porta numa tela só). */
+.sfx-swlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* Cartões de escolha (radio) com a miniatura do que o cliente vê. */
+.sfx-choicef {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.sfx-choices--compact {
+  gap: 0.5rem;
+}
+.sfx-choice {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.625rem 0.625rem 0.75rem;
+  border-radius: 1.125rem;
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.sfx-choice:hover {
+  border-color: color-mix(in srgb, var(--ros-brand-action) 50%, transparent);
+}
+.sfx-choice[aria-checked="true"] {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfx-choice:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sfx-choice__mark {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+.sfx-choice[aria-checked="true"] .sfx-choice__mark {
+  display: grid;
+}
+.sfx-choice b {
+  padding: 0 0.25rem;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.sfx-choice small {
+  margin-top: -0.25rem;
+  padding: 0 0.25rem;
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.sfx-choice__pic {
+  display: grid;
+  place-items: center;
+  padding: 0.375rem 0;
+}
+.sfx-choices--compact .sfx-choice {
+  padding: 0.375rem 0.375rem 0.5rem;
+  gap: 0.375rem;
+}
+.sfx-choices--compact .sfx-choice b {
+  font-size: 0.84375rem;
+}
+.sfx-choices--compact .sfx-choice__pic {
+  padding: 0;
+  place-items: stretch;
+}
+.sfx-catpic {
+  display: grid;
+  place-items: center;
+  height: 3.25rem;
+  border-radius: 0.75rem;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfx-catpic--none {
+  color: var(--ros-text-muted);
+}
+
+/* Segmentado (radio em linha). */
+.sfx-seg {
+  display: flex;
+  gap: 0.1875rem;
+  padding: 0.25rem;
+  border-radius: 0.9375rem;
+  background: var(--ros-color-ivory-200);
+}
+.sfx-seg--wrap {
+  flex-wrap: wrap;
+}
+.sfx-seg button {
+  appearance: none;
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  border: 0;
+  border-radius: 0.6875rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sfx-seg--wrap button {
+  flex: 1 1 30%;
+}
+.sfx-seg button[aria-checked="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+.sfx-seg button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-seg button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Passo (− valor +). */
+.sfx-steprow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.875rem;
+}
+.sfx-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1875rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  flex: none;
+}
+.sfx-stepper button {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+.sfx-stepper button:hover {
+  background: var(--ros-canvas-soft);
+}
+.sfx-stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.sfx-stepper button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-stepper output {
+  min-width: 4rem;
+  text-align: center;
+  font-family: var(--ros-font-mono);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* Lista de banners e stories (`ol.sfx-list.sfv__records`): a folha antiga
+   ainda pinta `.sfv__records > li` (borda fina, quebra de linha, respiro de
+   outro tamanho) e venceria `.sfx-li` por especificidade. A casa nova
+   reafirma aqui o desenho do kit, que é o que o desenho aprovado mostra. */
+.sfx-list.sfv__records {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.sfx-list.sfv__records > .sfx-li {
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  padding: 0.4375rem 0.625rem 0.4375rem 0.5rem;
+  border-radius: 1rem;
+  overflow-wrap: normal;
+}
+/* O nome do banner nunca espreme para uma letra por linha: abaixo de 11rem
+   de texto, as ações descem para a linha de baixo, encostadas à direita. */
+.sfx-list.sfv__records > .sfx-li > .sfx-li__t {
+  flex: 1 1 11rem;
+}
+.sfx-list.sfv__records > .sfx-li > .sfx-li__acts {
+  margin-left: auto;
+}
+
+/* Selo S4 de pagamento (StorefrontPaymentStatus). */
+.sfx-paystat.sfp__pub-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin: 0;
+}
+.sfx-paystat__pill.sfp__pub {
+  min-height: 26px;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 999px;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sfx-paystat__pill.sfp__pub::before {
+  content: none;
+}
+.sfx-paystat__why.sfp__pub-why {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-warning-strong);
+}
+.sfx-statusline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Peças pequenas do corpo. */
+.sfx-row2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sfx-row2.is-dim {
+  opacity: 0.6;
+}
+.sfx-lockline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+}
+.sfx-lockline svg {
+  flex: none;
+}
+.sfx-confirm__text {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+.sfx-confirm__question svg {
+  vertical-align: -0.1875rem;
+  margin-right: 0.375rem;
+}
+.sfx-confirm--warn {
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, transparent);
+}
+.sfx-confirm--warn .sfx-confirm__question {
+  color: var(--ros-warning-strong);
+}
+.sfx-inline-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sfx-btn--lg {
+  min-height: 52px;
+  padding: 0 1.25rem;
+  font-size: 1rem;
+}
+.sfx-mono {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.sfx-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sfx-list--tight {
+  gap: 0.375rem;
+}
+.sfx-li--static {
+  cursor: default;
+}
+.sfx-li.is-dim {
+  opacity: 0.6;
+}
+.sfx-li.is-picked {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfx-li__t b {
+  display: block;
+  font-size: 0.90625rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.sfx-li__t small {
+  display: block;
+  font-size: 0.78125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.sfx-li__t--wrap b {
+  font-weight: 650;
+}
+.sfx-li__acts {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex: none;
+}
+.sfx-li__thumb {
+  width: 5.75rem;
+  height: 2.875rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+  color: var(--ros-text-muted);
+  font-size: 1.375rem;
+}
+.sfx-li__thumb--sq {
+  width: 2.875rem;
+}
+.sfx-li__thumb--round {
+  width: 2.875rem;
+  border-radius: 50%;
+}
+.sfx-li__em {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: var(--ros-canvas-soft);
+  color: var(--sfx-c, var(--ros-text-soft));
+}
+.sfx-listhead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sfx-listhead .sfx-psec__title {
+  flex: 1;
+}
+.sfx-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+
+/* ── B · imagens (StoreMediaField) ── */
+.sfx-media {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-media__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.sfx-media__head strong {
+  font-size: 0.9375rem;
+}
+.sfx-media__note {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  border: 1.5px dashed var(--ros-border-strong);
+  background: var(--ros-canvas-soft);
+}
+.sfx-drop.has-img {
+  border-style: solid;
+  border-color: var(--ros-border);
+}
+.sfx-drop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+.sfx-drop--logo {
+  width: 8.75rem;
+  height: 8.75rem;
+  border-radius: 1.375rem;
+}
+.sfx-drop--logo.has-img::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: 1;
+  border-radius: 50%;
+  border: 2px dashed var(--ros-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ros-text) 25%, transparent);
+  pointer-events: none;
+}
+.sfx-drop--square {
+  width: 7.5rem;
+}
+.sfx-drop.is-focal {
+  cursor: crosshair;
+  touch-action: none;
+}
+.sfx-drop__cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-soft);
+}
+.sfx-drop__cta svg {
+  color: var(--ros-brand-action);
+}
+.sfx-drop__hit {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-height: 44px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.sfx-drop__hit:disabled {
+  cursor: not-allowed;
+}
+.sfx-drop__hit:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+/* 44 px: o alvo e um controle (role="slider"), e controle da aba tem 44+. */
+.sfx-focal {
+  position: absolute;
+  z-index: 2;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -1.375rem 0 0 -1.375rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid var(--ros-surface);
+  background: color-mix(in srgb, var(--ros-surface) 20%, transparent);
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--ros-text) 35%, transparent),
+    var(--ros-shadow-md);
+  cursor: grab;
+  touch-action: none;
+}
+.sfx-focal::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ros-surface);
+}
+.sfx-focal:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--ros-focus-ring),
+    var(--ros-shadow-md);
+}
+.sfx-media__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.sfx-media__pending,
+.sfx-media__busy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.sfx-media__busy {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.84375rem;
+  color: var(--ros-info-strong);
+}
+.sfx-media__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.sfx-media__saved {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-success-strong);
+}
+.sfx-media__error {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--ros-danger-strong);
+}
+.sfx-media__off {
+  margin: 0;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.sfx-media__link {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfx-media__link > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sfx-media__link > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: 0.5rem;
+}
+.sfx-media__link > .sfx-field {
+  margin-bottom: 0.375rem;
+}
+/* Com foto, o link mora na barra de Trocar/Remover, encostado à direita; aberto,
+   desce para a própria linha (o campo precisa da largura toda). */
+.sfx-media__bar > .sfx-media__link {
+  margin-left: auto;
+}
+.sfx-media__bar > .sfx-media__link[open] {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+/* Faixas de densidade (SPEC §2): até 860 px de altura o painel aperta. A frase
+   do alvo da capa sai (o alvo continua com nome e valor para o leitor de
+   tela, e o desenho é autoexplicativo); abaixo de 800 px a capa encolhe na
+   largura e mantém 16:9, para a gaveta não rolar. */
+@media (max-height: 860px) {
+  .sfx-photos__cover .sfx-media__hint {
+    display: none;
+  }
+  /* Frases de abertura que repetem o título ou a aba ("O que cabe em um
+     pedido só", "O que o cliente vê em cada um"): saem primeiro. */
+  .sfx-dense-hide {
+    display: none;
+  }
+}
+@media (max-height: 800px) {
+  .sfx-photos__cover .sfx-drop--cover {
+    max-width: 24rem;
+  }
+  /* Partes mais juntas e o celular da escolha (uma página / por etapas)
+     menor: o desenho continua lá, em escala. */
+  .sfx-part {
+    gap: 0.625rem;
+  }
+  .sfx-choice__pic .sfx-mini--lg {
+    --sfx-mini-w: 4.625rem;
+  }
+  .sfx-pbody .sfx-field.sfx-cap,
+  .sfx-field.sfx-cap {
+    row-gap: 0.125rem;
+    padding-bottom: 0.5rem;
+  }
+  .sfx-cap .sfx-capfacts > div,
+  .sfx-cap > .sfx-cap__does {
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+  .sfx-list--tight > .sfx-li {
+    padding-top: 0.3125rem;
+    padding-bottom: 0.3125rem;
+  }
+}
+.sfx-photos {
+  display: grid;
+  grid-template-columns: 8.75rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.sfx-photos__logo,
+.sfx-photos__cover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-weight {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+/* Os dois niveis que pedem acao ganham CAMPO de cor (o par -strong sobre o
+   -soft da mesma familia), como a nota irma do cardapio (`.menu-image-note`);
+   "esta bom" fica no cinza e nao compete com o alarme. Veio da folha antiga
+   `storefront-panel.css`, apagada na Onda 2 (SPEC §6.4). */
+.sfx-weight.sfp__weight--heavy,
+.sfx-weight.sfp__weight--raw {
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--ros-radius-sm);
+}
+.sfx-weight.sfp__weight--heavy {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-weight.sfp__weight--raw {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.sfx-wa {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.sfx-wa > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+/* O resumo em flex perde o marcador nativo: a seta diz que abre. */
+.sfx-wa__chev {
+  flex: none;
+  transition: transform var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.sfx-wa[open] .sfx-wa__chev {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sfx-wa__chev {
+    transition: none;
+  }
+}
+.sfx-wa__bubble {
+  align-self: flex-start;
+  max-width: 27.5rem;
+  padding: 0.25rem 0.25rem 0.5rem;
+  border-radius: 0.75rem 0.75rem 0.75rem 0.25rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+.sfx-wa__card {
+  display: flex;
+  overflow: hidden;
+  border-radius: 0.5625rem;
+  background: color-mix(in srgb, var(--ros-text) 5%, transparent);
+}
+.sfx-wa__img {
+  width: 5.75rem;
+  min-height: 4.5rem;
+  flex: none;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-wa__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+}
+.sfx-wa__t b {
+  font-size: 0.84375rem;
+}
+.sfx-wa__t small {
+  font-size: 0.75rem;
+  opacity: 0.78;
+  overflow-wrap: anywhere;
+}
+.sfx-wa__url {
+  display: block;
+  padding: 0.375rem 0.375rem 0;
+  font-size: 0.8125rem;
+  color: var(--ros-info-strong);
+  overflow-wrap: anywhere;
+}
+
+/* ── B · cor e tema ── */
+.sfx-corbig {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.sfx-corbig__sw {
+  width: 5.5rem;
+  height: 5.5rem;
+  flex: none;
+  border-radius: 1.625rem;
+  background: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+.sfx-corbig__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.sfx-corbig__t b {
+  font-size: 1.375rem;
+}
+.sfx-contrast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 750;
+}
+.sfx-contrast.is-ok {
+  color: var(--ros-success-strong);
+}
+.sfx-contrast.is-bad {
+  color: var(--ros-danger-strong);
+}
+.sfx-swrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sfx-swpick {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ros-text) 12%, transparent);
+  cursor: pointer;
+}
+.sfx-swpick[aria-checked="true"] {
+  box-shadow:
+    0 0 0 3px var(--ros-surface),
+    0 0 0 5px var(--ros-text);
+}
+.sfx-swpick:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+/* A miniatura do tema mostra a LOJA clara ou escura (nao o painel): `Canvas`
+   com `color-scheme` fixo, as unicas cores que nao invertem com o admin. */
+.sfx-thmini {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 7rem;
+  border-radius: 0.875rem;
+  color-scheme: light;
+  background: Canvas;
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+}
+.sfx-thmini--dark {
+  color-scheme: dark;
+}
+.sfx-thmini--auto {
+  overflow: hidden;
+}
+.sfx-thmini--auto::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 50%;
+  color-scheme: dark;
+  background: Canvas;
+}
+.sfx-thmini__top {
+  position: absolute;
+  z-index: 1;
+  left: 0.625rem;
+  right: 0.625rem;
+  top: 0.625rem;
+  height: 2.625rem;
+  border-radius: 0.625rem;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-thmini i {
+  position: absolute;
+  z-index: 1;
+  left: 0.625rem;
+  width: 70%;
+  height: 0.5rem;
+  top: 3.875rem;
+  border-radius: 0.3125rem;
+  background: color-mix(in srgb, CanvasText 16%, Canvas);
+}
+.sfx-thmini i + i {
+  top: 4.75rem;
+  width: 50%;
+}
+.sfx-thmini em {
+  position: absolute;
+  z-index: 1;
+  left: 0.625rem;
+  bottom: 0.625rem;
+  width: 2.5rem;
+  height: 0.875rem;
+  border-radius: 0.4375rem;
+  background: var(--ros-brand-action);
+}
+
+/* ── B · cardápio na loja ── */
+.sfx-fpills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.sfx-fpill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 1.375rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-fpill[aria-pressed="true"] {
+  background: var(--ros-text);
+  border-color: var(--ros-text);
+  color: var(--ros-surface);
+}
+.sfx-fpill:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-fpill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sfx-fpill__img {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfx-upgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-upcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfx-upcard--add {
+  min-height: 7rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-style: dashed;
+  border-color: var(--ros-border-strong);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.sfx-upcard__img {
+  position: relative;
+  display: block;
+  height: 4.25rem;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfx-upcard__img em {
+  position: absolute;
+  left: 0.375rem;
+  top: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.375rem;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+.sfx-upcard__img em.is-on {
+  color: var(--ros-success-strong);
+}
+.sfx-upcard__t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.375rem 2.75rem 0.5rem 0.5rem;
+}
+.sfx-upcard__t b {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.sfx-upcard__t small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfx-upcard > .sfx-btn {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+.sfx-newprev {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.sfx-newprev__card {
+  width: 6.5rem;
+  flex: none;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfx-newprev__img {
+  position: relative;
+  display: block;
+  height: 4.5rem;
+  background: var(--ros-canvas-soft);
+}
+.sfx-newprev__img em {
+  position: absolute;
+  left: 0.375rem;
+  top: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.4375rem;
+  border-radius: 0.5rem;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+.sfx-meiohead {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.sfx-meiohead__title {
+  margin: 0 0 0.25rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+}
+.sfx-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-howto li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.sfx-howto li b {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ros-surface);
+  color: var(--sfx-c, var(--ros-text));
+  font-size: 0.8125rem;
+}
+
+/* ── B · banners e stories ── */
+.sfx-cedit,
+.sfx-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sfx-bannerprev {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 2.5 / 1;
+  max-height: 10rem;
+  padding: 0.875rem 1rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--ros-brand-action) center / cover no-repeat;
+}
+.sfx-bannerprev__t {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  max-width: 78%;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--ros-surface-inverse) 60%, transparent);
+  color: var(--ros-text-inverse);
+}
+.sfx-bannerprev__t small {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sfx-bannerprev__t b {
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.sfx-bannerprev__t span {
+  font-size: 0.78125rem;
+}
+.sfx-bannerprev__emoji {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.5rem;
+  font-style: normal;
+  font-size: 2.5rem;
+  opacity: 0.75;
+}
+.sfx-storyedit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+.sfx-storyedit .sfx-sdot {
+  --sfx-s: 5.25rem;
+}
+.sfx-storyedit small {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-soft);
+}
+.sfx-swatches {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.sfx-swatch {
+  appearance: none;
+  aspect-ratio: 1;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
+  color: var(--ros-on-brand);
+  cursor: pointer;
+}
+.sfx-swatch[aria-checked="true"] {
+  border-color: var(--ros-text);
+  box-shadow: inset 0 0 0 2px var(--ros-surface);
+}
+.sfx-swatch:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-cstatus--live {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+}
+.sfx-cstatus--paused {
+  color: var(--ros-warning-strong);
+  font-weight: 700;
+}
+.sfx-cstatus--scheduled {
+  color: var(--ros-info-strong);
+  font-weight: 700;
+}
+.sfx-cstatus--ended {
+  color: var(--ros-text-muted);
+  font-weight: 700;
+}
+
+/* ── B · horários ── */
+.sfx-tl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-tl__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+/* Fuso numa linha: o ícone ao lado do texto (o reset global faz do svg um
+   bloco, e o globo caía sozinho numa linha). */
+.sfx-tl__zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+.sfx-tl__zone svg {
+  flex: none;
+}
+/* Abaixo de 800 px de altura (SPEC §2, faixa 700–799 px, "listas mais
+   justas"): a régua 0h-24h é decorativa (aria-hidden) e sai; os dias ficam
+   mais juntos, com o alvo de cada dia intacto (44 px). A 1280x800 EXATOS a
+   régua fica, como no desenho (bancada 35, integracao R1/R2): a semana ainda
+   sobra ~80 px na gaveta. */
+@media (max-height: 799px) {
+  .sfx-tl .sfx-tl__scale {
+    display: none;
+  }
+  .sfx-tl .sfx-tl__days {
+    gap: 0.1875rem;
+  }
+  .sfx-tl .sfx-tl__row {
+    min-height: 2.75rem;
+  }
+}
+.sfx-tl__scale {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 8.75rem 1.25rem;
+  gap: 0 0.25rem;
+  padding: 0 0.625rem;
+}
+.sfx-tl__ticks {
+  position: relative;
+  height: 1.125rem;
+  margin-right: 0.5rem;
+}
+.sfx-tl__ticks i {
+  position: absolute;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfx-tl__days {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfx-tl__row {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 8.75rem 1.25rem;
+  align-items: center;
+  gap: 0 0.25rem;
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 0.875rem;
+  border: 1px solid transparent;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfx-tl__row:hover {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface);
+}
+.sfx-tl__row:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-tl__row:disabled {
+  cursor: default;
+}
+.sfx-tl__row.is-today {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ros-brand-action) 45%, transparent);
+}
+.sfx-tl__row.is-bad {
+  border-color: color-mix(in srgb, var(--ros-danger) 50%, transparent);
+}
+.sfx-tl__row > svg {
+  color: var(--ros-text-muted);
+}
+.sfx-tl__d {
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.05;
+}
+.sfx-tl__d small {
+  display: block;
+  font-size: 0.65625rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ros-brand-strong);
+}
+.sfx-tl__track {
+  position: relative;
+  height: 1.125rem;
+  margin-right: 0.5rem;
+  border-radius: 0.5625rem;
+  background: var(--ros-color-ivory-300);
+}
+.sfx-tl__track em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0.5625rem;
+  background: var(--ros-cat-2);
+}
+.sfx-tl__track em.is-carry {
+  background: color-mix(in srgb, var(--ros-cat-2) 45%, transparent);
+}
+.sfx-tl__track u {
+  position: absolute;
+  top: -0.3125rem;
+  bottom: -0.3125rem;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ros-danger);
+}
+.sfx-tl__track u::after {
+  content: "";
+  position: absolute;
+  top: -0.25rem;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ros-danger);
+}
+.sfx-tl__txt {
+  font-family: var(--ros-font-mono);
+  font-size: 0.84375rem;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.sfx-tl__txt.is-closed {
+  font-family: var(--ros-font-ui);
+  color: var(--ros-text-muted);
+}
+.sfx-tl__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1rem;
+  border: 1.5px solid var(--ros-brand-action);
+  background: var(--ros-surface);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfx-tl__edith {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.sfx-tl__edith b {
+  flex: 1;
+  font-size: 0.9375rem;
+}
+.sfx-ranges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1875rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-canvas-soft);
+}
+.sfx-range input {
+  width: 6.25rem;
+  min-height: 44px;
+  padding: 0 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 0.5625rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+  text-align: center;
+}
+.sfx-range input:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+}
+/* As horas da semana: a MESMA borda engrossa no foco, sem o anel global
+   grosso separado dela (M4). */
+.sfx-range input:focus-visible {
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.sfx-range input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+.sfx-range > span {
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfx-range__x {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0.5625rem;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+.sfx-range__x:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-closedtag {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfx-datechip {
+  width: 2.875rem;
+  height: 2.875rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  border-radius: 0.75rem;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+.sfx-datechip b {
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+}
+.sfx-paused {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-warning-soft);
+}
+.sfx-paused__line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.sfx-paused__big {
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--ros-warning-strong);
+}
+.sfx-paused__left {
+  font-size: 0.84375rem;
+  font-weight: 650;
+  color: var(--ros-warning-strong);
+}
+.sfx-paused__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sfx-pausegrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.sfx-pausebtn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 4rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  cursor: pointer;
+}
+.sfx-pausebtn svg {
+  color: var(--ros-warning-strong);
+}
+.sfx-pausebtn b {
+  font-size: 1rem;
+}
+.sfx-pausebtn:hover {
+  background: var(--ros-warning-soft);
+}
+.sfx-pausebtn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-pausebtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── B · tempos e valores ── */
+.sfx-bigval {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.sfx-bigval svg {
+  color: var(--ros-text-muted);
+}
+.sfx-dual {
+  position: relative;
+  height: 44px;
+}
+.sfx-dual__track,
+.sfx-dual__fill {
+  position: absolute;
+  top: 19px;
+  height: 6px;
+  border-radius: 3px;
+}
+.sfx-dual__track {
+  left: 0;
+  right: 0;
+  background: var(--ros-color-ivory-300);
+}
+.sfx-dual__fill {
+  background: var(--ros-brand-action);
+}
+.sfx-dual input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.sfx-dual input[type="range"]::-webkit-slider-thumb {
+  pointer-events: auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid var(--ros-brand-action);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  cursor: grab;
+  -webkit-appearance: none;
+}
+.sfx-dual input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid var(--ros-brand-action);
+  background: var(--ros-surface);
+  cursor: grab;
+}
+.sfx-dual input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ── B · mesas e QR (folha impressa) ── */
+.sfx-qrsheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.sfx-qrprint.sfv-qr-print {
+  text-align: center;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfx-qrprint.sfv-qr-print h2,
+.sfx-qrprint.sfv-qr-print h3 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+}
+.sfx-qrprint.sfv-qr-print img {
+  display: block;
+  width: min(100%, 16rem);
+  height: auto;
+  margin: 1rem auto;
+  image-rendering: pixelated;
+}
+@page sfx-table {
+  size: A4;
+  margin: 0;
+}
+@media print {
+  body:has(.sfx-qrprint) .set-page {
+    animation: none;
+    transform: none;
+  }
+  body:has(.sfx-qrprint) * {
+    visibility: hidden;
+  }
+  body:has(.sfx-qrprint) .sfx-qrprint,
+  body:has(.sfx-qrprint) .sfx-qrprint * {
+    visibility: visible;
+  }
+  .sfx-qrprint {
+    page: sfx-table;
+    position: fixed;
+    inset: 0;
+    border: 0;
+    padding: 20mm;
+    background: Canvas;
+    color: CanvasText;
+    color-scheme: light;
+  }
+}
+
+/* ── B · pagamentos, conta, endereço, diagnóstico, proteção ── */
+.sfx-plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.sfx-mphead {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.sfx-mphead__title {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+}
+.sfx-dtable {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  overflow: hidden;
+}
+.sfx-dtable > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.375rem 0.875rem;
+  background: var(--ros-surface);
+}
+.sfx-dtable > div + div {
+  border-top: 1px solid var(--ros-border);
+}
+.sfx-dtable dt {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sfx-dtable dd {
+  margin: 0;
+}
+.sfx-urlpill {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 0.875rem;
+  border-radius: 0.8125rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.sfx-urlpill b {
+  font-weight: 800;
+}
+.sfx-diag {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.84375rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  overflow: hidden;
+}
+.sfx-diag th,
+.sfx-diag td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ros-border);
+}
+.sfx-diag tbody tr:last-child th,
+.sfx-diag tbody tr:last-child td {
+  border-bottom: 0;
+}
+.sfx-diag thead th {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+  background: var(--ros-canvas-soft);
+}
+.sfx-diag tbody th {
+  font-weight: 700;
+}
+.sfx-diag .sfx-pill {
+  white-space: normal;
+}
+.sfx-cap {
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfx-capfacts {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+.sfx-capfacts > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.sfx-capfacts dt {
+  font-weight: 750;
+  color: var(--ros-text-soft);
+}
+.sfx-capfacts dd {
+  margin: 0;
+  color: var(--ros-text-muted);
+}
+/* Um teto (CapRow) em grade: o campo e a faixa aceita à esquerda, o que ele
+   limita à direita, e as duas consequências ("Quando fecha", "Com 0") lado a
+   lado embaixo. O MESMO texto de antes, sempre visível (AF6), na metade da
+   altura: os três tetos de "Um pedido" cabem na gaveta, que não rola (§2). */
+.sfx-pbody .sfx-field.sfx-cap,
+.sfx-field.sfx-cap {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, 12rem) minmax(0, 1fr);
+  column-gap: 0.875rem;
+  row-gap: 0.25rem;
+  align-items: start;
+  padding: 0 0 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--ros-border);
+  border-radius: 0;
+  background: none;
+}
+.sfx-pbody .sfx-field.sfx-cap:last-child,
+.sfx-field.sfx-cap:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.sfx-cap > * {
+  grid-column: 1 / -1;
+}
+.sfx-cap > .sfx-inp {
+  grid-column: 1;
+  grid-row: 2 / span 2;
+}
+.sfx-cap > .sfx-cap__does {
+  grid-column: 2;
+  grid-row: 2;
+}
+.sfx-cap > .sfx-cap__range {
+  grid-column: 2;
+  grid-row: 3;
+  font-size: 0.75rem;
+}
+.sfx-cap .sfx-capfacts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 0.875rem;
+}
+/* "Quando fecha" e "Com 0" correm na frase (rótulo em negrito, texto logo
+   depois), não em duas linhas: a mesma leitura em menos altura. */
+.sfx-cap .sfx-capfacts > div {
+  display: block;
+  font-size: 0.78125rem;
+  line-height: 1.4;
+}
+.sfx-cap .sfx-capfacts dt,
+.sfx-cap .sfx-capfacts dd {
+  display: inline;
+}
+.sfx-cap .sfx-capfacts dt {
+  margin-right: 0.3125rem;
+}
+.sfx-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.sfx-defhead {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.sfx-defhead__ic {
+  width: 4.5rem;
+  height: 4.5rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 1.125rem;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.sfx-defhead.is-on .sfx-defhead__ic {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfx-defhead__title {
+  margin: 0 0 0.25rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.sfx-defrestore {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* ── B · larguras e celular ── */
+@media (min-width: 768px) {
+  @container sfx (max-width: 1239px) {
+    .sfx-photos {
+      grid-template-columns: 7.5rem minmax(0, 1fr);
+    }
+    .sfx-drop--logo {
+      width: 7.5rem;
+      height: 7.5rem;
+    }
+    .sfx-tl__row,
+    .sfx-tl__scale {
+      grid-template-columns: 3.25rem minmax(0, 1fr) 7.75rem 1.25rem;
+    }
+  }
+}
+@media (max-width: 767px) {
+  .sfx-photos,
+  .sfx-row2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Celular: o logo vira uma linha (foto de 96 px à esquerda, Trocar /
+     Remover e a frase à direita), como a linha do logo nas outras telas do
+     app; empilhado ele ocupava meia folha antes da capa. */
+  .sfx-photos__logo .sfx-media--logo {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    column-gap: 0.875rem;
+    row-gap: 0.375rem;
+    align-items: start;
+  }
+  .sfx-photos__logo .sfx-media--logo > * {
+    grid-column: 2;
+  }
+  .sfx-photos__logo .sfx-media--logo > .sfx-media__head {
+    grid-column: 1 / -1;
+  }
+  .sfx-photos__logo .sfx-media--logo > .sfx-drop {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    width: 6rem;
+    height: 6rem;
+  }
+  .sfx-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfx-upgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfx-swatches {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .sfx-pausegrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfx-tl__row,
+  .sfx-tl__scale {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 6.5rem 1rem;
+  }
+  .sfx-tl__txt {
+    font-size: 0.75rem;
+  }
+  .sfx-li__acts {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .sfx-capfacts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  .sfx-sw__meta {
+    padding-right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfx-inp input,
+  .sfx-inp textarea,
+  .sfx-choice {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sfx-inp input,
+  .sfx-inp textarea,
+  .sfx-sw,
+  .sfx-choice,
+  .sfx-seg,
+  .sfx-stepper,
+  .sfx-drop,
+  .sfx-tl__row,
+  .sfx-tl__edit,
+  .sfx-cap,
+  .sfx-dtable,
+  .sfx-diag {
+    border: 1px solid CanvasText;
+  }
+  .sfx-choice[aria-checked="true"],
+  .sfx-seg button[aria-checked="true"] {
+    outline: 2px solid Highlight;
+  }
+  .sfx-tl__track em,
+  .sfx-dual__fill {
+    background: CanvasText;
+  }
+}
+
+/* C — Clientes e promoções (Agente C, Onda 1). Escrever abaixo desta linha. */
+/*
+ * Prefixo `sfk-`: as pecas de Clientes e promocoes (kit de campo, cupons,
+ * presente, Clube, avaliacoes, conta e LGPD) e o quadro da area. Prefixo
+ * `sfx-pv`: os controles da previa em volta do celular (o celular e a loja
+ * moram em `../storefront-store.css`). Mesmas regras da casa: so `--ros-*` e
+ * `--sfx-*`, nenhum gradiente, tipografia em rem, campos de 16 px, alvos de
+ * 44 px.
+ */
+
+/* ── Kit: campo, unidade colada, erro no lugar ── */
+.sfk-pbody {
+  gap: 0.875rem;
+}
+.sfk-f {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.sfk-f__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfk-f__top label,
+.sfk-f__lbl {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ros-text);
+}
+.sfk-f__top label.is-req::after {
+  content: " *";
+  color: var(--ros-danger-strong);
+}
+.sfk-f__count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sfk-inp {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 0.875rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  min-width: 0;
+}
+.sfk-inp:focus-within {
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+/* UM contorno so (SPEC §1.2, item 19; regra do dono de 01/10): quem mostra o
+   foco e a borda do invólucro, que engrossa. O anel global do design system
+   (`input:focus-visible`) desenhava um SEGUNDO contorno por dentro, desalinhado
+   (revisao de fidelidade da R1+R2, M4). */
+.sfk-inp input:focus-visible,
+.sfk-inp textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.sfk-inp.is-invalid {
+  border-color: var(--ros-danger);
+  box-shadow: inset 0 0 0 1px var(--ros-danger);
+}
+.sfk-inp.is-disabled {
+  background: var(--ros-canvas-soft);
+}
+.sfk-inp input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+}
+.sfk-inp--mono input {
+  font-family: var(--ros-font-mono);
+  letter-spacing: 0.02em;
+}
+.sfk-inp__fix {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sfk-f__hint {
+  margin: 0;
+  font-size: 0.78125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.sfk-f__err,
+.sfk-err {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ros-danger-strong);
+}
+.sfk-ok {
+  color: var(--ros-success-strong);
+}
+.sfk-st--bad {
+  color: var(--ros-danger-strong);
+}
+.sfk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sfk-row2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+/* Rotulos de alturas diferentes (um quebra em duas linhas): os campos
+   alinham pela base, sem degrau entre eles. */
+.sfk-row2--end {
+  align-items: end;
+}
+.sfk-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sfk-center {
+  align-self: center;
+}
+.sfk-self-start {
+  align-self: flex-start;
+}
+.sfk-iconline {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.sfk-muted {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+}
+.sfk-inner {
+  position: relative;
+  z-index: 2;
+}
+.sfk-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.sfk-pill--brand {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+.sfk-srv {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 24px;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--ros-info);
+  color: var(--ros-info-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* ── Escolha segmentada ── */
+.sfk-seg {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+  min-width: 0;
+}
+.sfk-seg button {
+  appearance: none;
+  /* Largura pelo rotulo: "O que o cliente pode fazer" nao quebra em duas
+     linhas so porque "Mensagem" e curto. */
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 0.6875rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.sfk-seg button[aria-checked="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+.sfk-seg button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ── Paginacao por registro, medidor e confirmacao no lugar ── */
+.sfk-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfk-pager > span {
+  margin-right: 0.25rem;
+}
+.sfk-meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ros-canvas-soft);
+  min-width: 3rem;
+}
+.sfk-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sfx-k-acc, var(--ros-brand-action));
+}
+.sfk-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
+  animation: sfx-fade var(--ros-duration-base) var(--ros-ease-standard);
+}
+.sfk-confirm--warn {
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning) 40%, transparent);
+}
+.sfk-confirm__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: var(--ros-danger-strong);
+}
+.sfk-confirm--warn .sfk-confirm__title {
+  color: var(--ros-warning-strong);
+}
+.sfk-confirm__body {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.45;
+  color: var(--ros-text-soft);
+}
+.sfk-confirm__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sfk-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 1.25rem 1rem;
+  border-radius: 1rem;
+  border: 1px dashed var(--ros-border-strong);
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--ros-text-muted);
+}
+.sfk-empty b {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+}
+.sfk-empty__art {
+  width: 52px;
+  height: 52px;
+  border-radius: 1rem;
+  display: grid;
+  place-items: center;
+  margin-bottom: 0.25rem;
+  color: var(--ros-cat-6);
+  background: color-mix(in srgb, var(--ros-cat-6) 13%, transparent);
+}
+
+/* ── Cupons: filtros, lista, editor e uso ── */
+.sfk-listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.sfk-fpills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.sfk-fpill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+  padding: 0 0.875rem;
+  border-radius: 999px;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.84375rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.sfk-fpill span {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sfk-fpill[aria-pressed="true"],
+.sfk-fpill[aria-checked="true"] {
+  background: var(--ros-text);
+  border-color: var(--ros-text);
+  color: var(--ros-surface);
+}
+.sfk-fpill[aria-pressed="true"] span {
+  color: var(--ros-surface);
+}
+.sfk-fpill:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfk-fpill__img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+  flex: none;
+}
+.sfk-cpns,
+.sfk-uses,
+.sfk-accounts,
+.sfk-revs,
+.sfk-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-cpn {
+  display: grid;
+  grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 72px;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfk-cpn__off {
+  align-self: stretch;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.125rem;
+  border-right: 2px dashed var(--ros-border-strong);
+  background: color-mix(in srgb, var(--ros-cat-6) 10%, transparent);
+  color: var(--ros-cat-6);
+  font-family: var(--ros-font-display);
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+.sfk-cpn__off small {
+  font-family: var(--ros-font-ui);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.sfk-cpn.is-off .sfk-cpn__off,
+.sfk-cpn.is-warn .sfk-cpn__off {
+  color: var(--ros-text-muted);
+  background: var(--ros-canvas-soft);
+}
+.sfk-cpn__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  min-width: 0;
+}
+.sfk-cpn__code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sfk-cpn__code b {
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.sfk-cpn__t small {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+  line-height: 1.35;
+}
+.sfk-cpn__r {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem 0.375rem 0;
+}
+.sfk-cpn__acts {
+  display: flex;
+  align-items: center;
+}
+.sfk-cpn__acts .sfx-btn {
+  padding: 0 0.625rem;
+}
+.sfk-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.sfk-reqs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-use {
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+.sfk-use__head {
+  appearance: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 9rem) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 60px;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfk-use__head:focus-visible {
+  outline: none;
+  box-shadow: inset var(--ros-focus-ring);
+}
+.sfk-use__t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfk-use__t b {
+  font-family: var(--ros-font-mono);
+  font-size: 0.9375rem;
+}
+.sfk-use__t small {
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.sfk-rot {
+  transform: rotate(180deg);
+}
+.sfk-use__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
+}
+.sfk-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-kv li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.84375rem;
+  color: var(--ros-text-muted);
+}
+.sfk-kv li b {
+  color: var(--ros-text);
+  text-align: right;
+}
+.sfk-kv__total {
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--ros-border);
+  font-weight: 800;
+}
+.sfk-refusals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+}
+.sfk-refusals__h {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+/* ── Presente de boas-vindas ── */
+.sfk-wtop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "ticket check"
+    "pick check";
+  align-items: start;
+  gap: 0.875rem 1rem;
+}
+.sfk-wticket {
+  grid-area: ticket;
+  min-width: 0;
+}
+.sfk-wpickwrap {
+  grid-area: pick;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfk-seecheck {
+  grid-area: check;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfk-bigticket {
+  overflow: hidden;
+  border-radius: 1.125rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfk-bigticket__off {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--sfx-k-acc, var(--ros-brand-action));
+  color: var(--sfx-k-acc-ink, var(--ros-on-brand));
+  font-family: var(--ros-font-display);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.sfk-bigticket__off small {
+  margin-left: 0.125rem;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+}
+.sfk-bigticket__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem 0.5rem;
+  border-top: 2px dashed var(--ros-border-strong);
+}
+.sfk-bigticket__t b {
+  font-family: var(--ros-font-mono);
+  font-size: 1.125rem;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.sfk-bigticket__t span,
+.sfk-bigticket__t small {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfk-bigticket .sfk-meter {
+  margin: 0.25rem 0 0;
+}
+/* Uma coluna (desenho 20): a coluna do ticket tem ~270 px e dois cupons lado
+   a lado quebravam o codigo letra a letra. */
+.sfk-wpick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.sfk-wpick__item,
+.sfk-wpick__add {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 64px;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.sfk-wpick__item.is-picked {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfk-wpick__item:focus-visible,
+.sfk-wpick__add:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfk-wpick__off {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 0.75rem;
+  display: grid;
+  place-content: center;
+  background: var(--ros-cat-6);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.sfk-wpick__off small {
+  display: none;
+}
+.sfk-wpick__t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sfk-wpick__t b {
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.sfk-wpick__t small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+  line-height: 1.3;
+}
+.sfk-wpick__add {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--ros-brand-strong);
+  font-weight: 750;
+  font-size: 0.875rem;
+}
+.sfk-seecheck__h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sfk-seecheck__h h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 750;
+}
+.sfk-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-checks li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+}
+.sfk-checks li i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.sfk-checks li span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfk-checks li b {
+  font-size: 0.84375rem;
+  line-height: 1.3;
+}
+.sfk-checks li small {
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.sfk-checks li.is-ok {
+  background: var(--ros-success-soft);
+  border-color: transparent;
+}
+.sfk-checks li.is-ok b,
+.sfk-checks li.is-ok i {
+  color: var(--ros-success-strong);
+}
+.sfk-checks li.is-bad {
+  background: var(--ros-danger-soft);
+  border-color: transparent;
+}
+.sfk-checks li.is-bad b,
+.sfk-checks li.is-bad i {
+  color: var(--ros-danger-strong);
+}
+.sfk-checks li.is-warn {
+  background: var(--ros-warning-soft);
+  border-color: transparent;
+}
+.sfk-checks li.is-warn b,
+.sfk-checks li.is-warn i {
+  color: var(--ros-warning-strong);
+}
+.sfk-checks li.is-info {
+  background: var(--ros-info-soft);
+  border-color: transparent;
+}
+.sfk-checks li.is-info b,
+.sfk-checks li.is-info i {
+  color: var(--ros-info-strong);
+}
+/*
+ * "Quem ganha" cabe na gaveta sem rolar do 1280x800 ao 390x844 (SPEC §11):
+ * faixa, cartoes e citacoes usam o espaco justo; o selo mora na linha do
+ * titulo e o cartao que nao vale hoje vira uma linha no celular.
+ */
+/* A aba "Quem ganha" (a que comeca pela faixa): blocos mais juntos. */
+.sfx-tabpanel:has(> .sfk-truth) {
+  gap: 0.625rem;
+}
+.sfk-truth {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--ros-cat-6) 10%, var(--ros-surface));
+  border: 1px solid color-mix(in srgb, var(--ros-cat-6) 30%, transparent);
+}
+.sfk-truth__ic {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 0.875rem;
+  display: grid;
+  place-items: center;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border-strong);
+}
+.sfk-truth__ic i {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ros-danger-strong);
+  color: var(--ros-on-brand);
+}
+.sfk-truth b {
+  display: block;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.sfk-truth span {
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+.sfk-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+.sfk-rulec {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  min-width: 0;
+}
+.sfk-rulec.is-now {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfk-rulec.is-dim {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ros-text-muted);
+}
+.sfk-rulec__h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+/* O selo pode quebrar em duas linhas na coluna estreita: nunca passa da borda. */
+.sfk-rulec__h .sfx-pill {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding-block: 0.1875rem;
+  white-space: normal;
+  line-height: 1.25;
+}
+.sfk-rulec__sum {
+  display: none;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.sfk-rulec__h h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.sfk-rulec ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-rulec li {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+}
+.sfk-rulec li svg {
+  margin-top: 0.125rem;
+  color: var(--ros-success-strong);
+}
+.sfk-rulec.is-dim li svg,
+.sfk-rulec li.is-neutral svg {
+  color: var(--ros-text-muted);
+}
+.sfk-rulec__note {
+  font-size: 0.78125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ros-danger-strong);
+}
+/*
+ * Janela baixa (1366x768, 1024x768, 1280x640, 1280x800): a regra que vale hoje
+ * ganha a coluna larga (as linhas dela nao quebram) e a que nao vale vira o
+ * resumo de uma linha — a gaveta continua sem rolagem (SPEC §11).
+ */
+@media (min-width: 768px) and (max-height: 820px) {
+  .sfk-rules:has(> .sfk-rulec.is-now:first-child) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .sfk-rules:has(> .sfk-rulec.is-now:last-child) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .sfk-rulec.is-dim ul {
+    display: none;
+  }
+  .sfk-rulec.is-dim .sfk-rulec__sum {
+    display: block;
+  }
+  .sfk-quotes blockquote {
+    font-size: 0.84375rem;
+  }
+}
+.sfk-quotes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+.sfk-quotes figure {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--ros-canvas-soft);
+}
+.sfk-quotes figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+.sfk-quotes blockquote {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  font-style: italic;
+  line-height: 1.35;
+}
+.sfk-quotes blockquote::before {
+  content: "“";
+}
+.sfk-quotes blockquote::after {
+  content: "”";
+}
+.sfk-whyhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+/* Uma faixa so (titulo, total e os grupos sem linha propria), que quebra
+   quando falta largura: os numeros de cada motivo moram no selo da linha. */
+.sfk-refcount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.sfk-refcount__h {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.84375rem;
+  font-weight: 800;
+}
+.sfk-refcount .sfx-phint {
+  color: var(--ros-info-strong);
+}
+.sfk-refcount__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-refcount__list li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+}
+.sfk-refcount__list b {
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.sfk-refcount__total b {
+  font-size: 1.25rem;
+}
+.sfk-why {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* As linhas nao sao alvo de toque (so leitura): 44 px de piso basta e cabe a
+   lista inteira, a dica e o resumo das recusas na gaveta de 1440x900. */
+.sfk-why li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.3125rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+}
+.sfk-why li.is-hit {
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger) 40%, transparent);
+}
+.sfk-why li.is-off {
+  background: transparent;
+  border-style: dashed;
+  color: var(--ros-text-muted);
+}
+.sfk-why__n {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ros-border-strong);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.sfk-why li.is-hit .sfk-why__n {
+  background: var(--ros-danger-strong);
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-on-brand);
+}
+.sfk-why__t {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfk-why__t b {
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+.sfk-why__t small {
+  font-size: 0.78125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.sfk-why__tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+.sfk-tip {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+/* Ate 860 px de altura (SPEC §2): na aba "Por que nao ganhou" somem so
+   textos SECUNDARIOS — a frase de abertura e a explicacao dos motivos que
+   nao valem nesta loja hoje (is-off) ou que estao calmos (is-calm: valem,
+   nao acenderam e nao tem recusa contada). Motivo, selo e numero ficam.
+   Com as recusas REAIS (c4) a aba crescia ~100 px e o corpo do painel
+   rolava a 1280x800 e no celular 390x844, o que o SPEC proibe (0 corpo
+   transbordando): a lista e a dica tambem ficam mais justas aqui
+   (bancada 23b/23c). As linhas nao sao alvo de toque, entao o piso de
+   38 px nao fere a regra dos 44 px. */
+@media (max-height: 860px) {
+  .sfk-whyhead {
+    display: none;
+  }
+  .sfk-why li.is-off .sfk-why__t small,
+  .sfk-why li.is-calm .sfk-why__t small {
+    display: none;
+  }
+  .sfx-tabpanel:has(> .sfk-why) {
+    gap: 0.5rem;
+  }
+  .sfk-why {
+    gap: 0.125rem;
+  }
+  .sfk-why li {
+    min-height: 38px;
+    padding-block: 0.1875rem;
+  }
+  .sfk-why__n {
+    width: 24px;
+    height: 24px;
+    font-size: 0.75rem;
+  }
+  .sfk-tip {
+    padding: 0.5rem 0.75rem;
+  }
+}
+.sfk-tip > svg {
+  margin-top: 0.125rem;
+}
+.sfk-tip b {
+  display: block;
+  font-size: 0.9375rem;
+}
+/* A linha da frase segue a altura do BLOCO que a contem (o strut do div),
+   nao a do span: sem isto a frase herdava a entrelinha do painel e a dica
+   ficava ~14 px mais alta que no desenho. */
+.sfk-tip > div {
+  line-height: 1.35;
+}
+.sfk-tip span {
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  color: var(--ros-text-soft);
+}
+/* O link "Testar como cliente novo" tem alvo de 44 px (regra da casa), mas
+   no meio da frase esse alvo esticava a LINHA inteira (~26 px a mais) e
+   empurrava a dica para fora da gaveta de 1440x900 (bancada 23). A margem
+   negativa devolve a altura da linha sem encolher o alvo: o retangulo
+   clicavel continua com 44 px, por cima do respiro da propria dica. */
+.sfk-tip .sfx-linkbtn {
+  margin-block: -0.75rem;
+}
+.sfk-testhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sfk-testhead b {
+  display: block;
+  font-size: 0.96875rem;
+}
+.sfk-testhead span {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.84375rem;
+  line-height: 1.45;
+  color: var(--ros-text-muted);
+}
+.sfk-qrmini {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.sfk-qrmini img {
+  width: 64px;
+  height: 64px;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  image-rendering: pixelated;
+}
+.sfk-qrmini figcaption {
+  max-width: 7rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.sfk-wsteps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-wstep {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfk-wstep.is-on {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.sfk-wstep:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfk-wstep__n {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ros-border-strong);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.sfk-wstep.is-on .sfk-wstep__n {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+.sfk-wstep__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.sfk-wstep__t b {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.sfk-wstep__t small {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--ros-success-strong);
+}
+.sfk-wstep__if {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.375rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* ── Clube: frase com lacunas, escada, recompensas ── */
+.sfk-club,
+.sfk-part {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.sfk-sentence {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border-radius: 1rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+}
+.sfk-sentence p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 2.75rem;
+}
+.sfk-sentence small {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.sfk-blank input {
+  min-height: 44px;
+  padding: 0 0.625rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.sfk-blank input:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.sfk-blank input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+.sfk-blank--s input {
+  width: 4.25rem;
+}
+.sfk-blank--m input {
+  width: 6rem;
+}
+.sfk-blank--l input {
+  width: 8.5rem;
+  font-family: var(--ros-font-ui);
+}
+.sfk-ladder {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-ladder li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+  text-align: center;
+}
+.sfk-ladder__bar {
+  width: 100%;
+  height: calc(1.875rem + var(--sfx-k-step, 0) * 3.75rem);
+  border-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+  display: grid;
+  place-items: center;
+  background: color-mix(
+    in srgb,
+    var(--ros-cat-6) calc(18% + var(--sfx-k-step, 0) * 60%),
+    var(--ros-surface)
+  );
+  font-size: 1rem;
+}
+.sfk-ladder b {
+  max-width: 100%;
+  font-size: 0.84375rem;
+  overflow-wrap: anywhere;
+}
+.sfk-ladder small {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfk-levels li {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1.4fr) minmax(0, 1fr) 2.75rem;
+  align-items: end;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfk-levels__mark {
+  height: 44px;
+  border-radius: 0.75rem;
+  display: grid;
+  place-items: center;
+  background: var(--ros-canvas-soft);
+  font-size: 1.125rem;
+}
+.sfk-levels__spacer {
+  width: 44px;
+}
+.sfk-f--bare .sfk-f__top {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sfk-rewards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-reward {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sfk-reward:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfk-reward__img {
+  position: relative;
+  height: 6rem;
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfk-reward__pts {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 24px;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.sfk-reward__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.5rem 0.625rem 0.625rem;
+}
+.sfk-reward__t b {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.sfk-reward__t small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfk-reward--add {
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 9rem;
+  border-style: dashed;
+  color: var(--ros-brand-strong);
+  text-align: center;
+}
+.sfk-reward--add b {
+  font-size: 0.875rem;
+}
+.sfk-reward--add small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfk-reward--preview {
+  cursor: default;
+}
+.sfk-rw-grid {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.875rem;
+  align-items: start;
+}
+.sfk-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sfk-fieldset legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sfk-linkbtn--danger {
+  color: var(--ros-danger-strong);
+}
+
+/* ── Avaliacoes ── */
+.sfk-reviews {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.sfk-revsum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+}
+.sfk-revsum__avg {
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+}
+.sfk-revsum__avg b {
+  font-family: var(--ros-font-display);
+  font-size: 2.25rem;
+  line-height: 1;
+}
+.sfk-revsum__avg small {
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.sfk-stars {
+  display: inline-flex;
+  gap: 0.125rem;
+  color: var(--ros-gold);
+}
+.sfk-stars svg {
+  fill: currentColor;
+}
+.sfk-tagcloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-tagcloud li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 30px;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.sfk-tagcloud li span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.sfk-tagcloud li.is-bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.sfk-tagcloud--sm li {
+  min-height: 26px;
+  font-size: 0.78125rem;
+}
+.sfk-revs li {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfk-revs__note {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: 28px;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.sfk-revs__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.sfk-revs__t b {
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sfk-revs__t small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+
+/* ── Conta do cliente e LGPD ── */
+.sfk-statusline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+.sfk-lgpd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.sfk-searchrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+.sfk-searchrow .sfx-btn {
+  min-height: 48px;
+}
+.sfk-account {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.sfk-account__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.sfk-avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ros-cat-6);
+  color: var(--ros-on-brand);
+  font-weight: 800;
+  font-size: 0.875rem;
+}
+.sfk-account__t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sfk-account__t b {
+  font-size: 0.9375rem;
+}
+.sfk-account__t small {
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.sfk-account__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-account__facts li {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.sfk-account__facts li.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.sfk-account__facts li.is-warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.sfk-account__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sfk-btn--dangertext {
+  color: var(--ros-danger-strong);
+}
+.sfk-reset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--ros-info-soft);
+}
+.sfk-reset__h {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--ros-info-strong);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.sfk-reset__url {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+}
+.sfk-reset__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* "Outro numero?" (revisao de seguranca da R1+R2, M2): copiar SO o link fica
+   atras do aviso, fora do caminho principal da conversa com o numero da conta. */
+.sfk-reset__other {
+  display: grid;
+  gap: 0.5rem;
+}
+.sfk-reset__other > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.sfk-lgpd__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0 0 0 1.125rem;
+  font-size: 0.78125rem;
+  line-height: 1.45;
+  color: var(--ros-text-muted);
+}
+
+/* ── O quadro de Clientes e promocoes ── */
+.sfk-tickets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-height: 0;
+}
+.sfk-tk {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 34px;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  border: 1px dashed color-mix(in srgb, var(--sfx-c) 45%, transparent);
+  background: color-mix(in srgb, var(--sfx-c) 8%, transparent);
+}
+.sfk-tk b {
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sfk-tk__off {
+  flex: none;
+  min-width: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sfx-c);
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.sfk-cardempty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.25rem;
+  flex: 1;
+  color: var(--sfx-c);
+  text-align: center;
+}
+.sfk-cardempty b {
+  color: var(--ros-text);
+  font-size: 0.875rem;
+}
+.sfk-cardempty span {
+  color: var(--ros-text-muted);
+  font-size: 0.78125rem;
+}
+.sfk-vticket {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border);
+  flex: none;
+}
+.sfk-vticket__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--sfx-k-acc, var(--ros-brand-action));
+  color: var(--sfx-k-acc-ink, var(--ros-on-brand));
+}
+.sfk-vticket__top b {
+  grid-column: 1 / -1;
+  font-family: var(--ros-font-mono);
+  font-size: 0.9375rem;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.sfk-vticket__gift {
+  width: 30px;
+  height: 30px;
+  border-radius: 0.5rem;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--sfx-k-acc-ink, var(--ros-on-brand)) 18%, transparent);
+}
+.sfk-vticket__off {
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.sfk-vticket__off small {
+  margin-left: 0.125rem;
+  font-size: 0.6875rem;
+}
+.sfk-vticket__bot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 2px dashed var(--ros-border-strong);
+}
+.sfk-vticket__bot small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfk-wrule {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--sfx-c) 9%, transparent);
+  color: var(--ros-text-soft);
+  font-size: 0.78125rem;
+  line-height: 1.4;
+}
+.sfk-wrule > svg {
+  margin-top: 0.125rem;
+  color: var(--sfx-c);
+}
+.sfk-wrule > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.sfk-wrule .sfx-linkbtn {
+  font-size: 0.8125rem;
+}
+.sfk-clubvis {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sfk-clubvis img {
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: contain;
+}
+.sfk-avatars {
+  display: flex;
+}
+.sfk-avatars i {
+  width: 34px;
+  height: 34px;
+  margin-left: -8px;
+  border-radius: 50%;
+  border: 2px solid var(--ros-surface);
+  background: var(--ros-canvas-soft) center / cover no-repeat;
+}
+.sfk-avatars i:first-child {
+  margin-left: 0;
+}
+.sfk-kvcard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.sfk-kvcard dt {
+  color: var(--ros-text-muted);
+}
+.sfk-kvcard dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.sfk-revvis {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.sfk-revvis b {
+  font-family: var(--ros-font-display);
+  font-size: 2rem;
+  line-height: 1;
+}
+.sfk-revvis > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.sfk-revvis small {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.sfk-acctvis {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-acctvis li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.sfk-acctvis li.is-on {
+  color: var(--ros-text);
+}
+.sfk-acctvis i {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--ros-border-strong);
+}
+.sfk-acctvis i::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ros-surface);
+}
+.sfk-acctvis li.is-on i {
+  background: var(--ros-brand-action);
+}
+.sfk-acctvis li.is-on i::after {
+  left: 17px;
+}
+.sfk-lgpdvis {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+.sfk-lgpdvis span {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 0.75rem;
+  display: grid;
+  place-items: center;
+  color: var(--sfx-c);
+  background: color-mix(in srgb, var(--sfx-c) 12%, transparent);
+}
+.sfk-lgpdvis p {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+.sfk-lgpdsteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sfk-lgpdsteps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 26px;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--ros-canvas-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ros-text-soft);
+}
+/* Cartao baixo: some o texto secundario do quadro, nunca valor ou estado. */
+@container (max-height: 12rem) {
+  .sfk-lgpdvis p,
+  .sfk-wrule,
+  .sfk-tagcloud--sm,
+  .sfk-clubvis {
+    display: none;
+  }
+}
+@container (max-height: 9.5rem) {
+  .sfk-lgpdsteps,
+  .sfk-kvcard,
+  .sfk-acctvis {
+    display: none;
+  }
+}
+/*
+ * Cartao estreito (1280 e tablet, conteudo do cartao abaixo de ~168 px): o
+ * desenho encolhe antes de vazar. No presente fica o valor, o codigo e a
+ * regra do aparelho (o que o cartao existe para dizer); a validade, o
+ * medidor e o atalho do teste moram no painel. Os passos LGPD viram so os
+ * icones (a lista e decorativa: o cartao inteiro abre o painel).
+ */
+/*
+ * Cartao baixo (1366x768 e 1024x768: ~270 px de conteudo): o presente perde o
+ * medidor de usos e encolhe as margens antes de cortar a regra do aparelho.
+ */
+@container (max-height: 18.5rem) {
+  .sfk-vticket .sfk-meter {
+    display: none;
+  }
+  .sfk-vticket__top {
+    padding: 0.5rem 0.75rem;
+  }
+  .sfk-vticket__bot {
+    padding: 0.375rem 0.75rem;
+  }
+  .sfk-wrule {
+    padding: 0.375rem 0.625rem;
+  }
+}
+@container (max-width: 10.5rem) {
+  .sfk-tk {
+    gap: 0.375rem;
+    padding: 0 0.5rem;
+  }
+  .sfk-tk__off {
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+  .sfk-tk b {
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+  }
+  .sfk-vticket__bot,
+  .sfk-wrule > svg,
+  .sfk-wrule .sfx-linkbtn,
+  .sfk-lgpdvis span,
+  .sfk-lgpdsteps li span {
+    display: none;
+  }
+  .sfk-lgpdsteps li {
+    min-width: 30px;
+    justify-content: center;
+    padding: 0 0.375rem;
+  }
+}
+
+/* ── A previa: controles em volta do celular ── */
+.sfx-pv {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 100%;
+  min-height: 30rem;
+  min-width: 0;
+}
+.sfx-pv > * {
+  flex: none;
+}
+.sfx-pvctl {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sfx-pvrow {
+  display: flex;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.sfx-pvseg {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: 0.875rem;
+  background: var(--ros-color-ivory-200);
+  min-width: 0;
+}
+.sfx-pvrow .sfx-pvseg {
+  flex: 1;
+}
+.sfx-pvseg button {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.6875rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.78125rem;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sfx-pvseg button[aria-pressed="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+.sfx-pvseg button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.sfx-pvseg__md {
+  display: none;
+}
+.sfx-pvseg__lbl {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0 0.5rem 0 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--ros-text-muted);
+}
+.sfx-pvtheme {
+  border-radius: 0.8125rem;
+}
+.sfx-pvnote {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sfx-pv > .sfx-pvstage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sfx-pvnav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  /* Livre o canto de 96x96 da Sinapse (SPEC §1.2 item 10). */
+  padding-right: 5.75rem;
+}
+.sfx-pvnav__scr {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-align: center;
+}
+.sfx-pvnav__scr small {
+  font-size: 0.71875rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.sfx-pvnav__scr .sfx-linkbtn {
+  min-height: 44px;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@container sfx (max-width: 1359px) {
+  .sfx-pvseg__lg {
+    display: none;
+  }
+  .sfx-pvseg__md {
+    display: inline;
+  }
+}
+@media (max-height: 860px) {
+  .sfx-pv {
+    gap: 0.375rem;
+  }
+}
+
+/* ── Larguras estreitas (gaveta no celular e tablet) ── */
+@container sfx (max-width: 1119px) {
+  .sfk-rewards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .sfk-wtop {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "ticket"
+      "check"
+      "pick";
+  }
+  .sfk-rulec.is-dim ul {
+    display: none;
+  }
+  .sfk-rulec.is-dim .sfk-rulec__sum {
+    display: block;
+  }
+  .sfk-rules,
+  .sfk-quotes,
+  .sfk-row2,
+  .sfk-rw-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sfk-cpn {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+  .sfk-cpn__r {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.5rem 0.375rem;
+    border-top: 1px solid var(--ros-border);
+  }
+  .sfk-levels li {
+    grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
+  }
+  .sfk-rewards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfk-testhead {
+    flex-direction: column;
+  }
+  /* No celular o dono ja esta no aparelho: o QR para abrir em outro
+     aparelho so ocupa a tela (o desenho 75 nao o mostra). */
+  .sfk-qrmini {
+    display: none;
+  }
+  .sfx-pvseg__lg {
+    display: none;
+  }
+  .sfx-pvseg__md {
+    display: inline;
+  }
+  .sfx-pvnav {
+    padding-right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfk-confirm {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sfk-inp,
+  .sfk-cpn,
+  .sfk-use,
+  .sfk-rulec,
+  .sfk-why li,
+  .sfk-wstep,
+  .sfk-account,
+  .sfk-reward,
+  .sfk-checks li {
+    border: 1px solid CanvasText;
+  }
+  .sfk-acctvis i,
+  .sfk-meter {
+    border: 1px solid CanvasText;
+  }
+}
+
+/*
+ * M1 DA REVISAO DE FIDELIDADE (02/10): o corpo da gaveta rolava em oito
+ * estados que o caso settings-storefront do gate nao media (Presente,
+ * Testar, banner do Clube e as tres partes dele, recompensa nova, "Leva
+ * para" do story, sabado sendo editado, Pronta para vender e a eliminacao
+ * LGPD). O SPEC §2 pede 0 a 100 %. Os consertos abaixo usam o mesmo recurso
+ * das faixas de densidade (blocos mais juntos, textos secundarios que saem
+ * quando ha pergunta aberta) e layouts em duas colunas; nenhum alvo fica
+ * abaixo de 44 px e nenhum campo abaixo de 16 px. Os estados entraram no
+ * caso do gate (STOREFRONT_GATE_STATES).
+ */
+
+/* O campo de imagem em linha (arte do banner do Clube, desenho 47): a
+   miniatura a esquerda, o nome, os botoes e a dica a direita. */
+.sfx-media--row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.375rem 0.875rem;
+  align-items: start;
+}
+.sfx-media--row > .sfx-drop {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.sfx-media--row > .sfx-media__head {
+  grid-column: 2;
+  grid-row: 1;
+}
+.sfx-media__rest {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .sfx-media--row {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+}
+
+/* "Editar o cupom" na faixa do desconto do Presente (WelcomeGift). */
+.sfk-bigticket__edit {
+  appearance: none;
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-height: 44px;
+  padding: 0 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--sfx-k-acc-ink, var(--ros-on-brand)) 55%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sfx-k-acc-ink, var(--ros-on-brand));
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  letter-spacing: 0;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.sfk-bigticket__edit:hover {
+  background: color-mix(in srgb, var(--sfx-k-acc-ink, var(--ros-on-brand)) 14%, transparent);
+}
+.sfk-bigticket__edit:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* Recompensa: o cartao e a miniatura, e o campo de imagem fica embaixo dele
+   so com o nome e os botoes (StorefrontLoyaltyBlock). */
+.sfk-rw-side {
+  gap: 0.5rem;
+}
+.sfk-rw-side .sfx-media__head strong {
+  font-size: 0.84375rem;
+}
+.sfk-rw-side .sfx-media__bar > .sfx-btn {
+  flex: 1 1 auto;
+}
+
+/* LGPD com uma pergunta aberta: so a conta e a pergunta. */
+.sfk-lgpd.is-acting > .sfx-note,
+.sfk-lgpd.is-acting > .sfk-lgpd__facts,
+.sfk-account.is-acting > .sfk-account__facts {
+  display: none;
+}
+
+@media (max-height: 860px) {
+  /* Listas do painel (Pronta para vender, destino do story/banner): linhas
+     de 46 px, o alvo continua com 44+. */
+  .sfx-list {
+    gap: 0.375rem;
+  }
+  .sfx-li {
+    min-height: 46px;
+    padding-block: 0.1875rem;
+  }
+  .sfx-li__thumb {
+    width: 5rem;
+    height: 2.5rem;
+  }
+  .sfx-li__thumb--sq,
+  .sfx-li__thumb--round {
+    width: 2.5rem;
+  }
+  /* Testar como cliente novo: passos de 46 px (o desenho 26 tem ~46). */
+  .sfk-wstep {
+    min-height: 46px;
+    padding-block: 0.25rem;
+  }
+  .sfk-wstep__t {
+    gap: 0;
+  }
+  /* Presente: a conferencia mais justa. */
+  .sfk-checks {
+    gap: 0.25rem;
+  }
+  .sfk-checks li {
+    padding-block: 0.3125rem;
+  }
+  /* Sabado sendo editado: a regua 0h-24h (decorativa) sai enquanto um dia
+     esta aberto, e os outros dias ficam mais juntos. As horas cabem na
+     mesma linha que "Outra faixa" e "Fechar o dia". */
+  .sfx-tl:has(.sfx-tl__edit) > .sfx-tl__scale {
+    display: none;
+  }
+  .sfx-tl:has(.sfx-tl__edit) .sfx-tl__days {
+    gap: 0.125rem;
+  }
+  .sfx-tl:has(.sfx-tl__edit) .sfx-tl__row {
+    min-height: 2.75rem;
+  }
+  .sfx-range input {
+    width: 5.25rem;
+  }
+  /* Recompensa: os produtos numa fileira que rola para o lado. */
+  .sfk-part[data-part="reward-editor"] .sfk-fpills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 0.125rem;
+  }
+  .sfk-part[data-part="reward-editor"] .sfk-fpill {
+    flex: none;
+  }
+  .sfk-part[data-part="reward-editor"] {
+    gap: 0.5rem;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Presente no celular (desenho 76): a conferencia que deu certo fica numa
+     linha so (a explicacao continua nos itens com aviso), e "Criar outro
+     presente" ao lado do cupom escolhido. */
+  .sfk-checks li.is-ok small {
+    display: none;
+  }
+  .sfk-wpick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Recompensa no celular: cartao deitado (miniatura + nome) e a imagem ao
+     lado, para a coluna dos campos caber sem rolar. */
+  .sfk-rw-side {
+    flex-direction: row;
+    align-items: center;
+  }
+  .sfk-rw-side > .sfk-reward--preview {
+    flex: 1 1 0;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+  }
+  .sfk-rw-side > .sfk-reward--preview .sfk-reward__img {
+    flex: none;
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+  .sfk-rw-side > .sfk-reward--preview .sfk-reward__pts {
+    display: none;
+  }
+  .sfk-rw-side > .sfx-media {
+    flex: 0 1 11rem;
+  }
+}
+
+/* M1 (segunda passada): celular e horas. */
+@media (max-width: 767px) {
+  /* O titulo da folha do celular no tamanho do desenho (74, 76, 81): a 22 px
+     "Como os pontos viram premio?" quebrava em duas linhas e tirava ~26 px
+     de todo painel. */
+  .sfx-drawer__ttl h3 {
+    font-size: 1.1875rem;
+  }
+  /* Pares que ficam lado a lado tambem no celular (custo e emoji, ativa e
+     ordem): campos curtos. */
+  .sfk-row2.sfk-row2--keep {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* O cartao da recompensa no celular e so a miniatura: o nome ja esta no
+     campo logo abaixo. */
+  .sfk-rw-side > .sfk-reward--preview {
+    flex: none;
+    width: 4.5rem;
+  }
+  .sfk-rw-side > .sfk-reward--preview .sfk-reward__t {
+    display: none;
+  }
+  .sfk-rw-side > .sfx-media {
+    flex: 1 1 0;
+  }
+}
+/* As horas: sem o relogio nativo dentro do campo (o desenho 36 nao tem), as
+   duas horas, "Outra faixa" e "Fechar o dia" cabem numa linha a 1280. Digitar
+   e as setas continuam; no toque, o seletor do sistema abre ao tocar. */
+.sfx-range input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+@media (max-height: 860px) {
+  .sfx-ranges {
+    gap: 0.375rem;
+  }
+  .sfx-tl__edit {
+    padding-block: 0.5rem;
+  }
+  .sfk-wsteps {
+    gap: 0.25rem;
+  }
+  .sfk-wstep__if {
+    margin-top: 0.25rem;
+    padding: 0.375rem 0.625rem;
+  }
+}
+
+/* M1 (terceira passada). */
+/* A miniatura do campo em linha segue a coluna (sem os 7,5 rem fixos do
+   formato quadrado), senao invadia o texto ao lado. */
+.sfx-media--row > .sfx-drop {
+  width: 100%;
+}
+/* A faixa do desconto com o botao "Editar o cupom": o botao ja da a altura. */
+.sfk-bigticket__off:has(.sfk-bigticket__edit) {
+  align-items: center;
+  padding-block: 0.375rem;
+}
+@media (max-height: 860px) {
+  .sfx-tl:has(.sfx-tl__edit) {
+    gap: 0.375rem;
+  }
+}
+@media (max-width: 767px) {
+  /* Cupom escolhido no celular: o codigo inteiro numa linha (a borda ja diz
+     qual esta escolhido; o visto sai). */
+  .sfk-wpick__item .sfx-okmark {
+    display: none;
+  }
+  .sfk-wpick__t b {
+    overflow-wrap: normal;
+  }
+  .sfk-bigticket__off {
+    font-size: 2rem;
+  }
+  /* Rodape com dois botoes no celular: a frase ocupa a linha de cima, os
+     botoes a de baixo. Espremida entre os dois, ela quebrava em cinco
+     linhas e o rodape tomava ~130 px da folha. */
+  .sfx-foot:has(.sfx-foot__actions > :nth-child(2)) > .sfx-foot__hint {
+    flex-basis: 100%;
+  }
+  .sfx-foot:has(.sfx-foot__actions > :nth-child(2)) > .sfx-foot__actions {
+    margin-left: auto;
+  }
+}
+
+/* m7 da revisao de fidelidade: acabamento. */
+/* O icone do botao nunca encolhe ate sumir (o "Remover imagem" do logo, na
+   coluna estreita, perdia a lixeira). */
+.sfx-btn > svg {
+  flex: none;
+}
+/* \`hidden\` vale para botao tambem: o display do .sfx-btn vencia o atributo,
+   e o "Trocar" aparecia desabilitado com a hospedagem desligada (o desenho
+   33 mostra so a imagem e "Remover"). */
+.sfx-btn[hidden] {
+  display: none;
+}
+/* Na coluna do logo, Trocar e Remover um embaixo do outro, alinhados a
+   esquerda como na capa. */
+.sfx-photos__logo .sfx-media__bar {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.sfx-photos__logo .sfx-media__bar > .sfx-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+/* O olho da dica "Experimentar outra cor" na mesma linha do texto. */
+.sfx-field__hint > svg:first-child {
+  display: inline;
+  vertical-align: -0.125em;
+}
+/* Testar como cliente novo: "o celular ao lado" so onde ha celular ao lado
+   (prévia beside a partir de 1280 px); sem ele, o botão da prévia. */
+.sfk-testhead .sfk-follow {
+  display: inline;
+  margin: 0;
+}
+.sfk-testhead .sfk-follow--sheet {
+  display: none;
+}
+@media (max-width: 1279px) {
+  .sfk-testhead .sfk-follow--beside {
+    display: none;
+  }
+  .sfk-testhead .sfk-follow--sheet {
+    display: inline;
+  }
+}
+
+/* Destaques › Peca tambem com as seis sugestoes escolhidas: o corpo rolava
+   ~70 px a 1280x800 e ~77 px no celular (varredura da integracao R1+R2). Na
+   faixa de densidade, a foto do cartao fica mais baixa e os produtos que
+   ainda podem entrar viram uma fileira que rola para o lado. */
+@media (max-height: 860px) {
+  .sfx-upgrid {
+    gap: 0.375rem;
+  }
+  .sfx-upcard__img {
+    height: 3.25rem;
+  }
+  .sfx-upgrid ~ .sfx-field .sfx-fpills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 0.125rem;
+  }
+  .sfx-upgrid ~ .sfx-field .sfx-fpill {
+    flex: none;
+  }
+}
+
+/* "Leva para" do story e do banner com as fotos reais do cardapio: seis
+   destinos empilhados rolavam o corpo ~84 px a 1440x900 e ~74 px a 1280x800.
+   Em duas colunas, os seis cabem em tres linhas (no celular, uma coluna, que
+   ja cabia). */
+@media (min-width: 768px) {
+  .sfx-field > .sfx-list[role="radiogroup"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * Faixa de 700 a 799 px de altura (SPEC §2: "some 'O cliente ve em:' e o
+ * kicker do painel"), que ate aqui nao estava escrita: a 1366x768, 1024x768 e
+ * no piso de 726 px do 1280x640, os estados novos do gate (Testar, Arte e
+ * cores, sabado sendo editado...) rolavam o corpo 30-60 px. O kicker e a
+ * frase saem da TELA, mas continuam para o leitor de tela (mesmo recorte do
+ * `.sfk-sr`); o "‹ Todos os stories" do editor fica, porque e um controle.
+ */
+@media (max-height: 799px) and (min-width: 768px) {
+  .sfx-drawer__kicker,
+  .sfx-drawer__where {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sfx-drawer__head {
+    padding-block: 0.625rem 0.5rem;
+  }
+  .sfk-wsteps {
+    gap: 0.1875rem;
+  }
+  .sfk-wstep {
+    min-height: 44px;
+    padding-block: 0.1875rem;
+  }
+  /* A dica da arte do Clube e secundaria (a miniatura ja mostra a arte). */
+  .sfc-group--art .sfx-media__hint {
+    display: none;
+  }
+}
+@media (max-height: 799px) and (min-width: 768px) {
+  /* Sabado sendo editado a 1024x768 (sem a previa ao lado, rodape de 96 px):
+     enquanto um dia esta aberto, o selo "Aberta ate 23:00" sai (o estado
+     esta no trilho e no Inicio) e fica a frase do fuso, que importa para a
+     faixa que passa da meia-noite. */
+  .sfx-tl:has(.sfx-tl__edit) > .sfx-tl__head > :not(.sfx-tl__zone) {
+    display: none;
+  }
+  .sfx-tl:has(.sfx-tl__edit) {
+    gap: 0.25rem;
+  }
+  .sfx-tl__edit {
+    padding-block: 0.375rem;
+  }
+  /* Testar: a legenda do QR repete o "use uma janela anonima" do passo 1. */
+  .sfk-qrmini figcaption {
+    display: none;
+  }
+}

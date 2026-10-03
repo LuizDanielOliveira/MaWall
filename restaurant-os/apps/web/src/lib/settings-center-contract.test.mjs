@@ -243,3 +243,23 @@ test("as chaves novas existem nos dois catalogos", () => {
     assert.match(enUS, pattern, `en-US sem ${key}`);
   }
 });
+
+test("na aba Loja publica a navegacao de Configuracoes vira a migalha, com os MESMOS botoes", () => {
+  // SPEC §12.4 (decisao do dono): a aba nao gasta uma coluna com as 19
+  // secoes; a migalha "Configuracoes › Loja publica" do trilho da aba abre os
+  // mesmos botoes (com o ponto de rascunho de cada secao e a troca de URL).
+  assert.match(
+    center,
+    /const storefrontOpen = active === "storefront" && canManageStorefront;/,
+  );
+  assert.match(
+    center,
+    /\{storefrontOpen \? null : \(\s*<SettingsSectionNavigation[\s\S]*?\{sectionButtons\}/,
+  );
+  assert.match(
+    center,
+    /<StorefrontPanel\s+token=\{token\}\s+canManage=\{canManageStorefront\}\s+settingsNav=\{sectionButtons\}\s*\/>/,
+  );
+  // Os botoes continuam saindo de `navButton` (dirty dot, aria-current).
+  assert.match(center, /const sectionButtons = \(\s*<>\s*\{navButton\(/);
+});

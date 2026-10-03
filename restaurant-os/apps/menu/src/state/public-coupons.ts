@@ -1,6 +1,6 @@
 import { MAX_MONEY_INPUT_CENTS, parseExplicitInstant } from '@restaurant-os/money-core';
 import type { Quote } from '../api';
-import { requestedCouponApplied } from './coupon.ts';
+import { couponFloors, requestedCouponApplied } from './coupon.ts';
 
 /** The anonymous catalog deliberately contains no redemption counters or owner. */
 export type PublicCoupon = {
@@ -58,6 +58,8 @@ export function parsePublicCoupons(value: unknown): { coupons: PublicCoupon[] } 
     return row as unknown as PublicCoupon;
   });
   if (new Set(coupons.map((coupon) => coupon.code)).size !== coupons.length) throw new Error('coupons:duplicate');
+  // M6: o piso publico de cada cupom fica a mao para a recusa do visitante.
+  for (const coupon of coupons) couponFloors.set(coupon.code, coupon.minSubtotalCents);
   return { coupons };
 }
 export const publicCouponsSchema = { id: 'publicStore.coupons', parse: parsePublicCoupons };

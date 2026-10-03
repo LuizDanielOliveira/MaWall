@@ -37,6 +37,7 @@ export function StoreContact({
   store,
   className = 'shop-btn shop-btn--ghost',
   icon,
+  label,
 }: {
   store: Store | null;
   className?: string;
@@ -45,18 +46,22 @@ export function StoreContact({
    * usos sao saidas de erro, onde um desenho de conversa alegre destoaria.
    */
   icon?: IconName;
+  /** O texto visivel quando a saida e especificamente LIGAR (ex.: ao lado do WhatsApp). */
+  label?: string;
 }) {
   if (!store || !hasPublishedPhone(store)) return null;
   const digits = (store.contactPhone ?? '').replace(/\D/g, '');
 
+  // SEM `aria-label` (revisao de UX da R1, m3; WCAG 2.5.3): o nome
+  // acessivel era "Ligar para <loja>" e o texto visivel outro — quem comanda
+  // por voz dizia o que via e nada acontecia. O nome agora e o proprio texto.
   return (
     <a
       className={className}
       href={`tel:+${digits.length > 11 ? digits : `55${digits}`}`}
-      aria-label={t.contact.callNamed(store.name)}
     >
       {icon ? <Icon name={icon} /> : null}
-      {t.contact.call}
+      {label ?? t.contact.call}
     </a>
   );
 }

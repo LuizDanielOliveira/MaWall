@@ -66,6 +66,10 @@ function fakePrisma(overrides: Record<string, unknown> = {}) {
       findFirst: jest.fn().mockResolvedValue(null),
     },
     branchStorefrontSlug: slug,
+    // M2: o perfil pergunta se a senha ATUAL veio de um link da equipe.
+    storeCustomerAuthToken: {
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
     $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
       fn(prisma),
     ),
@@ -355,7 +359,53 @@ describe('StoreCustomerAccountService.profile / updateProfile', () => {
       recoveryEmailVerified: false,
       recoveryEmailMasked: null,
       marketingOptIn: false,
+      // D5 (onda R1): sem prova do telefone, nada de marketing utilizavel.
+      marketingOptInUsable: false,
+      phoneVerified: false,
+      // m1/M2: sem `passwordChangedAt` no select dublado, sem senha a pedir.
+      hasPassword: false,
+      passwordResetByStoreAt: null,
     });
+  });
+
+  it('D5: o opt-in da conta de SENHA fica gravado e NAO utilizavel; o da conta do CODIGO e utilizavel', async () => {
+    const { prisma, account } = fakePrisma();
+    const service = new StoreCustomerAccountService(prisma, config());
+    // Conta de senha: `passwordChangedAt` preenchido = telefone so declarado.
+    account.findFirst.mockResolvedValueOnce({
+      ...row,
+      marketingOptInAt: NOW,
+      passwordChangedAt: NOW,
+    });
+    await expect(
+      service.profile({ tenantId: 'tenant-a', accountId: 'conta-1' }),
+    ).resolves.toMatchObject({
+      marketingOptIn: true,
+      marketingOptInUsable: false,
+      phoneVerified: false,
+    });
+    // Conta nascida pelo codigo: nunca teve senha, o telefone foi provado.
+    account.findFirst.mockResolvedValueOnce({
+      ...row,
+      marketingOptInAt: NOW,
+      passwordChangedAt: null,
+    });
+    await expect(
+      service.profile({ tenantId: 'tenant-a', accountId: 'conta-1' }),
+    ).resolves.toMatchObject({
+      marketingOptIn: true,
+      marketingOptInUsable: true,
+      phoneVerified: true,
+    });
+    // O select pede a prova (nunca o hash da senha).
+    expect(account.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({ passwordChangedAt: true }) as unknown,
+      }),
+    );
+    expect(JSON.stringify(account.findFirst.mock.calls)).not.toContain(
+      'passwordHash',
+    );
   });
 
   it('a TOMADA do clube (B3): provedor presente preenche loyalty; provedor que lanca vira null', async () => {
@@ -528,6 +578,9 @@ describe('preferencia opcional de ofertas', () => {
             phoneVerified: false,
             favorite: 'peixe',
             marketingOptIn: enabled,
+            // D5: a conta deste teste nao provou o telefone; o espelho no CRM
+            // grava a escolha e a marca como nao utilizavel.
+            marketingOptInUsable: false,
             marketingConsentAt: enabled
               ? (expect.any(String) as unknown)
               : null,

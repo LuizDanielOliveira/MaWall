@@ -2583,6 +2583,22 @@ export class PublicOrderService {
     }
   }
 
+  /**
+   * c4 (onda R1): a recusa `QUOTE_STALE` do envio conta no cupom que a tela
+   * declarou. Chamado pelo controller DEPOIS do rollback do comando; nunca
+   * lanca (`CouponsService.reportRefusalByCode` engole o proprio erro).
+   */
+  reportQuoteStaleRefusal(
+    store: ResolvedStore,
+    confirmedCouponCode: string | null | undefined,
+  ): Promise<void> {
+    return this.coupons.reportRefusalByCode(
+      { tenantId: store.tenantId, branchId: store.branchId },
+      confirmedCouponCode,
+      'QUOTE_STALE',
+    );
+  }
+
   // [freeze:cobrarCartaoSeNecessario:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts
   async cobrarCartaoSeNecessario(
     store: ResolvedStore,

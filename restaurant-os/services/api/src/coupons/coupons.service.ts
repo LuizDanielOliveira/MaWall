@@ -8,6 +8,7 @@ import { CouponType, Prisma, PublicOrderTicketStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { sanitizePhone } from '../public-store/sanitize';
 import {
+  COUPON_CUSTOMER_REASON,
   COUPON_ELIGIBILITY,
   COUPON_REFUSAL,
   COUPON_SUBMIT_REASON,
@@ -88,7 +89,29 @@ type CouponIdentity = {
 export type QuotedCouponOutcome = {
   coupon: AppliedCoupon | null;
   reason: CouponCustomerReason | null;
+  /**
+   * QUANTO FALTA (contrato c7 da onda R1, 02/10/2026): o piso do cupom, SO
+   * quando `reason === 'MIN_SUBTOTAL'` — ou seja, so para a conta logada
+   * diante de um cupom PUBLICO dela. O piso de um cupom publico ja esta
+   * escrito na aba Cupons para qualquer visitante; devolve-lo aqui nao revela
+   * nada, e e o que deixa a sacola dizer "faltam R$ 12,00" em vez de so
+   * "abaixo do minimo". Em todo outro caso, `null`.
+   */
+  minSubtotalCents: number | null;
 };
+
+/**
+ * O CONTADOR DE RECUSAS POR CUPOM (contrato c4 da onda R1). O servico de
+ * cupom so ANUNCIA a recusa (cupom, motivo, filial); quem conta e
+ * `CouponRefusalCountsService`, no modulo da loja, que tem o contador
+ * compartilhado (Redis). Assinante unico, como o de sinais da vitrine: um
+ * registro duplicado contaria tudo duas vezes sem nada parecer errado.
+ */
+export type CouponRefusalListener = (
+  scope: CouponScope,
+  couponId: string,
+  reason: CouponRefusal | 'QUOTE_STALE',
+) => void;
 
 export type CouponScope = { tenantId: string; branchId: string };
 
@@ -166,7 +189,11 @@ export class CouponUnavailableException extends UnprocessableEntityException {
    * sem ele o corpo e byte-identico ao de antes, que e o que o visitante
    * continua recebendo.
    */
-  constructor(couponReason?: CouponSubmitReason | null) {
+  constructor(
+    couponReason?: CouponSubmitReason | null,
+    /** c7: so com `couponReason === 'MIN_SUBTOTAL'` (ver `QuotedCouponOutcome`). */
+    minSubtotalCents?: number | null,
+  ) {
     super({
       code: 'PUBLIC_COUPON_UNAVAILABLE',
       // A frase e o fallback de quem nao entende `couponReason`; a loja atual
@@ -178,6 +205,10 @@ export class CouponUnavailableException extends UnprocessableEntityException {
           ? 'O desconto do cupom precisa ser conferido de novo antes do envio. Confira o total e envie outra vez — nada foi cobrado.'
           : 'Não foi possível aplicar este cupom a este pedido. Confira ou remova o cupom antes de enviar novamente.',
       ...(couponReason ? { couponReason } : {}),
+      ...(couponReason === COUPON_SUBMIT_REASON.MIN_SUBTOTAL &&
+      typeof minSubtotalCents === 'number'
+        ? { minSubtotalCents }
+        : {}),
     });
   }
 }
@@ -188,6 +219,12 @@ export class CouponExhaustedException extends ConflictException {
     super('Este cupom atingiu o limite de usos e nao pode mais ser aplicado.');
   }
 }
+
+/**
+ * Os estados de cobranca que significam DINHEIRO NA CONTA da loja — os mesmos
+ * que o aceite exige para o cartao (`public-order-inbox.service.ts`).
+ */
+const PAID_CHARGE_STATUSES = ['PAID', 'SETTLED'] as const;
 
 /**
  * =====================================================================
@@ -215,8 +252,39 @@ export class CouponExhaustedException extends ConflictException {
 @Injectable()
 export class CouponsService {
   private readonly logger = new Logger(CouponsService.name);
+  private refusalListener: CouponRefusalListener | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Ver `CouponRefusalListener`. */
+  onRefusal(listener: CouponRefusalListener): void {
+    this.refusalListener = listener;
+  }
+
+  /**
+   * `QUOTE_STALE` nasce no envio, ANTES de qualquer leitura de cupom (o token
+   * nao carregava o cupom que a tela mostrou), entao o id ainda nao existe:
+   * aqui o codigo declarado vira o cupom da filial, para a recusa contar onde
+   * o dono olha. Chamado FORA da transacao do pedido (o controller, depois do
+   * rollback). Nunca lanca: contar e observacao, e nao pode virar erro.
+   */
+  async reportRefusalByCode(
+    scope: CouponScope,
+    rawCode: string | null | undefined,
+    reason: 'QUOTE_STALE',
+  ): Promise<void> {
+    try {
+      const code = normalizeCouponCode(rawCode);
+      if (!code || !this.refusalListener) return;
+      const coupon = await this.prisma.coupon.findFirst({
+        where: { tenantId: scope.tenantId, branchId: scope.branchId, code },
+        select: { id: true },
+      });
+      if (coupon) this.emitRefusal(scope, coupon.id, reason);
+    } catch {
+      /* contar recusa nunca derruba nada */
+    }
+  }
 
   /**
    * O cupom da COTACAO: o que o cliente vai ver na tela antes de decidir.
@@ -282,6 +350,7 @@ export class CouponsService {
     let identity: Promise<CouponIdentity | null> | undefined;
     const identityOnce = () => (identity ??= this.identityOf(scope, accountId));
     let reason: CouponCustomerReason | null = null;
+    let minSubtotalCents: number | null = null;
 
     if (code) {
       const typed = await this.prisma.coupon.findFirst({
@@ -295,7 +364,7 @@ export class CouponsService {
       if (!typed) {
         this.logRefusal(COUPON_REFUSAL.UNKNOWN);
       } else if (!belongsToRequester(typed, accountId)) {
-        this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH);
+        this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH, scope, typed.id);
       } else {
         const context: CouponContext = {
           subtotalCents: input.subtotalCents,
@@ -322,14 +391,19 @@ export class CouponsService {
                 ceiling,
               ),
               reason: null,
+              minSubtotalCents: null,
             };
           }
         } else {
-          this.logRefusal(decision.reason);
+          this.logRefusal(decision.reason, scope, typed.id);
           // `who` (a conta existe e tem telefone) + publico: a pessoa ja ve
           // este cupom na aba Cupons, e o motivo e sobre ELA.
           if (who && typed.isPublic === true) {
             reason = customerReasonOf(decision.reason);
+            // c7: o piso PUBLICO do cupom, so com o motivo do piso.
+            if (reason === COUPON_CUSTOMER_REASON.MIN_SUBTOTAL) {
+              minSubtotalCents = typed.minSubtotalCents;
+            }
           }
         }
       }
@@ -344,7 +418,11 @@ export class CouponsService {
     });
     // O motivo descreve o cupom DIGITADO e so faz sentido quando nada
     // aplicou: com o frete gratis da casa no lugar, a resposta e "aplicado".
-    return { coupon: automatic, reason: automatic ? null : reason };
+    return {
+      coupon: automatic,
+      reason: automatic ? null : reason,
+      minSubtotalCents: automatic || reason === null ? null : minSubtotalCents,
+    };
   }
 
   /**
@@ -690,7 +768,7 @@ export class CouponsService {
     // O cupom preso a uma conta so vale com a sessao DAQUELA conta (S-13).
     // Mesma frase generica de "nao vale": o envio nao confirma de quem e.
     if (!belongsToRequester(coupon, accountId)) {
-      this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH);
+      this.logRefusal(COUPON_REFUSAL.ACCOUNT_MISMATCH, scope, coupon.id);
       throw new CouponUnavailableException();
     }
     const context: CouponContext = {
@@ -710,9 +788,14 @@ export class CouponsService {
     // Tipo declarado na variavel (e nao so no retorno) para o `never` estreitar
     // `decision` depois da chamada — regra de analise de fluxo do TypeScript.
     const refuse: (refusal: CouponRefusal) => never = (refusal) => {
-      this.logRefusal(refusal);
+      this.logRefusal(refusal, scope, coupon.id);
+      const customerReason = explains ? customerReasonOf(refusal) : null;
       throw new CouponUnavailableException(
-        explains ? customerReasonOf(refusal) : null,
+        customerReason,
+        // c7: o piso publico viaja junto do motivo do piso, e so dele.
+        customerReason === COUPON_CUSTOMER_REASON.MIN_SUBTOTAL
+          ? coupon.minSubtotalCents
+          : null,
       );
     };
 
@@ -738,7 +821,7 @@ export class CouponsService {
         const alive =
           base.applied || base.reason === COUPON_REFUSAL.BELOW_MINIMUM;
         if (alive) refuse(COUPON_REFUSAL.NOT_FIRST_ORDER);
-        this.logRefusal(COUPON_REFUSAL.NOT_FIRST_ORDER);
+        this.logRefusal(COUPON_REFUSAL.NOT_FIRST_ORDER, scope, coupon.id);
         throw new CouponUnavailableException();
       }
     }
@@ -881,10 +964,63 @@ export class CouponsService {
     });
 
     if (debited.count === 0) {
-      // O `throw` reverte a redencao acima, o pedido, a comanda, a conta e a
-      // baixa de estoque no MESMO rollback: o aceite inteiro nao aconteceu, e o
-      // contador continua exatamente onde estava.
-      throw new CouponExhaustedException();
+      /*
+       * O PEDIDO JA PAGO HONRA O DESCONTO CONGELADO (revisao de pagamento da
+       * onda R0, achado F5; corrigido na onda R1, 02/10/2026).
+       *
+       * O DEFEITO. Dois clientes enviam com o ultimo uso do cupom; os dois PAGAM
+       * (Pix ou cartao) com o desconto que a tela mostrou, porque o debito e no
+       * ACEITE e nao no envio. O primeiro aceite leva o ultimo uso; o segundo
+       * batia aqui no CAS, o `throw` derrubava o aceite e o pedido PAGO ficava
+       * na fila sem poder ser aceito ate vencer e ser estornado. O cliente
+       * pagou certo e ficou sem comida; a loja perdeu a venda; o estorno
+       * custou taxa. Nenhum dos dois fez nada errado.
+       *
+       * A REGRA. Com dinheiro ja na conta (cobranca do ticket PAID/SETTLED), o
+       * desconto que o cliente pagou e um fato consumado — recusar o aceite nao
+       * devolve o uso do cupom, so troca uma promocao estourada em um por um
+       * pedido perdido. Entao o uso e debitado ALEM do teto (o estouro em voo:
+       * no maximo os pedidos pagos que corriam juntos), o contador sobe e o
+       * relatorio mostra o resgate de verdade, e o log diz que houve estouro.
+       * O mesmo vale para o cupom DESLIGADO pelo dono depois do pagamento: o
+       * dono continua podendo RECUSAR o pedido na fila (e o estorno sai pela
+       * porta de sempre) — o que nao pode e o sistema recusar sozinho.
+       *
+       * O QUE NAO MUDA. Sem pagamento confirmado (dinheiro na porta, Pix ainda
+       * nao pago) o aceite continua recusado aqui: ninguem pagou o desconto, e
+       * o teto vale. A consulta de pagamento roda DENTRO da transacao do aceite,
+       * e so neste ramo (o estouro), entao o caminho normal nao ganha leitura.
+       */
+      const paid = await tx.paymentCharge.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          publicOrderTicketId: ticket.id,
+          status: { in: [...PAID_CHARGE_STATUSES] },
+        },
+      });
+      if (paid === 0) {
+        // O `throw` reverte a redencao acima, o pedido, a comanda, a conta e
+        // a baixa de estoque no MESMO rollback: o aceite inteiro nao
+        // aconteceu, e o contador continua exatamente onde estava.
+        throw new CouponExhaustedException();
+      }
+      await tx.coupon.updateMany({
+        where: {
+          id: ticket.couponId,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+        },
+        data: { redeemedCount: { increment: 1 } },
+      });
+      this.logger.warn(
+        JSON.stringify({
+          event: 'coupon_redeemed_over_cap_for_paid_order',
+          reason: coupon.active ? 'GLOBAL_CAP' : 'INACTIVE',
+          consequencia:
+            'pedido ja pago aceito com o desconto congelado; o contador passou do teto',
+        }),
+      );
     }
   }
 
@@ -1022,10 +1158,30 @@ export class CouponsService {
    * ruido no primeiro dia de promocao. Codigo digitado e identificadores ficam
    * fora do log; suporte usa a trilha transacional autorizada quando necessario.
    */
-  private logRefusal(reason: CouponRefusal) {
+  private logRefusal(
+    reason: CouponRefusal,
+    scope?: CouponScope,
+    couponId?: string,
+  ) {
     // Codigo digitado e identificador de filial nao pertencem ao log. O motivo
     // tem cardinalidade fechada e basta para operacao/metricas.
     this.logger.debug(`Cupom recusado (${reason})`);
+    // c4: a recusa conta POR CUPOM (nunca por cliente) quando o cupom existe.
+    if (scope && couponId) this.emitRefusal(scope, couponId, reason);
+  }
+
+  private emitRefusal(
+    scope: CouponScope,
+    couponId: string,
+    reason: CouponRefusal | 'QUOTE_STALE',
+  ) {
+    const listener = this.refusalListener;
+    if (!listener) return;
+    try {
+      listener(scope, couponId, reason);
+    } catch {
+      /* contar recusa nunca derruba a recusa */
+    }
   }
 }
 

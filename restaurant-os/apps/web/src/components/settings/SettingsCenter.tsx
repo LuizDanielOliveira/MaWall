@@ -75,7 +75,6 @@ import { PaymentAccountPanel } from "./PaymentAccountPanel";
 import { PointTerminalPanel } from "./PointTerminalPanel";
 import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
 import { SettingsSectionNavigation } from "./SettingsSectionNavigation";
-import { sinapseLauncherYieldRef } from "../layout/sinapse-launcher-yield";
 
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -347,23 +346,97 @@ export function SettingsCenter({
     subscription: "settings.subscriptionTab",
   } as Record<string, string>)[active] ?? `settings.tabs.${active}`;
 
+  const storefrontOpen = active === "storefront" && canManageStorefront;
+  /*
+   * OS BOTOES DAS SECOES, UMA LISTA SO. Na aba Loja publica a navegacao de
+   * Configuracoes nao ocupa uma coluna: ela vira a migalha "Configuracoes ›
+   * Loja publica" do trilho da aba (SPEC §12.4), que abre ESTES mesmos botoes
+   * — com o ponto de rascunho de cada secao e a mesma troca de URL.
+   *
+   * O botao da Sinapse NAO some mais com a aba aberta (era o `ref` de
+   * `sinapseLauncherYieldRef` nesta div, X23, feito para o paginador). A casa
+   * nova reserva o canto de 96x96 em todos os estados, e so a folha cheia do
+   * celular (gaveta ou previa) cede o canto — decisao do dono de 02/10/2026.
+   */
+  const sectionButtons = (
+    <>
+      {navButton(
+        "personal-security",
+        <ShieldCheck size={16} />,
+        t("settings.personalSecurityTab"),
+      )}
+      {canView &&
+        settingGroups.map((group) =>
+          navButton(
+            group.id,
+            groupIcons[group.id],
+            t(`settings.tabs.${group.id}`),
+          ),
+        )}
+      {/* So a aba "Geral", e nao a lista inteira: a permissao de delivery
+          autoriza o cartao de entregas que mora nela, e nenhum outro grupo.
+          Sem este botao o painel padrao ate abriria, mas nao haveria como
+          VOLTAR a ele depois de visitar "Minha seguranca". */}
+      {!canView &&
+        canReachDelivery &&
+        navButton(
+          "general",
+          groupIcons.general,
+          t("settings.tabs.general"),
+        )}
+      {canView &&
+        navButton(
+          "personalization",
+          <Palette size={16} />,
+          t("settings.tabs.personalization", "Personalização"),
+        )}
+      {/*
+        Fica atras de `canViewAlerts` (alert.view), e nao de `canManage`:
+        ligar o aviso NO PROPRIO APARELHO e decisao de quem recebe, nao de
+        quem administra a filial. Quem de fato e avisado continua sendo
+        decidido no servidor pela permissao de gerenciar alertas.
+      */}
+      {canViewAlerts &&
+        navButton(
+          "alert-delivery",
+          <BellRing size={16} />,
+          t("settings.tabs.alertDelivery", "Aviso de alerta"),
+        )}
+      {canManageStorefront &&
+        navButton(
+          "storefront",
+          <Link2 size={16} />,
+          t("settings.tabs.storefront"),
+        )}
+      {canView &&
+        navButton(
+          "payment-account",
+          <Landmark size={16} />,
+          t("settings.tabs.paymentAccount", "Recebimento"),
+        )}
+      {canManageDelivery &&
+        navButton(
+          "sinapse-arrival",
+          <MapIcon size={16} />,
+          t("settings.tabs.sinapseArrival"),
+        )}
+      {showAdmin &&
+        navButton(
+          "users",
+          <ShieldAlert size={16} />,
+          t("settings.usersTab"),
+        )}
+      {canManage &&
+        navButton(
+          "subscription",
+          <CreditCard size={16} />,
+          t("settings.subscriptionTab"),
+        )}
+    </>
+  );
+
   return (
-    <div
-      className="set-page"
-      data-settings-active={active}
-      /*
-       * A LOJA ONLINE TRABALHA NO CANTO INFERIOR DIREITO — paginador, salvar,
-       * publicar —, e o botao flutuante da Sinapse cobria esses controles em
-       * todas as paginas da aba (X23). O ref so existe com a aba aberta: ao
-       * trocar de aba o React desfaz o ref e o botao volta sozinho. Fica AQUI,
-       * e nao dentro do painel, para sobreviver ao redesenho da aba.
-       */
-      ref={
-        active === "storefront" && canManageStorefront
-          ? sinapseLauncherYieldRef
-          : undefined
-      }
-    >
+    <div className="set-page" data-settings-active={active}>
       <header className="set-head">
         <span className="cc-kicker">
           <Settings2 size={13} />
@@ -375,85 +448,23 @@ export function SettingsCenter({
       </header>
 
       <div className="set-shell">
-        <SettingsSectionNavigation compact={active === "storefront"} title={t("settings.title")}
-          sectionLabel={t(activeLabelKey)} changeLabel={t("settings.changeSection")}>
-          {navButton(
-            "personal-security",
-            <ShieldCheck size={16} />,
-            t("settings.personalSecurityTab"),
-          )}
-          {canView &&
-            settingGroups.map((group) =>
-              navButton(
-                group.id,
-                groupIcons[group.id],
-                t(`settings.tabs.${group.id}`),
-              ),
-            )}
-          {/* So a aba "Geral", e nao a lista inteira: a permissao de delivery
-              autoriza o cartao de entregas que mora nela, e nenhum outro grupo.
-              Sem este botao o painel padrao ate abriria, mas nao haveria como
-              VOLTAR a ele depois de visitar "Minha seguranca". */}
-          {!canView &&
-            canReachDelivery &&
-            navButton(
-              "general",
-              groupIcons.general,
-              t("settings.tabs.general"),
-            )}
-          {canView &&
-            navButton(
-              "personalization",
-              <Palette size={16} />,
-              t("settings.tabs.personalization", "Personalização"),
-            )}
-          {/*
-            Fica atras de `canViewAlerts` (alert.view), e nao de `canManage`:
-            ligar o aviso NO PROPRIO APARELHO e decisao de quem recebe, nao de
-            quem administra a filial. Quem de fato e avisado continua sendo
-            decidido no servidor pela permissao de gerenciar alertas.
-          */}
-          {canViewAlerts &&
-            navButton(
-              "alert-delivery",
-              <BellRing size={16} />,
-              t("settings.tabs.alertDelivery", "Aviso de alerta"),
-            )}
-          {canManageStorefront &&
-            navButton(
-              "storefront",
-              <Link2 size={16} />,
-              t("settings.tabs.storefront", "Loja online"),
-            )}
-          {canView &&
-            navButton(
-              "payment-account",
-              <Landmark size={16} />,
-              t("settings.tabs.paymentAccount", "Recebimento"),
-            )}
-          {canManageDelivery &&
-            navButton(
-              "sinapse-arrival",
-              <MapIcon size={16} />,
-              t("settings.tabs.sinapseArrival"),
-            )}
-          {showAdmin &&
-            navButton(
-              "users",
-              <ShieldAlert size={16} />,
-              t("settings.usersTab"),
-            )}
-          {canManage &&
-            navButton(
-              "subscription",
-              <CreditCard size={16} />,
-              t("settings.subscriptionTab"),
-            )}
-        </SettingsSectionNavigation>
+        {storefrontOpen ? null : (
+          <SettingsSectionNavigation
+            title={t("settings.title")}
+            sectionLabel={t(activeLabelKey)}
+            changeLabel={t("settings.changeSection")}
+          >
+            {sectionButtons}
+          </SettingsSectionNavigation>
+        )}
 
         <div className="set-body">
           {active === "storefront" && canManageStorefront ? (
-            <StorefrontPanel token={token} canManage={canManageStorefront} />
+            <StorefrontPanel
+              token={token}
+              canManage={canManageStorefront}
+              settingsNav={sectionButtons}
+            />
           ) : active === "payment-account" && canView ? (
             /*
               OS DOIS PAINEIS DO DINHEIRO NA MESMA ABA, e nesta ordem.

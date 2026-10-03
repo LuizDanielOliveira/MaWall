@@ -179,6 +179,9 @@ function validateCoupon(value: unknown, label: string): void {
   boolean(coupon.applied, `${label}.applied`);
   nullableString(coupon.code, `${label}.code`);
   moneyCents(coupon.discountCents, `${label}.discountCents`);
+  // O piso da recusa (c7) e cosmetico: um valor torto vira "sem piso" (a frase
+  // de sempre), nunca uma cotacao recusada inteira por causa de uma frase.
+  if (coupon.minSubtotalCents !== undefined && !(Number.isSafeInteger(coupon.minSubtotalCents) && (coupon.minSubtotalCents as number) >= 0)) delete coupon.minSubtotalCents;
   if (coupon.rule !== null) {
     const rule = record(coupon.rule, `${label}.rule`);
     enumValue(
@@ -379,6 +382,13 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     }
     nullableString(store.notice, "store.notice");
     nullableString(store.coverUrl, "store.coverUrl");
+    // Ponto focal da capa (c3): cosmetico. Fora de 0..100 vira "sem ponto"
+    // (centro), nunca uma loja fora do ar por causa do recorte de uma foto.
+    if (store.coverFocal != null) {
+      const focal = store.coverFocal as { x?: unknown; y?: unknown };
+      const percent = (value: unknown) => typeof value === "number" && value >= 0 && value <= 100;
+      if (typeof focal !== "object" || !percent(focal.x) || !percent(focal.y)) store.coverFocal = null;
+    }
     nullableString(store.description, "store.description");
     nullableString(store.addressLabel, "store.addressLabel");
     nullableString(store.contactPhone, "store.contactPhone");
@@ -675,6 +685,20 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
         timestamp(coupon.endsAt, "store.welcomeCoupon.endsAt");
       }
       boolean(coupon.firstOrderOnly, "store.welcomeCoupon.firstOrderOnly");
+    }
+    /*
+     * "EXIGIR CONTA" SO VALE COM UMA PORTA DE ENTRADA QUE FUNCIONE (achado X8,
+     * contrato c6, 02/10/2026). Se o login da plataforma cair (capacidade
+     * desligada, ou o CAPTCHA que o login exige fora do ar), a loja que exige
+     * conta ficava com ZERO pedidos: a tela pedia uma conta que ninguem
+     * conseguia abrir. O servidor passou a aceitar o pedido como visitante
+     * nesse caso (e a avisar a loja); a tela faz o espelho, aqui na borda, para
+     * que a casca, o fechamento e o envio leiam a MESMA resposta.
+     */
+    const capabilityRow = store.capabilities as { customerLogin?: unknown; customerPasswordLogin?: unknown; customerOtpLogin?: unknown };
+    const captchaRow = store.captcha as { provider?: unknown } | null | undefined;
+    if (store.requireCustomerAccountBeforePayment === true && !(capabilityRow.customerLogin === true && (capabilityRow.customerPasswordLogin === true || capabilityRow.customerOtpLogin !== false) && captchaRow?.provider === "turnstile")) {
+      store.requireCustomerAccountBeforePayment = false;
     }
     return value as Store;
   },

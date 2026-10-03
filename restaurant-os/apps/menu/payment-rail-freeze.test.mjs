@@ -126,6 +126,23 @@ import test from "node:test";
  * os gates de Pix e cartao (check-menu-browser-quality pix-online/card-online
  * e check-menu-payment-recovery) foram rodados depois da mudanca.
  *
+ * PERFIL DE DISPOSITIVO SO NO FECHAMENTO, 02/10/2026 (onda R1, achado m5 da
+ * analise de 01/10) — sob a mesma regra escrita do dono para as ondas de
+ * correcao ("Pix e cartao PRECISAM continuar funcionando; mudancas auxiliares
+ * sao permitidas com revisao"). So o ARQUIVO `serve.mjs` muda
+ * (0bc6cb58... -> c90f9f16...), e o diff e de uma funcao: `withDeviceProfile`
+ * continua costurando o MESMO nonce por requisicao no MESMO `script-src` (a
+ * politica sai byte a byte igual), mas deixa de por a tag do `security.js` no
+ * `<head>` de toda pagina. A tag passa a nascer no navegador, com o nonce lido
+ * dessa mesma politica, quando o fechamento abre numa loja que oferece cartao
+ * online (`src/state/device-session.ts`, chamado pelo `CheckoutScreen`). O
+ * provedor documenta a tag "no checkout" (`view="checkout"`); o cartao le o
+ * perfil na hora de selar e trata a ausencia como legitima. Valores, PSP,
+ * tokenizacao, CSP, journal, idempotencia e recuperacao nao mudam; o percurso
+ * `card-online` do gate de navegador continua exigindo `deviceId` igual ao
+ * perfil dublado na cobranca, e o `check-menu-payment-recovery` foi rodado
+ * depois da mudanca (recibos da onda R1).
+ *
  * O que fica FORA dos blocos de proposito, e por isso pode mudar: o
  * inicializador de `openedAt` (S-10: boot-clock atravessa o F5 — a conta
  * `performance.now() - openedAt.current` DENTRO de `submit` nao muda), a
@@ -292,9 +309,13 @@ const FROZEN_FILES = {
   // 74 linhas
   "public/3ds.html":
     "7cb772adfdd0814d7f91df461c1e5eefd385ce7e4700ff5a7c1b6e38d74c2487",
-  // 1224 linhas — o servidor estatico da loja (rotas /p/, cabecalhos, CSP)
+  // 1242 linhas — o servidor estatico da loja (rotas /p/, cabecalhos, CSP).
+  // 02/10/2026 (0bc6cb58... -> c90f9f16...): `withDeviceProfile` mantem o
+  // nonce na politica e deixa de injetar a tag do `security.js` em toda
+  // pagina — ela nasce no fechamento com cartao (achado m5). Motivo e limites
+  // no cabecalho deste arquivo ("PERFIL DE DISPOSITIVO SO NO FECHAMENTO").
   "serve.mjs":
-    "0bc6cb585d01353582e92fc67615702e47b617fd2e3156234fbbeaa1bec41d35",
+    "c90f9f1666ccec5d5f1c5967f8e2913a9fd0116bc1c137aa829381f228a0f0e9",
 };
 
 /**

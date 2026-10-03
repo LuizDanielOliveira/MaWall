@@ -56,6 +56,15 @@ function montar(
       active: boolean;
       minSubtotalCents: number;
     } | null;
+    /** Onda R1: envs extras (capacidade de login da plataforma). */
+    env?: Record<string, string>;
+    /** Onda R1: o agregado dos tickets aceitos dos ultimos 30 dias. */
+    ticketAggregate?: {
+      _avg: { totalCents: number | null };
+      _count: { _all: number };
+    };
+    /** Onda R1: a medida do IP real (ausente = observador nao injetado). */
+    clientIpTrusted?: boolean;
   } = {},
 ) {
   const trilhas: Array<Record<string, unknown>> = [];
@@ -87,6 +96,14 @@ function montar(
       upsert: jest.fn().mockResolvedValue({}),
     },
     tableQrToken: { count: jest.fn().mockResolvedValue(input.qrs ?? 0) },
+    publicOrderTicket: {
+      aggregate: jest.fn().mockResolvedValue(
+        input.ticketAggregate ?? {
+          _avg: { totalCents: null },
+          _count: { _all: 0 },
+        },
+      ),
+    },
     category: {
       findFirst: jest
         .fn()
@@ -112,7 +129,7 @@ function montar(
   } as unknown as AuditLogService;
   const config = {
     get: (key: string) =>
-      key === 'MEDIA_PUBLIC_BASE_URL' ? input.mediaBase : undefined,
+      key === 'MEDIA_PUBLIC_BASE_URL' ? input.mediaBase : input.env?.[key],
   } as unknown as ConfigService;
   const service = new StorefrontAdminService(
     prisma as never,
@@ -135,9 +152,27 @@ function montar(
       }),
     } as never,
     config,
+    input.clientIpTrusted === undefined
+      ? undefined
+      : ({ trusted: () => input.clientIpTrusted } as never),
   );
   return { prisma, trilhas, service };
 }
+
+/**
+ * A plataforma COM login de cliente: a capacidade de senha exige a env e o
+ * captcha ativo (provedor, segredo, chave do site e hosts) — as mesmas tres
+ * chaves em serie de `release-capabilities.ts`.
+ */
+const LOGIN_ON: Record<string, string> = {
+  PUBLIC_STORE_ENABLED: 'true',
+  PUBLIC_STOREFRONT: 'true',
+  PUBLIC_CUSTOMER_PASSWORD_LOGIN: 'true',
+  PUBLIC_CHECKOUT_CAPTCHA_PROVIDER: 'turnstile',
+  PUBLIC_CHECKOUT_CAPTCHA_SECRET: 'segredo-de-teste',
+  PUBLIC_CHECKOUT_CAPTCHA_SITE_KEY: 'site-key-teste',
+  PUBLIC_CHECKOUT_CAPTCHA_HOSTNAMES: 'pedir.mawall.test',
+};
 
 async function mensagemDaRecusa(acao: () => Promise<unknown>) {
   try {
@@ -552,5 +587,143 @@ describe('PUT config/free-delivery (D11)', () => {
     expect(h.trilhas.at(-1)).toMatchObject({
       action: 'storefront.free_delivery_disabled',
     });
+  });
+});
+
+describe('onda R1 — c3: o que a aba le de VERDADE', () => {
+  it('ticket medio, IP real medido, ponto focal e o motivo da exigencia de conta', async () => {
+    const h = montar({
+      settings: {
+        publicStoreCoverFocalX: 30,
+        publicStoreCoverFocalY: 70,
+        publicCustomerLoginEnabled: false,
+        publicRequireCustomerAccountBeforePayment: false,
+      },
+      ticketAggregate: { _avg: { totalCents: 4_567.4 }, _count: { _all: 12 } },
+      clientIpTrusted: true,
+      env: LOGIN_ON,
+    });
+    await expect(h.service.get(DONO)).resolves.toMatchObject({
+      avgTicketCents30d: 4_567,
+      clientIpTrusted: true,
+      coverFocal: { x: 30, y: 70 },
+      requireAccountBlockedReason: 'LOGIN_DISABLED',
+    });
+    // O ticket medio e dos ACEITOS da filial do dono, nos ultimos 30 dias.
+    const [args] = h.prisma.publicOrderTicket.aggregate.mock.calls[0] as [
+      { where: Record<string, unknown> },
+    ];
+    expect(args.where).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      status: 'ACCEPTED',
+    });
+    const desde = (args.where.createdAt as { gte: Date }).gte.getTime();
+    expect(Date.now() - desde).toBeGreaterThanOrEqual(30 * 86_400_000 - 5_000);
+    expect(Date.now() - desde).toBeLessThanOrEqual(30 * 86_400_000 + 5_000);
+  });
+
+  it('sem pedido aceito, sem observador e sem login: null, false, centro e LOGIN_UNAVAILABLE', async () => {
+    const h = montar({ settings: null });
+    await expect(h.service.get(DONO)).resolves.toMatchObject({
+      avgTicketCents30d: null,
+      clientIpTrusted: false,
+      coverFocal: { x: 50, y: 50 },
+      requireAccountBlockedReason: 'LOGIN_UNAVAILABLE',
+    });
+  });
+
+  it('login ligado na filial e na plataforma: a exigencia pode valer (null)', async () => {
+    const h = montar({
+      settings: { publicCustomerLoginEnabled: true },
+      env: LOGIN_ON,
+    });
+    await expect(h.service.get(DONO)).resolves.toMatchObject({
+      requireAccountBlockedReason: null,
+    });
+  });
+
+  it('PUT grava o ponto focal nos dois eixos e o DTO recusa fora de 0-100', async () => {
+    const h = montar({ settings: null });
+    await h.service.update(DONO, { coverFocal: { x: 12, y: 88 } });
+    expect(h.prisma.branchSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          publicStoreCoverFocalX: 12,
+          publicStoreCoverFocalY: 88,
+        }) as unknown,
+      }),
+    );
+    expect(await validar({ coverFocal: { x: 0, y: 100 } })).toEqual([]);
+    expect(await validar({ coverFocal: { x: -1, y: 50 } })).toEqual([
+      'coverFocal',
+    ]);
+    expect(await validar({ coverFocal: { x: 50, y: 101 } })).toEqual([
+      'coverFocal',
+    ]);
+    expect(await validar({ coverFocal: { x: 50 } })).toEqual(['coverFocal']);
+    expect(await validar({ coverFocal: null })).toEqual(['coverFocal']);
+    expect(await validar({ coverFocal: { x: 10.5, y: 20 } })).toEqual([
+      'coverFocal',
+    ]);
+  });
+});
+
+describe('onda R1 — c6: a trava do "exigir conta" no painel', () => {
+  it('recusa LIGAR a exigencia com o login da filial desligado (409, nada gravado)', async () => {
+    const h = montar({
+      settings: { publicCustomerLoginEnabled: false },
+      env: LOGIN_ON,
+    });
+    await expect(
+      h.service.update(DONO, { requireCustomerAccountBeforePayment: true }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN',
+        reason: 'LOGIN_DISABLED',
+      },
+    });
+    expect(h.prisma.branchSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('recusa LIGAR a exigencia com a plataforma sem login, mesmo com a filial ligada', async () => {
+    const h = montar({ settings: { publicCustomerLoginEnabled: true } });
+    await expect(
+      h.service.update(DONO, { requireCustomerAccountBeforePayment: true }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'STOREFRONT_REQUIRE_ACCOUNT_NEEDS_LOGIN',
+        reason: 'LOGIN_UNAVAILABLE',
+      },
+    });
+    expect(h.prisma.branchSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('pelo ESTADO RESULTANTE: ligar o login e a exigencia no mesmo corpo passa', async () => {
+    const h = montar({
+      settings: { publicCustomerLoginEnabled: false },
+      env: LOGIN_ON,
+    });
+    await h.service.update(DONO, {
+      customerLoginEnabled: true,
+      requireCustomerAccountBeforePayment: true,
+    });
+    expect(h.prisma.branchSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          publicCustomerLoginEnabled: true,
+          publicRequireCustomerAccountBeforePayment: true,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('DESLIGAR a exigencia nunca e recusado, com ou sem login', async () => {
+    const h = montar({ settings: null });
+    await expect(
+      h.service.update(DONO, { requireCustomerAccountBeforePayment: false }),
+    ).resolves.toBeDefined();
   });
 });

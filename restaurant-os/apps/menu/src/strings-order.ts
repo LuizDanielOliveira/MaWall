@@ -7,7 +7,7 @@ export const to = {
     stale: 'Não conseguimos atualizar agora. As informações abaixo são da última consulta.',
     gone: 'Este link de pedido não está disponível.', updated: (time: string) => `Atualizado às ${time}`,
     contactUnavailable: 'A filial ainda não publicou um telefone de contato.',
-    call: 'Falar com a loja', newOrder: 'Fazer outro pedido', cancel: 'Precisa cancelar o pedido?',
+    newOrder: 'Fazer outro pedido', cancel: 'Precisa cancelar o pedido?',
     blocked: 'O envio anterior ainda precisa ser confirmado. Atualize o pedido antes de pedir de novo.',
   },
   pix: {

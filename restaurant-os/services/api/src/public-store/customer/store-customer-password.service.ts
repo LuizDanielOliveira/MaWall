@@ -3,14 +3,24 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, type StoreCustomerAccount } from '@prisma/client';
+import {
+  Prisma,
+  StorefrontSlugStatus,
+  type StoreCustomerAccount,
+} from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { CaptchaService } from '../../antifraud/captcha.service';
+import { AuditLogService } from '../../audit/audit.service';
+import type { JwtPayload } from '../../auth/auth.types';
+import { courierPortalOrigin } from '../../delivery/courier-run';
+import { PublicStorefrontSignalsService } from '../../observability/public-storefront-signals.service';
 import type { QuoteQuotaStore } from '../../common/quota-window.store';
 import { PrismaService } from '../../database/prisma.service';
 import { MailService } from '../../mail/mail.service';
@@ -32,10 +42,12 @@ import {
   normalizeBrazilianMobile,
 } from './store-customer-phone';
 import { newSessionToken } from './store-customer.guard';
+import { assertCustomerPasswordAcceptable } from './customer-password-policy';
 import {
   ensureCustomerBranchContact,
   lockCustomerStoreIdentity,
 } from './store-customer-crm';
+import { CustomerRegistrationCapService } from './customer-registration-cap';
 
 export type CustomerEmailDelivery = 'SENT' | 'UNAVAILABLE' | 'FAILED';
 type TokenKind = 'VERIFY_EMAIL' | 'PASSWORD_RESET';
@@ -62,6 +74,48 @@ const invalidToken = () =>
     message: 'Este link expirou ou ja foi utilizado. Solicite outro.',
   });
 
+/** O tamanho, em caracteres (code points) — a mesma regra da fronteira (DTO). */
+function assertPasswordLength(password: string): void {
+  const characterCount = Array.from(password).length;
+  if (characterCount < 5 || characterCount > 128)
+    throw new BadRequestException({
+      code: 'CUSTOMER_PASSWORD_INVALID',
+      message: 'Use uma senha de 5 a 128 caracteres.',
+    });
+}
+
+/**
+ * O TETO DE CADASTRO POR FILIAL (decisao D4 do dono, 02/10/2026).
+ *
+ * O telefone da conta nao e verificado (decisao de 30/09: senha em vez de SMS),
+ * entao o unico freio contra alguem criar contas em serie com numeros alheios
+ * eram os tetos por IP (30/h) e por telefone (5/h) — e IP se troca de graca. O
+ * teto da FILIAL olha a loja em vez de olhar quem chega: acima do patamar de
+ * AVISO a central operacional acende ("cadastros demais nesta hora"); acima do
+ * TETO o cadastro e recusado ate a janela reabrir.
+ *
+ * Os numeros sao folgados de proposito: uma promocao no Instagram traz dezenas
+ * de cadastros legitimos numa hora, e recusar cliente de verdade e o pior
+ * desfecho. As duas envs mudam os numeros sem deploy de codigo.
+ *
+ * A leitura e a contagem moram em `customer-registration-cap.ts` desde a
+ * correcao M1 (revisao de seguranca da R1+R2): o cadastro so CONSULTA antes e
+ * so CONTA depois do commit, e o envio do pedido le o mesmo estado para "exigir
+ * conta" nunca derrubar a venda quando o teto fecha.
+ */
+export {
+  CUSTOMER_REGISTRATION_BRANCH_LIMIT,
+  CUSTOMER_REGISTRATION_WINDOW_MS,
+  DEFAULT_REGISTRATION_ALERT_PER_HOUR,
+  DEFAULT_REGISTRATION_MAX_PER_HOUR,
+} from './customer-registration-cap';
+
+/** Validade do link de "redefinir acesso" emitido pela equipe (X9). */
+export const STAFF_RESET_TTL_MS = 30 * 60_000;
+
+/** Origem da loja em desenvolvimento, a mesma do portal do entregador. */
+const DEV_STOREFRONT_ORIGIN = 'http://localhost:5176';
+
 /** Password possession authorizes this account; phone is only its tenant-scoped identifier. */
 @Injectable()
 export class StoreCustomerPasswordService {
@@ -74,15 +128,59 @@ export class StoreCustomerPasswordService {
     private readonly captcha: CaptchaService,
     private readonly accounts: StoreCustomerAccountService,
     private readonly mail: MailService,
+    /*
+     * OS DOIS NOVOS DA ONDA R1, por ULTIMO e OPCIONAIS: os specs constroem este
+     * servico por posicao com seis argumentos. A trilha e obrigatoria para o
+     * "redefinir acesso" da equipe (sem ela a rota recusa, fechada); o sinal so
+     * acende o alerta do teto de cadastro por filial (sem ele, o teto continua
+     * recusando — so nao avisa).
+     */
+    @Optional() private readonly audit?: AuditLogService,
+    @Optional() private readonly signals?: PublicStorefrontSignalsService,
+    /*
+     * O teto de cadastro por filial (M1). Por ULTIMO e opcional pela mesma
+     * regra dos dois de cima; sem ele (spec montado por posicao) o servico
+     * monta o seu com o MESMO contador, a mesma configuracao e o mesmo sinal —
+     * nunca um teto desligado.
+     */
+    @Optional()
+    private readonly registrationCap?: CustomerRegistrationCapService,
   ) {}
+
+  private ownCap?: CustomerRegistrationCapService;
+  private get cap(): CustomerRegistrationCapService {
+    if (this.registrationCap) return this.registrationCap;
+    this.ownCap ??= new CustomerRegistrationCapService(
+      this.quota,
+      this.config,
+      this.signals,
+    );
+    return this.ownCap;
+  }
 
   async register(
     store: ResolvedStore,
     dto: CustomerPasswordRegisterDto,
     ip: string,
   ): Promise<PasswordLogin> {
-    const phone = await this.admit(store, dto, ip, 'register', 5);
-    const passwordHash = await this.hashPassword(dto.password);
+    /*
+     * A SENHA NOVA E JULGADA ANTES DE TUDO QUE CUSTA (onda R1, X7): antes do
+     * teto por IP/telefone e do captcha. A regra e publica (a loja a espelha)
+     * e so gasta CPU; recusar depois do captcha queimaria o token de uso unico
+     * e obrigaria o cliente a resolver o desafio de novo so para trocar de
+     * senha. O telefone entra normalizado para a regra "nao use o seu numero".
+     */
+    this.assertNewPassword(
+      dto.password,
+      normalizeBrazilianMobile(dto.phone) ?? dto.phone,
+    );
+    /*
+     * A VALIDACAO BARATA TAMBEM VEM ANTES DE TUDO QUE CUSTA (M1, revisao de
+     * seguranca da R1+R2): nome, e-mail e aviso de privacidade sao conferidos
+     * antes dos tetos e do captcha. Recusar depois deixava um cadastro
+     * invalido gastar o teto por IP, o por telefone e a vaga da filial — e
+     * queimava o captcha de quem so errou o e-mail.
+     */
     const name = dto.name?.replace(/\s+/g, ' ').trim() || null;
     const email = dto.email?.trim().toLowerCase() || null;
     if (
@@ -95,6 +193,13 @@ export class StoreCustomerPasswordService {
       throw new BadRequestException(
         'O aviso de privacidade precisa ser apresentado.',
       );
+    const phone = await this.admit(store, dto, ip, 'register', 5);
+    // O teto POR FILIAL vem DEPOIS do captcha (robo que nao passa no desafio
+    // nao chega a consultar a loja) e aqui so CONSULTA: a vaga e contada depois
+    // do commit (`countCommitted`), para cadastro que falha nao gastar nada.
+    const scope = { tenantId: store.tenantId, branchId: store.branchId };
+    await this.cap.assertOpen(scope);
+    const passwordHash = await this.hashPassword(dto.password);
     const now = new Date();
     let result: { account: StoreCustomerAccount; login: VerifiedLogin };
     try {
@@ -112,6 +217,11 @@ export class StoreCustomerPasswordService {
               source: 'PUBLIC_CUSTOMER_PASSWORD',
               phoneVerified: false,
               marketingOptIn: dto.marketingOptIn === true,
+              // D5 (02/10/2026): o opt-in fica GRAVADO (e a vontade de quem
+              // digitou), mas nao e utilizavel enquanto o telefone nao for
+              // verificado — senao quem ocupa o numero de outra pessoa da
+              // consentimento em nome dela. Ver `marketingConsentOf`.
+              marketingOptInUsable: false,
               marketingConsentAt:
                 dto.marketingOptIn === true ? now.toISOString() : null,
               privacyNoticeVersion: dto.privacyNoticeVersion,
@@ -166,6 +276,8 @@ export class StoreCustomerPasswordService {
       }
       throw error;
     }
+    // So o cadastro que EXISTE gasta a vaga da filial (M1).
+    await this.cap.countCommitted(scope);
     const delivery = email
       ? await this.sendLink(store, result.account, 'VERIFY_EMAIL')
       : undefined;
@@ -331,6 +443,8 @@ export class StoreCustomerPasswordService {
     token: string,
     kind: TokenKind,
     password?: string,
+    /** So para a trilha do link da equipe (M2): vira hash com sal da filial. */
+    ip?: string,
   ): Promise<void> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw invalidToken();
     const hash = tokenHash(token);
@@ -344,10 +458,27 @@ export class StoreCustomerPasswordService {
       },
     });
     if (!row) throw invalidToken();
-    const passwordHash =
-      kind === 'PASSWORD_RESET'
-        ? await this.hashPassword(password ?? '')
-        : null;
+    /*
+     * QUEM PROVOU A PESSOA. O link do e-mail prova a posse do e-mail
+     * CONFIRMADO, e por isso a troca exige o e-mail confirmado ainda la. O link
+     * emitido pela EQUIPE ("redefinir acesso", X9) prova outra coisa: alguem da
+     * loja conferiu a pessoa no balcao ou no telefone — e existe justamente para
+     * a conta SEM e-mail. Para ele a exigencia de e-mail nao se aplica; o resto
+     * (uso unico, 30 min, tenant, conta viva, sessoes revogadas) e identico.
+     */
+    const staffIssued = kind === 'PASSWORD_RESET' && row.staffIssued === true;
+    let passwordHash: string | null = null;
+    if (kind === 'PASSWORD_RESET') {
+      // O telefone da conta entra na regra "nao use o seu numero" (X7). Lido
+      // pelo id que o token aponta, no mesmo tenant — nunca por telefone livre.
+      const owner = await this.prisma.storeCustomerAccount.findFirst({
+        where: { tenantId: store.tenantId, id: row.accountId, erasedAt: null },
+        select: { phoneE164: true },
+      });
+      if (!owner) throw invalidToken();
+      this.assertNewPassword(password ?? '', owner.phoneE164);
+      passwordHash = await this.hashPassword(password ?? '');
+    }
     await this.prisma.$transaction(async (tx) => {
       await this.lockAccount(tx, store.tenantId, row.accountId);
       const now = new Date();
@@ -356,8 +487,8 @@ export class StoreCustomerPasswordService {
           tenantId: store.tenantId,
           id: row.accountId,
           erasedAt: null,
-          recoveryEmail: { not: null },
-          ...(kind === 'PASSWORD_RESET'
+          ...(staffIssued ? {} : { recoveryEmail: { not: null } }),
+          ...(kind === 'PASSWORD_RESET' && !staffIssued
             ? { recoveryEmailVerifiedAt: { not: null } }
             : {}),
         },
@@ -413,6 +544,252 @@ export class StoreCustomerPasswordService {
           data: { consumedAt: now },
         });
       }
+      /*
+       * O USO DO LINK DA EQUIPE DEIXA TRILHA (M2, revisao de seguranca da
+       * R1+R2). A emissao ja era auditada; o uso nao — e e no uso que a conta
+       * troca de dono, se o link foi parar no WhatsApp errado. Na mesma
+       * transacao da troca: sem trilha, sem troca. O IP vira um hash com o
+       * sal da plataforma e a filial (correlaciona dois usos do mesmo lugar,
+       * nunca devolve o endereco); o token nunca entra, so o id da linha.
+       */
+      if (staffIssued && this.audit) {
+        await this.audit.createWithin(tx, {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          userId: null,
+          action: 'customer.account.access_reset_completed',
+          entity: 'StoreCustomerAccount',
+          entityId: row.accountId,
+          metadata: {
+            staffIssued: true,
+            tokenId: row.id,
+            ipHash: ip
+              ? createHmac('sha256', resolvePublicStoreIpHashSalt(this.config))
+                  .update(`${store.branchId}:${ip}`)
+                  .digest('hex')
+                  .slice(0, 32)
+              : null,
+          },
+        });
+      }
+    });
+  }
+
+  /**
+   * "REDEFINIR ACESSO" PELA EQUIPE (achado X9, contrato c1 da onda R1).
+   *
+   * O DEFEITO. A recuperacao so existia por e-mail confirmado, e o cadastro nao
+   * pede e-mail: quem esquecia a senha perdia a conta, os pontos e o proprio
+   * telefone (a unica saida era o encarregado ELIMINAR a conta, zerando tudo).
+   *
+   * A SAIDA. O atendente que conferiu a pessoa (no balcao, no telefone) gera um
+   * link de UMA troca de senha, que vale 30 minutos e abre a loja direto no
+   * formulario de senha nova (`#redefinir=<token>`). E o MESMO mecanismo da
+   * recuperacao por e-mail — 256 bits, so o SHA-256 no banco, uso unico por
+   * CAS, finalidade PASSWORD_RESET presa ao tenant e a conta — com a marca
+   * `staffIssued`, que e o que dispensa o e-mail na troca. Pontos, historico
+   * e enderecos FICAM; ao gravar a senha nova todas as sessoes e aparelhos da
+   * conta sao revogados (`consumeLink`). Um link novo invalida o anterior, de
+   * qualquer origem.
+   *
+   * O token sai SO nesta resposta (a rota nao guarda recibo: ONE_TIME_SECRET) e
+   * nunca na trilha: a auditoria registra quem emitiu, para qual conta, por que
+   * e ate quando valia.
+   *
+   * QUEM PODE TOMAR UMA CONTA (M2, revisao de seguranca da R1+R2). O link e uma
+   * troca de senha escolhida por quem o recebe — nas maos erradas, a conta
+   * (pontos, enderecos de casa, historico) muda de dono em silencio. Por isso:
+   *
+   *   - a emissao pede MOTIVO e os 4 ULTIMOS DIGITOS do telefone da conta, como
+   *     a eliminacao: o atendente confere a pessoa e escreve por que; a trilha
+   *     guarda os dois (os digitos so como "conferidos", nunca o numero);
+   *   - conta com E-MAIL CONFIRMADO nao ganha link (409
+   *     `CUSTOMER_ACCOUNT_SELF_RECOVERABLE`): a propria pessoa recupera pelo
+   *     "Esqueci minha senha", sem ninguem da loja no meio — o link da equipe
+   *     existe para a conta SEM e-mail;
+   *   - o USO do link e auditado (`customer.account.access_reset_completed`,
+   *     em `consumeLink`), e a conta mostra ao cliente "senha redefinida pela
+   *     loja em …" (`passwordResetByStoreAt` no perfil).
+   */
+  async issueStaffReset(
+    user: JwtPayload,
+    accountId: string,
+    request: { reason: string; phoneLast4: string },
+  ): Promise<{ resetUrl: string; expiresAt: string }> {
+    if (!this.audit)
+      throw new ServiceUnavailableException({
+        code: 'CUSTOMER_RESET_UNAVAILABLE',
+        message:
+          'Nao foi possivel gerar o link agora: a trilha de auditoria nao esta disponivel.',
+      });
+    const audit = this.audit;
+    const reason = request.reason.replace(/\s+/g, ' ').trim();
+    if (reason.length < 3)
+      throw new BadRequestException({
+        code: 'CUSTOMER_RESET_REASON_REQUIRED',
+        message: 'Escreva o motivo do novo acesso.',
+      });
+    const account = await this.prisma.storeCustomerAccount.findFirst({
+      where: { tenantId: user.tenantId, id: accountId },
+      select: {
+        id: true,
+        erasedAt: true,
+        passwordHash: true,
+        preferredBranchId: true,
+        phoneE164: true,
+        recoveryEmail: true,
+        recoveryEmailVerifiedAt: true,
+      },
+    });
+    if (!account) throw new NotFoundException('Conta nao encontrada.');
+    if (account.erasedAt !== null)
+      throw new ConflictException({
+        code: 'CUSTOMER_ACCOUNT_ALREADY_ERASED',
+        message: 'Esta conta ja foi eliminada.',
+      });
+    if (!account.passwordHash)
+      throw new ConflictException({
+        code: 'CUSTOMER_ACCOUNT_WITHOUT_PASSWORD',
+        message:
+          'Esta conta entra pelo codigo enviado ao celular e nao tem senha para redefinir.',
+      });
+    if (account.recoveryEmail && account.recoveryEmailVerifiedAt !== null)
+      throw new ConflictException({
+        code: 'CUSTOMER_ACCOUNT_SELF_RECOVERABLE',
+        message:
+          'Esta conta tem e-mail confirmado: a propria pessoa recupera a senha em "Esqueci minha senha", na loja.',
+      });
+    const last4 = request.phoneLast4.replace(/\D+/g, '');
+    if (
+      last4.length !== 4 ||
+      !account.phoneE164.replace(/\D+/g, '').endsWith(last4)
+    )
+      throw new BadRequestException({
+        code: 'CUSTOMER_RESET_PHONE_MISMATCH',
+        message:
+          'Os 4 ultimos digitos nao conferem com o telefone da conta. Confira com a pessoa.',
+      });
+
+    const slug = await this.resetSlugFor(
+      user.tenantId,
+      user.branchId ?? null,
+      account.preferredBranchId,
+    );
+    const origin = this.storefrontOrigin();
+    const token = randomBytes(32).toString('base64url');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + STAFF_RESET_TTL_MS);
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockAccount(tx, user.tenantId, account.id);
+      const current = await tx.storeCustomerAccount.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          id: account.id,
+          erasedAt: null,
+          passwordHash: { not: null },
+        },
+        select: { id: true },
+      });
+      if (!current)
+        throw new ConflictException({
+          code: 'CUSTOMER_ACCOUNT_CHANGED',
+          message: 'A conta mudou enquanto o link era gerado. Tente de novo.',
+        });
+      // UM link vivo por conta: o anterior (do e-mail ou da equipe) morre aqui.
+      await tx.storeCustomerAuthToken.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          accountId: account.id,
+          kind: 'PASSWORD_RESET',
+          consumedAt: null,
+        },
+        data: { consumedAt: now },
+      });
+      await tx.storeCustomerAuthToken.create({
+        data: {
+          tenantId: user.tenantId,
+          accountId: account.id,
+          kind: 'PASSWORD_RESET',
+          staffIssued: true,
+          tokenHash: tokenHash(token),
+          expiresAt,
+        },
+        select: { id: true },
+      });
+      await audit.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId: user.branchId ?? null,
+        userId: user.sub,
+        action: 'customer.account.access_reset_issued',
+        entity: 'StoreCustomerAccount',
+        entityId: account.id,
+        metadata: {
+          route: 'POST /v1/storefront/accounts/:id/reset-access',
+          expiresAt: expiresAt.toISOString(),
+          storeSlug: slug,
+          reason,
+          // Os digitos nunca entram: so que a conferencia foi feita.
+          identityCheck: 'LAST4_DIGITS',
+        },
+      });
+    });
+
+    const url = new URL(`/pedir/${encodeURIComponent(slug)}`, origin);
+    // Fragmento, e nao query: o fragmento nao sai do navegador (nem para o
+    // servidor da loja, nem no Referer, nem no log de acesso). A loja o le e o
+    // apaga da barra de endereco antes de qualquer outra coisa.
+    url.hash = `redefinir=${token}`;
+    return { resetUrl: url.toString(), expiresAt: expiresAt.toISOString() };
+  }
+
+  /**
+   * Em qual loja o link abre: a da filial de quem esta atendendo (e onde a
+   * pessoa esta sendo atendida); sem slug ativo nela, a filial preferida da
+   * conta. Sem nenhuma das duas nao ha endereco para mandar — e isso e dito.
+   */
+  private async resetSlugFor(
+    tenantId: string,
+    staffBranchId: string | null,
+    preferredBranchId: string | null,
+  ): Promise<string> {
+    for (const branchId of [staffBranchId, preferredBranchId]) {
+      if (!branchId) continue;
+      const row = await this.prisma.branchStorefrontSlug.findFirst({
+        where: { tenantId, branchId, status: StorefrontSlugStatus.ACTIVE },
+        select: { slug: true },
+      });
+      if (row) return row.slug;
+    }
+    throw new ConflictException({
+      code: 'STOREFRONT_SLUG_REQUIRED',
+      message:
+        'Defina o endereco da loja online desta filial antes de gerar o link de acesso.',
+    });
+  }
+
+  /**
+   * A ORIGEM DA LOJA para o link: a mesma do e-mail de recuperacao
+   * (`CUSTOMER_ACCOUNT_PUBLIC_ORIGIN`) e, sem ela, a ultima de
+   * `PUBLIC_STORE_ORIGIN` — que o preflight exige em producao e e o mesmo
+   * endereco do link do entregador. Fora de producao cai na porta local.
+   */
+  private storefrontOrigin(): string {
+    const accountOrigin = this.config.get<string>(
+      'CUSTOMER_ACCOUNT_PUBLIC_ORIGIN',
+    );
+    if (accountOrigin && isRootHttpsOrigin(accountOrigin))
+      return new URL(accountOrigin).origin;
+    const storeOrigin = courierPortalOrigin(
+      this.config.get<string>('PUBLIC_STORE_ORIGIN'),
+    );
+    if (storeOrigin) return storeOrigin;
+    if ((this.config.get<string>('NODE_ENV') ?? 'development') !== 'production')
+      return DEV_STOREFRONT_ORIGIN;
+    throw new ServiceUnavailableException({
+      code: 'CUSTOMER_RESET_ORIGIN_REQUIRED',
+      message:
+        'O endereco da loja online nao esta configurado; sem ele nao ha link para mandar.',
     });
   }
 
@@ -457,13 +834,18 @@ export class StoreCustomerPasswordService {
   }
 
   private hashPassword(password: string): Promise<string> {
-    const characterCount = Array.from(password).length;
-    if (characterCount < 5 || characterCount > 128)
-      throw new BadRequestException({
-        code: 'CUSTOMER_PASSWORD_INVALID',
-        message: 'Use uma senha de 5 a 128 caracteres.',
-      });
+    assertPasswordLength(password);
     return argon2.hash(password, HASH_OPTIONS);
+  }
+
+  /**
+   * A SENHA QUE NASCE (cadastro e troca): o tamanho primeiro — "abc" precisa
+   * ler "use de 5 a 128", e nao "senha comum" — e depois a regra das senhas
+   * faceis de adivinhar (X7, `customer-password-policy.ts`). Nunca no login.
+   */
+  private assertNewPassword(password: string, phone: string | null): void {
+    assertPasswordLength(password);
+    assertCustomerPasswordAcceptable(password, phone);
   }
 
   private async lockAccount(
@@ -604,5 +986,22 @@ export class StoreCustomerPasswordService {
     } catch {
       return 'FAILED';
     }
+  }
+}
+
+/** `https://host[:porta]/` sem credencial, caminho, query nem fragmento. */
+function isRootHttpsOrigin(raw: string): boolean {
+  try {
+    const origin = new URL(raw);
+    return (
+      origin.protocol === 'https:' &&
+      !origin.username &&
+      !origin.password &&
+      origin.pathname === '/' &&
+      !origin.search &&
+      !origin.hash
+    );
+  } catch {
+    return false;
   }
 }

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { BranchSwitcher } from '../components/BranchSwitcher';
-import { controllerIdentity, privacyNoticeLines } from '../privacy-notice';
+import { controllerIdentity } from '../privacy-notice';
+import { PrivacyNotice } from '../components/PrivacyNotice';
 import { MAX_SAVED_ADDRESSES, newSavedAddressId, removeSavedAddress, upsertSavedAddress, type SavedAddress } from '../state/customer';
 import { deviceInitials, maskedDevicePhone } from '../state/device-profile';
 import { readPreferredBranch, writePreferredBranch, forgetPreferredBranch } from '../state/preferred-branch';
@@ -33,9 +34,11 @@ export function AccountScreen() {
   const controller = controllerIdentity(shell.store);
   const phone = maskedDevicePhone(shell.customer.phone);
   const accountAvailable = shell.store?.capabilities.customerLogin === true;
+  // UX da R1, m6: numa loja COM conta, "seu telefone fica neste aparelho"
+  // contradizia o aviso logo abaixo ("telefone e senha servem para entrar").
   const accountNotice = shell.store?.requireCustomerAccountBeforePayment === true
     ? 'Seu telefone identifica sua conta nesta rede. Entre com ele e sua senha para acessar pedidos e endereços em qualquer aparelho.'
-    : tu.profile.local;
+    : accountAvailable ? 'Sem conta, seus dados ficam só neste aparelho. Com uma conta, telefone e senha abrem seus pedidos e endereços em qualquer aparelho.' : tu.profile.local;
   const branchScope = shell.store?.tenantRef ?? shell.store?.slug ?? '';
   const preference = readPreferredBranch(branchScope);
   const contactDigits = shell.store?.contactPhone?.replace(/\D/g, '') ?? '';
@@ -75,7 +78,7 @@ export function AccountScreen() {
     {panel === 'notifications' ? <Sheet title={tu.options.notifications} onClose={close}><label className="shop-check"><input type="checkbox" checked={shell.notificationsEnabled} onChange={(event) => shell.setNotificationsEnabled(event.target.checked)} /><span>{tu.options.notificationBody}</span></label><p>{tu.options.noPush}</p></Sheet> : null}
     {panel === 'branch' ? <BranchSwitcher preferredSlug={preference?.slug} onPreferred={(branch) => { writePreferredBranch(branchScope, branch, shell.customer.remembered); shell.toast('ok', tu.options.branchSaved); }} onClose={close} /> : null}
     {panel === 'help' ? <Sheet title={tu.options.help} onClose={close}><p>{shell.store?.name}</p>{shell.store?.addressLabel ? <p>{shell.store.addressLabel}</p> : null}{telephone ? <a className="shop-action" href={telephone}><Icon name="phone" />{tu.options.call}</a> : <p>{tu.options.contactUnavailable}</p>}</Sheet> : null}
-    {panel === 'privacy' ? <Sheet title={tu.options.privacy} onClose={close}><p>{tu.profile.local}</p><label className="shop-check"><input type="checkbox" checked={shell.customer.remembered} onChange={(event) => { if (preference) writePreferredBranch(branchScope, preference, event.target.checked); shell.updateDeviceProfile({ remembered: event.target.checked }); }} /><span>{tu.profile.remember}</span></label><p>{tu.profile.memory}</p>{controller ? <ul className="shop-account__privacy">{privacyNoticeLines(controller).map((line) => <li key={line}>{line}</li>)}</ul> : null}</Sheet> : null}
+    {panel === 'privacy' ? <Sheet title={tu.options.privacy} onClose={close}><p>{accountNotice}</p><label className="shop-check"><input type="checkbox" checked={shell.customer.remembered} onChange={(event) => { if (preference) writePreferredBranch(branchScope, preference, event.target.checked); shell.updateDeviceProfile({ remembered: event.target.checked }); }} /><span>{tu.profile.remember}</span></label><p>{tu.profile.memory}</p><h3 className="shop-account__notice-title">Seus dados e privacidade</h3>{controller ? <PrivacyNotice controller={controller} /> : null}</Sheet> : null}
     {panel === 'erase' ? <Sheet title={tu.profile.removeTitle} onClose={close}><p>{tu.profile.removeBody}</p><button type="button" className="shop-action is-danger" disabled={shell.paymentOpen} onClick={() => { forgetPreferredBranch(branchScope); shell.forgetDeviceProfile(); close(); shell.toast('ok', tu.profile.removed); }}>{tu.profile.erase}</button></Sheet> : null}
   </main>;
 }

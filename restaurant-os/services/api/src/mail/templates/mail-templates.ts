@@ -33,7 +33,8 @@ export type MailTemplateKey =
   | 'customer-email-verification'
   | 'platform-password-changed'
   | 'billing-invoice'
-  | 'operational-alert';
+  | 'operational-alert'
+  | 'customer-account-inactivity-notice';
 
 export const MAIL_TEMPLATE_VERSIONS: Record<MailTemplateKey, number> = {
   'owner-invite': 1,
@@ -42,6 +43,7 @@ export const MAIL_TEMPLATE_VERSIONS: Record<MailTemplateKey, number> = {
   'platform-password-changed': 1,
   'billing-invoice': 1,
   'operational-alert': 1,
+  'customer-account-inactivity-notice': 1,
 };
 
 export interface RenderedMail {
@@ -114,6 +116,22 @@ export interface OperationalAlertMailData {
   occurredAt: Date;
 }
 
+/**
+ * O AVISO DE CONTA PARADA (aviso de privacidade 2026-10-02, onda R1): 30 dias
+ * antes de a conta com senha ser apagada por 24 meses sem pedido nem acesso, e
+ * SO para quem confirmou o e-mail. Diz a data, o que se perde (pontos e
+ * enderecos) e o unico gesto que mantem a conta: entrar ou pedir. Sem link de
+ * login (nada de token num e-mail que pode ser encaminhado): o endereco da
+ * loja, quando existe, e o mesmo que a pessoa ja usa.
+ */
+export interface CustomerAccountInactivityNoticeMailData {
+  recipientName: string;
+  storeName: string;
+  /** Endereco publico da loja (sem token). Ausente: a frase manda abrir a loja. */
+  storeUrl: string | null;
+  erasesAt: Date;
+}
+
 export type MailRenderRequest =
   | { template: 'owner-invite'; data: OwnerInviteMailData }
   | { template: 'password-recovery'; data: PasswordRecoveryMailData }
@@ -123,7 +141,11 @@ export type MailRenderRequest =
       data: PlatformPasswordChangedMailData;
     }
   | { template: 'billing-invoice'; data: BillingInvoiceMailData }
-  | { template: 'operational-alert'; data: OperationalAlertMailData };
+  | { template: 'operational-alert'; data: OperationalAlertMailData }
+  | {
+      template: 'customer-account-inactivity-notice';
+      data: CustomerAccountInactivityNoticeMailData;
+    };
 
 /** Escapa TODO valor interpolado em HTML. Sem excecao, nem para URL. */
 function escapeHtml(value: string): string {
@@ -409,6 +431,48 @@ function renderOperationalAlert(
   };
 }
 
+function renderCustomerAccountInactivityNotice(
+  data: CustomerAccountInactivityNoticeMailData,
+  regionalization: MailRegionalization,
+): RenderedMail {
+  const recipientName = headerSafe(data.recipientName);
+  const storeName = headerSafe(data.storeName);
+  const erasesAt = formatDateTime(data.erasesAt, regionalization, {
+    dateStyle: 'long',
+  });
+  const subject = `Sua conta na ${storeName} sera apagada por falta de uso`;
+  const keep = data.storeUrl
+    ? `Para manter a conta, os seus pontos e os seus enderecos, e so entrar na loja ou fazer um pedido ate essa data: ${data.storeUrl}`
+    : 'Para manter a conta, os seus pontos e os seus enderecos, e so entrar na loja ou fazer um pedido ate essa data.';
+  const text = [
+    `Ola, ${recipientName}.`,
+    '',
+    `A sua conta na ${storeName} esta ha quase dois anos sem nenhum pedido ou acesso. Como diz o nosso aviso de privacidade, contas paradas por 24 meses sao apagadas, e a sua sera apagada em ${erasesAt}.`,
+    '',
+    keep,
+    '',
+    'Se voce nao quiser mais a conta, nao precisa fazer nada: na data acima os seus dados sao apagados e os pontos do Clube deixam de existir.',
+  ].join('\n');
+  const html = htmlLayout(
+    'Sua conta sera apagada por falta de uso',
+    [
+      `<p>Ola, ${escapeHtml(recipientName)}.</p>`,
+      `<p>A sua conta na <strong>${escapeHtml(storeName)}</strong> esta ha quase dois anos sem nenhum pedido ou acesso. Como diz o nosso aviso de privacidade, contas paradas por 24 meses sao apagadas, e a sua sera apagada em <strong>${escapeHtml(erasesAt)}</strong>.</p>`,
+      data.storeUrl
+        ? `<p>Para manter a conta, os seus pontos e os seus enderecos, e so entrar na loja ou fazer um pedido ate essa data.</p><p><a href="${escapeHtml(data.storeUrl)}" style="display:inline-block;padding:10px 18px;background:#1f1f1f;color:#ffffff;text-decoration:none;border-radius:6px;">Abrir a loja</a></p>`
+        : '<p>Para manter a conta, os seus pontos e os seus enderecos, e so entrar na loja ou fazer um pedido ate essa data.</p>',
+      '<p>Se voce nao quiser mais a conta, nao precisa fazer nada: na data acima os seus dados sao apagados e os pontos do Clube deixam de existir.</p>',
+    ].join(''),
+  );
+  return {
+    template: 'customer-account-inactivity-notice',
+    version: MAIL_TEMPLATE_VERSIONS['customer-account-inactivity-notice'],
+    subject,
+    text,
+    html,
+  };
+}
+
 export function renderMailTemplate(
   request: MailRenderRequest,
   regionalization: MailRegionalization,
@@ -440,5 +504,10 @@ export function renderMailTemplate(
       return renderBillingInvoice(request.data, regionalization);
     case 'operational-alert':
       return renderOperationalAlert(request.data, regionalization);
+    case 'customer-account-inactivity-notice':
+      return renderCustomerAccountInactivityNotice(
+        request.data,
+        regionalization,
+      );
   }
 }

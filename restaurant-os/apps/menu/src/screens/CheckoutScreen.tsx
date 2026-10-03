@@ -40,8 +40,9 @@ import { CHECKOUT_FAILURE_CODES, describeCheckoutFailure } from "../state/checko
 import {
   PRIVACY_NOTICE_VERSION,
   controllerIdentity,
-  privacyNoticeLines,
 } from "../privacy-notice";
+import { CheckoutPrivacyNotice, PrivacyNotice } from "../components/PrivacyNotice";
+import { loadDeviceSession } from "../state/device-session";
 import {
   resolveSchedule,
   scheduleBounds,
@@ -93,7 +94,6 @@ import { t } from "../strings";
 import { tx } from "../strings-checkout";
 import { CheckoutSteps, type CheckoutStep } from "../components/CheckoutSteps";
 import { CheckoutReview } from "../components/CheckoutReview";
-import { CheckoutPrivacyNotice } from "../components/CheckoutPrivacyNotice";
 import { ScheduleSlots } from "../components/ScheduleSlots";
 import { PaymentOverlay } from "../components/PaymentOverlay";
 import { isPublishedScheduleSlot, publishedScheduleDays } from "../state/schedule-slots";
@@ -767,6 +767,11 @@ export function CheckoutScreen({
     totalCents,
   );
   const effectiveIntent = coerceIntent(intent, online);
+  // m5 (02/10/2026): o perfil de dispositivo do provedor (o `security.js`) nasce
+  // AQUI, quando o fechamento abre numa loja que cobra cartao online — e nao
+  // mais na Home de todo visitante. Ver `state/device-session.ts`.
+  const cardOffered = online.card?.offered === true;
+  useEffect(() => { if (cardOffered) loadDeviceSession(); }, [cardOffered]);
   useEffect(() => {
     if (effectiveIntent !== intent) setIntent(effectiveIntent);
   }, [effectiveIntent, intent]);
@@ -2245,22 +2250,20 @@ export function CheckoutScreen({
               {privacyOpen ? (
                 <Sheet title={t.checkout.privacyLink} onClose={() => setPrivacyOpen(false)}>
                   {/*
-                    O AVISO, linha a linha (02/09/2026). Antes havia UMA frase
-                    aqui e nada mais: nenhum controlador identificado, nenhuma
-                    finalidade escrita, nenhum prazo, nenhum canal do titular e
-                    nenhuma versao. `controller` nulo so acontece com o perfil
-                    ainda carregando — e ali o cartao inteiro nem aparece.
+                    O AVISO (versao 2026-10-02), o mesmo componente da conta e
+                    da entrada. Antes de 02/09 havia UMA frase aqui; ate 02/10
+                    eram cinco linhas que diziam "nao usados para propaganda"
+                    ao lado da caixa de novidades do cadastro. `controller`
+                    nulo so acontece com o perfil ainda carregando — e ali o
+                    cartao inteiro nem aparece. A nota sobre ESTE APARELHO
+                    saiu daqui: o aviso novo ja a diz ("Este aparelho: ... 30
+                    dias"), e dizer duas vezes era o cartao gigante de 28/08.
                   */}
-                  {controller ? (
-                    <ul className="shop-co__privacylist">
-                      {privacyNoticeLines(controller).map((linha) => (
-                        <li key={linha} className="shop-field__hint">
-                          {linha}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  <p className="shop-field__hint">{customerAccount ? "Seus pedidos e endereços ficam vinculados à sua conta nesta rede. Você pode sair da conta pelo menu Conta." : t.checkout.privacyBody}</p>
+                  {/* O QUE VALE NESTE APARELHO vem ANTES da linha da versao, com
+                      titulo, como os outros blocos (UX da R1, m5): no fim, sem
+                      titulo, depois da versao, ele parecia um rodape. */}
+                  {controller ? <PrivacyNotice controller={controller}><section><h3>{customerAccount ? "Sua conta" : "Neste aparelho"}</h3>
+                  {customerAccount ? <p className="shop-field__hint">Seus pedidos e endereços ficam vinculados à sua conta nesta rede. Você pode sair da conta pelo menu Conta.</p> : null}
                   {customerAccount ? null : forgotten ? (
                     <p className="shop-field__hint" role="status">
                       {t.checkout.forgetDataDone}
@@ -2282,7 +2285,7 @@ export function CheckoutScreen({
                         {t.checkout.forgetData}
                       </button>
                     </p>
-                  )}
+                  )}</section></PrivacyNotice> : null}
                 </Sheet>
               ) : null}
 

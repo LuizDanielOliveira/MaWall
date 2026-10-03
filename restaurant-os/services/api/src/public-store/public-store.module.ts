@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MailModule } from '../mail/mail.module';
 import { PublicCustomerPasswordController } from './customer/public-customer-password.controller';
 import { StoreCustomerPasswordService } from './customer/store-customer-password.service';
+import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
 import { StoreCustomerDeviceSessionService } from './customer/store-customer-device-session.service';
 import { PublicCustomerWalletController } from './customer/public-customer-wallet.controller';
 import { StoreCustomerWalletService } from './customer/store-customer-wallet.service';
@@ -73,6 +74,7 @@ import { StoreCustomerAdminController } from './customer/store-customer-admin.co
 import { StoreCustomerAnonymizeMonitor } from './customer/store-customer-anonymize.monitor';
 import { StoreCustomerOrdersService } from './customer/store-customer-orders.service';
 import { StoreCustomerOtpService } from './customer/store-customer-otp.service';
+import { StoreCustomerInactivityNoticeService } from './customer/store-customer-inactivity-notice.service';
 import {
   StoreCustomerGuard,
   StoreCustomerSessionResolver,
@@ -80,6 +82,9 @@ import {
 // Loja App v5 (onda 1c): o QR da mesa, lado do dono.
 import { TableQrAdminController } from './tables/table-qr-admin.controller';
 import { TableQrAdminService } from './tables/table-qr-admin.service';
+// Onda R1 (c4): as recusas de cupom contadas por cupom, lidas pelo dono.
+import { CouponRefusalCountsService } from './coupon-refusal-counts.service';
+import { CouponRefusalsController } from './coupon-refusals.controller';
 
 /**
  * Storefront público: a superfície anônima e o seu contrapeso autenticado.
@@ -153,10 +158,15 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
     // hashes. O lado anonimo (`GET /s/:slug/table/:token`) ja esta em
     // `PublicCatalogController`.
     TableQrAdminController,
+    // Onda R1 (c4): "por que o cupom nao pegou" — so leitura, branch.manage.
+    CouponRefusalsController,
   ],
   providers: [
     StoreCustomerDeviceSessionService,
     StoreCustomerPasswordService,
+    // O teto de cadastro por filial (M1): o cadastro, o envio do pedido e o
+    // painel leem o MESMO estado, pelo MESMO `QUOTE_QUOTA_STORE` abaixo.
+    CustomerRegistrationCapService,
     StoreCustomerWalletService,
     PublicStoreResolverService,
     PublicOrderProtocolGuard,
@@ -300,9 +310,16 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
     StoreCustomerOrdersService,
     StoreCustomerOtpService,
     StoreCustomerAnonymizeMonitor,
+    // Onda R1: o aviso por e-mail antes de apagar a conta com senha parada.
+    StoreCustomerInactivityNoticeService,
     // 1c (Loja App v5): emissao/rotacao do QR da mesa (hash no banco, token
     // em claro so na resposta do POST).
     TableQrAdminService,
+    /*
+     * Onda R1 (c4): o contador de recusas por cupom. Assina o
+     * `CouponsService` no boot e conta no MESMO `QUOTE_QUOTA_STORE` acima.
+     */
+    CouponRefusalCountsService,
   ],
   // A varredura de expiração roda no worker, e o worker vive em
   // `BackgroundJobsModule`. É o único provider exportado: o resto do módulo

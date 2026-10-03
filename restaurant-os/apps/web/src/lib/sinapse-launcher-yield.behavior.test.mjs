@@ -8,12 +8,17 @@ import {
 } from "./test-support/component-harness.mjs";
 
 /*
- * O BOTAO DA SINAPSE CEDE O CANTO A ABA LOJA ONLINE (relatorio 01/10, X23).
+ * O BOTAO DA SINAPSE CEDE O CANTO SO A UMA FOLHA CHEIA DO CELULAR.
  *
  * Tres coisas precisam ser verdade ao mesmo tempo, e cada uma quebra sozinha:
  * o ref marca e desmarca o shell pelo ciclo de vida do no; a folha do shell
- * transforma a marca em `display: none`; e Configuracoes so passa o ref com a
- * aba da loja aberta. Sem a terceira o botao sumiria de Configuracoes inteira.
+ * transforma a marca em `display: none`; e QUEM passa o ref e so a folha
+ * cheia (gaveta ou previa) da aba Loja publica no celular.
+ *
+ * Ate 02/10/2026 Configuracoes passava o ref com a aba da loja aberta (X23,
+ * feito para o paginador, que trabalhava no canto). A casa nova reserva o
+ * canto de 96x96 em todos os estados, e o dono decidiu manter o botao visivel:
+ * so a folha cheia, que cobre a tela inteira, cede o canto.
  */
 const { sinapseLauncherYieldRef, SINAPSE_LAUNCHER_YIELD_ATTRIBUTE } =
   loadComponent("components/layout/sinapse-launcher-yield.ts");
@@ -74,13 +79,16 @@ test("the shell stylesheet hides the launcher with display none, not opacity", (
   assert.match(rule[1], /display:\s*none/);
 });
 
-test("Settings passes the yield ref only while the storefront tab is open", () => {
-  const source = readFileSync(
-    new URL("../components/settings/SettingsCenter.tsx", import.meta.url),
-    "utf8",
-  );
+test("only the storefront full-screen phone sheet yields the corner, never the whole Settings tab", () => {
+  const read = (path) =>
+    readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const center = read("../components/settings/SettingsCenter.tsx");
+  assert.doesNotMatch(center, /ref=\{[^}]*sinapseLauncherYieldRef/);
+  const drawer = read("../components/settings/storefront/StorefrontDrawer.tsx");
+  assert.match(drawer, /const yieldCorner = shell\.mobile && Boolean\(open\);/);
+  const shell = read("../components/settings/storefront/StorefrontShell.tsx");
   assert.match(
-    source,
-    /ref=\{\s*active === "storefront" && canManageStorefront\s*\?\s*sinapseLauncherYieldRef\s*:\s*undefined\s*\}/,
+    shell,
+    /ref=\{previewSheet && mobile \? sinapseLauncherYieldRef : undefined\}/,
   );
 });

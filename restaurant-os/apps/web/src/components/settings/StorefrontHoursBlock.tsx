@@ -1,141 +1,93 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Plus, TriangleAlert, X } from "lucide-react";
+import {
+  CircleAlert,
+  Info,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import {
   api,
   type StorefrontOpeningException,
-  type StorefrontOpeningExceptionInput,
   type StorefrontOpeningHours,
-  type StorefrontOpeningWindowInput,
 } from "../../lib/api";
 import {
   currentBranchDateKey,
-  formatDateTime,
   formatDateWithWeekday,
 } from "../../ui/formatters";
-import { useToast } from "../../ui/components";
+import { wallClock } from "../../lib/storefront-availability";
+import { WeekTimeline } from "./storefront/hours/WeekTimeline";
 import {
-  authenticationTransitionPending,
-  onAuthenticationTransition,
-} from "../../lib/authorization-session";
+  EXCEPTION_NOTE_MAX,
+  HHMM,
+  MAX_WINDOWS,
+  PAUSE_PRESETS,
+  PAUSE_REASON_MAX,
+  nextKey,
+  openingHoursKey,
+  useExceptionDraft,
+  useHoursLifetimeSignal,
+  useOpeningHours,
+  useWeekDraft,
+  type ExceptionDraft,
+  type HoursAccess,
+  type WeekDraft,
+} from "./storefront-hours-state";
 
 /**
- * HORARIO DE FUNCIONAMENTO DA LOJA PUBLICA (C1) — a tela que faltava.
+ * HORARIO DE FUNCIONAMENTO DA LOJA PUBLICA (C1) — Semana, Datas especiais e
+ * Pausa (SPEC §3.1, D9-D11; redesenho R2).
  *
- * O backend inteiro existia (grade, excecoes, pausa) sem UM campo na tela, e a
- * consequencia nao era neutra: sem faixa cadastrada a loja cai no fallback de
- * turno do PDV (`branch-opening-hours.ts`) — abre e fecha junto com o CAIXA,
- * que e um horario que nenhum cliente conhece. O aviso de grade vazia abaixo
- * existe por isso, e some sozinho quando a primeira faixa e salva.
+ * Sem faixa cadastrada a loja cai no fallback de turno do PDV
+ * (`branch-opening-hours.ts`) — abre e fecha junto com o CAIXA, um horario
+ * que nenhum cliente conhece. O aviso de grade vazia existe por isso.
  *
- * A GRADE SALVA COM BOTAO, e nao no blur como o resto do painel. O DTO
- * substitui a semana INTEIRA numa transacao (ou a semana nova toda vale, ou a
- * antiga continua) — salvar faixa a faixa no blur mandaria a semana toda a
- * cada campo e transformaria uma digitacao pela metade em grade gravada pela
- * metade. Rascunho local + um salvamento explicito espelha a atomicidade do
- * servidor.
+ * A SEMANA SALVA COM BOTAO ("Salvar semana", no rodape da gaveta). O DTO
+ * substitui a semana INTEIRA numa transacao; salvar faixa a faixa mandaria a
+ * semana toda a cada campo e gravaria uma digitacao pela metade.
  *
  * `closesAt` MENOR que `opensAt` NAO e erro: e a faixa que atravessa a
  * meia-noite ("18:00 as 02:00"). O servidor nao valida essa ordem de
  * proposito, e validar aqui fecharia todo bar deste sistema.
+ *
+ * SEM AVISO FLUTUANTE (R2): o resultado de cada gravacao mora no elemento —
+ * o rodape diz "Salvo as 19:41" ou o motivo da recusa; a pausa diz "Volta as
+ * 20:12" no proprio quadro; uma data removida some da lista.
+ *
+ * Os rascunhos (semana e nova data) sao HOOKS e moram em
+ * `storefront-hours-state.ts`: o painel Horarios os cria e desenha o rodape
+ * da gaveta com eles. Sem painel (uso solto), o bloco cria o proprio
+ * rascunho e o botao de salvar fica embaixo do formulario.
  */
 
-const openingHoursKey = (branchId: string | null) =>
-  ["storefront-opening-hours", branchId] as const;
-
-/** A identidade do pai remonta os editores; abort evita retries com a sessao nova. */
-function useHoursLifetimeSignal() {
-  const controller = useRef(new AbortController());
-  useEffect(() => {
-    const active = new AbortController();
-    controller.current = active;
-    const unsubscribe = onAuthenticationTransition(() => {
-      if (authenticationTransitionPending()) controller.current.abort();
-    });
-    return () => {
-      unsubscribe();
-      active.abort();
-    };
-  }, []);
-  return controller;
-}
-
-/** O MESMO formato do DTO e do CHECK do banco: "HH:MM" em 24 h. */
-const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-
-/** Teto do `ReplaceOpeningHoursDto`: 21 = tres faixas por dia. */
-const MAX_WINDOWS = 21;
-
-/** Teto do `PauseStorefrontDto.reason` (e o `slice` do servidor). */
-const PAUSE_REASON_MAX = 140;
-
-/** Teto do `OpeningExceptionDto.note`. */
-const EXCEPTION_NOTE_MAX = 120;
-
-/** Os atalhos de pausa. Todos dentro do teto de 480 min do DTO. */
-const PAUSE_PRESETS = [15, 30, 60, 120] as const;
-
-/** Segunda a domingo: a semana como restaurante pensa, nao como `getDay()`. */
-const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-
-type DraftWindow = {
-  key: string;
-  weekday: number;
-  opensAt: string;
-  closesAt: string;
-};
-
-let draftSeq = 0;
-function nextKey() {
-  draftSeq += 1;
-  return `w${draftSeq}`;
-}
-
-/**
- * Uma query para os DOIS blocos: mesma chave, um fetch, cache compartilhado.
- * Toda mutacao devolve o retrato completo e o grava com `setQueryData` — a
- * tela nunca costura o proprio estado a partir de respostas parciais.
- */
-function useOpeningHours(token: string | null, branchId: string | null) {
-  return useQuery({
-    queryKey: openingHoursKey(branchId),
-    queryFn: ({ signal }) =>
-      api.storefront.openingHours(token as string, signal),
-    enabled: Boolean(token),
-  });
-}
-
-type BlockProps = {
-  token: string | null;
-  canManage: boolean;
-  branchId: string | null;
-};
+type BlockProps = HoursAccess;
 
 /**
  * CARGA QUE FALHOU NAO E CARGA QUE CONTINUA — o mesmo contrato do painel pai:
  * falha aparece como falha, com o motivo do servidor e um botao de repetir.
  */
 function HoursFallback({
-  title,
   query,
 }: {
-  title: string;
   query: UseQueryResult<StorefrontOpeningHours, Error>;
 }) {
   const { t } = useTranslation();
 
   if (query.isLoading) {
     return (
-      <section className="sfp__block">
-        <p className="sfp__loading">{t("settings.storefront.loading")}</p>
-      </section>
+      <p className="sfx-phint" role="status">
+        {t("settings.storefront.loading")}
+      </p>
     );
   }
 
@@ -143,401 +95,153 @@ function HoursFallback({
   // sem motivo util, o paragrafo de dica nao aparece.
   const detail = query.error ? operatorErrorMessage(query.error, t, "") : null;
   return (
-    <section className="sfp__block">
-      <div className="sfp__section-head">
-        <h4>{title}</h4>
-      </div>
-      <p className="sfp__failure" role="alert">
-        <TriangleAlert size={14} /> {t("settings.storefront.hours.loadFailed")}
-      </p>
-      {detail ? <p className="sfp__hint">{detail}</p> : null}
-      <button
-        type="button"
-        className="sfp__btn sfp__btn--primary sfp__retry"
-        onClick={() => void query.refetch()}
-        disabled={query.isFetching}
-      >
-        {query.isFetching
-          ? t("settings.storefront.loading")
-          : t("common.retry")}
-      </button>
-    </section>
+    <div className="sfx-note sfx-note--bad" role="alert">
+      <TriangleAlert size={16} aria-hidden="true" />
+      <span className="sfx-note__text">
+        <span>{t("settings.storefront.hours.loadFailed")}</span>
+        {detail ? <span>{detail}</span> : null}
+        <button
+          type="button"
+          className="sfx-linkbtn"
+          onClick={() => void query.refetch()}
+          disabled={query.isFetching}
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          {query.isFetching
+            ? t("settings.storefront.loading")
+            : t("common.retry")}
+        </button>
+      </span>
+    </div>
   );
 }
 
-/** A forma canonica de uma grade, para saber se o rascunho difere do servidor. */
-function signatureOf(
-  windows: Array<{ weekday: number; opensAt: string; closesAt: string }>,
-) {
-  return JSON.stringify(
-    windows
-      .map((window) => [window.weekday, window.opensAt, window.closesAt])
-      .sort((a, b) => String(a).localeCompare(String(b))),
-  );
-}
-
+/**
+ * Horarios › Semana (D9) e › Datas especiais (D10) sao duas abas da casa
+ * nova; `part` escolhe uma. A pausa (D11) mora no bloco proprio logo abaixo.
+ */
 export function StorefrontHoursBlock({
   token,
   canManage,
   branchId,
-}: BlockProps) {
+  part,
+  week,
+  exceptionDraft,
+  head,
+  now,
+}: BlockProps & {
+  part: "week" | "exceptions";
+  /** Rascunho da semana criado pelo painel (rodape da gaveta). */
+  week?: WeekDraft;
+  exceptionDraft?: ExceptionDraft;
+  /** O selo de situacao acima da linha do tempo. */
+  head?: ReactNode;
+  now?: Date;
+}) {
   const { t } = useTranslation();
-  const toast = useToast();
-  const queryClient = useQueryClient();
+  const ownWeek = useWeekDraft({ token, canManage, branchId });
+  const ownException = useExceptionDraft({ token, canManage, branchId });
   const query = useOpeningHours(token, branchId);
-  const signal = useHoursLifetimeSignal();
-  const queryKey = openingHoursKey(branchId);
-
-  const [draft, setDraft] = useState<DraftWindow[] | null>(null);
-  const [attempted, setAttempted] = useState(false);
-  const [syncedSignature, setSyncedSignature] = useState<string | null>(null);
-
-  // Re-sincroniza o rascunho quando o SERVIDOR muda (carga inicial, resposta
-  // de mutacao, mudanca vinda de outro aparelho) — e so entao: um reset a cada
-  // render devolveria o rascunho ao passado no meio da digitacao. E DURANTE o
-  // render, nao num efeito: com efeito havia um quadro em que o dado ja
-  // existia e o rascunho ainda nao, e a tela desenhava "fechado" nos sete dias
-  // com o botao de salvar aceso — um estado que nunca foi verdade.
-  const serverWindows = query.data?.windows;
-  if (serverWindows) {
-    const signature = signatureOf(serverWindows);
-    if (syncedSignature !== signature) {
-      setSyncedSignature(signature);
-      setAttempted(false);
-      setDraft(
-        serverWindows.map((window) => ({
-          key: nextKey(),
-          weekday: window.weekday,
-          opensAt: window.opensAt,
-          closesAt: window.closesAt,
-        })),
-      );
-    }
-  }
-
-  const save = useMutation({
-    mutationFn: (windows: StorefrontOpeningWindowInput[]) =>
-      api.storefront.saveOpeningHours(
-        token as string,
-        windows,
-        signal.current.signal,
-      ),
-    onSuccess: (snapshot, sent) => {
-      if (signal.current.signal.aborted) return;
-      queryClient.setQueryData(queryKey, snapshot);
-      toast.success(
-        sent.length === 0
-          ? t("settings.storefront.hours.savedEmpty")
-          : t("settings.storefront.hours.saved"),
-      );
-    },
-    onError: (error: unknown) => {
-      if (signal.current.signal.aborted) return;
-      toast.danger(
-        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
-      );
-    },
-  });
-
-  const issues = useMemo(() => {
-    const map = new Map<
-      string,
-      { opensAt: boolean; closesAt: boolean; duplicate: boolean }
-    >();
-    if (!draft) return map;
-    const starts = new Map<string, number>();
-    for (const window of draft) {
-      const startKey = `${window.weekday}:${window.opensAt}`;
-      starts.set(startKey, (starts.get(startKey) ?? 0) + 1);
-    }
-    for (const window of draft) {
-      map.set(window.key, {
-        opensAt: !HHMM.test(window.opensAt),
-        closesAt: !HHMM.test(window.closesAt),
-        duplicate:
-          HHMM.test(window.opensAt) &&
-          (starts.get(`${window.weekday}:${window.opensAt}`) ?? 0) > 1,
-      });
-    }
-    return map;
-  }, [draft]);
 
   if (query.isLoading || query.isError || !query.data) {
-    return (
-      <HoursFallback
-        title={t("settings.storefront.hours.title")}
-        query={query}
-      />
-    );
+    return <HoursFallback query={query} />;
   }
 
   const data = query.data;
-  const windows = draft ?? [];
-  const tooMany = windows.length > MAX_WINDOWS;
-  const hasFieldIssue = [...issues.values()].some(
-    (issue) => issue.opensAt || issue.closesAt || issue.duplicate,
-  );
-  const dirty = signatureOf(windows) !== signatureOf(data.windows);
-
-  function patchWindow(
-    key: string,
-    patch: Partial<Pick<DraftWindow, "opensAt" | "closesAt">>,
-  ) {
-    setDraft((current) =>
-      current
-        ? current.map((window) =>
-            window.key === key ? { ...window, ...patch } : window,
-          )
-        : current,
-    );
-  }
-
-  function submit() {
-    if (hasFieldIssue || tooMany) {
-      // O clique nao vai a rede: ele acende os erros apontando cada campo.
-      setAttempted(true);
-      return;
-    }
-    save.mutate(
-      windows.map(({ weekday, opensAt, closesAt }) => ({
-        weekday,
-        opensAt,
-        closesAt,
-      })),
-    );
-  }
-
-  return (
-    <section className="sfp__block" aria-labelledby="sfp-hours-title">
-      <div className="sfp__section-head">
-        <h4 id="sfp-hours-title">{t("settings.storefront.hours.title")}</h4>
-        <p className="sfp__hint">{t("settings.storefront.hours.subtitle")}</p>
-      </div>
-
-      {/* O aviso mais importante do bloco: grade vazia nao e "sem horario", e
-          a loja abrindo e fechando junto com o TURNO DO CAIXA. */}
-      {data.windows.length === 0 ? (
-        <p className="sfp__note" role="status">
-          <TriangleAlert size={14} aria-hidden="true" />
-          {t("settings.storefront.hours.emptyWarning")}
-        </p>
-      ) : null}
-
-      <p className="sfp__hint">
-        {t("settings.storefront.hours.timezone", { tz: data.timezone })}{" "}
-        {t("settings.storefront.hours.midnightHint")}
-      </p>
-
-      <div className="sfp__hours-grid">
-        {WEEK_ORDER.map((weekday) => {
-          const dayWindows = windows.filter(
-            (window) => window.weekday === weekday,
-          );
-          return (
-            <div key={weekday} className="sfp__hours-day">
-              <div className="sfp__hours-day-head">
-                <span className="sfp__hours-day-name">
-                  {t(`settings.storefront.hours.days.${weekday}`)}
-                </span>
-                <button
-                  type="button"
-                  className="sfp__btn sfp__btn--ghost"
-                  disabled={!canManage || windows.length >= MAX_WINDOWS}
-                  onClick={() =>
-                    setDraft((current) =>
-                      current
-                        ? [
-                            ...current,
-                            {
-                              key: nextKey(),
-                              weekday,
-                              opensAt: "",
-                              closesAt: "",
-                            },
-                          ]
-                        : current,
-                    )
-                  }
-                >
-                  <Plus size={14} aria-hidden="true" />
-                  {t("settings.storefront.hours.addWindow")}
-                </button>
-              </div>
-
-              {dayWindows.length === 0 ? (
-                <p className="sfp__hours-closed">
-                  {t("settings.storefront.hours.closedDay")}
-                </p>
-              ) : (
-                <div className="sfp__hours-windows">
-                  {dayWindows.map((window) => {
-                    const issue = issues.get(window.key);
-                    const opensInvalid =
-                      Boolean(issue?.opensAt) &&
-                      (attempted || window.opensAt !== "");
-                    const closesInvalid =
-                      Boolean(issue?.closesAt) &&
-                      (attempted || window.closesAt !== "");
-                    return (
-                      <div key={window.key} className="sfp__hours-window">
-                        <label className="sfp__hours-time">
-                          <span className="sfp__hours-time-label">
-                            {t("settings.storefront.hours.opensAt")}
-                          </span>
-                          <input
-                            type="time"
-                            className="sfp__control"
-                            value={window.opensAt}
-                            disabled={!canManage}
-                            aria-invalid={
-                              opensInvalid || issue?.duplicate || undefined
-                            }
-                            onChange={(event) =>
-                              patchWindow(window.key, {
-                                opensAt: event.target.value,
-                              })
-                            }
-                          />
-                        </label>
-                        <span className="sfp__hours-sep" aria-hidden="true">
-                          –
-                        </span>
-                        <label className="sfp__hours-time">
-                          <span className="sfp__hours-time-label">
-                            {t("settings.storefront.hours.closesAt")}
-                          </span>
-                          <input
-                            type="time"
-                            className="sfp__control"
-                            value={window.closesAt}
-                            disabled={!canManage}
-                            aria-invalid={closesInvalid || undefined}
-                            onChange={(event) =>
-                              patchWindow(window.key, {
-                                closesAt: event.target.value,
-                              })
-                            }
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          className="sfp__btn sfp__btn--ghost sfp__btn--icon"
-                          disabled={!canManage}
-                          aria-label={t(
-                            "settings.storefront.hours.removeWindow",
-                          )}
-                          onClick={() =>
-                            setDraft((current) =>
-                              current
-                                ? current.filter(
-                                    (item) => item.key !== window.key,
-                                  )
-                                : current,
-                            )
-                          }
-                        >
-                          <X size={14} aria-hidden="true" />
-                        </button>
-                        {(opensInvalid || closesInvalid) && (
-                          <p className="sfp__field-error" role="alert">
-                            {t("settings.storefront.hours.errors.time")}
-                          </p>
-                        )}
-                        {issue?.duplicate ? (
-                          <p className="sfp__field-error" role="alert">
-                            {t("settings.storefront.hours.errors.duplicate")}
-                          </p>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {tooMany ? (
-        <p className="sfp__field-error" role="alert">
-          {t("settings.storefront.hours.errors.tooMany", { max: MAX_WINDOWS })}
-        </p>
-      ) : null}
-
-      {dirty ? (
-        <button
-          type="button"
-          className="sfp__btn sfp__btn--primary"
-          disabled={!canManage || save.isPending}
-          onClick={submit}
-        >
-          {save.isPending
-            ? t("settings.storefront.hours.saving")
-            : t("settings.storefront.hours.save")}
-        </button>
-      ) : null}
-
+  if (part === "exceptions") {
+    return (
       <ExceptionsSection
         token={token}
         canManage={canManage}
         branchId={branchId}
         data={data}
+        draft={exceptionDraft ?? ownException}
+        inline={!exceptionDraft}
       />
-    </section>
+    );
+  }
+
+  const draft = week ?? ownWeek;
+  return (
+    <div className="sfx-part">
+      {/* O aviso mais importante do bloco: grade vazia nao e "sem horario", e
+          a loja abrindo e fechando junto com o TURNO DO CAIXA. Decide pelo
+          estado GRAVADO, nao pelo rascunho em edicao. */}
+      {data.windows.length === 0 ? (
+        <p className="sfx-note sfx-note--warn" role="status">
+          <TriangleAlert size={16} aria-hidden="true" />
+          <span>{t("settings.storefront.hours.emptyWarning")}</span>
+        </p>
+      ) : null}
+      <WeekTimeline
+        windows={draft.windows}
+        timezone={data.timezone}
+        now={now ?? new Date()}
+        canManage={canManage}
+        editing={draft.editing}
+        onEdit={draft.setEditing}
+        onChange={draft.setWindows}
+        issues={draft.issues}
+        attempted={draft.attempted}
+        maxWindows={MAX_WINDOWS}
+        head={head}
+        newKey={nextKey}
+      />
+      {draft.tooMany ? (
+        <p className="sfx-field__error" role="alert">
+          <CircleAlert size={15} aria-hidden="true" />
+          <span>
+            {t("settings.storefront.hours.errors.tooMany", {
+              max: MAX_WINDOWS,
+            })}
+          </span>
+        </p>
+      ) : null}
+      {!week ? (
+        <div className="sfx-inline-save">
+          {draft.error ? (
+            <p className="sfx-field__error" role="alert">
+              <CircleAlert size={15} aria-hidden="true" />
+              <span>{draft.error}</span>
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="sfx-btn sfx-btn--primary"
+            disabled={!canManage || !draft.dirty || draft.saving}
+            onClick={draft.save}
+          >
+            {draft.saving
+              ? t("settings.storefront.hours.saving")
+              : t("storefrontV5.ops.horarios.saveWeek")}
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
 /**
- * EXCECOES POR DATA — feriado fechado ou um dia em horario especial.
- *
- * Mora dentro do bloco de horarios (e nao num bloco proprio) porque decide a
- * MESMA pergunta da grade — "a loja esta aberta agora?" — so que com
- * precedencia: no dia marcado, a excecao vale e a grade nao.
+ * EXCECOES POR DATA — feriado fechado ou um dia em horario especial. No dia
+ * marcado, a excecao vale e a grade nao.
  */
 function ExceptionsSection({
   token,
   canManage,
   branchId,
   data,
-}: BlockProps & { data: StorefrontOpeningHours }) {
+  draft,
+  inline,
+}: BlockProps & {
+  data: StorefrontOpeningHours;
+  draft: ExceptionDraft;
+  inline: boolean;
+}) {
   const { t } = useTranslation();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const signal = useHoursLifetimeSignal();
   const queryKey = openingHoursKey(branchId);
-
-  const [date, setDate] = useState("");
-  const [closed, setClosed] = useState(true);
-  const [opensAt, setOpensAt] = useState("");
-  const [closesAt, setClosesAt] = useState("");
-  const [note, setNote] = useState("");
-  const [attempted, setAttempted] = useState(false);
-
-  const upsert = useMutation({
-    mutationFn: (exception: StorefrontOpeningExceptionInput) =>
-      api.storefront.saveOpeningException(
-        token as string,
-        exception,
-        signal.current.signal,
-      ),
-    onSuccess: (snapshot) => {
-      if (signal.current.signal.aborted) return;
-      queryClient.setQueryData(queryKey, snapshot);
-      toast.success(t("settings.storefront.hours.exceptions.added"));
-      setDate("");
-      setClosed(true);
-      setOpensAt("");
-      setClosesAt("");
-      setNote("");
-      setAttempted(false);
-    },
-    onError: (error: unknown) => {
-      if (signal.current.signal.aborted) return;
-      toast.danger(
-        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
-      );
-    },
-  });
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   const remove = useMutation({
     mutationFn: (exceptionDate: string) =>
@@ -546,180 +250,194 @@ function ExceptionsSection({
         exceptionDate,
         signal.current.signal,
       ),
+    onMutate: () => setRemoveError(null),
     onSuccess: (snapshot) => {
       if (signal.current.signal.aborted) return;
       queryClient.setQueryData(queryKey, snapshot);
-      toast.success(t("settings.storefront.hours.exceptions.removed"));
     },
-    onError: (error: unknown) => {
+    onError: (failure: unknown) => {
       if (signal.current.signal.aborted) return;
-      toast.danger(
-        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
+      setRemoveError(
+        operatorErrorMessage(failure, t, t("settings.storefront.saveFailed")),
       );
     },
   });
 
-  const dateMissing = !/^\d{4}-\d{2}-\d{2}$/.test(date);
-  // O DTO exige os DOIS horarios quando o dia abre em horario especial.
-  const timesMissing = !closed && (!HHMM.test(opensAt) || !HHMM.test(closesAt));
-
-  function submit() {
-    if (dateMissing || timesMissing) {
-      setAttempted(true);
-      return;
-    }
-    upsert.mutate({
-      date,
-      closed,
-      ...(closed ? {} : { opensAt, closesAt }),
-      ...(note.trim() ? { note: note.trim() } : {}),
-    });
-  }
-
   return (
-    <div className="sfp__exception-form">
-      <div className="sfp__section-head sfp__section-head--sub">
-        <h5>{t("settings.storefront.hours.exceptions.title")}</h5>
-        <p className="sfp__hint">
+    <div className="sfx-part">
+      <section className="sfx-psec">
+        <h4 className="sfx-psec__title">
+          {t("storefrontV5.ops.horarios.upcoming")}
+        </h4>
+        {data.exceptions.length === 0 ? (
+          <p className="sfx-phint">
+            {t("settings.storefront.hours.exceptions.empty")}
+          </p>
+        ) : (
+          <ul className="sfx-list">
+            {data.exceptions.map((exception) => (
+              <ExceptionRow
+                key={exception.id}
+                exception={exception}
+                timezone={data.timezone}
+                canManage={canManage}
+                removing={
+                  remove.isPending && remove.variables === exception.date
+                }
+                onRemove={() => remove.mutate(exception.date)}
+              />
+            ))}
+          </ul>
+        )}
+        {removeError ? (
+          <p className="sfx-field__error" role="alert">
+            <CircleAlert size={15} aria-hidden="true" />
+            <span>{removeError}</span>
+          </p>
+        ) : null}
+      </section>
+
+      <section className="sfx-psec">
+        <h4 className="sfx-psec__title">
+          {t("storefrontV5.ops.horarios.newDate")}
+        </h4>
+        <div className="sfx-row2">
+          <div
+            className={`sfx-field${draft.attempted && draft.dateMissing ? " is-error" : ""}`}
+          >
+            <label className="sfx-field__label" htmlFor="sfp-exception-date">
+              {t("settings.storefront.hours.exceptions.dateLabel")}
+            </label>
+            <div className="sfx-inp">
+              <input
+                id="sfp-exception-date"
+                type="date"
+                value={draft.date}
+                min={currentBranchDateKey()}
+                disabled={!canManage}
+                aria-invalid={
+                  (draft.attempted && draft.dateMissing) || undefined
+                }
+                onChange={(event) => draft.setDate(event.target.value)}
+              />
+            </div>
+            {draft.attempted && draft.dateMissing ? (
+              <p className="sfx-field__error" role="alert">
+                <CircleAlert size={15} aria-hidden="true" />
+                <span>
+                  {t("settings.storefront.hours.exceptions.errors.date")}
+                </span>
+              </p>
+            ) : null}
+          </div>
+          <div className="sfx-field">
+            <label className="sfx-field__label" htmlFor="sfp-exception-note">
+              {t("settings.storefront.hours.exceptions.noteLabel")}
+            </label>
+            <div className="sfx-inp">
+              <input
+                id="sfp-exception-note"
+                type="text"
+                value={draft.note}
+                maxLength={EXCEPTION_NOTE_MAX}
+                disabled={!canManage}
+                placeholder={t(
+                  "settings.storefront.hours.exceptions.notePlaceholder",
+                )}
+                onChange={(event) => draft.setNote(event.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+        <div
+          className="sfx-seg"
+          role="radiogroup"
+          aria-label={t("settings.storefront.hours.exceptions.kindLabel")}
+        >
+          {[true, false].map((value) => (
+            <button
+              key={String(value)}
+              type="button"
+              role="radio"
+              aria-checked={draft.closed === value}
+              disabled={!canManage}
+              onClick={() => draft.setClosed(value)}
+            >
+              {t(
+                value
+                  ? "settings.storefront.hours.exceptions.kindClosed"
+                  : "settings.storefront.hours.exceptions.kindSpecial",
+              )}
+            </button>
+          ))}
+        </div>
+        {!draft.closed ? (
+          <div className="sfx-row2">
+            {(["opensAt", "closesAt"] as const).map((key) => (
+              <div className="sfx-field" key={key}>
+                <label
+                  className="sfx-field__label"
+                  htmlFor={`sfh-exception-${key}`}
+                >
+                  {t(`settings.storefront.hours.${key}`)}
+                </label>
+                <div className="sfx-inp">
+                  <input
+                    id={`sfh-exception-${key}`}
+                    type="time"
+                    value={key === "opensAt" ? draft.opensAt : draft.closesAt}
+                    disabled={!canManage}
+                    aria-invalid={
+                      (draft.attempted &&
+                        !HHMM.test(
+                          key === "opensAt" ? draft.opensAt : draft.closesAt,
+                        )) ||
+                      undefined
+                    }
+                    onChange={(event) =>
+                      key === "opensAt"
+                        ? draft.setOpensAt(event.target.value)
+                        : draft.setClosesAt(event.target.value)
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {draft.attempted && draft.timesMissing ? (
+          <p className="sfx-field__error" role="alert">
+            <CircleAlert size={15} aria-hidden="true" />
+            <span>
+              {t("settings.storefront.hours.exceptions.errors.times")}
+            </span>
+          </p>
+        ) : null}
+        <p className="sfx-field__hint">
           {t("settings.storefront.hours.exceptions.hint")}
         </p>
-      </div>
-
-      {data.exceptions.length === 0 ? (
-        <p className="sfp__hint">
-          {t("settings.storefront.hours.exceptions.empty")}
-        </p>
-      ) : (
-        <ul className="sfp__exceptions">
-          {data.exceptions.map((exception) => (
-            <ExceptionRow
-              key={exception.id}
-              exception={exception}
-              timezone={data.timezone}
-              canManage={canManage}
-              removing={remove.isPending && remove.variables === exception.date}
-              onRemove={() => remove.mutate(exception.date)}
-            />
-          ))}
-        </ul>
-      )}
-
-      <div className="sfp__pair">
-        <div className="sfp__field">
-          <label className="sfp__label" htmlFor="sfp-exception-date">
-            {t("settings.storefront.hours.exceptions.dateLabel")}
-          </label>
-          <input
-            id="sfp-exception-date"
-            type="date"
-            className="sfp__control"
-            value={date}
-            min={currentBranchDateKey()}
-            disabled={!canManage}
-            aria-invalid={(attempted && dateMissing) || undefined}
-            onChange={(event) => setDate(event.target.value)}
-          />
-          {attempted && dateMissing ? (
-            <p className="sfp__field-error" role="alert">
-              {t("settings.storefront.hours.exceptions.errors.date")}
+      </section>
+      {inline ? (
+        <div className="sfx-inline-save">
+          {draft.error ? (
+            <p className="sfx-field__error" role="alert">
+              <CircleAlert size={15} aria-hidden="true" />
+              <span>{draft.error}</span>
             </p>
           ) : null}
-        </div>
-
-        <div className="sfp__field">
-          <label className="sfp__label" htmlFor="sfp-exception-note">
-            {t("settings.storefront.hours.exceptions.noteLabel")}
-          </label>
-          <input
-            id="sfp-exception-note"
-            type="text"
-            className="sfp__control"
-            value={note}
-            maxLength={EXCEPTION_NOTE_MAX}
-            disabled={!canManage}
-            placeholder={t(
-              "settings.storefront.hours.exceptions.notePlaceholder",
-            )}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </div>
-      </div>
-
-      <fieldset className="sfp__theme" disabled={!canManage}>
-        <legend className="sfp__label">
-          {t("settings.storefront.hours.exceptions.kindLabel")}
-        </legend>
-        <div className="sfp__theme-options">
-          <label className="sfp__theme-option">
-            <input
-              type="radio"
-              name="sfp-exception-kind"
-              checked={closed}
-              onChange={() => setClosed(true)}
-            />
-            <span>{t("settings.storefront.hours.exceptions.kindClosed")}</span>
-          </label>
-          <label className="sfp__theme-option">
-            <input
-              type="radio"
-              name="sfp-exception-kind"
-              checked={!closed}
-              onChange={() => setClosed(false)}
-            />
-            <span>{t("settings.storefront.hours.exceptions.kindSpecial")}</span>
-          </label>
-        </div>
-      </fieldset>
-
-      {!closed ? (
-        <div className="sfp__hours-window">
-          <label className="sfp__hours-time">
-            <span className="sfp__hours-time-label">
-              {t("settings.storefront.hours.opensAt")}
-            </span>
-            <input
-              type="time"
-              className="sfp__control"
-              value={opensAt}
-              disabled={!canManage}
-              aria-invalid={(attempted && !HHMM.test(opensAt)) || undefined}
-              onChange={(event) => setOpensAt(event.target.value)}
-            />
-          </label>
-          <span className="sfp__hours-sep" aria-hidden="true">
-            –
-          </span>
-          <label className="sfp__hours-time">
-            <span className="sfp__hours-time-label">
-              {t("settings.storefront.hours.closesAt")}
-            </span>
-            <input
-              type="time"
-              className="sfp__control"
-              value={closesAt}
-              disabled={!canManage}
-              aria-invalid={(attempted && !HHMM.test(closesAt)) || undefined}
-              onChange={(event) => setClosesAt(event.target.value)}
-            />
-          </label>
-          {attempted && timesMissing ? (
-            <p className="sfp__field-error" role="alert">
-              {t("settings.storefront.hours.exceptions.errors.times")}
-            </p>
-          ) : null}
+          <button
+            type="button"
+            className="sfx-btn sfx-btn--primary"
+            disabled={!canManage || draft.saving}
+            onClick={draft.save}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {draft.saving
+              ? t("settings.storefront.hours.exceptions.adding")
+              : t("storefrontV5.ops.horarios.addDate")}
+          </button>
         </div>
       ) : null}
-
-      <button
-        type="button"
-        className="sfp__btn sfp__btn--ghost"
-        disabled={!canManage || upsert.isPending}
-        onClick={submit}
-      >
-        {upsert.isPending
-          ? t("settings.storefront.hours.exceptions.adding")
-          : t("settings.storefront.hours.exceptions.add")}
-      </button>
     </div>
   );
 }
@@ -737,56 +455,57 @@ function ExceptionRow({
   removing: boolean;
   onRemove: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const when = formatDateWithWeekday(exception.date, timezone);
-
+  const day = exception.date.slice(8, 10);
+  const month = new Intl.DateTimeFormat(i18n.language, {
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${exception.date.slice(0, 10)}T12:00:00Z`));
   return (
-    <li className="sfp__exception">
-      <div className="sfp__exception-body">
-        <span className="sfp__exception-when">
-          {when}
-          {exception.closed ? (
-            <span className="sfp__badge" data-tone="stops">
-              {t("settings.storefront.hours.exceptions.closedBadge")}
-            </span>
-          ) : (
-            <span className="sfp__badge">
-              {exception.opensAt}–{exception.closesAt}
-            </span>
-          )}
-        </span>
-        {exception.note ? (
-          <p className="sfp__exception-note">{exception.note}</p>
-        ) : null}
-      </div>
+    <li className="sfx-li sfx-li--static">
+      <span className="sfx-datechip" aria-hidden="true">
+        <b>{day}</b>
+        {month.replace(".", "")}
+      </span>
+      <span className="sfx-li__t">
+        <b>{exception.note || when}</b>
+        <small>
+          {exception.note ? `${when} · ` : ""}
+          {exception.closed
+            ? t("settings.storefront.hours.exceptions.closedBadge")
+            : t("storefrontV5.ops.horarios.specialHours", {
+                opens: exception.opensAt,
+                closes: exception.closesAt,
+              })}
+        </small>
+      </span>
       <button
         type="button"
-        className="sfp__btn sfp__btn--ghost sfp__btn--icon"
+        className="sfx-btn sfx-btn--ghost sfx-btn--icon"
         disabled={!canManage || removing}
         aria-label={t("settings.storefront.hours.exceptions.remove", {
           date: when,
         })}
         onClick={onRemove}
       >
-        <X size={14} aria-hidden="true" />
+        <Trash2 size={16} aria-hidden="true" />
       </button>
     </li>
   );
 }
 
 /**
- * PAUSA TEMPORARIA — "estamos lotados, volto em 40 min".
+ * PAUSA TEMPORARIA — "estamos lotados, volto em 40 min". A MESMA pausa do
+ * Inicio: mexer aqui ou la da no mesmo.
  *
  * A pausa EXPIRA SOZINHA (decisao do servidor): nao existe estado "pausada
  * para sempre" que dependa de alguem lembrar de despausar. `minutes: 0` e o
  * reabrir explicito, pelo MESMO endpoint — duas rotas dariam a tela a chance
  * de chamar uma e esquecer a outra.
  *
- * O MOTIVO NAO CHEGA AO CLIENTE. O servidor e explicito nos dois lados
- * (`storefront-admin.service.ts`, `branch-opening-hours.ts`): texto livre de
- * configuracao nao entra na rota anonima, senao o campo viraria publicacao
- * aberta. O hint diz isso — prometer o contrario aqui seria mentir sobre o
- * que o cliente ve.
+ * O MOTIVO NAO CHEGA AO CLIENTE: texto livre de configuracao nao entra na
+ * rota anonima, senao o campo viraria publicacao aberta. A frase diz isso.
  */
 export function StorefrontPauseBlock({
   token,
@@ -794,12 +513,17 @@ export function StorefrontPauseBlock({
   branchId,
 }: BlockProps) {
   const { t } = useTranslation();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const query = useOpeningHours(token, branchId);
   const signal = useHoursLifetimeSignal();
   const queryKey = openingHoursKey(branchId);
   const [reason, setReason] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const pause = useMutation({
     mutationFn: (input: { minutes: number; reason?: string }) =>
@@ -809,115 +533,139 @@ export function StorefrontPauseBlock({
         input.reason,
         signal.current.signal,
       ),
-    onSuccess: (snapshot, input) => {
+    onMutate: () => setFailure(null),
+    onSuccess: (snapshot) => {
       if (signal.current.signal.aborted) return;
       queryClient.setQueryData(queryKey, snapshot);
-      if (input.minutes === 0 || !snapshot.pause) {
-        toast.success(t("settings.storefront.pause.resumedToast"));
-      } else {
-        toast.success(
-          t("settings.storefront.pause.pausedToast", {
-            until: formatDateTime(snapshot.pause.until, snapshot.timezone),
-          }),
-        );
-      }
       setReason("");
     },
     onError: (error: unknown) => {
       if (signal.current.signal.aborted) return;
-      toast.danger(
+      setFailure(
         operatorErrorMessage(error, t, t("settings.storefront.pause.failed")),
       );
     },
   });
 
   if (query.isLoading || query.isError || !query.data) {
-    return (
-      <HoursFallback
-        title={t("settings.storefront.pause.title")}
-        query={query}
-      />
-    );
+    return <HoursFallback query={query} />;
   }
 
   const data = query.data;
-  const paused = data.pause !== null;
+  const until = data.pause ? new Date(data.pause.until) : null;
+  const left = until
+    ? Math.max(0, Math.round((until.getTime() - now) / 60_000))
+    : 0;
 
   return (
-    <section className="sfp__block" aria-labelledby="sfp-pause-title">
-      <div className="sfp__section-head">
-        <h4 id="sfp-pause-title">{t("settings.storefront.pause.title")}</h4>
-        <p className="sfp__hint">{t("settings.storefront.pause.subtitle")}</p>
-      </div>
-
-      {data.pause ? (
-        <p className="sfp__note" role="status">
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>
-            {t("settings.storefront.pause.statusPaused", {
-              until: formatDateTime(data.pause.until, data.timezone),
-            })}
+    <div className="sfx-part">
+      <p className="sfx-note">
+        <Info size={16} aria-hidden="true" />
+        <span>{t("storefrontV5.ops.horarios.pauseSame")}</span>
+      </p>
+      {until && data.pause ? (
+        <div className="sfx-paused" role="status">
+          <div className="sfx-paused__line">
+            <span className="sfx-paused__big">
+              {t("storefrontV5.ops.horarios.backAt", {
+                time: wallClock(until, data.timezone),
+              })}
+            </span>
+            <span className="sfx-paused__left">
+              {t("storefrontV5.ops.horarios.leftMinutes", { count: left })}
+            </span>
+          </div>
+          <span className="sfx-field__hint">
             {data.pause.reason
-              ? ` ${t("settings.storefront.pause.reasonShown", {
+              ? t("storefrontV5.ops.horarios.reasonShown", {
                   reason: data.pause.reason,
-                })}`
-              : ""}
+                })
+              : t("storefrontV5.ops.horarios.noReason")}
           </span>
-        </p>
+          <div className="sfx-paused__row" data-pause-actions="">
+            <button
+              type="button"
+              className="sfx-btn sfx-btn--primary"
+              disabled={!canManage || pause.isPending}
+              onClick={() => pause.mutate({ minutes: 0 })}
+            >
+              <Play size={16} aria-hidden="true" />
+              {t("settings.storefront.pause.resume")}
+            </button>
+            <button
+              type="button"
+              className="sfx-btn"
+              disabled={!canManage || pause.isPending || left + 15 > 480}
+              onClick={() => pause.mutate({ minutes: left + 15 })}
+            >
+              <Plus size={16} aria-hidden="true" />
+              {t("storefrontV5.ops.horarios.plus15")}
+            </button>
+          </div>
+        </div>
       ) : (
-        <p className="sfp__hint" role="status">
-          {t("settings.storefront.pause.statusActive")}
-        </p>
+        <>
+          <p className="sfx-phint" role="status">
+            {t("storefrontV5.ops.horarios.notPaused")}
+          </p>
+          <div className="sfx-field">
+            <label className="sfx-field__label" htmlFor="sfp-pause-reason">
+              {t("settings.storefront.pause.reasonLabel")}
+            </label>
+            <div className="sfx-inp">
+              <input
+                id="sfp-pause-reason"
+                type="text"
+                value={reason}
+                maxLength={PAUSE_REASON_MAX}
+                disabled={!canManage}
+                placeholder={t("settings.storefront.pause.reasonPlaceholder")}
+                aria-describedby="sfp-pause-reason-hint"
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+            <p className="sfx-field__hint" id="sfp-pause-reason-hint">
+              {t("settings.storefront.pause.reasonHint")}
+            </p>
+          </div>
+          <div className="sfx-pausegrid" data-pause-actions="">
+            {PAUSE_PRESETS.map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                className="sfx-pausebtn"
+                disabled={!canManage || pause.isPending}
+                onClick={() =>
+                  pause.mutate({
+                    minutes,
+                    ...(reason.trim() ? { reason: reason.trim() } : {}),
+                  })
+                }
+              >
+                <Pause size={16} aria-hidden="true" />
+                <b>
+                  {minutes >= 60
+                    ? t("storefrontV5.ops.horarios.hours", {
+                        count: minutes / 60,
+                      })
+                    : t("storefrontV5.ops.horarios.minutesShort", {
+                        count: minutes,
+                      })}
+                </b>
+              </button>
+            ))}
+          </div>
+          <p className="sfx-field__hint">
+            {t("storefrontV5.ops.horarios.pauseHint")}
+          </p>
+        </>
       )}
-
-      <div className="sfp__field">
-        <label className="sfp__label" htmlFor="sfp-pause-reason">
-          {t("settings.storefront.pause.reasonLabel")}
-        </label>
-        <input
-          id="sfp-pause-reason"
-          type="text"
-          className="sfp__control"
-          value={reason}
-          maxLength={PAUSE_REASON_MAX}
-          disabled={!canManage}
-          placeholder={t("settings.storefront.pause.reasonPlaceholder")}
-          aria-describedby="sfp-pause-reason-hint"
-          onChange={(event) => setReason(event.target.value)}
-        />
-        <p className="sfp__hint" id="sfp-pause-reason-hint">
-          {t("settings.storefront.pause.reasonHint")}
+      {failure ? (
+        <p className="sfx-field__error" role="alert">
+          <CircleAlert size={15} aria-hidden="true" />
+          <span>{failure}</span>
         </p>
-      </div>
-
-      <div className="sfp__pause-actions">
-        {PAUSE_PRESETS.map((minutes) => (
-          <button
-            key={minutes}
-            type="button"
-            className="sfp__btn sfp__btn--ghost"
-            disabled={!canManage || pause.isPending}
-            onClick={() =>
-              pause.mutate({
-                minutes,
-                ...(reason.trim() ? { reason: reason.trim() } : {}),
-              })
-            }
-          >
-            {t("settings.storefront.pause.minutes", { minutes })}
-          </button>
-        ))}
-        {paused ? (
-          <button
-            type="button"
-            className="sfp__btn sfp__btn--primary"
-            disabled={!canManage || pause.isPending}
-            onClick={() => pause.mutate({ minutes: 0 })}
-          >
-            {t("settings.storefront.pause.resume")}
-          </button>
-        ) : null}
-      </div>
-    </section>
+      ) : null}
+    </div>
   );
 }
